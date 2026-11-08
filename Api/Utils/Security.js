@@ -50,18 +50,32 @@ const requireRole = (...allowed) => async (req, reply) => {
     }
 };
 
-/** Admin manages everyone; HR manages managers/staff/candidates; Manager manages staff/candidates. */
-const canManageUserType = (actorType, targetType) => {
-    const a = Number(actorType), t = Number(targetType);
-    if (a === ROLES.ADMIN) return true;
-    if (a === ROLES.SUPER) return [3, 4, 5].includes(t);
-    if (a === ROLES.MANAGER) return [4, 5].includes(t);
-    return false;
+const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "User" };
+
+/**
+ * Company hierarchy — which user types each role can create, view, edit, activate and delete.
+ *   Admin   → HR, Manager, User
+ *   HR      → Manager, User
+ *   Manager → User
+ * To add a new role later: add it to ROLE_NAMES and list it here (and in Web/src/Components/Utils/roles.js).
+ */
+const MANAGES = {
+    [ROLES.ADMIN]: [ROLES.SUPER, ROLES.MANAGER, ROLES.USER],
+    [ROLES.SUPER]: [ROLES.MANAGER, ROLES.USER],
+    [ROLES.MANAGER]: [ROLES.USER],
 };
+
+const manageableTypes = (actorType) => MANAGES[Number(actorType)] || [];
+const canManageUserType = (actorType, targetType) => manageableTypes(actorType).includes(Number(targetType));
+const roleName = (type) => ROLE_NAMES[Number(type)] || `Type ${type}`;
 
 module.exports = {
     ROLES,
+    ROLE_NAMES,
+    MANAGES,
+    manageableTypes,
     canManageUserType,
+    roleName,
     hashPassword,
     verifyPassword,
     generateOtp,

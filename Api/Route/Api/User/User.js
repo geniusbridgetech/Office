@@ -1,4 +1,4 @@
-const { hashPassword, canManageUserType } = require("../../../Utils/Security");
+const { hashPassword, canManageUserType, manageableTypes, roleName } = require("../../../Utils/Security");
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const SalaryApi = require("../Salary/Salary");
@@ -90,34 +90,16 @@ const GetUsers = async (req, reply) => {
         `;
         const params = [];
 
-        // Role-based visibility scoping
-        if (loggedInUserType >= 4 || loggedInUserType <= 0) {
-            // Staff / Candidates can only load their own record
+        // Role-based visibility: you see the roles you manage (Users only see themselves)
+        const visibleTypes = manageableTypes(loggedInUserType);
+        if (visibleTypes.length === 0) {
             query += ` AND u.id = ?`;
             params.push(req.userdata.id);
-        } else if (loggedInUserType === 3) {
-            // Manager (Type 3) is strictly restricted to User (4) and Candidate (5)
-            if (type !== undefined && type !== null && type !== '' && type !== 'ALL') {
-                const requestedType = parseInt(type);
-                if (requestedType === 4 || requestedType === 5) {
-                    query += ` AND u.type = ?`;
-                    params.push(requestedType);
-                } else {
-                    // Manager requested unauthorized role -> force only 4 and 5
-                    query += ` AND (u.type = 4 OR u.type = 5)`;
-                }
-            } else {
-                query += ` AND (u.type = 4 OR u.type = 5)`;
-            }
         } else {
-            // Admin (Type 1) or other authorized accounts: can view all managed users
-            if (type !== undefined && type !== null && type !== '' && type !== 'ALL' &&
-                (loggedInUserType === 1 || parseInt(type) !== 1)) {
-                query += ` AND u.type = ?`;
-                params.push(parseInt(type));
-            } else {
-                query += ` AND (u.type != 1 OR u.type IS NULL)`;
-            }
+            const requested = parseInt(type);
+            const types = visibleTypes.includes(requested) ? [requested] : visibleTypes;
+            query += ` AND u.type IN (${types.map(() => '?').join(',')})`;
+            params.push(...types);
         }
 
         // Status filter (1: Active, 0: Disabled)
@@ -166,11 +148,10 @@ const CreateUser = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
 
-        // Permission check: Only Type 1, Type 2, and Type 3 can create user accounts
-        if (loggedInUserType !== 1 && loggedInUserType !== 2 && loggedInUserType !== 3) {
-            return reply.send({
+        if (manageableTypes(loggedInUserType).length === 0) {
+            return reply.code(403).send({
                 error: "True",
-                message: "Permission denied: Only Admin, HR, and Manager accounts are allowed to create users.",
+                message: "Permission denied: your role cannot create users.",
             });
         }
 
@@ -185,7 +166,6 @@ const CreateUser = async (req, reply) => {
             linked_accounts
         } = req.body?.data || req.body || {};
 
-        console.log("[CreateUser Payload]:", req.body?.data || req.body);
 
         if (!username || !password || !name) {
             return reply.send({
@@ -196,19 +176,12 @@ const CreateUser = async (req, reply) => {
 
         const userType = parseInt(type) || 4; // 1: Admin, 2: HR, 3: Manager, 4: User, 5: Candidate
 
-        // HR (Type 2) can ONLY create Manager (Type 3) accounts
-        if (loggedInUserType === 2 && userType !== 3) {
-            return reply.send({
+        // Company hierarchy: Admin → HR/Manager/User, HR → Manager/User, Manager → User
+        if (!canManageUserType(loggedInUserType, userType)) {
+            const allowed = manageableTypes(loggedInUserType).map(roleName).join(", ");
+            return reply.code(403).send({
                 error: "True",
-                message: "Permission denied: HR accounts are only allowed to create Manager (Type 3) accounts.",
-            });
-        }
-
-        // Manager (Type 3) can ONLY create User (4) or Candidate (5)
-        if (loggedInUserType === 3 && ![4, 5].includes(userType)) {
-            return reply.send({
-                error: "True",
-                message: "Permission denied: Managers are only allowed to create User (Type 4) or Candidate (Type 5) accounts.",
+                message: `Permission denied: as ${roleName(loggedInUserType)} you can only create: ${allowed}.`,
             });
         }
 
@@ -309,13 +282,6 @@ const EditUser = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
 
-        // Permission check: Only Type 1 and Type 3 can edit users
-        if (loggedInUserType !== 1 && loggedInUserType !== 3) {
-            return reply.send({
-                error: "True",
-                message: "Permission denied: Only Admin and Manager accounts are allowed to edit users.",
-            });
-        }
 
         const {
             id,
@@ -350,21 +316,19 @@ const EditUser = async (req, reply) => {
 
         const targetUser = userRows[0];
 
-        // Manager restrictions: cannot modify Admin (1), HR (2), or Manager (3) accounts
-        if (loggedInUserType === 3) {
-            if ([1, 2, 3].includes(parseInt(targetUser.type))) {
-                return reply.send({
-                    error: "True",
-                    message: "Permission denied: Managers cannot modify Admin, HR, or Manager accounts.",
-                });
-            }
-
-            if (type !== undefined && ![4, 5].includes(parseInt(type))) {
-                return reply.send({
-                    error: "True",
-                    message: "Permission denied: Managers can only assign User (Type 4) or Candidate (Type 5) roles.",
-                });
-            }
+        // Anyone may edit their own profile; otherwise the target must be below you in the hierarchy
+        const isSelf = Number(targetUser.id) === Number(req.userdata.id);
+        if (!isSelf && !canManageUserType(loggedInUserType, targetUser.type)) {
+            return reply.code(403).send({
+                error: "True",
+                message: `Permission denied: as ${roleName(loggedInUserType)} you cannot edit ${roleName(targetUser.type)} accounts.`,
+            });
+        }
+        if (isSelf && status !== undefined && status !== null && status !== '' && parseInt(status) !== 1) {
+            return reply.send({
+                error: "True",
+                message: "You cannot deactivate your own account.",
+            });
         }
 
         let updateFields = [];

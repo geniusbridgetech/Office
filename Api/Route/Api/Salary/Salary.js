@@ -1,4 +1,15 @@
 const { excuteQuery } = require("../../../Database/db");
+const { canManageUserType } = require("../../../Utils/Security");
+
+/** Salary of a user is visible/editable only to roles above them in the hierarchy. */
+const canAccessSalary = async (req, userId) => {
+    const rows = await excuteQuery("SELECT type FROM user WHERE id = ? LIMIT 1", [userId]);
+    return !!rows?.length && canManageUserType(req.userdata?.type, rows[0].type);
+};
+const denied = (reply) => reply.code(403).send({
+    error: "True",
+    message: "Permission denied: you cannot access this user's salary.",
+});
 
 /**
  * 1. Get User Salary Details API
@@ -13,6 +24,8 @@ const GetUserSalary = async (req, reply) => {
                 message: "User ID is required."
             });
         }
+
+        if (!(await canAccessSalary(req, user_id))) return denied(reply);
 
         const query = `
             SELECT * FROM user_salary 
@@ -69,6 +82,8 @@ const SaveUserSalary = async (req, reply) => {
                 message: "User ID is required."
             });
         }
+
+        if (!(await canAccessSalary(req, user_id))) return denied(reply);
 
         // Check if a salary record already exists
         const existing = await excuteQuery("SELECT id FROM user_salary WHERE user_id = ? LIMIT 1", [user_id]);

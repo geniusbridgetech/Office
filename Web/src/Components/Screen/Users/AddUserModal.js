@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Users, X, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { ROLES, manageableTypes, getCurrentUserType } from '../../Utils/roles';
 
 export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserType }) {
   const toast = useToast();
 
-  const effectiveUserType = currentUserType !== undefined ? Number(currentUserType) : Number(localStorage.getItem('userType') || 1);
-  const isHR = effectiveUserType === 2;
-  const isManager = effectiveUserType === 3;
+  const effectiveUserType = currentUserType !== undefined ? Number(currentUserType) : getCurrentUserType();
+  // Roles this user may create (Admin → HR/Manager/User, HR → Manager/User, Manager → User)
+  const creatableTypes = manageableTypes(effectiveUserType);
+  const defaultType = String(creatableTypes.includes(4) ? 4 : (creatableTypes[0] || 4));
 
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -18,7 +20,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
     password: '',
     email: '',
     mobile: '',
-    userType: isHR ? '3' : '4', // 1: Admin, 2: HR, 3: Manager, 4: User, 5: Candidate
+    userType: defaultType,
     status: 1,
   });
 
@@ -27,10 +29,10 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
     if (isOpen) {
       setFormData(prev => ({
         ...prev,
-        userType: isHR ? '3' : isManager ? '4' : (prev.userType || '4')
+        userType: creatableTypes.includes(Number(prev.userType)) ? prev.userType : defaultType
       }));
     }
-  }, [isOpen, isHR, isManager]);
+  }, [isOpen, defaultType]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!isOpen) return null;
 
@@ -46,13 +48,8 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
       return;
     }
 
-    if (isHR && parseInt(formData.userType) !== 3) {
-      toast.warning('HR accounts are only allowed to create Manager (Type 3) accounts');
-      return;
-    }
-
-    if (isManager && ![4, 5].includes(parseInt(formData.userType))) {
-      toast.warning('Managers are only allowed to create User (Type 4) or Candidate (Type 5) accounts');
+    if (!creatableTypes.includes(parseInt(formData.userType))) {
+      toast.warning('You are not allowed to create this type of account');
       return;
     }
 
@@ -61,10 +58,9 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
       username: formData.username.trim().toUpperCase(),
       email: formData.email.trim() || `${formData.username.toLowerCase()}@geniusbridgetech.com`,
       mobile: formData.mobile.trim(),
-      type: parseInt(formData.userType), // 1: Admin, 2: HR, 3: Manager, 4: User, 5: Candidate
+      type: parseInt(formData.userType),
       status: parseInt(formData.status),
       password: formData.password.trim(),
-      cpassword: formData.password.trim(),
       linked_accounts: []
     };
 
@@ -79,7 +75,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
           password: '',
           email: '',
           mobile: '',
-          userType: isHR ? '3' : '4',
+          userType: defaultType,
           status: 1,
         });
       }
@@ -195,21 +191,11 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
                 onChange={(e) => setFormData({ ...formData, userType: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none font-medium cursor-pointer"
               >
-                {isHR ? (
-                  <option value="3">👔 Manager (Type 3 - Operations Manager)</option>
-                ) : isManager ? (
-                  <>
-                    <option value="4">👤 User / Staff (Type 4 - Sales / Lead Gen)</option>
-                    <option value="5">🎓 Candidate (Type 5 - Candidate)</option>
-                  </>
-                ) : (
-                  <>
-                    <option value="2">💼 HR (Type 2 - Human Resources)</option>
-                    <option value="3">👔 Manager (Type 3 - Operations Manager)</option>
-                    <option value="4">👤 User / Staff (Type 4 - Sales / Lead Gen)</option>
-                    <option value="5">🎓 Candidate (Type 5 - Candidate)</option>
-                  </>
-                )}
+                {creatableTypes.map((t) => (
+                  <option key={t} value={String(t)}>
+                    {ROLES[t].icon} {ROLES[t].label} (Type {t} - {ROLES[t].desc})
+                  </option>
+                ))}
               </select>
             </div>
 

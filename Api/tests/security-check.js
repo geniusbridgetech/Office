@@ -10,6 +10,8 @@ const md5 = (s) => crypto.createHash("md5").update(s).digest("hex");
 const users = [
     { id: 1, username: "ADMIN", name: "Admin", password: md5("admin123"), cpassword: "admin123", type: 1, status: 1, mobile: "9000000001", token: null, server: "GBT" },
     { id: 2, username: "STAFF", name: "Staff", password: md5("staff123"), cpassword: "staff123", type: 4, status: 1, mobile: "9000000002", token: null, server: "GBT" },
+    { id: 3, username: "HRUSER", name: "HR", password: md5("hr123"), cpassword: "", type: 2, status: 1, mobile: "9000000003", token: null, server: "GBT" },
+    { id: 4, username: "MANAGER", name: "Manager", password: md5("mgr123"), cpassword: "", type: 3, status: 1, mobile: "9000000004", token: null, server: "GBT" },
 ];
 const sentMessages = [];
 
@@ -35,6 +37,8 @@ const fakeDb = {
             return users.filter((u) => String(u.id) === String(p[0]) && u.token && u.token === p[1] && (p[2] === undefined || u.username === p[2])).map((u) => ({ ...u }));
         }
         if (s.startsWith("SELECT id, type FROM user WHERE id = ?")) return users.filter((u) => String(u.id) === String(p[0]));
+        if (s.startsWith("SELECT id, username, type FROM user WHERE id = ?")) return users.filter((u) => String(u.id) === String(p[0]));
+        if (s.startsWith("SELECT type FROM user WHERE id = ?")) return users.filter((u) => String(u.id) === String(p[0]));
         if (s.startsWith("UPDATE user SET password = ?, cpassword = '' WHERE id = ?")) { const u = users.find((x) => x.id === p[1]); u.password = p[0]; u.cpassword = ""; return {}; }
         if (s.startsWith("UPDATE user SET password = ?, cpassword = '', token = '' WHERE id = ?")) { const u = users.find((x) => x.id === p[1]); u.password = p[0]; u.cpassword = ""; u.token = ""; return {}; }
         if (s.startsWith("UPDATE user SET token = ?")) { const u = users.find((x) => x.id === p[4]); u.token = p[0]; return {}; }
@@ -55,6 +59,7 @@ const fakeDb = {
         if (s.startsWith("INSERT IGNORE INTO chat_starred")) { stars.add(`${p[0]}:${p[1]}`); return {}; }
         if (s.startsWith("DELETE FROM chat_starred")) { stars.delete(`${p[0]}:${p[1]}`); return {}; }
         if (s.startsWith("SELECT id FROM chat_starred")) return stars.has(`${p[0]}:${p[1]}`) ? [{ id: 1 }] : [];
+        if (s.startsWith("UPDATE user SET") && s.includes("WHERE id = ?")) return { affectedRows: 1 };
         if (s.startsWith("INSERT")) return { insertId: 1 };
         if (s.includes("COUNT(")) return [{ count: 0, total: 0 }];
         return [];
@@ -77,7 +82,8 @@ process.chdir(API);
 require(path.join(API, "node_modules/dotenv")).config({ path: path.join(API, ".env") });
 process.env.CALLMEBOT_API_KEY = ""; process.env.WHATSAPP_API_KEY = "";
 const ENTRY = "bc21e6484530fc9d0313cb816b733396";
-const BASE = "http://127.0.0.1:2100";
+process.env.PORT = process.env.TEST_PORT || "2199"; // never clash with a running API on 2100
+const BASE = `http://127.0.0.1:${process.env.PORT}`;
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra = "") => { cond ? pass++ : fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${name}${extra && !cond ? "  -> " + extra : ""}`); };
@@ -238,6 +244,39 @@ const lastOtp = () => { const m = sentMessages.join(" ").match(/(\d{6})\. Valid/
     check("other member gets live edit", live.some((e) => e.ev === "chat_message_edited" && e.data.message_id === 100 && e.data.message === "edited by staff"));
     check("other member gets live pin", live.some((e) => e.ev === "chat_message_pinned" && e.data.message_id === 101 && e.data.is_pinned === true));
     adminSock.close();
+
+    // --- Role hierarchy: Admin → HR/Manager/User, HR → Manager/User, Manager → User
+    const loginAs = async (u, pw) => { const x = await post("/login", { server: "GBT", username: u, password: pw }); return { id: String(x.body.id), token: x.body.token, username: u }; };
+    const actors = { Admin: adminH2, HR: await loginAs("HRUSER", "hr123"), Manager: await loginAs("MANAGER", "mgr123"), User: staffH };
+    const may = { Admin: [2, 3, 4], HR: [3, 4], Manager: [4], User: [] };
+    let n = 0;
+    for (const [actor, h] of Object.entries(actors)) {
+        for (const t of [1, 2, 3, 4]) {
+            r = await post("/createUser", { name: "T", username: `T${actor}${t}${n++}`, password: "secret12", mobile: "9111111111", type: t }, h);
+            const allowed = may[actor].includes(t);
+            check(`${actor} ${allowed ? "can" : "cannot"} create type ${t}`, allowed ? r.body.error === "False" : r.status === 403, `${r.status} ${JSON.stringify(r.body)}`);
+        }
+    }
+    r = await post("/editUser", { id: 4, name: "Mgr renamed" }, actors.HR);
+    check("HR can edit a Manager", r.body.error === "False", JSON.stringify(r.body));
+    r = await post("/editUser", { id: 3, name: "x" }, actors.Manager);
+    check("Manager cannot edit HR", r.status === 403);
+    r = await post("/editUser", { id: 2, name: "Staff renamed" }, actors.Manager);
+    check("Manager can edit a User", r.body.error === "False", JSON.stringify(r.body));
+    r = await post("/editUser", { id: 1, name: "x" }, actors.HR);
+    check("HR cannot edit Admin", r.status === 403);
+    r = await post("/editUser", { id: 2, name: "My new name" }, staffH);
+    check("User can edit own profile", r.body.error === "False", JSON.stringify(r.body));
+    r = await post("/editUser", { id: 2, status: 0 }, staffH);
+    check("User cannot deactivate self", r.body.error === "True");
+    r = await post("/editUser", { id: 1, name: "x" }, staffH);
+    check("User cannot edit others", r.status === 403);
+    r = await post("/getUserSalary", { user_id: 3 }, actors.Manager);
+    check("Manager cannot see HR salary", r.status === 403);
+    r = await post("/getUserSalary", { user_id: 2 }, actors.HR);
+    check("HR can see a User's salary", r.status !== 403, String(r.status));
+    r = await post("/toggleUserStatus", { id: 4 }, actors.Manager);
+    check("Manager cannot deactivate another Manager", r.status === 403);
 
     // --- Rate limit
     let last;

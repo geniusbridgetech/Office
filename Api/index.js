@@ -259,7 +259,7 @@ io.on("connection", (socket) => {
 // Export io globally so other routes / controllers can emit socket events
 global.io = io;
 
-fastify.listen({ port: 2100, host: "0.0.0.0" }, (err, address) => {
+fastify.listen({ port: Number(process.env.PORT) || 2100, host: "0.0.0.0" }, (err, address) => {
     if (err) {
         console.error(err);
         process.exit(1);

@@ -9,13 +9,16 @@ import UserSalaryModal from './UserSalaryModal';
 import UserLinkedAccountsModal from './UserLinkedAccountsModal';
 import UserStatsCards from './UserStatsCards';
 import UserRow from './UserRow';
+import { ROLES, manageableTypes, roleLabel, getCurrentUserType } from '../../Utils/roles';
 
 export default function Users() {
   const toast = useToast();
 
-  const currentUserType = parseInt(localStorage.getItem('userType') || '1', 10);
-  const canEditUsers = currentUserType === 1 || currentUserType === 3;
-  const canCreateUsers = currentUserType === 1 || currentUserType === 2 || currentUserType === 3;
+  const currentUserType = getCurrentUserType();
+  // Admin → HR/Manager/User, HR → Manager/User, Manager → User (see Utils/roles.js)
+  const visibleTypes = manageableTypes(currentUserType);
+  const canEditUsers = visibleTypes.length > 0;
+  const canCreateUsers = visibleTypes.length > 0;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
@@ -214,17 +217,10 @@ export default function Users() {
     }
   };
 
-  // Filter visible users based on logged-in role
-  // Manager (Type 3) can ONLY see User (Type 4) and Candidate (Type 5)
-  // Admin (Type 1) sees HR (2), Manager (3), User (4), Candidate (5)
-  const managedUsers = usersList.filter(u => {
-    if (parseInt(u.status) === 2) return false;
-    const uType = parseInt(u.type);
-    if (currentUserType === 3) {
-      return uType === 4 || uType === 5 || (!u.type && ![1, 2, 3].includes(uType));
-    }
-    return uType !== 1;
-  });
+  // Show only the roles this user manages (the server applies the same rule)
+  const managedUsers = usersList.filter(u =>
+    parseInt(u.status) !== 2 && visibleTypes.includes(parseInt(u.type))
+  );
 
   // Filtering Logic
   const filteredUsers = managedUsers.filter(u => {
@@ -259,9 +255,7 @@ export default function Users() {
               </span>
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {currentUserType === 3
-                ? 'Manage Candidate and User accounts'
-                : 'Manage office accounts: HR, Manager, User, Candidate.'}
+              {`Manage office accounts: ${visibleTypes.map(roleLabel).join(', ')}.`}
             </p>
           </div>
         </div>
@@ -306,17 +300,10 @@ export default function Users() {
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {(currentUserType === 3 ? [
+          {[
             { id: 'ALL', label: 'All Users' },
-            { id: '4', label: '👤 User (4)' },
-            { id: '5', label: '🎓 Candidate (5)' }
-          ] : [
-            { id: 'ALL', label: 'All Users' },
-            { id: '2', label: '💼 HR (2)' },
-            { id: '3', label: '👔 Manager (3)' },
-            { id: '4', label: '👤 User (4)' },
-            { id: '5', label: '🎓 Candidate (5)' }
-          ]).map((role) => (
+            ...visibleTypes.map((t) => ({ id: String(t), label: `${ROLES[t].icon} ${ROLES[t].label} (${t})` }))
+          ].map((role) => (
             <button
               key={role.id}
               onClick={() => setRoleFilter(role.id)}
