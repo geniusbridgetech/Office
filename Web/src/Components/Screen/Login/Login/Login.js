@@ -142,33 +142,10 @@ export default function Login() {
         playError(0.8, activeServer);
         return false;
       } else {
-        // Standalone fallback: validate non-empty credentials
-        if (authPayload.username && authPayload.password) {
-          const mockUser = {
-            id: '101',
-            username: authPayload.username,
-            server: activeServer,
-            type: 4,
-            token: 'jwt_mock_token_' + Date.now(),
-            message: 'Login Successful',
-            userdata: {
-              name: authPayload.username,
-              balance: 100000,
-              intraday_sq: 1,
-              nse_cash: 1
-            }
-          };
-          saveLoginData(mockUser);
-          toast.success('Welcome back, ' + authPayload.username + '!');
-          playLogin(0.8, activeServer);
-          window.dispatchEvent(new Event('auth_state_changed'));
-          navigate('/');
-          return true;
-        } else {
-          toast.error('Username and password are required.');
-          playError(0.8, activeServer);
-          return false;
-        }
+        // Never log in without a real server response
+        toast.error('Cannot reach the server. Please check your connection and try again.');
+        playError(0.8, activeServer);
+        return false;
       }
     } catch (err) {
       toast.error('Authentication Error: ' + (err?.message || 'Server Unreachable'));

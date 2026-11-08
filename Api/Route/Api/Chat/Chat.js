@@ -449,8 +449,8 @@ const SendChatMessage = async (req, reply) => {
             global.io.to(`conversation_${conversation_id}`).emit("chat_new_message", newMessage);
 
             if (conversation.type === 'broadcast') {
-                global.io.emit("chat_broadcast_message", newMessage);
-                global.io.emit("office_notification", {
+                global.io.to("broadcast_channel").emit("chat_broadcast_message", newMessage);
+                global.io.to("broadcast_channel").emit("office_notification", {
                     title: `📢 Broadcast: ${conversation.title || 'Announcement'}`,
                     message: `${user.name}: ${message || 'New broadcast message posted'}`,
                     type: priority === 'urgent' ? 'error' : (priority === 'important' ? 'warning' : 'info'),
@@ -749,9 +749,9 @@ const CreateBroadcastMessage = async (req, reply) => {
 
         // Emit real-time broadcasts
         if (global.io) {
-            global.io.emit("chat_broadcast_message", broadcastPayload);
+            global.io.to("broadcast_channel").emit("chat_broadcast_message", broadcastPayload);
             global.io.to(`conversation_${convId}`).emit("chat_new_message", broadcastPayload);
-            global.io.emit("office_notification", {
+            global.io.to("broadcast_channel").emit("office_notification", {
                 title: `📢 ${title}`,
                 message: `${user.name}: ${message}`,
                 type: priority === 'urgent' ? 'error' : (priority === 'important' ? 'warning' : 'info'),

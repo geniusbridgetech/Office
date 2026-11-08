@@ -8,9 +8,14 @@ const path = require("path");
 const { Server } = require("socket.io");
 const { excuteQuery } = require("./Database/db");
 
+const { isAllowedOrigin } = require("./Utils/Origins");
+
 fastify.register(cors, {
-    origin: true
+    origin: (origin, cb) => cb(null, isAllowedOrigin(origin))
 });
+
+// Rate limiting is opt-in per route (login / OTP / public endpoints)
+fastify.register(require("@fastify/rate-limit"), { global: false });
 
 fastify.register(require('@fastify/multipart'), {
     limits: {
@@ -64,8 +69,12 @@ fastify.addHook("onResponse", async (request, reply) => {
             try {
                 // Sanitize passwords from logs
                 const sanitizedBody = JSON.parse(JSON.stringify(request.body));
-                if (sanitizedBody?.data?.password) sanitizedBody.data.password = "******";
-                if (sanitizedBody?.password) sanitizedBody.password = "******";
+                for (const obj of [sanitizedBody, sanitizedBody?.data]) {
+                    if (!obj || typeof obj !== "object") continue;
+                    for (const k of ["password", "cpassword", "otp", "resetToken", "token"]) {
+                        if (obj[k] !== undefined) obj[k] = "******";
+                    }
+                }
                 payloadStr = JSON.stringify(sanitizedBody).substring(0, 1500);
             } catch (e) {
                 payloadStr = String(request.body).substring(0, 500);
@@ -98,7 +107,7 @@ fastify.addHook("onResponse", async (request, reply) => {
             ]
         ).then((res) => {
             if (global.io && res?.insertId) {
-                global.io.emit("system_log_live", {
+                global.io.to("admin").emit("system_log_live", {
                     id: res.insertId,
                     user_id: userId,
                     username: username,
@@ -123,74 +132,99 @@ fastify.addHook("onResponse", async (request, reply) => {
 });
 
 // Initialize Socket.io attached to Fastify server
+const { authenticate } = require("./Middleware/Token");
+
 const io = new Server(fastify.server, {
     cors: {
-        origin: "*",
+        origin: (origin, cb) => cb(null, isAllowedOrigin(origin)),
         methods: ["GET", "POST"]
     },
     transports: ["websocket", "polling"]
 });
 
+const ROLE_ROOMS = { 1: "admin", 2: "super", 3: "master", 5: "broker", 6: "subbroker" };
+
+const canJoinConversation = async (userId, conversationId) => {
+    const rows = await excuteQuery(
+        `SELECT c.type, p.user_id FROM chat_conversations c
+         LEFT JOIN chat_participants p ON p.conversation_id = c.id AND p.user_id = ?
+         WHERE c.id = ? LIMIT 1`,
+        [userId, parseInt(conversationId)]
+    ).catch(() => []);
+    return !!rows?.length && (rows[0].type === "broadcast" || rows[0].user_id != null);
+};
+
 io.on("connection", (socket) => {
-    console.log(`[Socket.io] Client connected: ${socket.id}`);
-
-    // Join room based on user role or username
-    socket.on("active", (data) => {
+    // Sockets do nothing until they authenticate with a valid login token via "active"
+    socket.on("active", async (data) => {
         if (!data) return;
-        const { id, type, username, server } = data;
-        console.log(`[Socket.io] Active user: ${username} (ID: ${id}, Type: ${type}, Server: ${server})`);
+        try {
+            const user = await authenticate({ id: data.id, token: data.token });
+            if (!user || Number(user.status) !== 1) {
+                socket.emit("auth_error", { message: "Invalid session", logout: 1 });
+                return;
+            }
+            socket.data.user = { id: user.id, username: user.username, name: user.name, type: Number(user.type) };
 
-        if (type === 1) socket.join("admin");
-        if (type === 2) socket.join("super");
-        if (type === 3) socket.join("master");
-        if (type === 5) socket.join("broker");
-        if (type === 6) socket.join("subbroker");
-        if (username) socket.join(`user_${username}`);
-        if (id) socket.join(`user_id_${id}`);
-        // Join universal broadcast room
-        socket.join("broadcast_channel");
+            // Rooms are based on the role stored in the DB, not what the client claims
+            const room = ROLE_ROOMS[socket.data.user.type];
+            if (room) socket.join(room);
+            socket.join(`user_${user.username}`);
+            socket.join(`user_id_${user.id}`);
+            socket.join("broadcast_channel");
+        } catch (e) {
+            console.error("[Socket.io] active auth error:", e.message);
+        }
     });
 
-    // Real-time client touch/system log push over socket
+    const authed = () => socket.data.user;
+
+    // Real-time client touch/system log push over socket (identity comes from the session)
     socket.on("system_log_push", async (logData) => {
-        if (!logData) return;
+        const user = authed();
+        if (!user || !logData) return;
         try {
             const res = await excuteQuery(
                 `INSERT INTO system_logs 
                 (user_id, username, user_type, log_type, action, target, status, status_code, execution_time_ms, ip_address, device, payload, response_data)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
-                    logData.user_id || null,
-                    logData.username || "Guest",
-                    logData.user_type || 1,
-                    (logData.log_type || "TOUCH").toUpperCase(),
-                    logData.action || "TOUCH_INTERACTION",
-                    logData.target || "",
-                    logData.status || "SUCCESS",
+                    user.id,
+                    user.username,
+                    user.type,
+                    String(logData.log_type || "TOUCH").toUpperCase().substring(0, 50),
+                    String(logData.action || "TOUCH_INTERACTION").substring(0, 250),
+                    String(logData.target || "").substring(0, 500),
+                    String(logData.status || "SUCCESS").substring(0, 20),
                     logData.status_code || null,
                     logData.execution_time_ms || 0,
-                    logData.ip_address || "127.0.0.1",
-                    logData.device || "Browser Client",
-                    typeof logData.payload === "object" ? JSON.stringify(logData.payload) : (logData.payload || null),
-                    typeof logData.response_data === "object" ? JSON.stringify(logData.response_data) : (logData.response_data || null)
+                    socket.handshake.address || null,
+                    String(logData.device || "Browser Client").substring(0, 250),
+                    (typeof logData.payload === "object" ? JSON.stringify(logData.payload) : String(logData.payload || "")).substring(0, 1500) || null,
+                    (typeof logData.response_data === "object" ? JSON.stringify(logData.response_data) : String(logData.response_data || "")).substring(0, 1500) || null
                 ]
             );
 
-            const inserted = {
+            io.to("admin").emit("system_log_live", {
                 ...logData,
+                user_id: user.id,
+                username: user.username,
+                user_type: user.type,
                 id: res?.insertId,
                 date_created: new Date().toISOString()
-            };
-            io.emit("system_log_live", inserted);
+            });
         } catch (e) {
             console.error("system_log_push socket error:", e);
         }
     });
 
     // --- GBTConnect Real-time Socket Event Handlers ---
-    socket.on("chat_join_room", (data) => {
-        if (!data || !data.conversation_id) return;
-        socket.join(`conversation_${data.conversation_id}`);
+    socket.on("chat_join_room", async (data) => {
+        const user = authed();
+        if (!user || !data || !data.conversation_id) return;
+        if (await canJoinConversation(user.id, data.conversation_id)) {
+            socket.join(`conversation_${data.conversation_id}`);
+        }
     });
 
     socket.on("chat_leave_room", (data) => {
@@ -199,24 +233,26 @@ io.on("connection", (socket) => {
     });
 
     socket.on("chat_typing", (data) => {
-        if (!data || !data.conversation_id) return;
-        socket.to(`conversation_${data.conversation_id}`).emit("chat_user_typing", {
+        const user = authed();
+        if (!user || !data || !data.conversation_id) return;
+        const room = `conversation_${data.conversation_id}`;
+        if (!socket.rooms.has(room)) return;
+        socket.to(room).emit("chat_user_typing", {
             conversation_id: data.conversation_id,
-            username: data.username,
-            name: data.name
+            username: user.username,
+            name: user.name
         });
     });
 
     socket.on("chat_stop_typing", (data) => {
-        if (!data || !data.conversation_id) return;
-        socket.to(`conversation_${data.conversation_id}`).emit("chat_user_stop_typing", {
+        const user = authed();
+        if (!user || !data || !data.conversation_id) return;
+        const room = `conversation_${data.conversation_id}`;
+        if (!socket.rooms.has(room)) return;
+        socket.to(room).emit("chat_user_stop_typing", {
             conversation_id: data.conversation_id,
-            username: data.username
+            username: user.username
         });
-    });
-
-    socket.on("disconnect", (reason) => {
-        console.log(`[Socket.io] Client disconnected: ${socket.id} (${reason})`);
     });
 });
 

@@ -55,13 +55,12 @@ Your security OTP code is: *${otp}*
 Valid for 10 minutes.`;
     }
 
-    console.log(`\n======================================================`);
-    console.log(`📱 [WhatsApp OTP Dispatch]`);
-    console.log(`   To: +${cleanMobile}`);
-    console.log(`   User: ${username || 'N/A'}`);
-    console.log(`   OTP: [ ${otp} ]`);
-    console.log(`   Type: ${type.toUpperCase()}`);
-    console.log(`======================================================\n`);
+    // Never log OTP codes in production; set DEBUG_OTP=true in .env only on a local dev machine
+    if (process.env.DEBUG_OTP === 'true') {
+        console.log(`[WhatsApp OTP Dispatch] To: +${cleanMobile} User: ${username || 'N/A'} OTP: ${otp} Type: ${type.toUpperCase()}`);
+    } else {
+        console.log(`[WhatsApp OTP Dispatch] To: +${cleanMobile} Type: ${type.toUpperCase()}`);
+    }
 
     // Provider 1: CallMeBot Free WhatsApp API (https://www.callmebot.com/blog/free-api-whatsapp-messages/)
     const callMeBotApiKey = process.env.CALLMEBOT_API_KEY || process.env.WHATSAPP_API_KEY;

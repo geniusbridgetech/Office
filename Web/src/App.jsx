@@ -42,13 +42,10 @@ export default function App() {
   useEffect(() => {
     if (!socket) return;
 
-    const id = localStorage.getItem("id");
-    const username = localStorage.getItem("username");
-    const server = localStorage.getItem("server");
-    const userType = Number(localStorage.getItem("userType") || 8);
-
     const sendActivePayload = () => {
-      if (!id) return;
+      const id = localStorage.getItem("id");
+      const token = localStorage.getItem("token");
+      if (!id || !token || localStorage.getItem("IsLoggedIn") !== "1") return;
       let userLoc = {};
       try {
         userLoc = JSON.parse(localStorage.getItem("user_location") || "{}");
@@ -56,9 +53,9 @@ export default function App() {
 
       socket.emit("active", {
         id,
-        type: userType,
-        username,
-        server,
+        token,
+        username: localStorage.getItem("username"),
+        server: localStorage.getItem("server"),
         latitude: userLoc.latitude || 0,
         longitude: userLoc.longitude || 0,
       });
@@ -84,8 +81,10 @@ export default function App() {
     socket.on("connect", onConnect);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("user_location_updated", sendActivePayload);
+    window.addEventListener("auth_state_changed", sendActivePayload);
 
     return () => {
+      window.removeEventListener("auth_state_changed", sendActivePayload);
       socket.off("connect", onConnect);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("user_location_updated", sendActivePayload);

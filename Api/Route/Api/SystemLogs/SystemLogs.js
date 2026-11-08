@@ -180,7 +180,7 @@ const storeSystemLog = async (req, reply) => {
 
         // Real-time broadcast to connected clients via Socket.io
         if (global.io) {
-            global.io.emit("system_log_live", newLog);
+            global.io.to("admin").emit("system_log_live", newLog);
         }
 
         return reply.status(200).send({
@@ -213,7 +213,7 @@ const clearSystemLogs = async (req, reply) => {
         await excuteQuery("TRUNCATE TABLE system_logs");
 
         if (global.io) {
-            global.io.emit("system_logs_cleared", { timestamp: new Date() });
+            global.io.to("admin").emit("system_logs_cleared", { timestamp: new Date() });
         }
 
         return reply.status(200).send({
