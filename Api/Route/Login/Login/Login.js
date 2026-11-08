@@ -1,26 +1,39 @@
 const { excuteQuery } = require('../../../Database/db'); // Note: double check spelling of 'excuteQuery' vs 'executeQuery'
 const jwt = require('jsonwebtoken');
-const md5 = require('md5');
+const { verifyPassword, hashPassword, publicUser } = require('../../../Utils/Security');
 require('dotenv').config();
+
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '30d';
+
+/** Reuse the stored token only if it is still a valid, expiring JWT (keeps other devices logged in). */
+const reusableToken = (token) => {
+    if (!token) return null;
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_KEY);
+        return decoded && decoded.exp ? token : null;
+    } catch (e) {
+        return null;
+    }
+};
 
 // ---------------- LOGIN ----------------
 const Login = async (req, reply) => {
     try {
-        const { server, username, password } = req.body.data;
-        const newPass = md5(password);
-        let users = [];
+        const { username, password } = req.body?.data || {};
+        if (!username || !password) {
+            return reply.code(400).send({ error: "True", message: "Username and password are required" });
+        }
 
-
-        users = await excuteQuery(
-            'SELECT * FROM user WHERE username = ? AND password = ? LIMIT 1',
-            [username, newPass]
+        const users = await excuteQuery(
+            'SELECT * FROM user WHERE username = ? LIMIT 1',
+            [username]
         );
 
-        // Now 'users' is successfully in scope here
-        if (!users || !users.length) {
-            return reply.code(404).send({
+        const check = users?.length ? await verifyPassword(password, users[0].password) : { ok: false };
+        if (!check.ok) {
+            return reply.code(401).send({
                 error: "True",
-                message: "User not found"
+                message: "Invalid username or password"
             });
         }
 
@@ -40,10 +53,17 @@ const Login = async (req, reply) => {
             });
         }
 
-        // ✅ Generate token
-        let token = user.token ? user.token : jwt.sign(
-            { userId: user.id, role: user.type, id: user.id, date_created: user.date_created },
-            process.env.JWT_KEY
+        // Upgrade legacy MD5 hash to bcrypt and wipe any stored plain-text copy
+        if (check.needsRehash || user.cpassword) {
+            const newHash = check.needsRehash ? await hashPassword(password) : user.password;
+            await excuteQuery("UPDATE user SET password = ?, cpassword = '' WHERE id = ?", [newHash, user.id]);
+        }
+
+        // ✅ Generate token (expiring)
+        const token = reusableToken(user.token) || jwt.sign(
+            { userId: user.id, role: user.type, id: user.id },
+            process.env.JWT_KEY,
+            { expiresIn: JWT_EXPIRES_IN }
         );
 
         // 🔥 Reuse existing finalizeLogin
@@ -82,11 +102,10 @@ const finalizeLogin = async (req, reply, token, user) => {
             id: user.id,
             username: user.username,
             mobile: user.mobile,
-            password: user.cpassword,
             token,
             type: user.type,
             deviceid: deviceid,
-            userdata: user,
+            userdata: publicUser(user),
         });
 
     } catch (err) {

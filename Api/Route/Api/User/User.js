@@ -1,4 +1,4 @@
-const md5 = require("md5");
+const { hashPassword } = require("../../../Utils/Security");
 const { excuteQuery } = require("../../../Database/db");
 const SalaryApi = require("../Salary/Salary");
 const AttendanceApi = require("../Attendance/Attendance");
@@ -82,7 +82,7 @@ const GetUsers = async (req, reply) => {
                 COALESCE(doc.offer_letter, '') AS offer_letter, 
                 COALESCE(doc.other_certificate, '') AS other_certificate,
                 COALESCE(doc.is_verified, 0) AS is_verified, 
-                u.type, u.status, u.cpassword, u.department,
+                u.type, u.status, u.department,
                 u.date_created, u.date_updated, u.last_login_date,
                 u.esi_number, u.bank_account, u.bank_ifsc, u.linked_accounts
             FROM user u
@@ -238,8 +238,7 @@ const CreateUser = async (req, reply) => {
             });
         }
 
-        const encryptedPass = md5(password);
-        const clearPass = String(password);
+        const encryptedPass = await hashPassword(password);
 
         // Map department based on role type
         let deptName = 'Staff / User';
@@ -255,7 +254,7 @@ const CreateUser = async (req, reply) => {
                 mobile = ?,
                 email = ?,
                 password = ?,
-                cpassword = ?,
+                cpassword = '',
                 type = ?,
                 status = ?,
                 department = ?,
@@ -269,7 +268,6 @@ const CreateUser = async (req, reply) => {
             cleanMobile,
             cleanEmail,
             encryptedPass,
-            clearPass,
             userType,
             userStatus,
             deptName,
@@ -290,7 +288,6 @@ const CreateUser = async (req, reply) => {
                 type: userType,
                 status: userStatus,
                 department: deptName,
-                cpassword: clearPass,
                 linked_accounts: linkedAccountsStr,
                 date_created: new Date().toISOString()
             }
@@ -420,9 +417,10 @@ const EditUser = async (req, reply) => {
         if (password && String(password).trim() !== '') {
             const passStr = String(password).trim();
             updateFields.push("password = ?");
-            params.push(md5(passStr));
-            updateFields.push("cpassword = ?");
-            params.push(passStr);
+            params.push(await hashPassword(passStr));
+            updateFields.push("cpassword = ''");
+            // Changing the password logs the user out everywhere
+            updateFields.push("token = ''");
         }
 
         if (linked_accounts !== undefined) {

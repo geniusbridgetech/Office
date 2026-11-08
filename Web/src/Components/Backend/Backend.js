@@ -1,3 +1,16 @@
+// Parse every API response; if the server says the session is invalid/expired, log out locally.
+const handleResponse = async (response) => {
+  const data = await response.json();
+  if (data && (data.logout === 1 || data.logout === "1") && localStorage.getItem("IsLoggedIn") === "1") {
+    const keep = { server: localStorage.getItem("server") };
+    localStorage.clear();
+    if (keep.server) localStorage.setItem("server", keep.server);
+    localStorage.setItem("IsLoggedIn", "0");
+    window.dispatchEvent(new Event("auth_state_changed"));
+  }
+  return data;
+};
+
 export default class Backend {
   async init() {
     try {
@@ -63,7 +76,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   signup_send_otp(data) {
@@ -77,7 +90,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   signup_register(data) {
@@ -91,7 +104,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   cpassword_send_otp(data) {
@@ -105,7 +118,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   cpassword_verify_otp(data) {
@@ -119,7 +132,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   cpassword_update(data) {
@@ -133,7 +146,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   home(data) {
@@ -150,7 +163,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   // ---------------- USER MANAGEMENT APIS ----------------
@@ -169,7 +182,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   createUser(data) {
@@ -187,7 +200,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   editUser(data) {
@@ -205,7 +218,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   toggleUserStatus(data) {
@@ -223,7 +236,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   deleteUser(data) {
@@ -240,7 +253,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   updateUserVerification(data) {
@@ -257,7 +270,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   getUserDocumentLogs(data) {
@@ -274,7 +287,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   getUserSalary(data) {
@@ -291,7 +304,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   saveUserSalary(data) {
@@ -308,7 +321,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   getUserAttendance(data) {
@@ -325,7 +338,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   saveUserAttendance(data) {
@@ -342,7 +355,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   getAttendance(data) {
@@ -371,7 +384,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   deleteAttendanceRecord(data) {
@@ -388,7 +401,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   parsePunchPdf(data) {
@@ -405,7 +418,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   recalculateAttendance(data = {}) {
@@ -422,7 +435,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   getAttendanceStats(data = {}) {
@@ -439,7 +452,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   // ---------------- SALES APIS ----------------
@@ -457,7 +470,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   createSale(data) {
@@ -474,7 +487,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   editSale(data) {
@@ -491,7 +504,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   deleteSale(data) {
@@ -508,7 +521,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   // Backward-compatible Lead aliases
@@ -543,7 +556,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   createCandidate(data) {
@@ -560,7 +573,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   addCandidate(data) {
@@ -581,7 +594,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   updateCandidate(data) {
@@ -602,7 +615,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   // ---------------- RESUME MARKETING APIS ----------------
@@ -620,7 +633,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   createMarketingEntry(data) {
@@ -637,7 +650,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   marketResume(data) {
@@ -658,7 +671,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   updateMarketingEntry(data) {
@@ -679,7 +692,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   // ---------------- GBTCONNECT CHAT APIS ----------------
@@ -703,7 +716,7 @@ export default class Backend {
           currentUserType: localStorage.getItem("userType") || 4,
         },
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   getChatMessages(data = {}) {
@@ -726,7 +739,7 @@ export default class Backend {
           currentUserType: localStorage.getItem("userType") || 4,
         },
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   sendChatMessage(data = {}) {
@@ -749,7 +762,7 @@ export default class Backend {
           currentUserType: localStorage.getItem("userType") || 4,
         },
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   createDirectChat(data = {}) {
@@ -772,7 +785,7 @@ export default class Backend {
           currentUserType: localStorage.getItem("userType") || 4,
         },
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   createGroupChat(data = {}) {
@@ -795,7 +808,7 @@ export default class Backend {
           currentUserType: localStorage.getItem("userType") || 4,
         },
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   createBroadcastMessage(data = {}) {
@@ -818,7 +831,7 @@ export default class Backend {
           currentUserType: localStorage.getItem("userType") || 4,
         },
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   getChatUsers(data = {}) {
@@ -839,7 +852,7 @@ export default class Backend {
           currentUsername: localStorage.getItem("username"),
         },
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   uploadChatAttachment(data) {
@@ -854,7 +867,7 @@ export default class Backend {
         },
         body: data,
       })
-        .then((response) => response.json())
+        .then(handleResponse)
         .catch((err) => ({ success: false, message: err.message }));
     }
     return fetch(this.api_link + "/uploadChatAttachment", {
@@ -871,7 +884,7 @@ export default class Backend {
         data: data,
       }),
     })
-      .then((response) => response.json())
+      .then(handleResponse)
       .catch((err) => ({ success: false, message: err.message }));
   }
 
@@ -893,7 +906,7 @@ export default class Backend {
           currentUsername: localStorage.getItem("username"),
         },
       }),
-    }).then((response) => response.json());
+    }).then(handleResponse);
   }
 
   deleteChatMessage(data = {}) {
@@ -914,7 +927,7 @@ export default class Backend {
           currentUsername: localStorage.getItem("username"),
         },
       }),
-    }).then((response) => response.json()).catch((err) => ({ success: false, message: err.message }));
+    }).then(handleResponse).catch((err) => ({ success: false, message: err.message }));
   }
 
   editChatMessage(data = {}) {
@@ -935,7 +948,7 @@ export default class Backend {
           currentUsername: localStorage.getItem("username"),
         },
       }),
-    }).then((response) => response.json()).catch((err) => ({ success: false, message: err.message }));
+    }).then(handleResponse).catch((err) => ({ success: false, message: err.message }));
   }
 
   pinChatMessage(data = {}) {
@@ -956,7 +969,7 @@ export default class Backend {
           currentUsername: localStorage.getItem("username"),
         },
       }),
-    }).then((response) => response.json()).catch((err) => ({ success: false, message: err.message }));
+    }).then(handleResponse).catch((err) => ({ success: false, message: err.message }));
   }
 
   starChatMessage(data = {}) {
@@ -977,7 +990,7 @@ export default class Backend {
           currentUsername: localStorage.getItem("username"),
         },
       }),
-    }).then((response) => response.json()).catch((err) => ({ success: false, message: err.message }));
+    }).then(handleResponse).catch((err) => ({ success: false, message: err.message }));
   }
 
   // ---------------- SYSTEM LOGS & TELEMETRY APIS ----------------
@@ -996,7 +1009,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json()).catch((err) => ({ error: "True", message: err.message, data: [], total: 0 }));
+    }).then(handleResponse).catch((err) => ({ error: "True", message: err.message, data: [], total: 0 }));
   }
 
   storeSystemLog(data = {}) {
@@ -1019,7 +1032,7 @@ export default class Backend {
           user_type: localStorage.getItem("userType") || "1",
         },
       }),
-    }).then((response) => response.json()).catch((err) => ({ error: "True", message: err.message }));
+    }).then(handleResponse).catch((err) => ({ error: "True", message: err.message }));
   }
 
   clearSystemLogs(data = {}) {
@@ -1037,7 +1050,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json()).catch((err) => ({ error: "True", message: err.message }));
+    }).then(handleResponse).catch((err) => ({ error: "True", message: err.message }));
   }
 
   getSystemLogStats(data = {}) {
@@ -1055,7 +1068,7 @@ export default class Backend {
       body: JSON.stringify({
         data: data,
       }),
-    }).then((response) => response.json()).catch((err) => ({ error: "True", data: { totalLogs: 0 } }));
+    }).then(handleResponse).catch((err) => ({ error: "True", data: { totalLogs: 0 } }));
   }
 }
 

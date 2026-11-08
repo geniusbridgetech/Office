@@ -1,4 +1,4 @@
-const md5 = require("md5");
+const { hashPassword } = require("../../../Utils/Security");
 const { excuteQuery } = require("../../../Database/db");
 const {
     ensureAttendanceTable,
@@ -373,7 +373,7 @@ const ImportAttendanceSheet = async (req, reply) => {
                         const insertUserRes = await excuteQuery(
                             `INSERT INTO user (name, username, password, cpassword, email, type, status, department, date_created)
                              VALUES (?, ?, ?, ?, ?, 4, 1, 'Staff / User', NOW())`,
-                            [colName, newUsername, md5('123456'), '123456', `${newUsername.toLowerCase()}@geniusbridgetech.com`]
+                            [colName, newUsername, await hashPassword('123456'), '', `${newUsername.toLowerCase()}@geniusbridgetech.com`]
                         );
                         matchedUserId = insertUserRes.insertId;
                         userMap.set(cleanName, matchedUserId);
@@ -423,7 +423,7 @@ const ImportAttendanceSheet = async (req, reply) => {
                     const insertRes = await excuteQuery(
                         `INSERT INTO user (name, username, password, cpassword, email, type, status, department, date_created)
                          VALUES (?, ?, ?, ?, ?, 4, 1, 'Staff / User', NOW())`,
-                        [item.name, newUsername, md5('123456'), '123456', `${newUsername.toLowerCase()}@geniusbridgetech.com`]
+                        [item.name, newUsername, await hashPassword('123456'), '', `${newUsername.toLowerCase()}@geniusbridgetech.com`]
                     ).catch(() => null);
                     if (insertRes) {
                         targetUserId = insertRes.insertId;
