@@ -1,0 +1,27 @@
+# Dependencies & builds
+node_modules/
+dist/
+dist-ssr/
+dist-electron/
+*.local
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+Api/Database/constant.json
+
+# User uploads (private employee/chat files)
+Api/public/chat_uploads/
+Api/public/uploads/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+.idea/
+*.sw?
+Api/Notification/Notification.json

@@ -1,0 +1,242 @@
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { UserCog, X, Eye, EyeOff } from 'lucide-react';
+import { useToast } from '../../context/ToastContext';
+
+export default function EditUserModal({ isOpen, onClose, user, onEditUser, currentUserType }) {
+  const toast = useToast();
+
+  const effectiveUserType = currentUserType !== undefined ? Number(currentUserType) : Number(localStorage.getItem('userType') || 1);
+  const isManager = effectiveUserType === 3;
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formData, setFormData] = useState({
+    id: '',
+    name: '',
+    username: '',
+    email: '',
+    mobile: '',
+    userType: '4', // 1: Admin, 2: HR, 3: Manager, 4: User, 5: Candidate
+    status: 1,
+    password: '',
+  });
+
+  useEffect(() => {
+    if (user) {
+      setFormData({
+        id: user.id || '',
+        name: user.name || '',
+        username: user.username || '',
+        email: user.email || '',
+        mobile: user.mobile || '',
+        userType: String(user.type || 4),
+        status: user.status !== undefined ? user.status : 1,
+        password: '',
+      });
+    }
+  }, [user, isOpen]);
+
+  if (!isOpen || !user) return null;
+
+  const getRoleLabel = (type) => {
+    switch (parseInt(type)) {
+      case 1: return '🛡️ Admin (Type 1)';
+      case 2: return '💼 HR (Type 2)';
+      case 3: return '👔 Manager (Type 3)';
+      case 5: return '🎓 Candidate (Type 5)';
+      default: return '👤 User / Staff (Type 4)';
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!formData.name) {
+      toast.warning('Please enter Full Name');
+      return;
+    }
+
+    if (formData.password && formData.password.length < 4) {
+      toast.warning('New Password must be at least 4 characters long');
+      return;
+    }
+
+    const updatedData = {
+      id: user.id,
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      mobile: formData.mobile.trim(),
+      status: parseInt(formData.status),
+    };
+
+    if (formData.password && formData.password.trim() !== '') {
+      updatedData.password = formData.password.trim();
+    }
+
+    setIsSubmitting(true);
+    try {
+      const ok = await onEditUser(updatedData);
+      if (ok) {
+        onClose();
+      }
+    } catch (err) {
+      console.error('Error updating user:', err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in duration-150">
+      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+
+        {/* Modal Header */}
+        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-md shadow-purple-500/20">
+              <UserCog size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Edit User Account (@{user.username})
+              </h3>
+              <p className="text-[11px] text-slate-400">Update credentials, contact info & account status</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Modal Form */}
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1 text-xs">
+          
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Full Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Username (Immutable)
+              </label>
+              <input
+                type="text"
+                disabled
+                value={formData.username}
+                className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-500 font-mono font-bold cursor-not-allowed uppercase"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Phone / Mobile Number
+              </label>
+              <input
+                type="text"
+                value={formData.mobile}
+                onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Official Email
+              </label>
+              <input
+                type="email"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Role & Department (Immutable)
+              </label>
+              <div className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold flex items-center justify-between">
+                <span>{getRoleLabel(formData.userType)}</span>
+                <span className="text-[10px] text-slate-400 font-medium">Locked</span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Account Status
+              </label>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: parseInt(e.target.value) })}
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none font-semibold cursor-pointer"
+              >
+                <option value="1">🟢 Active Account</option>
+                <option value="0">🔴 Disabled / Suspended</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Change Password (Leave blank to keep current)
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Enter new password"
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                className="w-full px-3 py-2 pr-9 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+          </div>
+
+          {/* Form Actions */}
+          <div className="flex gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="flex-1 py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold shadow-md shadow-purple-500/25 transition-all cursor-pointer disabled:opacity-60"
+            >
+              {isSubmitting ? 'Saving Changes...' : 'Save User Details'}
+            </button>
+          </div>
+        </form>
+
+      </div>
+    </div>,
+    document.body
+  );
+}

@@ -1,0 +1,431 @@
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>Document</title>
+</head>
+<style>
+    * {
+        margin: 0;
+        padding: 0;
+    }
+
+    body {
+        width: 1000px;
+        font-family: Roboto,
+            sans-serif !important;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    p {
+        margin: 0;
+    }
+
+    P {
+        font-size: 12px;
+    }
+
+    .template-wrapper {
+        width: 100%;
+        padding: 10px;
+    }
+
+    .header {
+        background-color: #D9E0F0;
+        padding: 10px;
+        display: flex;
+        flex-direction:
+            column;
+        align-items: center;
+    }
+
+    .header p {
+        font-size: 14;
+        font-weight: 600;
+        color: rgb(60, 60, 60);
+    }
+
+    .heading {
+        margin: 10px 0;
+        border-bottom: 3px solid #46728D;
+    }
+
+    .heading p {
+        font-size: 14;
+        font-weight: 600;
+        color: #46728D;
+        margin-bottom: 5px;
+    }
+
+    .top-table-wrapper {
+        width: 100%;
+        display: flex;
+        gap:
+            10px;
+    }
+
+    .left-table-wrapper {
+        width: 50%;
+    }
+
+    .right-table-wrapper {
+        width: 50%;
+    }
+
+    table {
+        width: 100%;
+    }
+
+    td,
+    th {
+        border: 1px solid #dddddd;
+        text-align:
+            left;
+        padding: 4px;
+    }
+
+    tr:nth-child(even) {
+        background-color: #dddddd;
+    }
+
+    .carryPrimary {
+        color: #0368FF;
+    }
+
+    .total {
+        font-weight: bold;
+    }
+
+    .loss {
+        color: red;
+    }
+
+    .profit {
+        color: green;
+    }
+</style>
+
+<body>
+    <div class="template-wrapper">
+        <div class="header">
+            <p>{{username}} ({{name}})</p>
+            <p>General Summary From {{start}} To {{end}}</p>
+        </div>
+
+        {{#each summary as |item index|}}
+        <div class="heading">
+            <p>{{#checkIf script_type '!=' 0 '&&' script_type '==' "nse"}}NSE-FUTURE{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "mcx"}}MCX{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "mcx_options"}}MCX-OPTIONS{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "fo"}}NSE-OPTIONS{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "nse_cash"}}NSE-EQUITY{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "comex_future"}}COMEX{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "crypto_future"}}CRYPTO{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "forex_future"}}FOREX{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "sgx"}}SGX{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "us_stock"}}US-STOCK{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "index"}}OTHERS{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "dgcx"}}DGCX{{/checkIf}}
+                {{#checkIf script_type '!=' 0 '&&' script_type '==' "ncdex"}}NCDEX{{/checkIf}}
+                {{symbol}} {{dateFormat expiry_date "DD MMM YYYY"}}
+            </p>
+        </div>
+        <div class="top-table-wrapper">
+            <div class="left-table-wrapper">
+                <table>
+                    <tr>
+                        <th>Date</th>
+                        <th>B Qty</th>
+                        <th>Price</th>
+                        <th>B Vol.</th>
+                    </tr>
+                    {{#each buytrade as |item index|}}
+                    <tr>
+                        <td>
+                            {{#if item.opning}}
+                            OPENING
+                            {{else}}
+                            {{dateFormat item.date_created "DD MMM HH:mm:ss A"}}
+                            {{/if}}
+                        </td>
+                        <td>{{item.qty}}</td>
+                        <td>{{item.rate}}</td>
+                        <td>{{item.amount}}</td>
+                    </tr>
+                    {{/each}}
+
+
+                    <tr class="total">
+                        <td>Total</td>
+                        <td>{{buy_qty_total}}</td>
+                        <td>{{buy_rate_total}}</td>
+                        <td>{{buy_amount_total}}</td>
+                    </tr>
+                    {{#checkIf profit_loss '<' 0 '&&' profit_loss '<' 0}} <tr>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td>{{sell_amount_total}}</td>
+                        </tr>
+                        {{/checkIf}}
+                        {{#checkIf profit_loss '<' 0 '&&' profit_loss '<' 0}} <tr>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td>{{m2m}}</td>
+                            </tr>
+                            {{/checkIf}}
+                            {{#checkIf profit_loss '<' 0 '&&' profit_loss '<' 0}} <tr>
+                                <td></td>
+                                <td></td>
+                                <td>Br</td>
+                                <td>-{{brokerage}}</td>
+                                </tr>
+                                {{/checkIf}}
+                                {{#checkIf profit_loss '<' 0 '&&' profit_loss '<' 0}} <tr>
+                                    <td></td>
+                                    <td></td>
+                                    <td class="loss">(L)</td>
+                                    <td>{{profit_loss}}</td>
+                                    </tr>
+                                    {{/checkIf}}
+                </table>
+            </div>
+            <div class="right-table-wrapper">
+                <table>
+                    <tr>
+                        <th>Date</th>
+                        <th>S Qty</th>
+                        <th>Price</th>
+                        <th>S Vol.</th>
+                    </tr>
+                    {{#each selltrade as |item index|}}
+                    <tr>
+                        <td>
+                            {{#if item.opning}}
+                            OPENING
+                            {{else}}
+                            {{dateFormat item.date_created "DD MMM HH:mm:ss A"}}
+                            {{/if}}
+                        </td>
+                        <td>{{item.qty}}</td>
+                        <td>{{item.rate}}</td>
+                        <td>{{item.amount}}</td>
+                    </tr>
+                    {{/each}}
+
+                    <tr class="total">
+                        <td>Total</td>
+                        <td>{{sell_qty_total}}</td>
+                        <td>{{sell_rate_total}}</td>
+                        <td>{{sell_amount_total}}</td>
+                    </tr>
+
+                    {{#checkIf profit_loss '>' 0 '&&' profit_loss '>' 0}}
+                    <tr>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td>{{buy_amount_total}}</td>
+                    </tr>
+                    {{/checkIf}}
+                    {{#checkIf profit_loss '>' 0 '&&' profit_loss '>' 0}}
+                    <tr>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td>{{m2m}}</td>
+                    </tr>
+                    {{/checkIf}}
+                    {{#checkIf profit_loss '>' 0 '&&' profit_loss '>' 0}}
+                    <tr>
+                        <td></td>
+                        <td></td>
+                        <td>Br</td>
+                        <td>-{{brokerage}}</td>
+                    </tr>
+                    {{/checkIf}}
+                    {{#checkIf profit_loss '>' 0 '&&' profit_loss '>' 0}}
+                    <tr>
+                        <td></td>
+                        <td></td>
+                        <td class="profit">(P)</td>
+                        <td>{{profit_loss}}</td>
+                    </tr>
+                    {{/checkIf}}
+
+                </table>
+            </div>
+        </div>
+        {{/each}}
+
+        {{#checkIf summary '!=' 0 '&&' summary '!=' 0}}
+        <div class="middle-table-wrapper">
+            <div class="heading">
+                <p>Summary</p>
+            </div>
+            <table>
+                <tr>
+                    <th>Exchange</th>
+                    <th>Script</th>
+                    <th>Total</th>
+                    <th>Br</th>
+                    <th>Net</th>
+                </tr>
+
+                {{#each summary as |item index|}}
+                <tr>
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "nse"}} <td>NSE-FUTURE</td>
+                    {{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "mcx"}} <td>MCX-FUTURE</td>
+                    {{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "mcx_options"}} <td>MCX-OPTIONS</td>
+                    {{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "fo"}} <td>NSE-OPTIONS</td>
+                    {{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "nse_cash"}} <td>NSE-EQUITY</td>
+                    {{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "comex_future"}} <td>COMEX</td>
+                    {{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "crypto_future"}} <td>CRYPTO</td>
+                    {{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "forex_future"}} <td>FOREX</td>
+                    {{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "sgx"}} <td>SGX</td>{{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "us_stock"}} <td>US-STOCK</td>
+                    {{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "index"}} <td>OTHERS</td>{{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "dgcx"}} <td>DGCX</td>{{/checkIf}}
+                    {{#checkIf item.script_type '!=' 0 '&&' item.script_type '==' "ncdex"}} <td>NCDEX</td>{{/checkIf}}
+                    <td>{{item.symbol}} {{dateFormat item.expiry_date "DD MMM YYYY"}} </td>
+                    <td>{{item.m2m}}</td>
+                    <td>-{{item.brokerage}}</td>
+                    <td>{{item.profit_loss}}</td>
+                </tr>
+                {{/each}}
+
+                <tr>
+                    <td>Total</td>
+                    <td></td>
+                    <td>{{m2m}}</td>
+                    <td>-{{brokerage_user_amt}}</td>
+                    <td>{{profit_loss}}</td>
+                </tr>
+            </table>
+        </div>
+        {{/checkIf}}
+        {{#checkIf carry '!=' 0 '&&' carry '!=' 0}}
+        <div class="middle-table-wrapper">
+            <div class="heading">
+                <p>Carry Forward</p>
+            </div>
+            <table>
+                <tr>
+                    <th>Exchange</th>
+                    <th>Script</th>
+                    <th>Type</th>
+                    <th>Quantity</th>
+                    <th>Price</th>
+                </tr>
+                {{#each carry as |item index|}}
+                <tr class="carryPrimary">
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "nse"}} <td>NSE-FUTURE</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "mcx"}} <td>MCX-FUTURE</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "mcx_options"}} <td>MCX-OPTIONS</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "fo"}} <td>NSE-OPTIONS</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "nse_cash"}} <td>NSE-EQUITY</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "comex_future"}} <td>COMEX</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "crypto_future"}} <td>CRYPTO</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "forex_future"}} <td>FOREX</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "sgx"}} <td>SGX</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "us_stock"}} <td>US-STOCK</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "index"}} <td>OTHERS</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "dgcx"}} <td>DGCX</td>{{/checkIf}}
+                    {{#checkIf item.type '!=' 0 '&&' item.type '==' "ncdex"}} <td>NCDEX</td>{{/checkIf}}
+                    <td>{{item.symbol}} {{dateFormat item.expiry_date "DD MMM YYYY"}} </td>
+                    {{#checkIf item.buy_sell '==' 0 '&&' item.buy_sell '==' "0"}} <td>BUY</td>{{/checkIf}}
+                    {{#checkIf item.buy_sell '==' 1 '&&' item.buy_sell '==' "1"}} <td>SELL</td>{{/checkIf}}
+                    <td>{{item.qty}}</td>
+                    <td>{{item.rate}}</td>
+                </tr>
+                {{/each}}
+                </tr>
+            </table>
+        </div>
+        {{/checkIf}}
+
+        {{#checkIf cash '==' 1 '&&' cash '==' 1}}
+        <div class="middle-table-wrapper">
+            <div class="heading">
+                <p>Cash Interest</p>
+            </div>
+            <table>
+                <tr>
+                    <th>Date</th>
+                    <th>Interest Balance</th>
+                    <th>Interest Rate</th>
+                    <th>Interest Amount</th>
+                </tr>
+
+                {{#each interest as |item index|}}
+
+                <tr>
+                    <td>{{dateFormat item.date_created "DD MMM HH:mm:ss A"}}</td>
+                    <td>{{item.deposit_interest_amt}} </td>
+                    <td>{{item.interest_rate}}</td>
+                    <td>{{item.interest_amount}}</td>
+                </tr>
+
+                {{/each}}
+
+                <tr class="total">
+                    <td>Total</td>
+                    <td>{{deposit_interest_amt}}</td>
+                    <td>-</td>
+                    <td>{{interest_amount}}</td>
+                </tr>
+
+                <tr class="total">
+                    <td></td>
+                    <td></td>
+                    {{#checkIf profit_loss '>' 0 '&&' profit_loss '>' 0}}
+                    <td>Total Profit/Loss (P) </td>
+                    {{/checkIf}}
+                    {{#checkIf profit_loss '<' 0 '&&' profit_loss '<' 0}} <td>Total Profit/Loss (L) </td>
+                        {{/checkIf}}
+                        <td>{{profit_loss}}</td>
+                </tr>
+
+                <tr class="loss">
+                    <td></td>
+                    <td></td>
+                    <td>- Interest</td>
+                    <td>-{{interest_amount}}</td>
+                </tr>
+
+                <tr class="total">
+                    <td></td>
+                    <td></td>
+                    {{#checkIf netamount '>' 0 '&&' netamount '>' 0}}
+                    <td>Net Amount (P) </td>
+                    {{/checkIf}}
+                    {{#checkIf netamount '<' 0 '&&' netamount '<' 0}} <td>Net Amount (L) </td>
+                        {{/checkIf}}
+                        <td>{{netamount}}</td>
+                </tr>
+
+            </table>
+        </div>
+        {{/checkIf}}
+
+    </div>
+</body>
+
+</html>

@@ -1,0 +1,729 @@
+const md5 = require("md5");
+const { excuteQuery } = require("../../../Database/db");
+const SalaryApi = require("../Salary/Salary");
+const AttendanceApi = require("../Attendance/Attendance");
+
+/**
+ * Helper to determine the authenticated/logged-in user type
+ * 1: Admin, 2: HR, 3: Manager, 4: User/Staff, 5: Candidate
+ */
+const getLoggedInUserType = (req) => {
+    if (req.userdata && req.userdata.type !== undefined && req.userdata.type !== null) {
+        return parseInt(req.userdata.type);
+    }
+    if (req.type !== undefined && req.type !== null) {
+        return parseInt(req.type);
+    }
+    if (req.headers && (req.headers.usertype !== undefined || req.headers.user_type !== undefined)) {
+        return parseInt(req.headers.usertype || req.headers.user_type);
+    }
+    if (req.body?.data?.loggedInUserType !== undefined) {
+        return parseInt(req.body.data.loggedInUserType);
+    }
+    return 1; // Default fallback to Admin
+};
+
+/**
+ * Helper to ensure `user_document_records` audit/log table exists
+ */
+const ensureDocumentRecordsTable = async () => {
+    try {
+        await excuteQuery(`
+            CREATE TABLE IF NOT EXISTS user_document_records (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                username VARCHAR(100) NULL,
+                aadhar_number VARCHAR(50) NULL,
+                aadhar_image LONGTEXT NULL,
+                pan_number VARCHAR(50) NULL,
+                pan_image LONGTEXT NULL,
+                leaving_certificate LONGTEXT NULL,
+                offer_letter LONGTEXT NULL,
+                other_certificate LONGTEXT NULL,
+                is_verified INT DEFAULT 0,
+                updated_by VARCHAR(100) NULL,
+                action_type VARCHAR(50) DEFAULT 'DOCUMENT_UPDATE',
+                remarks VARCHAR(255) NULL,
+                date_created DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_doc_user (user_id),
+                INDEX idx_doc_date (date_created)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+    } catch (e) {
+        console.warn("user_document_records table creation notice:", e.message);
+    }
+};
+
+/**
+ * 1. Get / Load Users API
+ * Fetches users list from the database
+ * - Manager (Type 3): ONLY loads User (4) and Candidate (5) records
+ * - Admin (Type 1): Loads all non-deleted office user accounts
+ */
+const GetUsers = async (req, reply) => {
+    try {
+        const { type, search, status } = req.body?.data || req.body || {};
+        const loggedInUserType = getLoggedInUserType(req);
+
+        // Auto-add linked_accounts column if not present
+        await excuteQuery("SELECT linked_accounts FROM user LIMIT 1").catch(async () => {
+            await excuteQuery("ALTER TABLE user ADD COLUMN linked_accounts TEXT NULL").catch(() => { });
+        });
+        await ensureDocumentRecordsTable();
+
+        let query = `
+            SELECT 
+                u.id, u.username, u.name, u.mobile, u.email, u.address, 
+                COALESCE(doc.pan_number, '') AS pan_number, 
+                COALESCE(doc.pan_image, '') AS pan_image, 
+                COALESCE(doc.aadhar_number, '') AS aadhar_number, 
+                COALESCE(doc.aadhar_image, '') AS aadhar_image,
+                COALESCE(doc.leaving_certificate, '') AS leaving_certificate, 
+                COALESCE(doc.offer_letter, '') AS offer_letter, 
+                COALESCE(doc.other_certificate, '') AS other_certificate,
+                COALESCE(doc.is_verified, 0) AS is_verified, 
+                u.type, u.status, u.cpassword, u.department,
+                u.date_created, u.date_updated, u.last_login_date,
+                u.esi_number, u.bank_account, u.bank_ifsc, u.linked_accounts
+            FROM user u
+            LEFT JOIN (
+                SELECT user_id, MAX(id) AS max_id
+                FROM user_document_records
+                GROUP BY user_id
+            ) latest_doc ON latest_doc.user_id = u.id
+            LEFT JOIN user_document_records doc ON doc.id = latest_doc.max_id
+            WHERE (u.status != 2 OR u.status IS NULL)
+        `;
+        const params = [];
+
+        // Role-based visibility scoping
+        if (loggedInUserType === 3) {
+            // Manager (Type 3) is strictly restricted to User (4) and Candidate (5)
+            if (type !== undefined && type !== null && type !== '' && type !== 'ALL') {
+                const requestedType = parseInt(type);
+                if (requestedType === 4 || requestedType === 5) {
+                    query += ` AND u.type = ?`;
+                    params.push(requestedType);
+                } else {
+                    // Manager requested unauthorized role -> force only 4 and 5
+                    query += ` AND (u.type = 4 OR u.type = 5)`;
+                }
+            } else {
+                query += ` AND (u.type = 4 OR u.type = 5)`;
+            }
+        } else {
+            // Admin (Type 1) or other authorized accounts: can view all managed users
+            if (type !== undefined && type !== null && type !== '' && type !== 'ALL') {
+                query += ` AND u.type = ?`;
+                params.push(parseInt(type));
+            } else {
+                query += ` AND (u.type != 1 OR u.type IS NULL)`;
+            }
+        }
+
+        // Status filter (1: Active, 0: Disabled)
+        if (status !== undefined && status !== null && status !== '' && status !== 'ALL') {
+            query += ` AND u.status = ?`;
+            params.push(parseInt(status));
+        }
+
+        // Search filter (username, name, email, mobile)
+        if (search && search.trim() !== '') {
+            query += ` AND (u.username LIKE ? OR u.name LIKE ? OR u.email LIKE ? OR u.mobile LIKE ?)`;
+            const searchPattern = `%${search.trim()}%`;
+            params.push(searchPattern, searchPattern, searchPattern, searchPattern);
+        }
+
+        query += ` ORDER BY u.id DESC`;
+
+        const users = await excuteQuery(query, params).catch((err) => {
+            console.error("GetUsers Query Error:", err);
+            return [];
+        });
+
+        return reply.status(200).send({
+            error: "False",
+            message: "Users loaded successfully",
+            data: users || []
+        });
+    } catch (err) {
+        console.error("GetUsers API Error:", err);
+        return reply.status(500).send({
+            error: "True",
+            message: "Failed to load users",
+            details: err.message
+        });
+    }
+};
+
+/**
+ * 2. Create / Add New User API
+ * Inserts directly into `user` table matching exact DB columns
+ * - Only Type 1 (Admin), Type 2 (HR), and Type 3 (Manager) can create accounts
+ * - HR (Type 2) can ONLY create Manager (3)
+ * - Manager (Type 3) can ONLY create User (4) and Candidate (5)
+ * - Admin (Type 1) can create any user type (1, 2, 3, 4, 5)
+ */
+const CreateUser = async (req, reply) => {
+    try {
+        const loggedInUserType = getLoggedInUserType(req);
+
+        // Permission check: Only Type 1, Type 2, and Type 3 can create user accounts
+        if (loggedInUserType !== 1 && loggedInUserType !== 2 && loggedInUserType !== 3) {
+            return reply.send({
+                error: "True",
+                message: "Permission denied: Only Admin, HR, and Manager accounts are allowed to create users.",
+            });
+        }
+
+        const {
+            name,
+            username,
+            password,
+            email,
+            mobile,
+            type = 4,
+            status = 1,
+            linked_accounts
+        } = req.body?.data || req.body || {};
+
+        console.log("[CreateUser Payload]:", req.body?.data || req.body);
+
+        if (!username || !password || !name) {
+            return reply.send({
+                error: "True",
+                message: "Full Name, Username, and Password are required.",
+            });
+        }
+
+        const userType = parseInt(type) || 4; // 1: Admin, 2: HR, 3: Manager, 4: User, 5: Candidate
+
+        // HR (Type 2) can ONLY create Manager (Type 3) accounts
+        if (loggedInUserType === 2 && userType !== 3) {
+            return reply.send({
+                error: "True",
+                message: "Permission denied: HR accounts are only allowed to create Manager (Type 3) accounts.",
+            });
+        }
+
+        // Manager (Type 3) can ONLY create User (4) or Candidate (5)
+        if (loggedInUserType === 3 && ![4, 5].includes(userType)) {
+            return reply.send({
+                error: "True",
+                message: "Permission denied: Managers are only allowed to create User (Type 4) or Candidate (Type 5) accounts.",
+            });
+        }
+
+        const cleanUsername = String(username).trim().toUpperCase();
+        const cleanName = String(name).trim();
+        const cleanMobile = mobile ? String(mobile).replace(/\D/g, '').slice(-10) : '';
+        const cleanEmail = email ? String(email).trim().toLowerCase() : `${cleanUsername.toLowerCase()}@geniusbridgetech.com`;
+        const userStatus = status !== undefined ? parseInt(status) : 1;
+        const linkedAccountsStr = linked_accounts ? (typeof linked_accounts === 'object' ? JSON.stringify(linked_accounts) : linked_accounts) : null;
+
+        // Check if username or email already exists in database (excluding deleted accounts)
+        const existingUsers = await excuteQuery(
+            "SELECT id, username, email FROM user WHERE (username = ? OR (email = ? AND email != '')) AND (status != 2 OR status IS NULL) LIMIT 1",
+            [cleanUsername, cleanEmail]
+        ).catch(() => []);
+
+        if (existingUsers && existingUsers.length > 0) {
+            const matched = existingUsers[0];
+            const isUsernameMatch = matched.username && matched.username.toUpperCase() === cleanUsername;
+            return reply.send({
+                error: "True",
+                message: isUsernameMatch
+                    ? `Username @${cleanUsername} is already registered. Please choose another username.`
+                    : `Email ${cleanEmail} is already registered. Please use a different email.`,
+            });
+        }
+
+        const encryptedPass = md5(password);
+        const clearPass = String(password);
+
+        // Map department based on role type
+        let deptName = 'Staff / User';
+        if (userType === 1) deptName = 'Administration';
+        else if (userType === 2) deptName = 'Human Resources';
+        else if (userType === 3) deptName = 'Management';
+        else if (userType === 5) deptName = 'Candidate';
+
+        const insertQuery = `
+            INSERT INTO user SET 
+                name = ?,
+                username = ?,
+                mobile = ?,
+                email = ?,
+                password = ?,
+                cpassword = ?,
+                type = ?,
+                status = ?,
+                department = ?,
+                linked_accounts = ?,
+                date_created = NOW()
+        `;
+
+        const queryParams = [
+            cleanName,
+            cleanUsername,
+            cleanMobile,
+            cleanEmail,
+            encryptedPass,
+            clearPass,
+            userType,
+            userStatus,
+            deptName,
+            linkedAccountsStr
+        ];
+
+        const result = await excuteQuery(insertQuery, queryParams);
+
+        return reply.status(200).send({
+            error: "False",
+            message: `User @${cleanUsername} created successfully in database.`,
+            data: {
+                id: result.insertId,
+                name: cleanName,
+                username: cleanUsername,
+                email: cleanEmail,
+                mobile: cleanMobile,
+                type: userType,
+                status: userStatus,
+                department: deptName,
+                cpassword: clearPass,
+                linked_accounts: linkedAccountsStr,
+                date_created: new Date().toISOString()
+            }
+        });
+    } catch (err) {
+        console.error("CreateUser API Error:", err);
+        return reply.status(500).send({
+            error: "True",
+            message: "Failed to create user in database",
+            details: err.message
+        });
+    }
+};
+
+/**
+ * 3. Edit / Update User API
+ * Updates user fields in `user` table
+ * - Only Type 1 and Type 3 can edit users
+ * - Manager (Type 3) cannot edit Admin/HR/Manager accounts or assign roles other than 4 or 5
+ */
+const EditUser = async (req, reply) => {
+    try {
+        const loggedInUserType = getLoggedInUserType(req);
+
+        // Permission check: Only Type 1 and Type 3 can edit users
+        if (loggedInUserType !== 1 && loggedInUserType !== 3) {
+            return reply.send({
+                error: "True",
+                message: "Permission denied: Only Admin and Manager accounts are allowed to edit users.",
+            });
+        }
+
+        const {
+            id,
+            name,
+            email,
+            mobile,
+            type,
+            status,
+            password,
+            linked_accounts
+        } = req.body?.data || req.body || {};
+
+        if (!id) {
+            return reply.send({
+                error: "True",
+                message: "User ID is required to update details.",
+            });
+        }
+
+        // Check if target user exists
+        const userRows = await excuteQuery(
+            "SELECT id, username, type FROM user WHERE id = ? LIMIT 1",
+            [id]
+        );
+
+        if (!userRows || userRows.length === 0) {
+            return reply.send({
+                error: "True",
+                message: "User account not found.",
+            });
+        }
+
+        const targetUser = userRows[0];
+
+        // Manager restrictions: cannot modify Admin (1), HR (2), or Manager (3) accounts
+        if (loggedInUserType === 3) {
+            if ([1, 2, 3].includes(parseInt(targetUser.type))) {
+                return reply.send({
+                    error: "True",
+                    message: "Permission denied: Managers cannot modify Admin, HR, or Manager accounts.",
+                });
+            }
+
+            if (type !== undefined && ![4, 5].includes(parseInt(type))) {
+                return reply.send({
+                    error: "True",
+                    message: "Permission denied: Managers can only assign User (Type 4) or Candidate (Type 5) roles.",
+                });
+            }
+        }
+
+        let updateFields = [];
+        let params = [];
+
+        if (name) {
+            updateFields.push("name = ?");
+            params.push(String(name).trim());
+        }
+
+        if (email !== undefined && String(email).trim() !== '') {
+            const cleanEmail = String(email).trim().toLowerCase();
+            const dupEmail = await excuteQuery(
+                "SELECT id FROM user WHERE email = ? AND id != ? LIMIT 1",
+                [cleanEmail, id]
+            ).catch(() => []);
+            if (dupEmail && dupEmail.length > 0) {
+                return reply.send({
+                    error: "True",
+                    message: `Email ${cleanEmail} is already registered with another account.`,
+                });
+            }
+            updateFields.push("email = ?");
+            params.push(cleanEmail);
+        }
+
+        if (mobile !== undefined) {
+            const cleanMobile = mobile ? String(mobile).replace(/\D/g, '').slice(-10) : '';
+            updateFields.push("mobile = ?");
+            params.push(cleanMobile);
+        }
+
+        // User Role / Type is strictly immutable once created - reject any attempt to modify type
+        if (type !== undefined && type !== null && type !== '' && parseInt(type) !== parseInt(targetUser.type)) {
+            return reply.send({
+                error: "True",
+                message: "User Role / Type cannot be changed once created.",
+            });
+        }
+
+        if (status !== undefined && status !== null && status !== '') {
+            updateFields.push("status = ?");
+            params.push(parseInt(status));
+        }
+
+        // If a new password is provided
+        if (password && String(password).trim() !== '') {
+            const passStr = String(password).trim();
+            updateFields.push("password = ?");
+            params.push(md5(passStr));
+            updateFields.push("cpassword = ?");
+            params.push(passStr);
+        }
+
+        if (linked_accounts !== undefined) {
+            const linkedAccountsStr = typeof linked_accounts === 'object' ? JSON.stringify(linked_accounts) : linked_accounts;
+            updateFields.push("linked_accounts = ?");
+            params.push(linkedAccountsStr);
+        }
+
+        if (updateFields.length === 0) {
+            return reply.send({
+                error: "True",
+                message: "No fields provided to update.",
+            });
+        }
+
+        updateFields.push("date_updated = NOW()");
+        params.push(id);
+
+        const updateQuery = `UPDATE user SET ${updateFields.join(", ")} WHERE id = ?`;
+        await excuteQuery(updateQuery, params);
+
+        return reply.status(200).send({
+            error: "False",
+            message: `User details updated successfully.`,
+            data: { id }
+        });
+    } catch (err) {
+        console.error("EditUser API Error:", err);
+        return reply.status(500).send({
+            error: "True",
+            message: "Failed to update user",
+            details: err.message
+        });
+    }
+};
+
+/**
+ * 4. Toggle User Status API
+ */
+const ToggleUserStatus = async (req, reply) => {
+    try {
+        const { id, status } = req.body?.data || req.body || {};
+
+        if (!id) {
+            return reply.send({
+                error: "True",
+                message: "User ID is required",
+            });
+        }
+
+        let newStatus = status;
+        if (newStatus === undefined || newStatus === null) {
+            const current = await excuteQuery("SELECT status FROM user WHERE id = ? LIMIT 1", [id]);
+            if (!current || current.length === 0) {
+                return reply.send({ error: "True", message: "User not found" });
+            }
+            newStatus = current[0].status === 1 ? 0 : 1;
+        }
+
+        await excuteQuery(
+            "UPDATE user SET status = ?, date_updated = NOW() WHERE id = ?",
+            [newStatus, id]
+        );
+
+        return reply.status(200).send({
+            error: "False",
+            message: `User status set to ${newStatus === 1 ? 'ACTIVE' : 'DISABLED'}`,
+            data: { id, status: newStatus }
+        });
+    } catch (err) {
+        console.error("ToggleUserStatus API Error:", err);
+        return reply.status(500).send({
+            error: "True",
+            message: "Failed to update status",
+            details: err.message
+        });
+    }
+};
+
+/**
+ * 5. Delete User API (Soft Delete: Sets status = 2)
+ */
+const DeleteUser = async (req, reply) => {
+    try {
+        const { id } = req.body?.data || req.body || {};
+
+        if (!id) {
+            return reply.send({
+                error: "True",
+                message: "User ID is required for deletion.",
+            });
+        }
+
+        await excuteQuery(
+            "UPDATE user SET status = 2, date_updated = NOW() WHERE id = ?",
+            [id]
+        );
+
+        return reply.status(200).send({
+            error: "False",
+            message: "User account deleted successfully.",
+            data: { id, status: 2 }
+        });
+    } catch (err) {
+        console.error("DeleteUser API Error:", err);
+        return reply.status(500).send({
+            error: "True",
+            message: "Failed to delete user",
+            details: err.message
+        });
+    }
+};
+
+/**
+ * 6. Update User Verification / Documents API
+ * Updates user table and records full document revision into user_document_records
+ */
+const UpdateUserVerification = async (req, reply) => {
+    try {
+        const {
+            id,
+            aadhar_number,
+            aadhar_image,
+            pan_number,
+            pan_image,
+            leaving_certificate,
+            offer_letter,
+            other_certificate,
+            is_verified,
+            remarks,
+            updated_by
+        } = req.body?.data || req.body || {};
+
+        if (!id) {
+            return reply.send({
+                error: "True",
+                message: "User ID is required for verification update.",
+            });
+        }
+
+        await ensureDocumentRecordsTable();
+
+        const userRows = await excuteQuery(
+            "SELECT id, username FROM user WHERE id = ? LIMIT 1",
+            [id]
+        );
+
+        if (!userRows || userRows.length === 0) {
+            return reply.send({
+                error: "True",
+                message: "User account not found.",
+            });
+        }
+
+        const existingUser = userRows[0];
+
+        // Fetch latest document record from user_document_records for fallback
+        const docRows = await excuteQuery(
+            `SELECT aadhar_number, aadhar_image, pan_number, pan_image, 
+                    leaving_certificate, offer_letter, other_certificate, is_verified 
+             FROM user_document_records 
+             WHERE user_id = ? 
+             ORDER BY id DESC LIMIT 1`,
+            [id]
+        ).catch(() => []);
+
+        const existingDoc = (docRows && docRows.length > 0) ? docRows[0] : {};
+
+        const nextAadharNum = aadhar_number !== undefined ? String(aadhar_number).trim() : (existingDoc.aadhar_number || '');
+        const nextAadharImg = aadhar_image !== undefined ? aadhar_image : (existingDoc.aadhar_image || '');
+        const nextPanNum = pan_number !== undefined ? String(pan_number).trim().toUpperCase() : (existingDoc.pan_number || '');
+        const nextPanImg = pan_image !== undefined ? pan_image : (existingDoc.pan_image || '');
+        const nextLeavingCert = leaving_certificate !== undefined ? leaving_certificate : (existingDoc.leaving_certificate || '');
+        const nextOfferLetter = offer_letter !== undefined ? offer_letter : (existingDoc.offer_letter || '');
+        const nextOtherCert = other_certificate !== undefined ? other_certificate : (existingDoc.other_certificate || '');
+        const nextIsVerified = is_verified !== undefined ? (parseInt(is_verified) === 1 ? 1 : 0) : (existingDoc.is_verified ? 1 : 0);
+
+        if (
+            aadhar_number === undefined &&
+            aadhar_image === undefined &&
+            pan_number === undefined &&
+            pan_image === undefined &&
+            leaving_certificate === undefined &&
+            offer_letter === undefined &&
+            other_certificate === undefined &&
+            is_verified === undefined
+        ) {
+            return reply.send({
+                error: "True",
+                message: "No verification fields provided.",
+            });
+        }
+
+        // Update timestamp on user
+        await excuteQuery("UPDATE user SET date_updated = NOW() WHERE id = ?", [id]).catch(() => {});
+
+        // Store Document Revision Record in user_document_records audit table
+        const editorUser = updated_by || req.headers?.username || req.headers?.['user-name'] || 'Admin';
+        let actionType = 'DOCUMENT_EDIT';
+        if (is_verified !== undefined) {
+            actionType = parseInt(is_verified) === 1 ? 'ACCOUNT_VERIFIED' : 'ACCOUNT_UNVERIFIED';
+        }
+
+        await excuteQuery(
+            `INSERT INTO user_document_records 
+             (user_id, username, aadhar_number, aadhar_image, pan_number, pan_image, leaving_certificate, offer_letter, other_certificate, is_verified, updated_by, action_type, remarks, date_created)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+            [
+                id,
+                existingUser.username,
+                nextAadharNum,
+                nextAadharImg,
+                nextPanNum,
+                nextPanImg,
+                nextLeavingCert,
+                nextOfferLetter,
+                nextOtherCert,
+                nextIsVerified,
+                editorUser,
+                actionType,
+                remarks || 'Document details updated'
+            ]
+        ).catch(e => console.error("Document record log insertion notice:", e.message));
+
+        return reply.status(200).send({
+            error: "False",
+            message: "User verification details & document revision saved successfully.",
+            data: { id, is_verified: nextIsVerified }
+        });
+    } catch (err) {
+        console.error("UpdateUserVerification API Error:", err);
+        return reply.status(500).send({
+            error: "True",
+            message: "Failed to update verification details",
+            details: err.message
+        });
+    }
+};
+
+/**
+ * 6.1 Get User Document Edit Logs / History API
+ */
+const GetUserDocumentLogs = async (req, reply) => {
+    try {
+        const { user_id } = req.body?.data || req.body || {};
+
+        if (!user_id) {
+            return reply.send({
+                error: "True",
+                message: "User ID is required to fetch document logs.",
+            });
+        }
+
+        await ensureDocumentRecordsTable();
+
+        const logs = await excuteQuery(
+            `SELECT id, user_id, username, aadhar_number, 
+                    CASE WHEN aadhar_image IS NOT NULL AND aadhar_image != '' THEN 1 ELSE 0 END AS has_aadhar,
+                    pan_number, 
+                    CASE WHEN pan_image IS NOT NULL AND pan_image != '' THEN 1 ELSE 0 END AS has_pan,
+                    CASE WHEN leaving_certificate IS NOT NULL AND leaving_certificate != '' THEN 1 ELSE 0 END AS has_leaving_cert,
+                    CASE WHEN offer_letter IS NOT NULL AND offer_letter != '' THEN 1 ELSE 0 END AS has_offer_letter,
+                    CASE WHEN other_certificate IS NOT NULL AND other_certificate != '' THEN 1 ELSE 0 END AS has_other_cert,
+                    is_verified, updated_by, action_type, remarks, date_created 
+             FROM user_document_records 
+             WHERE user_id = ? 
+             ORDER BY id DESC LIMIT 50`,
+            [user_id]
+        ).catch(() => []);
+
+        return reply.status(200).send({
+            error: "False",
+            message: "Document records loaded successfully",
+            data: logs || []
+        });
+    } catch (err) {
+        console.error("GetUserDocumentLogs API Error:", err);
+        return reply.status(500).send({
+            error: "True",
+            message: "Failed to fetch document records",
+            details: err.message
+        });
+    }
+};
+
+module.exports = {
+    GetUsers,
+    CreateUser,
+    EditUser,
+    ToggleUserStatus,
+    DeleteUser,
+    UpdateUserVerification,
+    GetUserDocumentLogs,
+    // Re-exports for backward compatibility:
+    GetUserSalary: SalaryApi.GetUserSalary,
+    SaveUserSalary: SalaryApi.SaveUserSalary,
+    GetUserAttendance: AttendanceApi.GetUserAttendance,
+    SaveUserAttendance: AttendanceApi.SaveUserAttendance,
+    ImportAttendanceSheet: AttendanceApi.ImportAttendanceSheet,
+    DeleteAttendanceRecord: AttendanceApi.DeleteAttendanceRecord,
+    ParsePunchPdf: AttendanceApi.ParsePunchPdf,
+    RecalculateAttendance: AttendanceApi.RecalculateAttendance,
+    GetAttendanceStats: AttendanceApi.GetAttendanceStats
+};

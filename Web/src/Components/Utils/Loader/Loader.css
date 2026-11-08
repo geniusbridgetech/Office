@@ -1,0 +1,128 @@
+.loader-container {
+  width: 100vw;
+  height: 100vh;
+  background: var(--background);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  transition: background 0.3s ease;
+}
+
+.loader-visual {
+  position: relative;
+  width: 140px;
+  height: 140px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Dual Orbiting Rings */
+.orbit-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+.orbit-ring.outer {
+  width: 120px;
+  height: 120px;
+  border-top-color: var(--primary);
+  border-bottom-color: var(--secondary);
+  animation: spin 1.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite;
+}
+
+.orbit-ring.inner {
+  width: 90px;
+  height: 90px;
+  border-left-color: var(--accent);
+  border-right-color: var(--primaryDark);
+  animation: spin 2s linear infinite reverse;
+  opacity: 0.6;
+}
+
+/* Center Chart Animation */
+.icon-center {
+  z-index: 5;
+  width: 50px;
+  height: 50px;
+}
+
+.chart-svg {
+  filter: drop-shadow(0 0 8px var(--primary));
+}
+
+.chart-path {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 8;
+  stroke-dasharray: 200;
+  stroke-dashoffset: 200;
+  animation: drawLine 2.5s ease-in-out infinite;
+}
+
+/* Branding & Status Bar */
+.loader-brand {
+  margin-top: 40px;
+  text-align: center;
+}
+
+.brand-text {
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: 6px;
+  color: var(--text);
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.status-line {
+  width: 160px;
+  height: 3px;
+  background: var(--border);
+  margin-top: 12px;
+  border-radius: 10px;
+  overflow: hidden;
+  position: relative;
+}
+
+.status-progress {
+  position: absolute;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--secondary));
+  border-radius: 10px;
+  animation: progressMove 1.5s ease-in-out infinite;
+}
+
+/* Animations */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes drawLine {
+  0% {
+    stroke-dashoffset: 200;
+  }
+
+  50% {
+    stroke-dashoffset: 0;
+  }
+
+  100% {
+    stroke-dashoffset: -200;
+  }
+}
+
+@keyframes progressMove {
+  0% {
+    left: -40%;
+  }
+
+  100% {
+    left: 100%;
+  }
+}
