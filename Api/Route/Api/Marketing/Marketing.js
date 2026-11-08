@@ -1,9 +1,10 @@
 const { excuteQuery } = require("../../../Database/db");
+const once = require("../../../Utils/once");
 
 /**
  * Ensure `resume_marketing_history` table exists in database and is seeded if empty
  */
-const ensureMarketingTable = async () => {
+const ensureMarketingTableRaw = async () => {
     try {
         await excuteQuery(`
             CREATE TABLE IF NOT EXISTS resume_marketing_history (
@@ -39,7 +40,8 @@ const ensureMarketingTable = async () => {
 
         // Check if table has data; if empty, seed with initial marketing submission records
         const countRes = await excuteQuery("SELECT COUNT(*) AS total FROM resume_marketing_history").catch(() => [{ total: 0 }]);
-        if (countRes && countRes[0] && countRes[0].total === 0) {
+        // Demo records only when SEED_DEMO_DATA=true (never on a real office database)
+        if (process.env.SEED_DEMO_DATA === "true" && countRes && countRes[0] && countRes[0].total === 0) {
             console.log("Seeding resume_marketing_history table with initial marketing records...");
             const initialSeeds = [
                 {
@@ -170,6 +172,7 @@ const ensureMarketingTable = async () => {
         console.error("ensureMarketingTable error:", err);
     }
 };
+const ensureMarketingTable = once(ensureMarketingTableRaw); // runs once per server start, not on every request
 
 // Initialize table on load
 ensureMarketingTable();
@@ -262,7 +265,7 @@ exports.GetMarketingHistory = async (req, reply) => {
         console.error("GetMarketingHistory error:", err);
         return reply.status(500).send({
             error: "True",
-            message: err.message || "Failed to load marketing history"
+            message: "Failed to load marketing history"
         });
     }
 };
@@ -348,7 +351,7 @@ exports.CreateMarketingEntry = async (req, reply) => {
         console.error("CreateMarketingEntry error:", err);
         return reply.status(500).send({
             error: "True",
-            message: err.message || "Failed to create marketing entry"
+            message: "Failed to create marketing entry"
         });
     }
 };
@@ -430,7 +433,7 @@ exports.EditMarketingEntry = async (req, reply) => {
         console.error("EditMarketingEntry error:", err);
         return reply.status(500).send({
             error: "True",
-            message: err.message || "Failed to update marketing record"
+            message: "Failed to update marketing record"
         });
     }
 };
@@ -461,7 +464,7 @@ exports.DeleteMarketingEntry = async (req, reply) => {
         console.error("DeleteMarketingEntry error:", err);
         return reply.status(500).send({
             error: "True",
-            message: err.message || "Failed to delete marketing entry"
+            message: "Failed to delete marketing entry"
         });
     }
 };

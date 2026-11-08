@@ -1,9 +1,10 @@
 const { excuteQuery } = require("../../../Database/db");
+const once = require("../../../Utils/once");
 
 /**
  * Ensure `system_logs` table exists
  */
-const ensureSystemLogsTable = async () => {
+const ensureSystemLogsTableRaw = async () => {
     try {
         await excuteQuery(`
             CREATE TABLE IF NOT EXISTS system_logs (
@@ -33,6 +34,7 @@ const ensureSystemLogsTable = async () => {
         console.error("ensureSystemLogsTable error:", err);
     }
 };
+const ensureSystemLogsTable = once(ensureSystemLogsTableRaw); // runs once per server start, not on every request
 
 ensureSystemLogsTable();
 
@@ -109,7 +111,7 @@ const getSystemLogs = async (req, reply) => {
         console.error("getSystemLogs error:", err);
         return reply.status(500).send({
             error: "True",
-            message: "Failed to fetch system logs: " + err.message
+            message: "Failed to fetch system logs. Please try again."
         });
     }
 };
@@ -192,7 +194,7 @@ const storeSystemLog = async (req, reply) => {
         console.error("storeSystemLog error:", err);
         return reply.status(500).send({
             error: "True",
-            message: "Failed to store system log: " + err.message
+            message: "Failed to store system log. Please try again."
         });
     }
 };
@@ -224,7 +226,7 @@ const clearSystemLogs = async (req, reply) => {
         console.error("clearSystemLogs error:", err);
         return reply.status(500).send({
             error: "True",
-            message: "Failed to clear system logs: " + err.message
+            message: "Failed to clear system logs. Please try again."
         });
     }
 };
@@ -260,7 +262,7 @@ const getSystemLogStats = async (req, reply) => {
         console.error("getSystemLogStats error:", err);
         return reply.status(500).send({
             error: "True",
-            message: "Failed to fetch stats: " + err.message
+            message: "Failed to fetch stats. Please try again."
         });
     }
 };

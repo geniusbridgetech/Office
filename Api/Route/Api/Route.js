@@ -1,7 +1,5 @@
 // Middleware & Modular Sub-Route Registration
 function itemRoutes(fastify, options, done) {
-    // Common API Middleware
-    fastify.register(require("../../Middleware/isEmty"));
     fastify.register(require("../../Middleware/Accesskey"));
     fastify.register(require("../../Middleware/Token"));
 

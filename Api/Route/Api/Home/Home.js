@@ -49,7 +49,6 @@ const Home = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to load office data",
-            details: err.message
         });
     }
 };

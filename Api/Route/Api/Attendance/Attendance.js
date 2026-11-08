@@ -102,7 +102,6 @@ const GetUserAttendance = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to load attendance records",
-            details: err.message
         });
     }
 };
@@ -227,7 +226,6 @@ const SaveUserAttendance = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to save attendance records",
-            details: err.message
         });
     }
 };
@@ -493,7 +491,6 @@ const ImportAttendanceSheet = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to import attendance sheet",
-            details: err.message
         });
     }
 };
@@ -535,7 +532,6 @@ const DeleteAttendanceRecord = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to delete attendance record",
-            details: err.message
         });
     }
 };
@@ -683,7 +679,6 @@ const ParsePunchPdf = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to parse punch machine report",
-            details: err.message
         });
     }
 };
@@ -772,7 +767,6 @@ const RecalculateAttendance = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to recalculate attendance",
-            details: err.message
         });
     }
 };
@@ -868,7 +862,6 @@ const GetAttendanceStats = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to get attendance statistics",
-            details: err.message
         });
     }
 };

@@ -1,9 +1,10 @@
 const { excuteQuery } = require("../../../Database/db");
+const once = require("../../../Utils/once");
 
 /**
  * Ensure `sales_lead` table exists in database and has all required columns
  */
-const ensureSalesTable = async () => {
+const ensureSalesTableRaw = async () => {
     try {
         await excuteQuery(`
             CREATE TABLE IF NOT EXISTS sales_lead (
@@ -36,7 +37,8 @@ const ensureSalesTable = async () => {
 
         // Check if table has data; if empty, seed with initial records
         const countRes = await excuteQuery("SELECT COUNT(*) AS total FROM sales_lead").catch(() => [{ total: 0 }]);
-        if (countRes && countRes[0] && countRes[0].total === 0) {
+        // Demo records only when SEED_DEMO_DATA=true (never on a real office database)
+        if (process.env.SEED_DEMO_DATA === "true" && countRes && countRes[0] && countRes[0].total === 0) {
             console.log("Seeding sales_lead table with initial sales records...");
             const initialSeeds = [
                 {
@@ -165,6 +167,7 @@ const ensureSalesTable = async () => {
         console.error("ensureSalesTable error:", e);
     }
 };
+const ensureSalesTable = once(ensureSalesTableRaw); // runs once per server start, not on every request
 
 // Initialize table
 ensureSalesTable();
@@ -353,7 +356,7 @@ const CreateSale = async (req, reply) => {
         console.error("CreateSale Error:", err);
         return reply.send({
             error: "True",
-            message: "Database error creating sale record: " + err.message
+            message: "Database error creating sale record. Please try again."
         });
     }
 };
@@ -456,7 +459,7 @@ const EditSale = async (req, reply) => {
         console.error("EditSale Error:", err);
         return reply.send({
             error: "True",
-            message: "Database error updating sale record: " + err.message
+            message: "Database error updating sale record. Please try again."
         });
     }
 };
@@ -491,7 +494,7 @@ const DeleteSale = async (req, reply) => {
         console.error("DeleteSale Error:", err);
         return reply.send({
             error: "True",
-            message: "Database error deleting sale record: " + err.message
+            message: "Database error deleting sale record. Please try again."
         });
     }
 };

@@ -1,5 +1,6 @@
 const { hashPassword, canManageUserType } = require("../../../Utils/Security");
 const { excuteQuery } = require("../../../Database/db");
+const once = require("../../../Utils/once");
 const SalaryApi = require("../Salary/Salary");
 const AttendanceApi = require("../Attendance/Attendance");
 
@@ -15,7 +16,7 @@ const getLoggedInUserType = (req) => {
 /**
  * Helper to ensure `user_document_records` audit/log table exists
  */
-const ensureDocumentRecordsTable = async () => {
+const ensureDocumentRecordsTableRaw = async () => {
     try {
         await excuteQuery(`
             CREATE TABLE IF NOT EXISTS user_document_records (
@@ -42,6 +43,13 @@ const ensureDocumentRecordsTable = async () => {
         console.warn("user_document_records table creation notice:", e.message);
     }
 };
+// Auto-add linked_accounts column if not present (checked once per server start)
+const ensureUserColumns = once(async () => {
+    await excuteQuery("SELECT linked_accounts FROM user LIMIT 1").catch(async () => {
+        await excuteQuery("ALTER TABLE user ADD COLUMN linked_accounts TEXT NULL").catch(() => { });
+    });
+});
+const ensureDocumentRecordsTable = once(ensureDocumentRecordsTableRaw); // runs once per server start, not on every request
 
 /**
  * 1. Get / Load Users API
@@ -54,10 +62,7 @@ const GetUsers = async (req, reply) => {
         const { type, search, status } = req.body?.data || req.body || {};
         const loggedInUserType = getLoggedInUserType(req);
 
-        // Auto-add linked_accounts column if not present
-        await excuteQuery("SELECT linked_accounts FROM user LIMIT 1").catch(async () => {
-            await excuteQuery("ALTER TABLE user ADD COLUMN linked_accounts TEXT NULL").catch(() => { });
-        });
+        await ensureUserColumns();
         await ensureDocumentRecordsTable();
 
         let query = `
@@ -145,7 +150,6 @@ const GetUsers = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to load users",
-            details: err.message
         });
     }
 };
@@ -291,7 +295,6 @@ const CreateUser = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to create user in database",
-            details: err.message
         });
     }
 };
@@ -446,7 +449,6 @@ const EditUser = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to update user",
-            details: err.message
         });
     }
 };
@@ -501,7 +503,6 @@ const ToggleUserStatus = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to update status",
-            details: err.message
         });
     }
 };
@@ -547,7 +548,6 @@ const DeleteUser = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to delete user",
-            details: err.message
         });
     }
 };
@@ -673,7 +673,6 @@ const UpdateUserVerification = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to update verification details",
-            details: err.message
         });
     }
 };
@@ -719,7 +718,6 @@ const GetUserDocumentLogs = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to fetch document records",
-            details: err.message
         });
     }
 };

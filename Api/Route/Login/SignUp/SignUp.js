@@ -105,7 +105,7 @@ const SendOTP = async (req, reply) => {
         console.error("SendOTP Controller Error:", err);
         return reply.code(500).send({
             error: "True",
-            message: err.message || "Failed to send verification SMS",
+            message: "Failed to send verification SMS",
         });
     }
 };
@@ -328,7 +328,7 @@ const Register = async (req, reply) => {
         console.error("Register Controller Error:", err);
         return reply.code(500).send({
             error: "True",
-            message: err.message || "Failed to create user account. Please try again.",
+            message: "Failed to create user account. Please try again.",
         });
     }
 };

@@ -11,11 +11,13 @@ const pool = mysql.createPool({
   queueLimit: 0,
   waitForConnections: true,
 });
-pool.getConnection((err) => {
+// Startup connectivity check (connection is returned to the pool right away)
+pool.getConnection((err, connection) => {
   if (err) {
     console.log("error connecting to db", err.stack);
     process.exit(1);
   }
+  connection.release();
   console.log("Connected to db...");
 });
 
@@ -24,8 +26,8 @@ const excuteQuery = (query, arrayParams) => {
     try {
       pool.query(query, arrayParams, (err, data) => {
         if (err) {
-          console.log("error excuting the query");
-          reject(err);
+          console.error("DB query error:", err.code, err.sqlMessage || err.message);
+          return reject(err);
         }
         resolve(data);
       });
@@ -35,4 +37,5 @@ const excuteQuery = (query, arrayParams) => {
   });
 };
 
-module.exports = { excuteQuery };
+// `executeQuery` is the correctly spelled alias; `excuteQuery` kept for existing code
+module.exports = { excuteQuery, executeQuery: excuteQuery, pool };

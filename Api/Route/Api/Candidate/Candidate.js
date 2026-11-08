@@ -1,9 +1,10 @@
 const { excuteQuery } = require("../../../Database/db");
+const once = require("../../../Utils/once");
 
 /**
  * Ensure `candidate_resumes` table exists in database and is seeded if empty
  */
-const ensureCandidateTable = async () => {
+const ensureCandidateTableRaw = async () => {
     try {
         await excuteQuery(`
             CREATE TABLE IF NOT EXISTS candidate_resumes (
@@ -35,7 +36,8 @@ const ensureCandidateTable = async () => {
 
         // Check if table has data; if empty, seed with initial candidate records
         const countRes = await excuteQuery("SELECT COUNT(*) AS total FROM candidate_resumes").catch(() => [{ total: 0 }]);
-        if (countRes && countRes[0] && countRes[0].total === 0) {
+        // Demo records only when SEED_DEMO_DATA=true (never on a real office database)
+        if (process.env.SEED_DEMO_DATA === "true" && countRes && countRes[0] && countRes[0].total === 0) {
             console.log("Seeding candidate_resumes table with initial candidate records...");
             const initialSeeds = [
                 {
@@ -136,6 +138,7 @@ const ensureCandidateTable = async () => {
         console.error("ensureCandidateTable error:", err);
     }
 };
+const ensureCandidateTable = once(ensureCandidateTableRaw); // runs once per server start, not on every request
 
 // Initialize table on load
 ensureCandidateTable();
@@ -221,7 +224,7 @@ exports.GetCandidates = async (req, reply) => {
         console.error("GetCandidates error:", err);
         return reply.status(500).send({
             error: "True",
-            message: err.message || "Failed to load candidates"
+            message: "Failed to load candidates"
         });
     }
 };
@@ -301,7 +304,7 @@ exports.CreateCandidate = async (req, reply) => {
         console.error("CreateCandidate error:", err);
         return reply.status(500).send({
             error: "True",
-            message: err.message || "Failed to create candidate"
+            message: "Failed to create candidate"
         });
     }
 };
@@ -394,7 +397,7 @@ exports.EditCandidate = async (req, reply) => {
         console.error("EditCandidate error:", err);
         return reply.status(500).send({
             error: "True",
-            message: err.message || "Failed to update candidate"
+            message: "Failed to update candidate"
         });
     }
 };
@@ -425,7 +428,7 @@ exports.DeleteCandidate = async (req, reply) => {
         console.error("DeleteCandidate error:", err);
         return reply.status(500).send({
             error: "True",
-            message: err.message || "Failed to delete candidate"
+            message: "Failed to delete candidate"
         });
     }
 };

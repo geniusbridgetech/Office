@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { excuteQuery } = require("../../../Database/db");
+const once = require("../../../Utils/once");
 
 // Helper to determine authenticated user
 const getAuthUser = (req) => {
@@ -29,7 +30,7 @@ const canAccessConversation = async (user, conversationId) => {
 
 // Ensure chat tables and seed default channels
 let isInitialized = false;
-const ensureChatTables = async () => {
+const ensureChatTablesRaw = async () => {
     if (isInitialized) return;
     try {
         // 1. Conversations Table
@@ -165,6 +166,7 @@ const ensureChatTables = async () => {
         console.error("[GBTConnect] Error initializing chat tables:", err);
     }
 };
+const ensureChatTables = once(ensureChatTablesRaw); // runs once per server start, not on every request
 
 /**
  * 1. Get Chat Conversations for the logged in user
@@ -271,7 +273,7 @@ const GetChatConversations = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in GetChatConversations:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to load conversations: " + err.message, data: [] });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to load conversations. Please try again.", data: [] });
     }
 };
 
@@ -337,7 +339,7 @@ const GetChatMessages = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in GetChatMessages:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to load messages: " + err.message, data: [] });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to load messages. Please try again.", data: [] });
     }
 };
 
@@ -480,7 +482,7 @@ const SendChatMessage = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in SendChatMessage:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to send message: " + err.message });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to send message. Please try again." });
     }
 };
 
@@ -568,7 +570,7 @@ const CreateDirectChat = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in CreateDirectChat:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to create direct chat: " + err.message });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to create direct chat. Please try again." });
     }
 };
 
@@ -656,7 +658,7 @@ const CreateGroupChat = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in CreateGroupChat:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to create group: " + err.message });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to create group. Please try again." });
     }
 };
 
@@ -767,7 +769,7 @@ const CreateBroadcastMessage = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in CreateBroadcastMessage:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to post broadcast: " + err.message });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to post broadcast. Please try again." });
     }
 };
 
@@ -799,7 +801,7 @@ const GetChatUsers = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in GetChatUsers:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to load users directory: " + err.message, data: [] });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to load users directory. Please try again.", data: [] });
     }
 };
 
@@ -844,7 +846,7 @@ const UploadChatAttachment = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in UploadChatAttachment:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to upload file: " + err.message });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to upload file. Please try again." });
     }
 };
 
@@ -954,7 +956,7 @@ const UpdateGroupParticipants = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in UpdateGroupParticipants:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to update participants: " + err.message });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to update participants. Please try again." });
     }
 };
 
@@ -996,7 +998,7 @@ const DeleteChatMessage = async (req, reply) => {
         });
     } catch (err) {
         console.error("[GBTConnect] Error in DeleteChatMessage:", err);
-        return reply.status(200).send({ error: "True", status: 0, message: "Failed to delete message: " + err.message });
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to delete message. Please try again." });
     }
 };
 

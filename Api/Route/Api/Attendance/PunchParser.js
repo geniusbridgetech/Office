@@ -1,9 +1,10 @@
 const { excuteQuery } = require("../../../Database/db");
+const once = require("../../../Utils/once");
 
 /**
  * Helper to ensure `user_attendance` table and its columns exist
  */
-const ensureAttendanceTable = async () => {
+const ensureAttendanceTableRaw = async () => {
     try {
         await excuteQuery(`
             CREATE TABLE IF NOT EXISTS user_attendance (
@@ -68,6 +69,7 @@ const ensureAttendanceTable = async () => {
         console.warn("user_attendance table notice:", e.message);
     }
 };
+const ensureAttendanceTable = once(ensureAttendanceTableRaw); // runs once per server start, not on every request
 
 /**
  * Universal Time Parser: converts 12h/24h or decimal (e.g. 8.59, 08:58, 01:00, 13:00, 04:30) to minutes and HH:MM

@@ -32,7 +32,6 @@ const GetUserSalary = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to get salary details",
-            details: err.message
         });
     }
 };
@@ -160,7 +159,6 @@ const SaveUserSalary = async (req, reply) => {
         return reply.status(500).send({
             error: "True",
             message: "Failed to save salary details",
-            details: err.message
         });
     }
 };
