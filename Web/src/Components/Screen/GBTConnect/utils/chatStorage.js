@@ -93,6 +93,14 @@ export const chatStorage = {
     return !isStarred;
   },
 
+  setStarState: (msgId, isStarred) => {
+    if (!msgId) return;
+    const current = getStoredJSON(STORAGE_KEYS.STARS, []);
+    const updated = current.filter((id) => String(id) !== String(msgId));
+    if (isStarred) updated.push(msgId);
+    setStoredJSON(STORAGE_KEYS.STARS, updated);
+  },
+
   // Messages Deleted For Me: array of msg IDs
   getDeletedForMeIds: () => {
     const list = getStoredJSON(STORAGE_KEYS.DELETED_FOR_ME, []);

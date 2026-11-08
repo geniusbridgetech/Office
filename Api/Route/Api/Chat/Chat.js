@@ -99,6 +99,22 @@ const ensureChatTablesRaw = async () => {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
 
+        // Edit tracking (added later; ignore "duplicate column" on existing installs)
+        await excuteQuery("ALTER TABLE chat_messages ADD COLUMN is_edited TINYINT(1) DEFAULT 0").catch(() => { });
+        await excuteQuery("ALTER TABLE chat_messages ADD COLUMN date_edited DATETIME NULL").catch(() => { });
+
+        // Per-user starred messages
+        await excuteQuery(`
+            CREATE TABLE IF NOT EXISTS chat_starred (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                message_id INT NOT NULL,
+                date_created DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_star_user_msg (user_id, message_id),
+                INDEX idx_star_msg (message_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+
         // Create upload directory if not exists
         const uploadDir = path.join(__dirname, "../../../public/chat_uploads");
         if (!fs.existsSync(uploadDir)) {
@@ -312,14 +328,18 @@ const GetChatMessages = async (req, reply) => {
                 m.reactions,
                 m.is_pinned,
                 m.is_deleted,
+                m.is_edited,
+                m.date_edited,
                 m.date_created,
+                IF(st.id IS NULL, 0, 1) AS is_starred,
                 u.department AS sender_department
             FROM chat_messages m
             LEFT JOIN user u ON u.id = m.sender_id
+            LEFT JOIN chat_starred st ON st.message_id = m.id AND st.user_id = ?
             WHERE m.conversation_id = ? AND m.is_deleted = 0
             ORDER BY m.id ASC
             LIMIT ? OFFSET ?
-        `, [parseInt(conversation_id), parseInt(limit), parseInt(offset)]);
+        `, [user.id, parseInt(conversation_id), parseInt(limit), parseInt(offset)]);
 
         // Update participant's last_read_message_id
         if (user.id && messages.length > 0) {
@@ -1002,6 +1022,160 @@ const DeleteChatMessage = async (req, reply) => {
     }
 };
 
+
+/**
+ * Load a message the caller is allowed to see (member of its conversation, or broadcast).
+ */
+const getAccessibleMessage = async (user, messageId) => {
+    if (!messageId || !user.id) return null;
+    const rows = await excuteQuery(
+        `SELECT m.*, c.type AS conversation_type FROM chat_messages m
+         JOIN chat_conversations c ON c.id = m.conversation_id
+         WHERE m.id = ? LIMIT 1`,
+        [parseInt(messageId)]
+    );
+    const msg = rows?.[0];
+    if (!msg || msg.is_deleted) return null;
+    if (!(await canAccessConversation(user, msg.conversation_id))) return null;
+    return msg;
+};
+
+const MAX_MESSAGE_LENGTH = 10000;
+
+/**
+ * Edit a message — only its sender, text messages only.
+ */
+const EditChatMessage = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        const user = getAuthUser(req);
+        const { message_id, message } = req.body?.data || req.body || {};
+        const text = String(message ?? "").trim();
+
+        if (!message_id || !text) {
+            return reply.status(200).send({ error: "True", status: 0, message: "message_id and message are required" });
+        }
+        if (text.length > MAX_MESSAGE_LENGTH) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Message is too long" });
+        }
+
+        const msg = await getAccessibleMessage(user, message_id);
+        if (!msg) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Message not found" });
+        }
+        if (msg.sender_id !== user.id) {
+            return reply.status(403).send({ error: "True", status: 0, message: "You can only edit your own messages" });
+        }
+        if (msg.attachment_url && !msg.message) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Attachments cannot be edited" });
+        }
+
+        await excuteQuery(
+            "UPDATE chat_messages SET message = ?, is_edited = 1, date_edited = NOW() WHERE id = ?",
+            [text, msg.id]
+        );
+
+        if (global.io) {
+            global.io.to(`conversation_${msg.conversation_id}`).emit("chat_message_edited", {
+                message_id: msg.id,
+                conversation_id: msg.conversation_id,
+                message: text
+            });
+        }
+
+        return reply.status(200).send({
+            error: "False",
+            status: 1,
+            message: "Message updated",
+            data: { id: msg.id, message: text, is_edited: 1 }
+        });
+    } catch (err) {
+        console.error("[GBTConnect] Error in EditChatMessage:", err);
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to edit message. Please try again." });
+    }
+};
+
+/**
+ * Pin / unpin a message for everyone in the conversation.
+ * Any member can pin; in the broadcast channel only Admins can.
+ */
+const PinChatMessage = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        const user = getAuthUser(req);
+        const { message_id, is_pinned } = req.body?.data || req.body || {};
+
+        const msg = await getAccessibleMessage(user, message_id);
+        if (!msg) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Message not found" });
+        }
+        if (msg.conversation_type === "broadcast" && user.type !== 1) {
+            return reply.status(403).send({ error: "True", status: 0, message: "Only Admins can pin in the broadcast channel" });
+        }
+
+        const pinned = is_pinned === undefined || is_pinned === null ? !msg.is_pinned : Boolean(is_pinned);
+        await excuteQuery("UPDATE chat_messages SET is_pinned = ? WHERE id = ?", [pinned ? 1 : 0, msg.id]);
+
+        if (global.io) {
+            global.io.to(`conversation_${msg.conversation_id}`).emit("chat_message_pinned", {
+                message_id: msg.id,
+                conversation_id: msg.conversation_id,
+                is_pinned: pinned
+            });
+        }
+
+        return reply.status(200).send({
+            error: "False",
+            status: 1,
+            message: pinned ? "Message pinned" : "Message unpinned",
+            data: { id: msg.id, is_pinned: pinned ? 1 : 0 }
+        });
+    } catch (err) {
+        console.error("[GBTConnect] Error in PinChatMessage:", err);
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to pin message. Please try again." });
+    }
+};
+
+/**
+ * Star / unstar a message — personal to the caller.
+ */
+const StarChatMessage = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        const user = getAuthUser(req);
+        const { message_id, is_starred } = req.body?.data || req.body || {};
+
+        const msg = await getAccessibleMessage(user, message_id);
+        if (!msg) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Message not found" });
+        }
+
+        let starred;
+        if (is_starred === undefined || is_starred === null) {
+            const existing = await excuteQuery("SELECT id FROM chat_starred WHERE user_id = ? AND message_id = ? LIMIT 1", [user.id, msg.id]);
+            starred = !(existing && existing.length);
+        } else {
+            starred = Boolean(is_starred);
+        }
+
+        if (starred) {
+            await excuteQuery("INSERT IGNORE INTO chat_starred (user_id, message_id) VALUES (?, ?)", [user.id, msg.id]);
+        } else {
+            await excuteQuery("DELETE FROM chat_starred WHERE user_id = ? AND message_id = ?", [user.id, msg.id]);
+        }
+
+        return reply.status(200).send({
+            error: "False",
+            status: 1,
+            message: starred ? "Message starred" : "Message unstarred",
+            data: { id: msg.id, is_starred: starred ? 1 : 0 }
+        });
+    } catch (err) {
+        console.error("[GBTConnect] Error in StarChatMessage:", err);
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to star message. Please try again." });
+    }
+};
+
 module.exports = {
     GetChatConversations,
     GetChatMessages,
@@ -1013,5 +1187,8 @@ module.exports = {
     UploadChatAttachment,
     UpdateGroupParticipants,
     DeleteChatMessage,
+    EditChatMessage,
+    PinChatMessage,
+    StarChatMessage,
     ensureChatTables
 };

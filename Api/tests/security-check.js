@@ -12,6 +12,16 @@ const users = [
     { id: 2, username: "STAFF", name: "Staff", password: md5("staff123"), cpassword: "staff123", type: 4, status: 1, mobile: "9000000002", token: null, server: "GBT" },
 ];
 const sentMessages = [];
+
+// In-memory chat: conv 10 = STAFF+ADMIN direct, conv 11 = ADMIN + someone else, conv 12 = broadcast
+const convs = { 10: { type: "direct", members: [1, 2] }, 11: { type: "direct", members: [1, 3] }, 12: { type: "broadcast", members: [] } };
+const msgs = [
+    { id: 100, conversation_id: 10, sender_id: 2, message: "hi from staff", is_pinned: 0, is_deleted: 0, is_edited: 0 },
+    { id: 101, conversation_id: 10, sender_id: 1, message: "hi from admin", is_pinned: 0, is_deleted: 0, is_edited: 0 },
+    { id: 102, conversation_id: 11, sender_id: 1, message: "private", is_pinned: 0, is_deleted: 0, is_edited: 0 },
+    { id: 103, conversation_id: 12, sender_id: 1, message: "announcement", is_pinned: 0, is_deleted: 0, is_edited: 0 },
+];
+const stars = new Set(); // "userId:msgId"
 const norm = (q) => q.replace(/\s+/g, " ").trim();
 
 const fakeDb = {
@@ -28,7 +38,23 @@ const fakeDb = {
         if (s.startsWith("UPDATE user SET password = ?, cpassword = '' WHERE id = ?")) { const u = users.find((x) => x.id === p[1]); u.password = p[0]; u.cpassword = ""; return {}; }
         if (s.startsWith("UPDATE user SET password = ?, cpassword = '', token = '' WHERE id = ?")) { const u = users.find((x) => x.id === p[1]); u.password = p[0]; u.cpassword = ""; u.token = ""; return {}; }
         if (s.startsWith("UPDATE user SET token = ?")) { const u = users.find((x) => x.id === p[4]); u.token = p[0]; return {}; }
-        if (s.startsWith("SELECT c.type, p.user_id FROM chat_conversations")) return [{ type: "direct", user_id: null }];
+        if (s.startsWith("SELECT c.type, p.user_id FROM chat_conversations")) {
+            const c = convs[p[1]];
+            return c ? [{ type: c.type, user_id: c.members.includes(Number(p[0])) ? Number(p[0]) : null }] : [];
+        }
+        if (s.startsWith("SELECT m.*, c.type AS conversation_type FROM chat_messages")) {
+            const m = msgs.find((x) => x.id === Number(p[0]));
+            return m ? [{ ...m, conversation_type: convs[m.conversation_id].type }] : [];
+        }
+        if (s.startsWith("SELECT m.id, m.conversation_id")) {
+            return msgs.filter((m) => m.conversation_id === Number(p[1]) && !m.is_deleted)
+                .map((m) => ({ ...m, is_starred: stars.has(`${p[0]}:${m.id}`) ? 1 : 0 }));
+        }
+        if (s.startsWith("UPDATE chat_messages SET message = ?, is_edited = 1")) { const m = msgs.find((x) => x.id === p[1]); m.message = p[0]; m.is_edited = 1; return {}; }
+        if (s.startsWith("UPDATE chat_messages SET is_pinned = ?")) { msgs.find((x) => x.id === p[1]).is_pinned = p[0]; return {}; }
+        if (s.startsWith("INSERT IGNORE INTO chat_starred")) { stars.add(`${p[0]}:${p[1]}`); return {}; }
+        if (s.startsWith("DELETE FROM chat_starred")) { stars.delete(`${p[0]}:${p[1]}`); return {}; }
+        if (s.startsWith("SELECT id FROM chat_starred")) return stars.has(`${p[0]}:${p[1]}`) ? [{ id: 1 }] : [];
         if (s.startsWith("INSERT")) return { insertId: 1 };
         if (s.includes("COUNT(")) return [{ count: 0, total: 0 }];
         return [];
@@ -167,6 +193,51 @@ const lastOtp = () => { const m = sentMessages.join(" ").match(/(\d{6})\. Valid/
     await new Promise((r) => setTimeout(r, 500));
     check("staff socket (claiming type 1) gets no admin log stream", !gotLog);
     s1.close(); staffLive.close();
+
+    // --- Chat edit / pin / star
+    r = await post("/login", { server: "GBT", username: "ADMIN", password: "newpass1" });
+    const adminH2 = { id: "1", token: r.body.token, username: "ADMIN" };
+    const adminSock = sock();
+    const live = [];
+    adminSock.onAny((ev, data) => live.push({ ev, data }));
+    await new Promise((res) => { adminSock.on("connect", () => { adminSock.emit("active", { id: 1, token: r.body.token }); setTimeout(res, 400); }); });
+    adminSock.emit("chat_join_room", { conversation_id: 10 });
+    await new Promise((res) => setTimeout(res, 300));
+
+    r = await post("/editChatMessage", { message_id: 100, message: "edited by staff" }, staffH);
+    check("sender can edit own message", r.body.error === "False" && msgs[0].message === "edited by staff" && msgs[0].is_edited === 1, JSON.stringify(r.body));
+    r = await post("/editChatMessage", { message_id: 101, message: "hacked" }, staffH);
+    check("cannot edit someone else's message", r.status === 403 && msgs[1].message === "hi from admin", JSON.stringify(r.body));
+    r = await post("/editChatMessage", { message_id: 102, message: "hacked" }, staffH);
+    check("cannot edit in a chat you're not in", r.body.error === "True" && msgs[2].message === "private");
+    r = await post("/editChatMessage", { message_id: 100, message: "   " }, staffH);
+    check("empty edit rejected", r.body.error === "True");
+
+    r = await post("/pinChatMessage", { message_id: 101, is_pinned: true }, staffH);
+    check("member can pin in their chat", r.body.error === "False" && msgs[1].is_pinned === 1, JSON.stringify(r.body));
+    r = await post("/pinChatMessage", { message_id: 102, is_pinned: true }, staffH);
+    check("cannot pin in a chat you're not in", r.body.error === "True" && msgs[2].is_pinned === 0);
+    r = await post("/pinChatMessage", { message_id: 103, is_pinned: true }, staffH);
+    check("staff cannot pin in broadcast", r.status === 403 && msgs[3].is_pinned === 0);
+    r = await post("/pinChatMessage", { message_id: 103, is_pinned: true }, adminH2);
+    check("admin can pin in broadcast", r.body.error === "False" && msgs[3].is_pinned === 1);
+
+    r = await post("/starChatMessage", { message_id: 101, is_starred: true }, staffH);
+    check("member can star a message", r.body.error === "False", JSON.stringify(r.body));
+    r = await post("/starChatMessage", { message_id: 102, is_starred: true }, staffH);
+    check("cannot star a message you can't see", r.body.error === "True");
+    r = await post("/getChatMessages", { conversation_id: 10 }, staffH);
+    const m101 = (r.body.data || []).find((m) => m.id === 101);
+    check("stars and pins come back with messages", m101 && m101.is_starred === 1 && m101.is_pinned === 1, JSON.stringify(m101));
+    r = await post("/getChatMessages", { conversation_id: 10 }, adminH2);
+    check("stars are personal", (r.body.data || []).find((m) => m.id === 101)?.is_starred === 0);
+    r = await post("/starChatMessage", { message_id: 101, is_starred: false }, staffH);
+    check("unstar works", r.body.error === "False" && !stars.has("2:101"));
+
+    await new Promise((res) => setTimeout(res, 300));
+    check("other member gets live edit", live.some((e) => e.ev === "chat_message_edited" && e.data.message_id === 100 && e.data.message === "edited by staff"));
+    check("other member gets live pin", live.some((e) => e.ev === "chat_message_pinned" && e.data.message_id === 101 && e.data.is_pinned === true));
+    adminSock.close();
 
     // --- Rate limit
     let last;

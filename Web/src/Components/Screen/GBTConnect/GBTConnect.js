@@ -149,6 +149,14 @@ export default function GBTConnect() {
             : [];
       setMessages(loadedMsgs);
 
+      // Server is the source of truth for pins (shared) and stars (per user)
+      loadedMsgs.forEach((m) => {
+        if (m.is_pinned !== undefined) chatStorage.setPinState(convId, m.id, Number(m.is_pinned) === 1);
+        if (m.is_starred !== undefined) chatStorage.setStarState(m.id, Number(m.is_starred) === 1);
+      });
+      setPinnedIds(new Set(chatStorage.getPinsByConv(convId)));
+      setStarredIds(chatStorage.getStarredIds());
+
       // Mark as read in conversation list
       setConversations((prev) =>
         prev.map((c) => (String(c.id) === String(convId) ? { ...c, unread_count: 0 } : c))
@@ -531,17 +539,15 @@ export default function GBTConnect() {
         conversation_id: activeConvId,
         message: updatedText
       });
-      if (res && (res.success || res.error === 'False' || res.data)) {
-        if (socket && socket.connected) {
-          socket.emit('chat_message_edited', {
-            message_id: msgId,
-            conversation_id: activeConvId,
-            message: updatedText
-          });
-        }
+      // The server pushes the edit to everyone in the conversation
+      if (!res || res.error !== 'False') {
+        toast.error(res?.message || 'Could not edit message');
+        loadMessages(activeConvId);
       }
     } catch (err) {
       console.error('[GBTConnect] Error editing message:', err);
+      toast.error('Could not edit message');
+      loadMessages(activeConvId);
     }
   };
 
@@ -573,15 +579,10 @@ export default function GBTConnect() {
         deleted_by: currentName,
         deleted_by_type: currentUserType
       });
-      if (res && (res.success || res.error === 'False')) {
-        if (socket && socket.connected) {
-          socket.emit('chat_message_deleted', {
-            message_id: msgId,
-            conversation_id: activeConvId,
-            deleted_by: currentName,
-            deleted_by_type: currentUserType
-          });
-        }
+      // The server pushes the deletion to everyone in the conversation
+      if (!res || res.error !== 'False') {
+        toast.error(res?.message || 'Could not delete message');
+        loadMessages(activeConvId);
       }
     } catch (err) {
       console.error('[GBTConnect] Error deleting message:', err);
@@ -589,39 +590,46 @@ export default function GBTConnect() {
   };
 
   const handleTogglePin = async (message) => {
-    const isNowPinned = chatStorage.togglePin(activeConvId, message.id);
-    const updatedPins = new Set(chatStorage.getPinsByConv(activeConvId));
-    setPinnedIds(updatedPins);
-    if (socket && socket.connected) {
-      socket.emit('chat_message_pinned', {
-        conversation_id: activeConvId,
-        message_id: message.id,
-        is_pinned: isNowPinned
-      });
-    }
+    const convId = activeConvId;
+    const isNowPinned = chatStorage.togglePin(convId, message.id);
+    setPinnedIds(new Set(chatStorage.getPinsByConv(convId)));
+    const revert = (msg) => {
+      chatStorage.setPinState(convId, message.id, !isNowPinned);
+      setPinnedIds(new Set(chatStorage.getPinsByConv(convId)));
+      toast.error(msg || 'Could not update pin');
+    };
     try {
       await backend.init();
-      backend.pinChatMessage({
-        conversation_id: activeConvId,
+      const res = await backend.pinChatMessage({
+        conversation_id: convId,
         message_id: message.id,
         is_pinned: isNowPinned
       });
+      if (!res || res.error !== 'False') revert(res?.message);
     } catch (err) {
       console.warn('[GBTConnect] Error syncing pin to backend:', err);
+      revert();
     }
   };
 
   const handleToggleStar = async (message) => {
     const isNowStarred = chatStorage.toggleStar(message.id);
     setStarredIds(chatStorage.getStarredIds());
+    const revert = (msg) => {
+      chatStorage.setStarState(message.id, !isNowStarred);
+      setStarredIds(chatStorage.getStarredIds());
+      toast.error(msg || 'Could not update star');
+    };
     try {
       await backend.init();
-      backend.starChatMessage({
+      const res = await backend.starChatMessage({
         message_id: message.id,
         is_starred: isNowStarred
       });
+      if (!res || res.error !== 'False') revert(res?.message);
     } catch (err) {
       console.warn('[GBTConnect] Error syncing star to backend:', err);
+      revert();
     }
   };
 
