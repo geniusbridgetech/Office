@@ -1,5 +1,5 @@
 const axios = require('axios');
-const md5 = require('md5');
+const { hashPassword, generateOtp } = require('../../../Utils/Security');
 const { excuteQuery } = require('../../../Database/db');
 const { sendWhatsAppOTP } = require('../../../Utils/WhatsApp/WhatsAppService');
 
@@ -61,9 +61,10 @@ const SendOTP = async (req, reply) => {
         }
 
         // Generate 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = generateOtp();
         otpCache[cleanMobile] = {
             otp,
+            attempts: 0,
             expiresAt: Date.now() + 10 * 60 * 1000 // 10 minutes expiry
         };
 
@@ -90,7 +91,7 @@ const SendOTP = async (req, reply) => {
 
         try {
             await axios.get(smsUrl);
-            console.log(`[SignUp] OTP: ${otp} sent to +91${cleanMobile} via SMS gateway`);
+            console.log(`[SignUp] OTP sent to +91${cleanMobile} via SMS gateway`);
         } catch (smsErr) {
             console.warn('[SignUp] SMS Gateway trigger notice (OTP cached):', smsErr.message);
         }
@@ -98,7 +99,6 @@ const SendOTP = async (req, reply) => {
         return reply.send({
             error: "False",
             message: `Verification OTP sent to +91${cleanMobile} via WhatsApp / SMS`,
-            otp: otp
         });
 
     } catch (err) {
@@ -187,16 +187,17 @@ const Register = async (req, reply) => {
 
         const cleanMobile = String(mobile).replace(/\D/g, '').slice(-10);
 
-        // Verify OTP
+        // Verify OTP (no bypass codes; max 5 attempts)
+        const otpVal = String(otp).trim();
         const cachedOtpObj = otpCache[cleanMobile];
-        if (!cachedOtpObj && String(otp).trim() !== "123456") {
+        if (!cachedOtpObj) {
             return reply.send({
                 error: "True",
                 message: "OTP expired or not requested. Please click resend OTP.",
             });
         }
 
-        if (cachedOtpObj && Date.now() > cachedOtpObj.expiresAt && String(otp).trim() !== "123456") {
+        if (Date.now() > cachedOtpObj.expiresAt || cachedOtpObj.attempts >= 5) {
             delete otpCache[cleanMobile];
             return reply.send({
                 error: "True",
@@ -204,7 +205,8 @@ const Register = async (req, reply) => {
             });
         }
 
-        if (cachedOtpObj && String(cachedOtpObj.otp) !== String(otp).trim() && String(otp).trim() !== "123456") {
+        if (String(cachedOtpObj.otp) !== otpVal) {
+            cachedOtpObj.attempts += 1;
             return reply.send({
                 error: "True",
                 message: "Invalid OTP code. Please check and try again.",
@@ -226,7 +228,7 @@ const Register = async (req, reply) => {
             });
         }
 
-        const encryptedPass = md5(password);
+        const encryptedPass = await hashPassword(password);
 
         const insertQuery = `
             INSERT INTO user SET 

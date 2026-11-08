@@ -1,89 +1,94 @@
 const axios = require('axios');
-const md5 = require('md5');
 const crypto = require('crypto');
 const { excuteQuery } = require('../../../Database/db');
-
+const { hashPassword, generateOtp } = require('../../../Utils/Security');
 const { sendWhatsAppOTP } = require('../../../Utils/WhatsApp/WhatsAppService');
 
-// In-memory OTP storage for CPassword { mobile: { otp, userId, username, verified, resetToken, attempts, expiresAt } }
-const cpasswordOtpCache = {};
+const OTP_TTL_MS = 10 * 60 * 1000;
+const MAX_ATTEMPTS = 5;
+
+// In-memory reset sessions keyed by user id: { otp, username, mobile, attempts, verified, resetToken, expiresAt }
+const resetSessions = {};
+
+const cleanPhone = (v) => (v ? String(v).replace(/\D/g, '').slice(-10) : '');
+const maskPhone = (m) => (m ? `******${m.slice(-4)}` : '');
 
 /**
- * Send Password Reset OTP via SMS & WhatsApp
+ * Resolve the account from username and/or phone.
+ * If both are given, the phone must be the one registered on that account,
+ * so an attacker cannot redirect a victim's OTP to their own number.
+ */
+const findAccount = async (username, phone) => {
+    const userVal = String(username || '').trim();
+    const mobile = cleanPhone(phone);
+
+    let users = [];
+    if (userVal) {
+        users = await excuteQuery("SELECT id, username, mobile, server, status FROM user WHERE username = ? LIMIT 1", [userVal]);
+    } else if (mobile.length === 10) {
+        users = await excuteQuery("SELECT id, username, mobile, server, status FROM user WHERE mobile = ? LIMIT 1", [mobile]);
+    }
+    const user = users?.[0];
+    if (!user || Number(user.status) === 2) return null;
+
+    const dbMobile = cleanPhone(user.mobile);
+    if (userVal && mobile && mobile !== dbMobile) return null;
+    return { ...user, dbMobile };
+};
+
+const safeEqual = (a, b) => {
+    const x = Buffer.from(String(a || ''));
+    const y = Buffer.from(String(b || ''));
+    return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+
+/**
+ * Send Password Reset OTP — always to the phone number stored on the account.
  */
 const SendOTP = async (req, reply) => {
     try {
-        const { username, phone, mobile, server, domain } = req.body?.data || {};
+        const { username, phone, mobile, server } = req.body?.data || {};
 
-        const userVal = (username || '').trim();
-        const mobileVal = (phone || mobile || '').trim();
-        const serverInput = (server || '').trim();
-
-        if (!userVal && !mobileVal) {
+        if (!String(username || '').trim() && !String(phone || mobile || '').trim()) {
             return reply.send({
                 error: "True",
                 message: "Username / Client ID or Registered Phone Number is required",
             });
         }
 
-        const cleanMobile = mobileVal ? String(mobileVal).replace(/\D/g, '').slice(-10) : '';
-
-        // Find user by username or mobile
-        let users = [];
-        if (userVal && cleanMobile) {
-            users = await excuteQuery(
-                "SELECT * FROM user WHERE username = ? OR mobile = ? LIMIT 1",
-                [userVal, cleanMobile]
-            );
-        } else if (userVal) {
-            users = await excuteQuery(
-                "SELECT * FROM user WHERE username = ? LIMIT 1",
-                [userVal]
-            );
-        } else if (cleanMobile) {
-            users = await excuteQuery(
-                "SELECT * FROM user WHERE mobile = ? LIMIT 1",
-                [cleanMobile]
-            );
-        }
-
-        if (!users || !users.length) {
+        const user = await findAccount(username, phone || mobile);
+        if (!user) {
             return reply.send({
                 error: "True",
                 message: "Account not found with provided Client ID or Phone Number",
             });
         }
 
-        const targetUser = users[0];
-        const dbMobileClean = String(targetUser.mobile || '').replace(/\D/g, '').slice(-10);
-        const targetCleanMobile = (cleanMobile && cleanMobile.length === 10) ? cleanMobile : dbMobileClean;
-
-        if (!targetCleanMobile || targetCleanMobile.length < 10) {
+        if (user.dbMobile.length !== 10) {
             return reply.send({
                 error: "True",
-                message: "Please enter a valid 10-digit phone number to receive OTP",
+                message: "No valid phone number is registered on this account. Please contact Admin.",
             });
         }
 
-        // Generate 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        cpasswordOtpCache[targetCleanMobile] = {
+        const otp = generateOtp();
+        resetSessions[user.id] = {
             otp,
-            userId: targetUser.id,
-            username: targetUser.username,
+            username: user.username,
+            mobile: user.dbMobile,
+            attempts: 0,
             verified: false,
             resetToken: null,
-            attempts: 0,
-            expiresAt: Date.now() + 10 * 60 * 1000 // 10 minutes expiry
+            expiresAt: Date.now() + OTP_TTL_MS,
         };
 
-        const serverName = targetUser.server || serverInput || 'GeniusBridgeTech';
-        
-        // 1. Send OTP via WhatsApp API
+        const serverName = user.server || String(server || '').trim() || 'GeniusBridgeTech';
+
+        // 1. WhatsApp
         sendWhatsAppOTP({
-            mobile: targetCleanMobile,
+            mobile: user.dbMobile,
             otp,
-            username: targetUser.username,
+            username: user.username,
             type: 'cpassword',
             serverName
         }).catch(e => console.warn('[CPassword] WhatsApp send error:', e.message));
@@ -93,7 +98,7 @@ const SendOTP = async (req, reply) => {
         const smsUrl =
             `http://136.243.171.112/api/sendhttp.php` +
             `?authkey=${process.env.SMS_AUTHKEY}` +
-            `&mobiles=91${targetCleanMobile}` +
+            `&mobiles=91${user.dbMobile}` +
             `&message=${encodeURIComponent(message)}` +
             `&sender=AUTHET` +
             `&route=2` +
@@ -102,43 +107,32 @@ const SendOTP = async (req, reply) => {
 
         try {
             await axios.get(smsUrl);
-            console.log(`[CPassword] OTP: ${otp} sent to +91${targetCleanMobile} for user ${targetUser.username}`);
+            console.log(`[CPassword] Reset OTP sent for user ${user.username}`);
         } catch (smsErr) {
-            console.warn('[CPassword] SMS Gateway trigger notice (OTP cached):', smsErr.message);
+            console.warn('[CPassword] SMS Gateway notice:', smsErr.message);
         }
 
         return reply.send({
             error: "False",
-            message: `Verification OTP sent to +91${targetCleanMobile} via WhatsApp / SMS`,
-            mobile: targetCleanMobile,
-            otp: otp
+            message: `Verification OTP sent to your registered number ${maskPhone(user.dbMobile)} via WhatsApp / SMS`,
+            mobile: maskPhone(user.dbMobile),
         });
 
     } catch (err) {
         console.error("CPassword SendOTP Error:", err);
         return reply.code(500).send({
             error: "True",
-            message: err.message || "Failed to send password reset OTP",
+            message: "Failed to send password reset OTP",
         });
     }
 };
 
 /**
- * Verify Password Reset OTP
+ * Verify Password Reset OTP — returns a one-time reset token.
  */
 const VerifyOTP = async (req, reply) => {
     try {
         const { phone, mobile, otp, username } = req.body?.data || {};
-
-        const rawMobile = phone || mobile || '';
-        const cleanMobile = String(rawMobile).replace(/\D/g, '').slice(-10);
-
-        if (!cleanMobile && !username) {
-            return reply.send({
-                error: "True",
-                message: "Mobile number or Username is required for OTP verification",
-            });
-        }
 
         const otpVal = String(otp || '').trim();
         if (otpVal.length !== 6) {
@@ -148,52 +142,27 @@ const VerifyOTP = async (req, reply) => {
             });
         }
 
-        let matchedKey = null;
-        let cachedOtpObj = cleanMobile ? cpasswordOtpCache[cleanMobile] : null;
-        if (cachedOtpObj) {
-            matchedKey = cleanMobile;
-        }
+        const user = await findAccount(username, phone || mobile);
+        const session = user ? resetSessions[user.id] : null;
 
-        // Fallback search if cleanMobile not found directly
-        if (!cachedOtpObj && username) {
-            const targetUsername = String(username).trim().toUpperCase();
-            for (const mob in cpasswordOtpCache) {
-                if (cpasswordOtpCache[mob].username?.toUpperCase() === targetUsername) {
-                    cachedOtpObj = cpasswordOtpCache[mob];
-                    matchedKey = mob;
-                    break;
-                }
-            }
-        }
-
-        if (!cachedOtpObj) {
+        if (!session) {
             return reply.send({
                 error: "True",
                 message: "OTP expired or not requested. Please click resend OTP.",
             });
         }
 
-        if (Date.now() > cachedOtpObj.expiresAt) {
-            if (matchedKey) delete cpasswordOtpCache[matchedKey];
+        if (Date.now() > session.expiresAt || session.attempts >= MAX_ATTEMPTS) {
+            delete resetSessions[user.id];
             return reply.send({
                 error: "True",
-                message: "OTP code has expired. Please request a new OTP.",
+                message: "OTP has expired or too many failed attempts. Please request a new OTP.",
             });
         }
 
-        // Brute-force protection: max 5 failed attempts per OTP session
-        if (cachedOtpObj.attempts >= 5) {
-            if (matchedKey) delete cpasswordOtpCache[matchedKey];
-            return reply.send({
-                error: "True",
-                message: "Too many failed attempts. Please request a new OTP.",
-            });
-        }
-
-        // Verify OTP code
-        if (String(cachedOtpObj.otp) !== otpVal) {
-            cachedOtpObj.attempts = (cachedOtpObj.attempts || 0) + 1;
-            const remaining = 5 - cachedOtpObj.attempts;
+        if (!safeEqual(session.otp, otpVal)) {
+            session.attempts += 1;
+            const remaining = MAX_ATTEMPTS - session.attempts;
             return reply.send({
                 error: "True",
                 message: remaining > 0
@@ -202,183 +171,97 @@ const VerifyOTP = async (req, reply) => {
             });
         }
 
-        // Generate cryptographic reset token
-        const resetToken = crypto.randomBytes(32).toString('hex');
-        cachedOtpObj.verified = true;
-        cachedOtpObj.resetToken = resetToken;
-        cachedOtpObj.verifiedAt = Date.now();
-        // Extend validity for 10 minutes to allow password update
-        cachedOtpObj.expiresAt = Date.now() + 10 * 60 * 1000;
+        session.verified = true;
+        session.resetToken = crypto.randomBytes(32).toString('hex');
+        session.expiresAt = Date.now() + OTP_TTL_MS;
 
         return reply.send({
             error: "False",
             message: "OTP verified successfully!",
-            resetToken,
-            mobile: matchedKey,
-            username: cachedOtpObj.username
+            resetToken: session.resetToken,
+            username: session.username
         });
 
     } catch (err) {
         console.error("CPassword VerifyOTP Error:", err);
         return reply.code(500).send({
             error: "True",
-            message: err.message || "OTP verification failed",
+            message: "OTP verification failed",
         });
     }
 };
 
 /**
- * Update Password in DB after OTP Verification
+ * Update password — requires the reset token issued by VerifyOTP.
  */
 const UpdatePassword = async (req, reply) => {
     try {
-        const { username, phone, mobile, password, otp, resetToken } = req.body?.data || {};
+        const { username, phone, mobile, password, resetToken } = req.body?.data || {};
+        const newPass = String(password || '').trim();
 
-        const userVal = (username || '').trim().toUpperCase();
-        const mobileVal = (phone || mobile || '').trim();
-        const newPass = (password || '').trim();
-        const cleanMobile = mobileVal ? String(mobileVal).replace(/\D/g, '').slice(-10) : '';
-
-        if (!newPass || newPass.length < 6) {
+        if (newPass.length < 6) {
             return reply.send({
                 error: "True",
                 message: "New password must be at least 6 characters long",
             });
         }
 
-        if (!userVal && !cleanMobile) {
+        if (!resetToken) {
             return reply.send({
                 error: "True",
-                message: "Username or Phone number required to update password",
+                message: "Password reset requires OTP verification. Please request an OTP first.",
             });
         }
 
-        // Check user existence
-        let users = [];
-        if (userVal) {
-            users = await excuteQuery("SELECT * FROM user WHERE username = ? LIMIT 1", [userVal]);
-        }
-        if ((!users || !users.length) && cleanMobile) {
-            users = await excuteQuery("SELECT * FROM user WHERE mobile = ? LIMIT 1", [cleanMobile]);
-        }
+        const user = await findAccount(username, phone || mobile);
+        const session = user ? resetSessions[user.id] : null;
 
-        if (!users || !users.length) {
+        if (!session || !session.verified || !safeEqual(session.resetToken, resetToken)) {
             return reply.send({
                 error: "True",
-                message: "User account not found",
+                message: "Invalid or expired verification. Please request a new OTP.",
             });
         }
 
-        const targetUser = users[0];
-        const targetCleanMobile = String(targetUser.mobile || '').replace(/\D/g, '').slice(-10);
-
-        // 🔐 Security Verification Check: Locate verified OTP session for targetUser
-        let cachedOtpKey = null;
-        let cachedOtpObj = null;
-
-        if (cleanMobile && cpasswordOtpCache[cleanMobile]) {
-            cachedOtpKey = cleanMobile;
-            cachedOtpObj = cpasswordOtpCache[cleanMobile];
-        } else if (targetCleanMobile && cpasswordOtpCache[targetCleanMobile]) {
-            cachedOtpKey = targetCleanMobile;
-            cachedOtpObj = cpasswordOtpCache[targetCleanMobile];
-        } else {
-            for (const mobKey in cpasswordOtpCache) {
-                const entry = cpasswordOtpCache[mobKey];
-                if (
-                    (resetToken && entry.resetToken === resetToken) ||
-                    entry.userId === targetUser.id ||
-                    entry.username?.toUpperCase() === targetUser.username?.toUpperCase()
-                ) {
-                    cachedOtpKey = mobKey;
-                    cachedOtpObj = entry;
-                    break;
-                }
-            }
-        }
-
-        // Must have an active OTP cache session
-        if (!cachedOtpObj) {
-            return reply.send({
-                error: "True",
-                message: "Unauthorized. Password reset requires OTP verification. Please request an OTP first.",
-            });
-        }
-
-        // Check if verification session has expired
-        if (Date.now() > cachedOtpObj.expiresAt) {
-            if (cachedOtpKey) delete cpasswordOtpCache[cachedOtpKey];
+        if (Date.now() > session.expiresAt) {
+            delete resetSessions[user.id];
             return reply.send({
                 error: "True",
                 message: "Verification session expired. Please request a new OTP.",
             });
         }
 
-        // Must have been verified
-        if (!cachedOtpObj.verified) {
-            return reply.send({
-                error: "True",
-                message: "OTP has not been verified. Please complete OTP verification first.",
-            });
-        }
+        // One-time use
+        delete resetSessions[user.id];
 
-        // Ensure the verified session matches the target user
-        if (
-            cachedOtpObj.userId !== targetUser.id &&
-            cachedOtpObj.username?.toUpperCase() !== targetUser.username?.toUpperCase()
-        ) {
-            return reply.send({
-                error: "True",
-                message: "Verification session does not match the target user account.",
-            });
-        }
-
-        // If client provided resetToken, verify match
-        if (resetToken && cachedOtpObj.resetToken !== resetToken) {
-            return reply.send({
-                error: "True",
-                message: "Invalid verification token provided.",
-            });
-        }
-
-        // If client provided otp, verify match
-        if (otp && String(otp).trim() !== String(cachedOtpObj.otp).trim()) {
-            return reply.send({
-                error: "True",
-                message: "Provided OTP does not match the verified session.",
-            });
-        }
-
-        const encryptedPass = md5(newPass);
-
-        // Update password in MySQL user table
+        const hashed = await hashPassword(newPass);
+        // Clearing the token logs out every existing session for this account
         await excuteQuery(
-            "UPDATE user SET password = ? WHERE id = ?",
-            [encryptedPass, targetUser.id]
+            "UPDATE user SET password = ?, cpassword = '', token = '' WHERE id = ?",
+            [hashed, user.id]
         );
-
-        // 🧹 Invalidate OTP session immediately (one-time use) to prevent replay
-        if (cachedOtpKey && cpasswordOtpCache[cachedOtpKey]) {
-            delete cpasswordOtpCache[cachedOtpKey];
-        }
-        if (targetCleanMobile && cpasswordOtpCache[targetCleanMobile]) {
-            delete cpasswordOtpCache[targetCleanMobile];
-        }
 
         return reply.send({
             error: "False",
             message: "Password updated successfully! Please login with your new password.",
-            username: targetUser.username
+            username: user.username
         });
 
     } catch (err) {
         console.error("CPassword UpdatePassword Error:", err);
         return reply.code(500).send({
             error: "True",
-            message: err.message || "Failed to update password. Please try again.",
+            message: "Failed to update password. Please try again.",
         });
     }
 };
 
-module.exports = { SendOTP, VerifyOTP, UpdatePassword };
+// Drop expired sessions periodically so memory doesn't grow
+setInterval(() => {
+    const now = Date.now();
+    for (const id in resetSessions) {
+        if (resetSessions[id].expiresAt < now) delete resetSessions[id];
+    }
+}, 5 * 60 * 1000).unref();
 
+module.exports = { SendOTP, VerifyOTP, UpdatePassword };

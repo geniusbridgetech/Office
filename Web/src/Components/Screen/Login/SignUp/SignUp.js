@@ -61,7 +61,6 @@ export default function SignUp() {
 
         if (res && res.error === 'False') {
           toast.success(res.message || 'OTP sent successfully!');
-          if (res.otp) toast.info(`Dev OTP: ${res.otp}`);
           setStep(2);
           setLoading(false);
           return;
