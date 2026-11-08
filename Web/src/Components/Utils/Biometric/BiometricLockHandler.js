@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import BiometricService from './BiometricService';
 import BiometricLockModal from './BiometricLockModal';
 
@@ -32,16 +33,22 @@ export default function BiometricLockHandler() {
       return true;
     };
 
-    // 3. Listen to Capacitor native app resume from background
+    // 3. Listen to Capacitor native app resume from background (iOS/Android only;
+    //    web and Electron use the visibilitychange fallback below).
+    //    addListener() returns a Promise of the handle, so remove it once it resolves.
     let capListener = null;
-    try {
-      capListener = CapApp.addListener('appStateChange', ({ isActive }) => {
+    let unmounted = false;
+    if (Capacitor.isNativePlatform()) {
+      CapApp.addListener('appStateChange', ({ isActive }) => {
         if (isActive && shouldLockApp()) {
           setIsLocked(true);
         }
-      });
-    } catch (e) {
-      console.warn('[BiometricLockHandler] App listener error:', e);
+      })
+        .then((handle) => {
+          if (unmounted) handle.remove();
+          else capListener = handle;
+        })
+        .catch((e) => console.warn('[BiometricLockHandler] App listener error:', e));
     }
 
     // 4. Web visibility change fallback
@@ -53,10 +60,9 @@ export default function BiometricLockHandler() {
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
+      unmounted = true;
       window.removeEventListener('biometric_status_changed', handleStatusChange);
-      if (capListener && typeof capListener.remove === 'function') {
-        capListener.remove();
-      }
+      if (capListener) capListener.remove();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
