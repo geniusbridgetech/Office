@@ -231,7 +231,7 @@ exports.GetCandidates = async (req, reply) => {
  */
 exports.CreateCandidate = async (req, reply) => {
     try {
-        const loggedInUserType = req.userdata?.type !== undefined ? parseInt(req.userdata.type) : (req.type !== undefined ? parseInt(req.type) : (req.headers.usertype ? parseInt(req.headers.usertype) : 1));
+        const loggedInUserType = parseInt(req.userdata?.type) || 0;
         if (loggedInUserType === 4 || loggedInUserType === 5) {
             return reply.send({
                 error: "True",

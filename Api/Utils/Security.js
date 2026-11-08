@@ -50,8 +50,18 @@ const requireRole = (...allowed) => async (req, reply) => {
     }
 };
 
+/** Admin manages everyone; HR manages managers/staff/candidates; Manager manages staff/candidates. */
+const canManageUserType = (actorType, targetType) => {
+    const a = Number(actorType), t = Number(targetType);
+    if (a === ROLES.ADMIN) return true;
+    if (a === ROLES.SUPER) return [3, 4, 5].includes(t);
+    if (a === ROLES.MANAGER) return [4, 5].includes(t);
+    return false;
+};
+
 module.exports = {
     ROLES,
+    canManageUserType,
     hashPassword,
     verifyPassword,
     generateOtp,

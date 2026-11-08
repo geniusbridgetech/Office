@@ -10,35 +10,15 @@ const {
  * 1: Admin, 2: HR, 3: Manager, 4: User/Staff, 5: Candidate
  */
 const getLoggedInUserType = (req) => {
-    if (req.userdata && req.userdata.type !== undefined && req.userdata.type !== null) {
-        return parseInt(req.userdata.type);
-    }
-    if (req.type !== undefined && req.type !== null) {
-        return parseInt(req.type);
-    }
-    if (req.headers && (req.headers.usertype !== undefined || req.headers.user_type !== undefined)) {
-        return parseInt(req.headers.usertype || req.headers.user_type);
-    }
-    if (req.body?.data?.loggedInUserType !== undefined) {
-        return parseInt(req.body.data.loggedInUserType);
-    }
-    return 1;
+    // Only trust the user loaded by the Token middleware (never headers/body)
+    return parseInt(req.userdata?.type) || 0;
 };
 
 /**
  * Helper to determine the authenticated/logged-in user id
  */
 const getLoggedInUserId = (req) => {
-    if (req.userdata && req.userdata.id !== undefined && req.userdata.id !== null) {
-        return parseInt(req.userdata.id);
-    }
-    if (req.headers && req.headers.id) {
-        return parseInt(req.headers.id);
-    }
-    if (req.body?.data?.loggedInUserId !== undefined) {
-        return parseInt(req.body.data.loggedInUserId);
-    }
-    return null;
+    return req.userdata?.id ? parseInt(req.userdata.id) : null;
 };
 
 /**
@@ -69,7 +49,7 @@ const GetUserAttendance = async (req, reply) => {
         const params = [];
 
         // Role-based visibility scoping: Type 4 users can ONLY see their own attendance records
-        if (loggedInUserType === 4) {
+        if (loggedInUserType >= 4) {
             if (loggedInUserId) {
                 query += ` AND ua.user_id = ?`;
                 params.push(loggedInUserId);
@@ -157,7 +137,7 @@ const SaveUserAttendance = async (req, reply) => {
         for (const item of records) {
             let targetUserId = item.user_id || user_id;
             // Type 4 staff users can strictly only submit/mark their OWN attendance
-            if (loggedInUserType === 4 && loggedInUserId) {
+            if (loggedInUserType >= 4 && loggedInUserId) {
                 targetUserId = loggedInUserId;
             }
             const attDate = item.attendance_date || item.date;
@@ -258,7 +238,7 @@ const SaveUserAttendance = async (req, reply) => {
 const ImportAttendanceSheet = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
-        if (loggedInUserType === 4) {
+        if (loggedInUserType >= 4) {
             return reply.send({
                 error: "True",
                 message: "Permission Denied: Staff members cannot import attendance sheets."
@@ -524,7 +504,7 @@ const ImportAttendanceSheet = async (req, reply) => {
 const DeleteAttendanceRecord = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
-        if (loggedInUserType === 4) {
+        if (loggedInUserType >= 4) {
             return reply.send({
                 error: "True",
                 message: "Permission Denied: Staff members cannot delete attendance records."
@@ -566,7 +546,7 @@ const DeleteAttendanceRecord = async (req, reply) => {
 const ParsePunchPdf = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
-        if (loggedInUserType === 4) {
+        if (loggedInUserType >= 4) {
             return reply.send({
                 error: "True",
                 message: "Permission Denied: Staff members cannot import biometric punch reports."
@@ -714,7 +694,7 @@ const ParsePunchPdf = async (req, reply) => {
 const RecalculateAttendance = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
-        if (loggedInUserType === 4) {
+        if (loggedInUserType >= 4) {
             return reply.send({
                 error: "True",
                 message: "Permission Denied: Staff members cannot recalculate attendance."
@@ -813,7 +793,7 @@ const GetAttendanceStats = async (req, reply) => {
         let whereClauses = ["1=1"];
         let params = [];
 
-        if (loggedInUserType === 4 && loggedInUserId) {
+        if (loggedInUserType >= 4 && loggedInUserId) {
             whereClauses.push("user_id = ?");
             params.push(loggedInUserId);
             totalEmployees = 1;

@@ -1,4 +1,4 @@
-const { hashPassword } = require("../../../Utils/Security");
+const { hashPassword, canManageUserType } = require("../../../Utils/Security");
 const { excuteQuery } = require("../../../Database/db");
 const SalaryApi = require("../Salary/Salary");
 const AttendanceApi = require("../Attendance/Attendance");
@@ -8,19 +8,8 @@ const AttendanceApi = require("../Attendance/Attendance");
  * 1: Admin, 2: HR, 3: Manager, 4: User/Staff, 5: Candidate
  */
 const getLoggedInUserType = (req) => {
-    if (req.userdata && req.userdata.type !== undefined && req.userdata.type !== null) {
-        return parseInt(req.userdata.type);
-    }
-    if (req.type !== undefined && req.type !== null) {
-        return parseInt(req.type);
-    }
-    if (req.headers && (req.headers.usertype !== undefined || req.headers.user_type !== undefined)) {
-        return parseInt(req.headers.usertype || req.headers.user_type);
-    }
-    if (req.body?.data?.loggedInUserType !== undefined) {
-        return parseInt(req.body.data.loggedInUserType);
-    }
-    return 1; // Default fallback to Admin
+    // Only trust the user loaded by the Token middleware (never headers/body)
+    return parseInt(req.userdata?.type) || 0;
 };
 
 /**
@@ -97,7 +86,11 @@ const GetUsers = async (req, reply) => {
         const params = [];
 
         // Role-based visibility scoping
-        if (loggedInUserType === 3) {
+        if (loggedInUserType >= 4 || loggedInUserType <= 0) {
+            // Staff / Candidates can only load their own record
+            query += ` AND u.id = ?`;
+            params.push(req.userdata.id);
+        } else if (loggedInUserType === 3) {
             // Manager (Type 3) is strictly restricted to User (4) and Candidate (5)
             if (type !== undefined && type !== null && type !== '' && type !== 'ALL') {
                 const requestedType = parseInt(type);
@@ -113,7 +106,8 @@ const GetUsers = async (req, reply) => {
             }
         } else {
             // Admin (Type 1) or other authorized accounts: can view all managed users
-            if (type !== undefined && type !== null && type !== '' && type !== 'ALL') {
+            if (type !== undefined && type !== null && type !== '' && type !== 'ALL' &&
+                (loggedInUserType === 1 || parseInt(type) !== 1)) {
                 query += ` AND u.type = ?`;
                 params.push(parseInt(type));
             } else {
@@ -471,6 +465,18 @@ const ToggleUserStatus = async (req, reply) => {
             });
         }
 
+        const targetRows = await excuteQuery("SELECT id, type FROM user WHERE id = ? LIMIT 1", [id]);
+        if (!targetRows.length) {
+            return reply.send({ error: "True", message: "User not found" });
+        }
+        if (Number(targetRows[0].id) === Number(req.userdata.id) ||
+            !canManageUserType(req.userdata.type, targetRows[0].type)) {
+            return reply.code(403).send({
+                error: "True",
+                message: "You do not have permission to modify this user.",
+            });
+        }
+
         let newStatus = status;
         if (newStatus === undefined || newStatus === null) {
             const current = await excuteQuery("SELECT status FROM user WHERE id = ? LIMIT 1", [id]);
@@ -511,6 +517,18 @@ const DeleteUser = async (req, reply) => {
             return reply.send({
                 error: "True",
                 message: "User ID is required for deletion.",
+            });
+        }
+
+        const targetRows = await excuteQuery("SELECT id, type FROM user WHERE id = ? LIMIT 1", [id]);
+        if (!targetRows.length) {
+            return reply.send({ error: "True", message: "User not found" });
+        }
+        if (Number(targetRows[0].id) === Number(req.userdata.id) ||
+            !canManageUserType(req.userdata.type, targetRows[0].type)) {
+            return reply.code(403).send({
+                error: "True",
+                message: "You do not have permission to modify this user.",
             });
         }
 

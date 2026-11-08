@@ -1,3 +1,4 @@
+const { publicUser } = require("../../../Utils/Security");
 const { excuteQuery } = require("../../../Database/db");
 
 /**
@@ -5,7 +6,7 @@ const { excuteQuery } = require("../../../Database/db");
  */
 const Home = async (req, reply) => {
     try {
-        const currentUser = req.userdata || null;
+        let currentUser = req.userdata || null;
         const userId = currentUser?.id || req.user?.id || req.user?.userId;
 
         if (!currentUser && userId) {
@@ -21,9 +22,11 @@ const Home = async (req, reply) => {
         const activeUsers = await excuteQuery("SELECT COUNT(id) as count FROM user WHERE status = 1").catch(() => [{ count: 0 }]);
 
         // Fetch recent login / audit logs
-        const recentLogs = await excuteQuery(
-            "SELECT id, user_id, username, deviceip, datetime FROM login_logs ORDER BY id DESC LIMIT 10"
-        ).catch(() => []);
+        const recentLogs = Number(currentUser?.type) === 1
+            ? await excuteQuery(
+                "SELECT id, user_id, username, deviceip, datetime FROM login_logs ORDER BY id DESC LIMIT 10"
+            ).catch(() => [])
+            : [];
 
         return reply.status(200).send({
             error: "False",
@@ -31,7 +34,7 @@ const Home = async (req, reply) => {
             data: {
                 server: currentUser?.server || "GeniusBridgeTech",
                 status: "Operational",
-                user: currentUser,
+                user: publicUser(currentUser),
                 metrics: {
                     totalUsers: totalUsers?.[0]?.count || 0,
                     activeUsers: activeUsers?.[0]?.count || 0,

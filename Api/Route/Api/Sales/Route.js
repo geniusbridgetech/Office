@@ -1,6 +1,10 @@
+const { requireRole } = require("../../../Utils/Security");
 const SalesController = require("./Sales");
 
 function salesRoutes(fastify, options, done) {
+    // Sales & leads: Admin and Managers only
+    fastify.addHook("preHandler", requireRole(1, 3));
+
     // Sales Operations
     fastify.post("/getSales", SalesController.GetSales);
     fastify.post("/loadSales", SalesController.GetSales);

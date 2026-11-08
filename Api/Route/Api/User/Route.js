@@ -1,3 +1,4 @@
+const { requireRole } = require("../../../Utils/Security");
 const UserController = require("./User");
 
 function userRoutes(fastify, options, done) {
@@ -12,10 +13,10 @@ function userRoutes(fastify, options, done) {
     fastify.post("/toggleUserStatus", UserController.ToggleUserStatus);
 
     // User Verification & Document Logs
-    fastify.post("/updateUserVerification", UserController.UpdateUserVerification);
-    fastify.post("/verifyUser", UserController.UpdateUserVerification);
-    fastify.post("/getUserDocumentLogs", UserController.GetUserDocumentLogs);
-    fastify.post("/getVerificationLogs", UserController.GetUserDocumentLogs);
+    fastify.post("/updateUserVerification", { preHandler: requireRole(1, 2, 3) }, UserController.UpdateUserVerification);
+    fastify.post("/verifyUser", { preHandler: requireRole(1, 2, 3) }, UserController.UpdateUserVerification);
+    fastify.post("/getUserDocumentLogs", { preHandler: requireRole(1, 2, 3) }, UserController.GetUserDocumentLogs);
+    fastify.post("/getVerificationLogs", { preHandler: requireRole(1, 2, 3) }, UserController.GetUserDocumentLogs);
 
     done();
 }

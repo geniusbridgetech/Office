@@ -4,29 +4,27 @@ const { excuteQuery } = require("../../../Database/db");
 
 // Helper to determine authenticated user
 const getAuthUser = (req) => {
-    let id = null;
-    let username = "User";
-    let name = "User";
-    let type = 4;
+    // Only trust the user loaded by the Token middleware (never headers/body)
+    const u = req.userdata || {};
+    return {
+        id: u.id ? parseInt(u.id) : null,
+        username: u.username || "User",
+        name: u.name || u.username || "User",
+        type: parseInt(u.type) || 0,
+    };
+};
 
-    if (req.userdata && req.userdata.id) {
-        id = req.userdata.id;
-        username = req.userdata.username || "User";
-        name = req.userdata.name || username;
-        type = parseInt(req.userdata.type || 4);
-    } else if (req.body?.data?.currentUserId || req.body?.currentUserId) {
-        id = req.body?.data?.currentUserId || req.body?.currentUserId;
-        username = req.body?.data?.currentUsername || req.body?.currentUsername || "User";
-        name = req.body?.data?.currentName || req.body?.currentName || username;
-        type = parseInt(req.body?.data?.currentUserType || req.body?.currentUserType || 4);
-    } else if (req.headers && (req.headers.id || req.headers.userid || req.headers.user_id)) {
-        id = req.headers.id || req.headers.userid || req.headers.user_id;
-        username = req.headers.username || "User";
-        name = req.headers.name || username;
-        type = parseInt(req.headers.usertype || req.headers.user_type || 4);
-    }
-
-    return { id: id ? parseInt(id) : null, username, name, type };
+/** A user may read/post in a conversation only if it is the broadcast channel or they are a participant. */
+const canAccessConversation = async (user, conversationId) => {
+    if (!user.id || !conversationId) return false;
+    const rows = await excuteQuery(
+        `SELECT c.type, p.user_id FROM chat_conversations c
+         LEFT JOIN chat_participants p ON p.conversation_id = c.id AND p.user_id = ?
+         WHERE c.id = ? LIMIT 1`,
+        [user.id, parseInt(conversationId)]
+    );
+    if (!rows || !rows.length) return false;
+    return rows[0].type === 'broadcast' || rows[0].user_id != null;
 };
 
 // Ensure chat tables and seed default channels
@@ -290,6 +288,10 @@ const GetChatMessages = async (req, reply) => {
             return reply.status(200).send({ error: "True", status: 0, message: "conversation_id is required", data: [] });
         }
 
+        if (!(await canAccessConversation(user, conversation_id))) {
+            return reply.status(403).send({ error: "True", status: 0, message: "You are not a member of this conversation", data: [] });
+        }
+
         // Fetch messages
         const messages = await excuteQuery(`
             SELECT 
@@ -370,6 +372,10 @@ const SendChatMessage = async (req, reply) => {
             return reply.status(200).send({ error: "True", status: 0, message: "Conversation not found" });
         }
         const conversation = convRes[0];
+
+        if (!(await canAccessConversation(user, conversation_id))) {
+            return reply.status(403).send({ error: "True", status: 0, message: "You are not a member of this conversation" });
+        }
 
         // Role check for broadcast: Only Type 1 (Super Admin) can post in broadcast
         if (conversation.type === 'broadcast' || message_type === 'broadcast') {
