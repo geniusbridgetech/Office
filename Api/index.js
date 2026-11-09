@@ -144,6 +144,24 @@ const io = new Server(fastify.server, {
 
 const ROLE_ROOMS = { 1: "admin", 2: "super", 3: "master", 5: "broker", 6: "subbroker" };
 
+// Chat presence: userId → number of connected sockets (several tabs / devices count once)
+global.chatPresence = { online: new Map() };
+const setOnline = (userId) => {
+    const m = global.chatPresence.online;
+    const n = (m.get(userId) || 0) + 1;
+    m.set(userId, n);
+    if (n === 1) io.to("broadcast_channel").emit("presence_update", { user_id: userId, online: true });
+};
+const setOffline = (userId) => {
+    const m = global.chatPresence.online;
+    const n = (m.get(userId) || 1) - 1;
+    if (n > 0) return m.set(userId, n);
+    m.delete(userId);
+    const at = new Date();
+    excuteQuery("UPDATE user SET last_seen_at = ? WHERE id = ?", [at, userId]).catch(() => { });
+    io.to("broadcast_channel").emit("presence_update", { user_id: userId, online: false, last_seen_at: at.toISOString() });
+};
+
 const canJoinConversation = async (userId, conversationId) => {
     const rows = await excuteQuery(
         `SELECT c.type, p.user_id FROM chat_conversations c
@@ -164,7 +182,9 @@ io.on("connection", (socket) => {
                 socket.emit("auth_error", { message: "Invalid session", logout: 1 });
                 return;
             }
+            const firstAuth = !socket.data.user;
             socket.data.user = { id: user.id, username: user.username, name: user.name, type: Number(user.type) };
+            if (firstAuth) setOnline(user.id);
 
             // Rooms are based on the role stored in the DB, not what the client claims
             const room = ROLE_ROOMS[socket.data.user.type];
@@ -239,6 +259,7 @@ io.on("connection", (socket) => {
         if (!socket.rooms.has(room)) return;
         socket.to(room).emit("chat_user_typing", {
             conversation_id: data.conversation_id,
+            user_id: user.id,
             username: user.username,
             name: user.name
         });
@@ -251,8 +272,13 @@ io.on("connection", (socket) => {
         if (!socket.rooms.has(room)) return;
         socket.to(room).emit("chat_user_stop_typing", {
             conversation_id: data.conversation_id,
+            user_id: user.id,
             username: user.username
         });
+    });
+
+    socket.on("disconnect", () => {
+        if (socket.data.user) setOffline(socket.data.user.id);
     });
 });
 

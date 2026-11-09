@@ -8,7 +8,8 @@
     "start": "node index.js",
     "test:security": "node tests/security-check.js",
     "test:pipeline": "node tests/pipeline-e2e.js",
-    "test:setup-db": "node tests/setup-test-db.js"
+    "test:setup-db": "node tests/setup-test-db.js",
+    "test:chat": "node tests/chat-e2e.js"
   },
   "keywords": [],
   "author": "",

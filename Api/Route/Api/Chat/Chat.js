@@ -115,6 +115,22 @@ const ensureChatTablesRaw = async () => {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
 
+        // Replies, reactions and presence (added later; ignore "duplicate column" on existing installs)
+        await excuteQuery("ALTER TABLE chat_messages ADD COLUMN reply_to_id INT NULL").catch(() => { });
+        await excuteQuery(`
+            CREATE TABLE IF NOT EXISTS chat_reactions (
+                id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                message_id INT NOT NULL,
+                user_id INT NOT NULL,
+                user_name VARCHAR(255) NULL,
+                emoji VARCHAR(32) NOT NULL,
+                date_created DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_reaction_user_msg (message_id, user_id),
+                INDEX idx_reaction_msg (message_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        `);
+        await excuteQuery("ALTER TABLE user ADD COLUMN last_seen_at DATETIME NULL").catch(() => { });
+
         // Create upload directory if not exists
         const uploadDir = path.join(__dirname, "../../../public/chat_uploads");
         if (!fs.existsSync(uploadDir)) {
@@ -184,6 +200,97 @@ const ensureChatTablesRaw = async () => {
 };
 const ensureChatTables = once(ensureChatTablesRaw); // runs once per server start, not on every request
 
+
+/** Deleted messages keep their place but lose their content ("This message was deleted"). */
+const publicMessage = (m) => {
+    if (!Number(m.is_deleted)) return m;
+    return { ...m, message: "", attachment_url: null, attachment_name: null, attachment_size: null, reply_to_id: null };
+};
+
+/** Adds `reply_to: { id, sender_name, message, message_type, attachment_name }` to messages that quote another. */
+const attachReplies = async (messages) => {
+    const ids = [...new Set(messages.map((m) => m.reply_to_id).filter(Boolean))];
+    if (!ids.length) return;
+    const rows = await excuteQuery(
+        `SELECT id, sender_id, sender_name, message, message_type, attachment_name, is_deleted FROM chat_messages WHERE id IN (${ids.map(() => "?").join(",")})`,
+        ids
+    );
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    messages.forEach((m) => {
+        const r = byId.get(m.reply_to_id);
+        if (r) {
+            m.reply_to = {
+                id: r.id, sender_id: r.sender_id, sender_name: r.sender_name, message_type: r.message_type,
+                message: Number(r.is_deleted) ? "" : String(r.message || "").slice(0, 300),
+                attachment_name: Number(r.is_deleted) ? null : r.attachment_name,
+                is_deleted: Number(r.is_deleted) ? 1 : 0,
+            };
+        }
+    });
+};
+
+/** Reactions grouped per emoji: [{ emoji, count, user_ids, users }] */
+const reactionSummary = (rows) => {
+    const map = new Map();
+    rows.forEach((r) => {
+        const e = map.get(r.emoji) || { emoji: r.emoji, count: 0, user_ids: [], users: [] };
+        e.count += 1;
+        e.user_ids.push(r.user_id);
+        e.users.push(r.user_name || "User");
+        map.set(r.emoji, e);
+    });
+    return [...map.values()].sort((a, b) => b.count - a.count);
+};
+
+const attachReactions = async (messages) => {
+    const ids = messages.map((m) => m.id);
+    messages.forEach((m) => { m.reactions = []; });
+    if (!ids.length) return;
+    const rows = await excuteQuery(
+        `SELECT message_id, user_id, user_name, emoji FROM chat_reactions WHERE message_id IN (${ids.map(() => "?").join(",")}) ORDER BY id ASC`,
+        ids
+    );
+    const grouped = new Map();
+    rows.forEach((r) => {
+        if (!grouped.has(r.message_id)) grouped.set(r.message_id, []);
+        grouped.get(r.message_id).push(r);
+    });
+    messages.forEach((m) => { m.reactions = reactionSummary(grouped.get(m.id) || []); });
+};
+
+/** Move the user's read marker forward and tell the room (drives the read ticks). */
+const markRead = async (user, convId, messageId) => {
+    if (!user.id || !messageId) return;
+    await excuteQuery(`
+        INSERT INTO chat_participants (conversation_id, user_id, username, name, last_read_message_id, last_read_at)
+        VALUES (?, ?, ?, ?, ?, NOW())
+        ON DUPLICATE KEY UPDATE last_read_message_id = GREATEST(last_read_message_id, VALUES(last_read_message_id)), last_read_at = NOW()
+    `, [convId, user.id, user.username, user.name, messageId]).catch(() => { });
+    if (global.io) {
+        global.io.to(`conversation_${convId}`).emit("chat_read", {
+            conversation_id: convId, user_id: user.id, last_read_message_id: messageId, at: new Date().toISOString(),
+        });
+    }
+};
+
+const previewFor = (type, text, attachmentName) => {
+    if (type === "image") return "Photo";
+    if (type === "audio") return "Voice message";
+    if (type === "file") return attachmentName ? `File: ${attachmentName}` : "File";
+    return String(text || "").slice(0, 500);
+};
+
+/** Tell every member's other open screens that the conversation changed (sidebar preview, unread badge). */
+const notifyConversationUpdate = async (conversation, payload) => {
+    if (!global.io) return;
+    if (conversation.type === "broadcast") {
+        global.io.to("broadcast_channel").emit("chat_conversation_updated", payload);
+        return;
+    }
+    const members = await excuteQuery("SELECT user_id FROM chat_participants WHERE conversation_id = ?", [conversation.id]).catch(() => []);
+    members.forEach((p) => global.io.to(`user_id_${p.user_id}`).emit("chat_conversation_updated", payload));
+};
+
 /**
  * 1. Get Chat Conversations for the logged in user
  */
@@ -224,6 +331,9 @@ const GetChatConversations = async (req, reply) => {
                 cp.role AS user_role,
                 cp.last_read_message_id,
                 cp.last_read_at,
+                cp.is_muted,
+                (SELECT lm.id FROM chat_messages lm WHERE lm.conversation_id = c.id ORDER BY lm.id DESC LIMIT 1) AS last_message_id,
+                (SELECT lm.sender_id FROM chat_messages lm WHERE lm.conversation_id = c.id ORDER BY lm.id DESC LIMIT 1) AS last_message_sender_id,
                 (
                     SELECT COUNT(*) 
                     FROM chat_messages m 
@@ -249,7 +359,8 @@ const GetChatConversations = async (req, reply) => {
         for (let conv of conversations) {
             if (conv.type === 'direct') {
                 const otherParticipant = await excuteQuery(`
-                    SELECT u.id, u.username, u.name, u.type, u.department, u.email, u.mobile, u.last_login_date, u.status, u.date_created
+                    SELECT u.id, u.username, u.name, u.type, u.department, u.team, u.email, u.mobile, u.last_login_date, u.last_seen_at, u.status, u.date_created,
+                           cp.last_read_message_id AS other_last_read_message_id
                     FROM chat_participants cp
                     JOIN user u ON u.id = cp.user_id
                     WHERE cp.conversation_id = ? AND cp.user_id != ?
@@ -258,7 +369,8 @@ const GetChatConversations = async (req, reply) => {
 
                 if (otherParticipant && otherParticipant.length > 0) {
                     const op = otherParticipant[0];
-                    conv.other_user = op;
+                    conv.other_user = { ...op, online: isOnline(op.id) };
+                    conv.other_last_read_message_id = op.other_last_read_message_id || 0;
                     conv.display_title = op.name || op.username;
                     conv.display_department = op.department || "Office Staff";
                     conv.display_user_type = op.type;
@@ -300,62 +412,61 @@ const GetChatMessages = async (req, reply) => {
     try {
         await ensureChatTables();
         const user = getAuthUser(req);
-        const { conversation_id, limit = 100, offset = 0 } = req.body?.data || req.body || {};
+        const { conversation_id, before_id, limit = 50 } = req.body?.data || req.body || {};
+        const convId = parseInt(conversation_id);
+        const pageSize = Math.min(Math.max(parseInt(limit) || 50, 1), 200);
 
-        if (!conversation_id) {
+        if (!convId) {
             return reply.status(200).send({ error: "True", status: 0, message: "conversation_id is required", data: [] });
         }
-
-        if (!(await canAccessConversation(user, conversation_id))) {
+        if (!(await canAccessConversation(user, convId))) {
             return reply.status(403).send({ error: "True", status: 0, message: "You are not a member of this conversation", data: [] });
         }
 
-        // Fetch messages
-        const messages = await excuteQuery(`
-            SELECT 
-                m.id,
-                m.conversation_id,
-                m.sender_id,
-                m.sender_username,
-                m.sender_name,
-                m.sender_type,
-                m.message,
-                m.message_type,
-                m.attachment_url,
-                m.attachment_name,
-                m.attachment_size,
-                m.priority,
-                m.reactions,
-                m.is_pinned,
-                m.is_deleted,
-                m.is_edited,
-                m.date_edited,
-                m.date_created,
-                IF(st.id IS NULL, 0, 1) AS is_starred,
-                u.department AS sender_department
+        // Newest page first (optionally older than before_id), returned oldest → newest
+        const params = [user.id, convId];
+        let olderThan = "";
+        if (before_id) {
+            olderThan = " AND m.id < ?";
+            params.push(parseInt(before_id));
+        }
+        params.push(pageSize + 1);
+        const rows = await excuteQuery(`
+            SELECT m.id, m.conversation_id, m.sender_id, m.sender_username, m.sender_name, m.sender_type,
+                   m.message, m.message_type, m.attachment_url, m.attachment_name, m.attachment_size,
+                   m.priority, m.is_pinned, m.is_deleted, m.is_edited, m.date_edited, m.date_created, m.reply_to_id,
+                   IF(st.id IS NULL, 0, 1) AS is_starred, u.department AS sender_department
             FROM chat_messages m
             LEFT JOIN user u ON u.id = m.sender_id
             LEFT JOIN chat_starred st ON st.message_id = m.id AND st.user_id = ?
-            WHERE m.conversation_id = ? AND m.is_deleted = 0
-            ORDER BY m.id ASC
-            LIMIT ? OFFSET ?
-        `, [user.id, parseInt(conversation_id), parseInt(limit), parseInt(offset)]);
+            WHERE m.conversation_id = ?${olderThan}
+            ORDER BY m.id DESC
+            LIMIT ?
+        `, params);
+        const hasMore = rows.length > pageSize;
+        const messages = rows.slice(0, pageSize).reverse().map(publicMessage);
 
-        // Update participant's last_read_message_id
-        if (user.id && messages.length > 0) {
-            const lastMsgId = messages[messages.length - 1].id;
-            await excuteQuery(`
-                INSERT INTO chat_participants (conversation_id, user_id, username, name, last_read_message_id, last_read_at)
-                VALUES (?, ?, ?, ?, ?, NOW())
-                ON DUPLICATE KEY UPDATE last_read_message_id = GREATEST(last_read_message_id, ?), last_read_at = NOW()
-            `, [parseInt(conversation_id), user.id, user.username, user.name, lastMsgId, lastMsgId]).catch(() => { });
+        await attachReplies(messages);
+        await attachReactions(messages);
+
+        // Mark everything up to the newest message as read (first page only)
+        if (!before_id && messages.length) {
+            await markRead(user, convId, messages[messages.length - 1].id);
         }
+
+        // Where every member has read up to (for read ticks)
+        const readState = await excuteQuery(
+            "SELECT user_id, name, username, last_read_message_id, last_read_at FROM chat_participants WHERE conversation_id = ?",
+            [convId]
+        ).catch(() => []);
 
         return reply.status(200).send({
             error: "False",
             status: 1,
             message: "Messages loaded successfully",
-            data: messages
+            data: messages,
+            has_more: hasMore,
+            read_state: readState,
         });
     } catch (err) {
         console.error("[GBTConnect] Error in GetChatMessages:", err);
@@ -377,129 +488,112 @@ const SendChatMessage = async (req, reply) => {
             attachment_url = null,
             attachment_name = null,
             attachment_size = null,
-            priority = 'normal'
+            priority = 'normal',
+            reply_to_id = null,
+            temp_id = null,
         } = req.body?.data || req.body || {};
-
-        if (!conversation_id || (!message && !attachment_url)) {
-            return reply.status(200).send({ error: "True", status: 0, message: "Invalid message payload" });
-        }
+        const convId = parseInt(conversation_id);
+        const text = String(message ?? "").trim();
+        const type = ["text", "image", "file", "audio", "broadcast"].includes(message_type) ? message_type : "text";
 
         if (!user.id) {
             return reply.status(200).send({ error: "True", status: 0, message: "Authentication required" });
         }
+        if (!convId || (!text && !attachment_url)) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Invalid message payload" });
+        }
+        if (text.length > 10000) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Message is too long" });
+        }
+        // Attachments must come from our own upload endpoint (no external or data: URLs)
+        if (attachment_url && !/^\/public\/chat_uploads\/[A-Za-z0-9_.-]+$/.test(String(attachment_url))) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Invalid attachment" });
+        }
 
-        // Verify conversation exists
-        const convRes = await excuteQuery("SELECT * FROM chat_conversations WHERE id = ?", [parseInt(conversation_id)]);
+        const convRes = await excuteQuery("SELECT * FROM chat_conversations WHERE id = ?", [convId]);
         if (!convRes || convRes.length === 0) {
             return reply.status(200).send({ error: "True", status: 0, message: "Conversation not found" });
         }
         const conversation = convRes[0];
 
-        if (!(await canAccessConversation(user, conversation_id))) {
+        if (!(await canAccessConversation(user, convId))) {
             return reply.status(403).send({ error: "True", status: 0, message: "You are not a member of this conversation" });
         }
-
-        // Role check for broadcast: Only Type 1 (Super Admin) can post in broadcast
-        if (conversation.type === 'broadcast' || message_type === 'broadcast') {
-            const allowedTypes = [1];
-            if (!allowedTypes.includes(parseInt(user.type, 10))) {
-                return reply.status(200).send({
-                    error: "True",
-                    status: 0,
-                    message: "Only Super Admins (Type 1) are allowed to post in the Broadcast channel."
-                });
-            }
+        if (conversation.type === 'broadcast' && parseInt(user.type, 10) !== 1) {
+            return reply.status(403).send({ error: "True", status: 0, message: "Only Admins can post in the announcements channel." });
         }
 
-        // Insert message
+        // A reply must quote a message from the same conversation
+        let replyId = null;
+        if (reply_to_id) {
+            const q = await excuteQuery("SELECT id FROM chat_messages WHERE id = ? AND conversation_id = ? LIMIT 1", [parseInt(reply_to_id), convId]);
+            if (q?.length) replyId = q[0].id;
+        }
+
+        const preview = previewFor(type, text, attachment_name);
         const insertRes = await excuteQuery(`
             INSERT INTO chat_messages (
                 conversation_id, sender_id, sender_username, sender_name, sender_type,
-                message, message_type, attachment_url, attachment_name, attachment_size, priority
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `, [
-            parseInt(conversation_id),
-            user.id,
-            user.username,
-            user.name || user.username,
-            user.type || 4,
-            message || (attachment_name ? `Sent attachment: ${attachment_name}` : "Sent a file"),
-            message_type,
-            attachment_url,
-            attachment_name,
-            attachment_size,
-            priority
-        ]);
-
+                message, message_type, attachment_url, attachment_name, attachment_size, priority, reply_to_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, [convId, user.id, user.username, user.name || user.username, user.type || 4,
+            text, type, attachment_url, attachment_name ? String(attachment_name).slice(0, 255) : null,
+            attachment_size ? String(attachment_size).slice(0, 50) : null,
+            ['normal', 'important', 'urgent'].includes(priority) ? priority : 'normal', replyId]);
         const messageId = insertRes.insertId;
 
-        // Update conversation last message timestamp & summary
-        const previewText = message_type === 'image' ? '📷 Image' : (message_type === 'file' ? `📎 ${attachment_name || 'File'}` : message);
         await excuteQuery(`
-            UPDATE chat_conversations 
+            UPDATE chat_conversations
             SET last_message = ?, last_message_time = NOW(), last_message_sender = ?, date_updated = NOW()
             WHERE id = ?
-        `, [previewText, user.name || user.username, parseInt(conversation_id)]);
+        `, [preview, user.name || user.username, convId]);
+        await markRead(user, convId, messageId);
 
-        // Update sender's read marker
-        await excuteQuery(`
-            UPDATE chat_participants 
-            SET last_read_message_id = ?, last_read_at = NOW()
-            WHERE conversation_id = ? AND user_id = ?
-        `, [messageId, parseInt(conversation_id), user.id]).catch(() => { });
-
-        // Build full message payload for real-time broadcast
         const newMessage = {
             id: messageId,
-            conversation_id: parseInt(conversation_id),
+            temp_id,
+            conversation_id: convId,
             sender_id: user.id,
             sender_username: user.username,
             sender_name: user.name || user.username,
             sender_type: user.type || 4,
-            message: message || previewText,
-            message_type,
+            message: text,
+            message_type: type,
             attachment_url,
             attachment_name,
             attachment_size,
             priority,
-            date_created: new Date().toISOString()
+            reply_to_id: replyId,
+            reactions: [],
+            is_deleted: 0,
+            is_edited: 0,
+            is_pinned: 0,
+            date_created: new Date().toISOString(),
         };
+        await attachReplies([newMessage]);
 
-        // Real-time Socket.io dispatch
         if (global.io) {
-            // Emit to conversation room
-            global.io.to(`conversation_${conversation_id}`).emit("chat_new_message", newMessage);
-
+            global.io.to(`conversation_${convId}`).emit("chat_new_message", newMessage);
+            await notifyConversationUpdate(conversation, {
+                conversation_id: convId,
+                message_id: messageId,
+                sender_id: user.id,
+                sender_name: user.name || user.username,
+                last_message: preview,
+                last_message_time: newMessage.date_created,
+                message_type: type,
+            });
             if (conversation.type === 'broadcast') {
-                global.io.to("broadcast_channel").emit("chat_broadcast_message", newMessage);
                 global.io.to("broadcast_channel").emit("office_notification", {
-                    title: `📢 Broadcast: ${conversation.title || 'Announcement'}`,
-                    message: `${user.name}: ${message || 'New broadcast message posted'}`,
+                    title: conversation.title || 'Announcement',
+                    message: `${user.name}: ${preview}`,
                     type: priority === 'urgent' ? 'error' : (priority === 'important' ? 'warning' : 'info'),
-                    sender: user.name
+                    sender: user.name,
                 });
-            } else {
-                // Notify all participants
-                const participants = await excuteQuery("SELECT user_id, username FROM chat_participants WHERE conversation_id = ?", [parseInt(conversation_id)]);
-                for (const p of participants) {
-                    if (p.user_id !== user.id) {
-                        global.io.to(`user_${p.username}`).emit("chat_new_message_notification", {
-                            conversation_id: parseInt(conversation_id),
-                            conversation_title: conversation.title || user.name,
-                            sender_name: user.name,
-                            message: previewText
-                        });
-                    }
-                }
             }
         }
 
-        return reply.status(200).send({
-            error: "False",
-            status: 1,
-            message: "Message sent successfully",
-            data: newMessage
-        });
+        return reply.status(200).send({ error: "False", status: 1, message: "Message sent successfully", data: newMessage });
     } catch (err) {
         console.error("[GBTConnect] Error in SendChatMessage:", err);
         return reply.status(200).send({ error: "True", status: 0, message: "Failed to send message. Please try again." });
@@ -828,41 +922,53 @@ const GetChatUsers = async (req, reply) => {
 /**
  * 8. Upload Chat Attachment
  */
+// Allowed chat attachment types (extension → kind). Anything else (html, svg, js, exe…) is rejected.
+const ATTACHMENT_TYPES = {
+    ".jpg": "image", ".jpeg": "image", ".png": "image", ".gif": "image", ".webp": "image", ".heic": "image",
+    ".mp3": "audio", ".m4a": "audio", ".ogg": "audio", ".oga": "audio", ".webm": "audio", ".wav": "audio", ".aac": "audio",
+    ".pdf": "file", ".doc": "file", ".docx": "file", ".xls": "file", ".xlsx": "file", ".csv": "file",
+    ".ppt": "file", ".pptx": "file", ".txt": "file", ".rtf": "file", ".zip": "file", ".mp4": "file", ".mov": "file",
+};
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
+const formatSize = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
 const UploadChatAttachment = async (req, reply) => {
     try {
-        const { base64, filename, fileType } = req.body?.data || req.body || {};
-
+        const { base64, filename } = req.body?.data || req.body || {};
         if (!base64 || !filename) {
             return reply.status(200).send({ error: "True", status: 0, message: "base64 and filename are required" });
         }
-
-        const uploadDir = path.join(__dirname, "../../../public/chat_uploads");
-        if (!fs.existsSync(uploadDir)) {
-            fs.mkdirSync(uploadDir, { recursive: true });
+        const ext = path.extname(String(filename)).toLowerCase();
+        const kind = ATTACHMENT_TYPES[ext];
+        if (!kind) {
+            return reply.status(200).send({ error: "True", status: 0, message: "This file type is not allowed" });
         }
 
-        // Clean base64 header if present
-        const matches = base64.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
-        const fileBuffer = matches ? Buffer.from(matches[2], 'base64') : Buffer.from(base64, 'base64');
+        const matches = String(base64).match(/^data:[^;,]+;base64,(.+)$/);
+        const fileBuffer = Buffer.from(matches ? matches[1] : String(base64), "base64");
+        if (!fileBuffer.length) {
+            return reply.status(200).send({ error: "True", status: 0, message: "The file is empty" });
+        }
+        if (fileBuffer.length > MAX_ATTACHMENT_BYTES) {
+            return reply.status(200).send({ error: "True", status: 0, message: "File is larger than 20 MB" });
+        }
 
-        const ext = path.extname(filename) || (fileType?.includes('png') ? '.png' : (fileType?.includes('pdf') ? '.pdf' : '.jpg'));
-        const safeName = `chat_${Date.now()}_${Math.random().toString(36).substring(2, 9)}${ext}`;
-        const filePath = path.join(uploadDir, safeName);
-
-        fs.writeFileSync(filePath, fileBuffer);
-
-        const fileUrl = `/public/chat_uploads/${safeName}`;
+        const uploadDir = path.join(__dirname, "../../../public/chat_uploads");
+        if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+        const safeName = `chat_${Date.now()}_${require("crypto").randomBytes(8).toString("hex")}${ext}`;
+        fs.writeFileSync(path.join(uploadDir, safeName), fileBuffer);
 
         return reply.status(200).send({
             error: "False",
             status: 1,
             message: "File uploaded successfully",
             data: {
-                url: fileUrl,
-                name: filename,
-                size: (fileBuffer.length / 1024).toFixed(1) + " KB",
-                type: fileType || 'file'
-            }
+                url: `/public/chat_uploads/${safeName}`,
+                name: path.basename(String(filename)).slice(0, 255),
+                size: formatSize(fileBuffer.length),
+                kind,
+            },
         });
     } catch (err) {
         console.error("[GBTConnect] Error in UploadChatAttachment:", err);
@@ -1003,6 +1109,7 @@ const DeleteChatMessage = async (req, reply) => {
         }
 
         await excuteQuery("UPDATE chat_messages SET is_deleted = 1 WHERE id = ?", [parseInt(message_id)]);
+        await excuteQuery("DELETE FROM chat_reactions WHERE message_id = ?", [parseInt(message_id)]).catch(() => { });
 
         if (global.io) {
             global.io.to(`conversation_${msg.conversation_id}`).emit("chat_message_deleted", {
@@ -1176,7 +1283,100 @@ const StarChatMessage = async (req, reply) => {
     }
 };
 
+/** Online presence is tracked by the Socket.io server in index.js (global.chatPresence). */
+const isOnline = (userId) => !!global.chatPresence?.online?.get(Number(userId));
+
+/**
+ * Mark a conversation read up to a message (called while the chat is open and new messages arrive).
+ */
+const MarkChatRead = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        const user = getAuthUser(req);
+        const { conversation_id, message_id } = req.body?.data || req.body || {};
+        const convId = parseInt(conversation_id);
+        if (!convId || !(await canAccessConversation(user, convId))) {
+            return reply.status(403).send({ error: "True", status: 0, message: "You are not a member of this conversation" });
+        }
+        let upTo = parseInt(message_id);
+        if (!upTo) {
+            const last = await excuteQuery("SELECT MAX(id) AS id FROM chat_messages WHERE conversation_id = ?", [convId]);
+            upTo = last?.[0]?.id;
+        } else {
+            const ok = await excuteQuery("SELECT id FROM chat_messages WHERE id = ? AND conversation_id = ? LIMIT 1", [upTo, convId]);
+            if (!ok?.length) return reply.status(200).send({ error: "True", status: 0, message: "Message not found" });
+        }
+        if (upTo) await markRead(user, convId, upTo);
+        return reply.status(200).send({ error: "False", status: 1, message: "Marked as read", data: { last_read_message_id: upTo || 0 } });
+    } catch (err) {
+        console.error("[GBTConnect] Error in MarkChatRead:", err);
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to mark as read." });
+    }
+};
+
+/**
+ * React to a message. One reaction per person; the same emoji again removes it.
+ */
+const ReactChatMessage = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        const user = getAuthUser(req);
+        const { message_id, emoji } = req.body?.data || req.body || {};
+        const e = String(emoji || "").trim();
+        if (!e || e.length > 16 || /[<>"'`]/.test(e)) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Choose an emoji" });
+        }
+        const msg = await getAccessibleMessage(user, message_id);
+        if (!msg) return reply.status(200).send({ error: "True", status: 0, message: "Message not found" });
+
+        const existing = await excuteQuery("SELECT emoji FROM chat_reactions WHERE message_id = ? AND user_id = ? LIMIT 1", [msg.id, user.id]);
+        if (existing?.length && existing[0].emoji === e) {
+            await excuteQuery("DELETE FROM chat_reactions WHERE message_id = ? AND user_id = ?", [msg.id, user.id]);
+        } else {
+            await excuteQuery(`
+                INSERT INTO chat_reactions (message_id, user_id, user_name, emoji) VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE emoji = VALUES(emoji), user_name = VALUES(user_name), date_created = NOW()
+            `, [msg.id, user.id, user.name || user.username, e]);
+        }
+        const rows = await excuteQuery("SELECT user_id, user_name, emoji FROM chat_reactions WHERE message_id = ? ORDER BY id ASC", [msg.id]);
+        const reactions = reactionSummary(rows || []);
+        if (global.io) {
+            global.io.to(`conversation_${msg.conversation_id}`).emit("chat_message_reaction", {
+                message_id: msg.id, conversation_id: msg.conversation_id, reactions,
+            });
+        }
+        return reply.status(200).send({ error: "False", status: 1, message: "Reaction saved", data: { message_id: msg.id, reactions } });
+    } catch (err) {
+        console.error("[GBTConnect] Error in ReactChatMessage:", err);
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to react. Please try again." });
+    }
+};
+
+/**
+ * Online status / last seen for a list of users.
+ */
+const GetChatPresence = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        const { user_ids } = req.body?.data || req.body || {};
+        const ids = (Array.isArray(user_ids) ? user_ids : []).map((x) => parseInt(x)).filter(Boolean).slice(0, 500);
+        if (!ids.length) return reply.status(200).send({ error: "False", status: 1, data: [] });
+        const rows = await excuteQuery(`SELECT id, last_seen_at FROM user WHERE id IN (${ids.map(() => "?").join(",")})`, ids);
+        return reply.status(200).send({
+            error: "False",
+            status: 1,
+            data: rows.map((r) => ({ user_id: r.id, online: isOnline(r.id), last_seen_at: r.last_seen_at })),
+        });
+    } catch (err) {
+        console.error("[GBTConnect] Error in GetChatPresence:", err);
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to load presence.", data: [] });
+    }
+};
+
 module.exports = {
+    MarkChatRead,
+    ReactChatMessage,
+    GetChatPresence,
     GetChatConversations,
     GetChatMessages,
     SendChatMessage,
