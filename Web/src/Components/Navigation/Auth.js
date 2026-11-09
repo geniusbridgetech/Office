@@ -3,62 +3,51 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import AuthLayout from '../Layout/AuthLayout';
 import Home from '../Screen/Home/Home';
 import Sales from '../Screen/Sales/Sales';
-import HR from '../Screen/HR/HR';
-import Managers from '../Screen/Managers/Managers';
 import Users from '../Screen/Users/Users';
 import Marketing from '../Screen/Marketing/Marketing';
 import Resumes from '../Screen/Resumes/Resumes';
 import BGC from '../Screen/BGC/BGC';
 import Placement from '../Screen/Placement/Placement';
+import Pipeline from '../Screen/Pipeline/Pipeline';
+import { getCurrentUserType, isManagementType } from '../Utils/roles';
 import Attendance from '../Screen/Attendance/Attendance';
 import GBTConnect from '../Screen/GBTConnect/GBTConnect';
 import Profile from '../Screen/Profile/Profile';
 import SystemLogs from '../Screen/Logs/SystemLogs';
 
 export default function Auth() {
-  const userType = parseInt(localStorage.getItem('userType') || '1', 10);
+  const userType = getCurrentUserType();
+  const mgmt = isManagementType(userType);
 
   return (
     <AuthLayout>
       <Routes>
-        {/* Core Accessible Routes */}
         <Route path="/" element={<Home />} />
         <Route path="/Home" element={<Home />} />
         <Route path="/Profile" element={<Profile />} />
+        <Route path="/Pipeline" element={<Pipeline />} />
         <Route path="/Attendance" element={<Attendance />} />
-        <Route path="/Attendees" element={<Attendance />} />
-        <Route path="/Attendies" element={<Attendance />} />
+        <Route path="/Attendees" element={<Navigate to="/Attendance" replace />} />
+        <Route path="/Attendies" element={<Navigate to="/Attendance" replace />} />
         <Route path="/Users" element={<Users />} />
         <Route path="/GBTConnect" element={<GBTConnect />} />
-        <Route path="/Chat" element={<GBTConnect />} />
-        <Route path="/Connect" element={<GBTConnect />} />
+        <Route path="/Chat" element={<Navigate to="/GBTConnect" replace />} />
+        <Route path="/Connect" element={<Navigate to="/GBTConnect" replace />} />
 
-        {/* Type 2 (HR) has only Dashboard, Attendance, Users */}
-        {/* Type 3 (Manager) and Type 1 (Admin) get Sales, Resumes, Marketing */}
-        {userType !== 2 && (
-          <>
-            <Route path="/Sales" element={<Sales />} />
-            <Route path="/Resumes" element={<Resumes />} />
-            <Route path="/Resume" element={<Resumes />} />
-            <Route path="/Marketing" element={<Marketing />} />
-          </>
-        )}
+        {/* Department screens — the server decides who may load data in each */}
+        <Route path="/Sales" element={<Sales />} />
+        <Route path="/Resumes" element={<Resumes />} />
+        <Route path="/Resume" element={<Navigate to="/Resumes" replace />} />
+        <Route path="/Marketing" element={<Marketing />} />
+        <Route path="/Placement" element={<Placement />} />
+        <Route path="/BGC" element={<BGC />} />
 
-        {/* BGC, Placement, HR, Managers are NOT accessible to Type 3 (Manager) or Type 2 (HR) */}
-        {userType === 1 && (
-          <>
-            <Route path="/BGC" element={<BGC />} />
-            <Route path="/Placement" element={<Placement />} />
-            <Route path="/HR" element={<HR />} />
-            <Route path="/Managers" element={<Managers />} />
-          </>
-        )}
+        {/* HR / Managers directories are filtered views of Users */}
+        {mgmt && <Route path="/HR" element={<Users initialRoleFilter="2" />} />}
+        {mgmt && <Route path="/Managers" element={<Users initialRoleFilter="3" />} />}
 
-        <Route path="/Projects" element={<Home />} />
-        <Route path="/Finance" element={<Home />} />
-        <Route path="/Logs" element={<SystemLogs />} />
-        <Route path="/SystemLogs" element={<SystemLogs />} />
-        <Route path="/Settings" element={<Home />} />
+        {userType === 1 && <Route path="/Logs" element={<SystemLogs />} />}
+        {userType === 1 && <Route path="/SystemLogs" element={<SystemLogs />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AuthLayout>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Users, X, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
-import { ROLES, manageableTypes, getCurrentUserType } from '../../Utils/roles';
+import { ROLES, TEAMS, manageableTypes, getCurrentUserType } from '../../Utils/roles';
 
 export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserType }) {
   const toast = useToast();
@@ -22,6 +22,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
     mobile: '',
     userType: defaultType,
     status: 1,
+    team: '',
   });
 
   // When modal opens or role changes, set appropriate default role
@@ -59,6 +60,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
       email: formData.email.trim() || `${formData.username.toLowerCase()}@geniusbridgetech.com`,
       mobile: formData.mobile.trim(),
       type: parseInt(formData.userType),
+      team: String(formData.userType) === '4' ? (formData.team || null) : null,
       status: parseInt(formData.status),
       password: formData.password.trim(),
       linked_accounts: []
@@ -184,7 +186,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                User Role & Department *
+                User role *
               </label>
               <select
                 value={formData.userType}
@@ -193,11 +195,27 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
               >
                 {creatableTypes.map((t) => (
                   <option key={t} value={String(t)}>
-                    {ROLES[t].icon} {ROLES[t].label} (Type {t} - {ROLES[t].desc})
+                    {ROLES[t].label} — {ROLES[t].desc}
                   </option>
                 ))}
               </select>
             </div>
+
+            {String(formData.userType) === '4' && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Department (pipeline step)
+                </label>
+                <select
+                  value={formData.team}
+                  onChange={(e) => setFormData({ ...formData, team: e.target.value })}
+                  className="w-full px-3 py-2 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-brand-500 outline-none"
+                >
+                  <option value="">No department</option>
+                  {TEAMS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">

@@ -11,7 +11,7 @@ import UserStatsCards from './UserStatsCards';
 import UserRow from './UserRow';
 import { ROLES, manageableTypes, roleLabel, getCurrentUserType } from '../../Utils/roles';
 
-export default function Users() {
+export default function Users({ initialRoleFilter }) {
   const toast = useToast();
 
   const currentUserType = getCurrentUserType();
@@ -21,7 +21,7 @@ export default function Users() {
   const canCreateUsers = visibleTypes.length > 0;
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [roleFilter, setRoleFilter] = useState(initialRoleFilter || 'ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
@@ -302,7 +302,7 @@ export default function Users() {
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {[
             { id: 'ALL', label: 'All Users' },
-            ...visibleTypes.map((t) => ({ id: String(t), label: `${ROLES[t].icon} ${ROLES[t].label} (${t})` }))
+            ...visibleTypes.map((t) => ({ id: String(t), label: ROLES[t].label }))
           ].map((role) => (
             <button
               key={role.id}
@@ -327,7 +327,7 @@ export default function Users() {
                 <th className="py-2.5 px-3">User & ID</th>
                 <th className="py-2.5 px-3">Role Type</th>
                 <th className="py-2.5 px-3">Contact Details</th>
-                <th className="py-2.5 px-3">Password</th>
+                <th className="py-2.5 px-3">Department</th>
                 <th className="py-2.5 px-3">Status</th>
                 <th className="py-2.5 px-3">Direct Contact</th>
                 <th className="py-2.5 px-3 text-right">Actions</th>

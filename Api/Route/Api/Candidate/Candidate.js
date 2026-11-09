@@ -235,7 +235,7 @@ exports.GetCandidates = async (req, reply) => {
  */
 exports.CreateCandidate = async (req, reply) => {
     try {
-        if (!hasTeamAccess(req.userdata, "RESUME")) {
+        if (!hasTeamAccess(req.userdata, "RESUME", { allowUnassigned: true })) {
             return reply.code(403).send({
                 error: "True",
                 message: "Permission Denied: Only Admin, HR, Managers and the Resume team can add candidate resumes."

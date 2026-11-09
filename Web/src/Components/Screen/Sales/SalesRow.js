@@ -2,7 +2,7 @@ import React from 'react';
 import { Phone, MessageSquare, Mail, ExternalLink, Calendar, Copy, Check } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 
-export default function SalesRow({ sale, onStatusChange, canEdit = true }) {
+export default function SalesRow({ sale, onStatusChange, canEdit = true, pipelineStage, onSendToPipeline }) {
   const toast = useToast();
 
   const getStatusBadge = (feedback) => {
@@ -210,6 +210,23 @@ export default function SalesRow({ sale, onStatusChange, canEdit = true }) {
         <span className="font-bold text-slate-900 dark:text-slate-100 text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 border border-slate-200/50 dark:border-slate-700/50">
           {sale.amount || '$200'}
         </span>
+      </td>
+
+      {/* 6. Candidate pipeline */}
+      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+        {pipelineStage ? (
+          <span className="text-[11px] text-slate-600 dark:text-slate-300">In pipeline · {pipelineStage.charAt(0) + pipelineStage.slice(1).toLowerCase()}</span>
+        ) : onSendToPipeline ? (
+          <button
+            type="button"
+            onClick={() => onSendToPipeline(sale)}
+            className="text-[11px] font-medium px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            Send to pipeline
+          </button>
+        ) : (
+          <span className="text-[11px] text-slate-400">—</span>
+        )}
       </td>
 
     </tr>

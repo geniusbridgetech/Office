@@ -7,10 +7,10 @@
  * To add a new role later: add it to ROLES and list it under whoever manages it in MANAGES.
  */
 export const ROLES = {
-  1: { label: 'Admin', icon: '🛡️', desc: 'Administration' },
-  2: { label: 'HR', icon: '💼', desc: 'Human Resources' },
-  3: { label: 'Manager', icon: '👔', desc: 'Operations Manager' },
-  4: { label: 'User', icon: '👤', desc: 'Staff / Sales / Lead Gen' },
+  1: { label: 'Admin', desc: 'Administration' },
+  2: { label: 'HR', desc: 'Human Resources' },
+  3: { label: 'Manager', desc: 'Operations Manager' },
+  4: { label: 'User', desc: 'Staff' },
 };
 
 export const MANAGES = {
@@ -29,3 +29,25 @@ export const canManageType = (actorType, targetType) =>
   manageableTypes(actorType).includes(Number(targetType));
 
 export const roleLabel = (type) => ROLES[Number(type)]?.label || `Type ${type}`;
+
+// Departments a User (type 4) can belong to — each works one step of the candidate pipeline
+export const TEAMS = [
+  { id: 'SALES', label: 'Sales' },
+  { id: 'COMPLIANCE', label: 'Compliance' },
+  { id: 'RESUME', label: 'Resume' },
+  { id: 'MARKETING', label: 'Marketing' },
+];
+export const teamLabel = (id) => TEAMS.find((t) => t.id === String(id || '').toUpperCase())?.label || 'No department';
+
+export const getCurrentUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem('userdata') || '{}') || {};
+  } catch (e) {
+    return {};
+  }
+};
+export const getCurrentUserTeam = () => {
+  const t = String(getCurrentUser().team || '').toUpperCase();
+  return TEAMS.some((x) => x.id === t) ? t : null;
+};
+export const isManagementType = (type) => [1, 2, 3].includes(Number(type));

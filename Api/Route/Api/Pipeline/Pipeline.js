@@ -34,7 +34,9 @@ const FIELD_GROUPS = {
     SALES: ["name", "email", "phone", "job_role", "visa", "linkedin_url", "location", "notes"],
     COMPLIANCE: ["deal_amount", "currency", "agreement_signed", "agreement_signed_on", "notes"],
     RESUME: ["resume_url", "resume_name", "notes"],
-    MARKETING: ["marketing_email", "portals", "linkedin_url", "notes"],
+    // The recruiter enters the job they placed the candidate in (needed before moving to PLACED)
+    MARKETING: ["marketing_email", "portals", "linkedin_url", "placement_client", "placement_job_title",
+        "placement_start_date", "placement_salary", "placement_salary_basis", "notes"],
     PLACED: ["placement_client", "placement_job_title", "placement_start_date", "placement_salary",
         "placement_salary_basis", "placement_percent", "placement_agreement_signed",
         "placement_agreement_signed_on", "notes"],

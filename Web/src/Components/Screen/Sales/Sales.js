@@ -5,12 +5,37 @@ import Backend from '../../Backend/Backend';
 import AddSalesModal from './AddSalesModal';
 import SalesStatsCards from './SalesStatsCards';
 import SalesRow from './SalesRow';
+import { getCurrentUserTeam, isManagementType } from '../../Utils/roles';
 
 export default function Sales() {
   const toast = useToast();
 
-  const currentUserType = parseInt(localStorage.getItem('userType') || '1', 10);
-  const canEditSales = currentUserType === 1 || currentUserType === 3;
+  const currentUserType = parseInt(localStorage.getItem('userType') || '0', 10);
+  // Admin, HR, Managers and the Sales department work sales leads
+  const canEditSales = isManagementType(currentUserType) || getCurrentUserTeam() === 'SALES';
+  const [pipelineByLead, setPipelineByLead] = useState({});
+
+  // Which leads are already in the candidate pipeline (and at which step)
+  const loadPipelineLinks = useCallback(async () => {
+    const backend = await new Backend().init();
+    const res = await backend.getPipeline();
+    if (res && res.error === 'False') {
+      const map = {};
+      (res.data.candidates || []).forEach((c) => { if (c.sales_lead_id) map[c.sales_lead_id] = c.stage; });
+      setPipelineByLead(map);
+    }
+  }, []);
+
+  const handleSendToPipeline = async (sale) => {
+    const backend = await new Backend().init();
+    const res = await backend.createPipelineCandidate({ sales_lead_id: sale.id });
+    if (res && res.error === 'False') {
+      toast.success(`${sale.candidateName} added to the pipeline — open Pipeline to send them to Compliance`);
+      loadPipelineLinks();
+    } else {
+      toast.error(res?.message || 'Could not add to pipeline');
+    }
+  };
 
   const [activeMonth, setActiveMonth] = useState('September');
   const [searchQuery, setSearchQuery] = useState('');
@@ -61,7 +86,8 @@ export default function Sales() {
   useEffect(() => {
     loadUsersFromApi();
     loadSalesFromApi();
-  }, [loadUsersFromApi, loadSalesFromApi]);
+    loadPipelineLinks();
+  }, [loadUsersFromApi, loadSalesFromApi, loadPipelineLinks]);
 
   // Create New Sale in Database
   const handleAddSale = async (newSale) => {
@@ -344,12 +370,13 @@ export default function Sales() {
                 <th className="py-2.5 px-3">Contact & Channels</th>
                 <th className="py-2.5 px-3 w-[220px]">Pipeline Stage</th>
                 <th className="py-2.5 px-3 text-right">Amount</th>
+                <th className="py-2.5 px-3 text-right">Pipeline</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-[11px]">
               {isLoadingSales ? (
                 <tr>
-                  <td colSpan="5" className="py-12 text-center text-slate-400">
+                  <td colSpan="6" className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Loader2 size={24} className="animate-spin text-purple-600" />
                       <span className="text-xs font-semibold">Loading sales records from database...</span>
@@ -363,11 +390,13 @@ export default function Sales() {
                     sale={sale}
                     canEdit={canEditSales}
                     onStatusChange={handleStatusChange}
+                    pipelineStage={pipelineByLead[sale.id]}
+                    onSendToPipeline={canEditSales ? handleSendToPipeline : null}
                   />
                 ))
               ) : (
                 <tr>
-                  <td colSpan="5" className="py-12 text-center text-slate-400">
+                  <td colSpan="6" className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <div className="p-3 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">
                         <TrendingUp size={24} />

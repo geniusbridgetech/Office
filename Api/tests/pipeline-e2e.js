@@ -90,14 +90,16 @@ const login = async (username) => {
     check("Recruiter logs a job submission", r.body.error === "False", JSON.stringify(r.body));
     r = await move(K, id, "PLACED");
     check("Cannot mark placed without client + start date", r.body.error === "True" && /client/i.test(r.body.message));
-    r = await post("/updatePipelineCandidate", { id, placement_client: "Acme Corp", placement_job_title: "Java Developer", placement_start_date: "2026-12-01", placement_salary: 120000, placement_salary_basis: "YEARLY" }, M);
-    check("Placement details saved", r.body.error === "False", JSON.stringify(r.body));
+    r = await post("/updatePipelineCandidate", { id, placement_client: "Acme Corp", placement_job_title: "Java Developer", placement_start_date: "2026-12-01", placement_salary: 120000, placement_salary_basis: "YEARLY" }, K);
+    check("Recruiter enters placement job details", r.body.error === "False", JSON.stringify(r.body));
     r = await move(K, id, "PLACED");
     check("Recruiter marks candidate placed", r.body.error === "False", JSON.stringify(r.body));
 
     // --- Placement compliance
     r = await move(C, id, "COMPLETED");
     check("Cannot complete without % agreement", r.body.error === "True");
+    r = await post("/updatePipelineCandidate", { id, placement_percent: 8 }, K);
+    check("Recruiter cannot set the fee percentage", r.body.error === "True");
     r = await post("/updatePipelineCandidate", { id, placement_percent: 150 }, C);
     check("Rejects percentage over 100", r.body.error === "True");
     r = await post("/updatePipelineCandidate", { id, placement_percent: 8, placement_agreement_signed: 1 }, C);
@@ -138,7 +140,9 @@ const login = async (username) => {
 
     // --- From a sales lead
     const leads = await post("/getSales", {}, HR);
-    const lead = (leads.body.data || [])[0];
+    const inPipeline = new Set(((await post("/getPipeline", {}, A)).body.data?.candidates || []).map((c) => c.sales_lead_id));
+    const lead = (leads.body.data || []).find((l) => !inPipeline.has(l.id));
+    if (!lead) console.log("SKIP  no unconverted sales lead left (re-run test:setup-db for fresh data)");
     if (lead) {
         r = await post("/createPipelineCandidate", { sales_lead_id: lead.id }, HR);
         check("Sales lead converts into pipeline candidate", r.body.error === "False", JSON.stringify(r.body));

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Phone, MessageSquare, Mail, Edit3, Eye, EyeOff, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2 } from 'lucide-react';
+import { Phone, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { teamLabel } from '../../Utils/roles';
 
 export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, canEdit = true }) {
   const toast = useToast();
-  const [showPass, setShowPass] = useState(false);
 
   const getRoleBadge = (type) => {
     switch (parseInt(type)) {
@@ -126,22 +126,9 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
         <div className="text-[10px] text-slate-400 truncate max-w-[140px]">{user.email || 'N/A'}</div>
       </td>
 
-      {/* Password (Clearpass with Toggle) */}
-      <td className="py-2.5 px-3">
-        <div className="flex items-center gap-1.5 font-mono text-[11px]">
-          <span className="text-slate-600 dark:text-slate-300">
-            {showPass ? (user.cpassword || '••••••') : '••••••'}
-          </span>
-          {user.cpassword && (
-            <button
-              onClick={() => setShowPass(!showPass)}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer p-0.5"
-              title={showPass ? 'Hide Password' : 'Show Password'}
-            >
-              {showPass ? <EyeOff size={11} /> : <Eye size={11} />}
-            </button>
-          )}
-        </div>
+      {/* Department (pipeline step this user works) */}
+      <td className="py-2.5 px-3 text-[11px] text-slate-600 dark:text-slate-300">
+        {Number(user.type) === 4 ? teamLabel(user.team) : '—'}
       </td>
 
       {/* Status Toggle */}

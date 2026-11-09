@@ -79,12 +79,22 @@ const userTeam = (user) => {
     const t = String(user?.team || "").toUpperCase();
     return TEAMS.includes(t) ? t : null;
 };
-/** Management, or a User whose department is one of `teams`. */
-const hasTeamAccess = (user, ...teams) => isManagement(user?.type) || teams.includes(userTeam(user));
+/**
+ * Management, or a User whose department is one of `teams`.
+ * Pass { allowUnassigned: true } as the last argument to also let Users with no department in
+ * (existing staff keep Resumes/Marketing access until an admin assigns their department).
+ */
+const hasTeamAccess = (user, ...args) => {
+    const opts = typeof args[args.length - 1] === "object" ? args.pop() : {};
+    if (isManagement(user?.type)) return true;
+    const team = userTeam(user);
+    if (team) return args.includes(team);
+    return !!opts.allowUnassigned && Number(user?.type) === ROLES.USER;
+};
 
 /** Fastify preHandler: management roles or members of the given departments. */
-const requireTeam = (...teams) => async (req, reply) => {
-    if (!hasTeamAccess(req.userdata, ...teams)) {
+const requireTeam = (...args) => async (req, reply) => {
+    if (!hasTeamAccess(req.userdata, ...args)) {
         return reply.code(403).send({
             error: "True",
             message: "You do not have permission to perform this action.",

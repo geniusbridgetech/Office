@@ -24,7 +24,12 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+    font-family: 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased;
   }
 }
 
@@ -44,28 +49,26 @@
 }
 
 @layer utilities {
+  /* Legacy helpers kept for compatibility — now flat and calm (no gradients, glow or blur) */
   .text-gradient {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-purple-600 via-fuchsia-500 to-pink-500 dark:from-purple-400 dark:via-fuchsia-400 dark:to-pink-400;
+    @apply text-brand-700 dark:text-brand-300;
   }
-  
+
   .text-gradient-cyan {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 dark:from-cyan-400 dark:via-blue-400 dark:to-indigo-400;
+    @apply text-slate-800 dark:text-slate-100;
   }
 
   .glass {
-    @apply bg-white/70 dark:bg-slate-900/70 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80;
+    @apply bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800;
   }
 
   .glass-card {
-    @apply bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 shadow-xl shadow-purple-500/5 dark:shadow-purple-950/20 hover:border-purple-400/50 dark:hover:border-purple-500/50 transition-all duration-300;
+    @apply bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition-colors;
   }
 
-  .glow-purple {
-    box-shadow: 0 0 50px -10px rgba(168, 85, 247, 0.35);
-  }
-
+  .glow-purple,
   .glow-pink {
-    box-shadow: 0 0 50px -10px rgba(217, 38, 169, 0.35);
+    box-shadow: none;
   }
 }
 

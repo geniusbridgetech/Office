@@ -3,7 +3,7 @@ const CandidateController = require("./Candidate");
 
 function candidateRoutes(fastify, options, done) {
     // Candidates / resumes: Admin, HR, Managers and the Resume department
-    fastify.addHook("preHandler", requireTeam("RESUME"));
+    fastify.addHook("preHandler", requireTeam("RESUME", { allowUnassigned: true }));
 
     fastify.post("/getCandidates", CandidateController.GetCandidates);
     fastify.post("/createCandidate", CandidateController.CreateCandidate);

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { UserCog, X, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { TEAMS } from '../../Utils/roles';
 
 export default function EditUserModal({ isOpen, onClose, user, onEditUser, currentUserType }) {
   const toast = useToast();
@@ -17,9 +18,10 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
     username: '',
     email: '',
     mobile: '',
-    userType: '4', // 1: Admin, 2: HR, 3: Manager, 4: User, 5: Candidate
+    userType: '4',
     status: 1,
     password: '',
+    team: '',
   });
 
   useEffect(() => {
@@ -33,6 +35,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
         userType: String(user.type || 4),
         status: user.status !== undefined ? user.status : 1,
         password: '',
+        team: user.team || '',
       });
     }
   }, [user, isOpen]);
@@ -68,6 +71,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
       mobile: formData.mobile.trim(),
       status: parseInt(formData.status),
     };
+    if (String(formData.userType) === '4') updatedData.team = formData.team || null;
 
     if (formData.password && formData.password.trim() !== '') {
       updatedData.password = formData.password.trim();
@@ -170,13 +174,29 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Role & Department (Immutable)
+                Role (cannot be changed)
               </label>
               <div className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold flex items-center justify-between">
                 <span>{getRoleLabel(formData.userType)}</span>
                 <span className="text-[10px] text-slate-400 font-medium">Locked</span>
               </div>
             </div>
+
+            {String(formData.userType) === '4' && (
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Department (pipeline step)
+                </label>
+                <select
+                  value={formData.team}
+                  onChange={(e) => setFormData({ ...formData, team: e.target.value })}
+                  className="w-full px-3 py-2 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-brand-500 outline-none"
+                >
+                  <option value="">No department</option>
+                  {TEAMS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">

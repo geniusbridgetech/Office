@@ -45,7 +45,8 @@ export default class Backend {
         }
       }
 
-      this.api_link = targetApiUrl;
+      // VITE_API_BASE_URL (e.g. in .env.local) overrides config.json — used to point a dev copy at the test API
+      this.api_link = import.meta.env?.VITE_API_BASE_URL || targetApiUrl;
       if (typeof window !== "undefined") {
         window.API_BASE_URL = this.api_link;
       }
@@ -1070,6 +1071,38 @@ export default class Backend {
       }),
     }).then(handleResponse).catch((err) => ({ error: "True", data: { totalLogs: 0 } }));
   }
+
+  // ---------------- GENERIC AUTHENTICATED CALL ----------------
+  call(endpoint, data = {}) {
+    return fetch(this.api_link + "/" + endpoint, {
+      method: "POST",
+      headers: {
+        token: localStorage.getItem("token") || "",
+        id: localStorage.getItem("id") || "",
+        username: localStorage.getItem("username") || "",
+        EntryKey: this.EntryKey,
+        "Content-Type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({ data }),
+    })
+      .then(handleResponse)
+      .catch((err) => ({ error: "True", message: "Cannot reach the server: " + (err?.message || "network error") }));
+  }
+
+  // ---------------- CANDIDATE PIPELINE ----------------
+  getPipeline(data = {}) { return this.call("getPipeline", data); }
+  getPipelineCandidate(data = {}) { return this.call("getPipelineCandidate", data); }
+  createPipelineCandidate(data = {}) { return this.call("createPipelineCandidate", data); }
+  updatePipelineCandidate(data = {}) { return this.call("updatePipelineCandidate", data); }
+  movePipelineCandidate(data = {}) { return this.call("movePipelineCandidate", data); }
+  assignRecruiter(data = {}) { return this.call("assignRecruiter", data); }
+  getRecruiters(data = {}) { return this.call("getRecruiters", data); }
+  addPipelinePayment(data = {}) { return this.call("addPipelinePayment", data); }
+  deletePipelinePayment(data = {}) { return this.call("deletePipelinePayment", data); }
+  addPipelineSubmission(data = {}) { return this.call("addPipelineSubmission", data); }
+  savePipelineBgc(data = {}) { return this.call("savePipelineBgc", data); }
+  getPipelineBgc(data = {}) { return this.call("getPipelineBgc", data); }
 }
 
 

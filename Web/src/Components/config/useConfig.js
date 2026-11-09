@@ -41,6 +41,12 @@ export default function useConfig() {
           }
         }
 
+        // .env.local overrides (VITE_API_BASE_URL / VITE_WEB_SOCKET) for pointing a dev copy at the test API
+        if (import.meta.env?.VITE_API_BASE_URL) finalApiUrl = import.meta.env.VITE_API_BASE_URL;
+        if (import.meta.env?.VITE_WEB_SOCKET || import.meta.env?.VITE_API_BASE_URL) {
+          finalWsUrl = import.meta.env.VITE_WEB_SOCKET || import.meta.env.VITE_API_BASE_URL;
+        }
+
         const resolvedConfig = {
           ...domainConfig,
           APP_NAME: domainConfig.APP_NAME || "GeniusBridgeTech",

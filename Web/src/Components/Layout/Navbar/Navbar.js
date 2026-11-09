@@ -25,9 +25,11 @@ import {
   FileText,
   ShieldCheck,
   Award,
-  MessagesSquare
+  MessagesSquare,
+  GitBranch,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getCurrentUserType, getCurrentUserTeam, isManagementType, manageableTypes, roleLabel, teamLabel } from '../../Utils/roles';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { playLogout } from '../../Sound/SoundManager';
@@ -82,71 +84,31 @@ export default function Navbar() {
   const username = localStorage.getItem('username') || localStorage.getItem('savedUsername') || 'Admin';
   const name = localStorage.getItem('name') || username;
   const server = localStorage.getItem('server') || 'GeniusBridgeTech';
-  const currentUserType = parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '1', 10);
-  const userRole = currentUserType === 1 ? 'Super Admin' : currentUserType === 2 ? 'HR' : currentUserType === 3 ? 'Manager' : currentUserType === 4 ? 'Staff' : 'Candidate';
+  const currentUserType = getCurrentUserType();
+  const currentTeam = getCurrentUserTeam();
+  const userRole = roleLabel(currentUserType) + (currentTeam ? ` · ${teamLabel(currentTeam)}` : '');
 
-  // Role-based navigation modules
-  let primaryNavItems = [];
+  // One menu definition; each item says who sees it (the server enforces the same rules)
+  const mgmt = isManagementType(currentUserType);
+  const staff = currentUserType === 4;
+  const inTeam = (t) => mgmt || currentTeam === t;
+  const primaryNavItems = [
+    { label: 'Dashboard', path: '/Home', icon: LayoutDashboard, show: true },
+    { label: 'Pipeline', path: '/Pipeline', icon: GitBranch, title: 'Candidate pipeline: Sales → Compliance → Resume → Marketing → Placement', show: true },
+    { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'Team chat and announcements', show: true },
+    { label: 'Attendance', path: '/Attendance', icon: UserCheck, title: 'Attendance and punch roster', show: true },
+    { label: 'Sales', path: '/Sales', icon: TrendingUp, show: inTeam('SALES') },
+    { label: 'Resumes', path: '/Resumes', icon: FileText, show: inTeam('RESUME') || (staff && !currentTeam) },
+    { label: 'Marketing', path: '/Marketing', icon: Megaphone, show: inTeam('MARKETING') || (staff && !currentTeam) },
+    { label: 'Placement', path: '/Placement', icon: Award, show: inTeam('COMPLIANCE') },
+    { label: 'BGC', path: '/BGC', icon: ShieldCheck, title: 'Background checks', show: inTeam('COMPLIANCE') },
+    { label: 'Users', path: '/Users', icon: Users, show: manageableTypes(currentUserType).length > 0 },
+    { label: 'Profile', path: '/Profile', icon: User, show: !mgmt },
+  ].filter((i) => i.show);
 
-  if (currentUserType === 4) {
-    // Regular Staff (Type 4) sees Resumes and Marketing + Profile
-    primaryNavItems = [
-      { label: 'Dashboard', path: '/Home', icon: LayoutDashboard },
-      { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'GBTConnect Real-Time Chat & Broadcast' },
-      { label: 'Attendance', path: '/Attendance', icon: UserCheck, title: 'Attendance & Punch Roster' },
-      { label: 'Resumes', path: '/Resumes', icon: FileText },
-      { label: 'Marketing', path: '/Marketing', icon: Megaphone },
-      { label: 'Profile', path: '/Profile', icon: User },
-    ];
-  } else if (currentUserType === 5) {
-    // Candidate (Type 5)
-    primaryNavItems = [
-      { label: 'Dashboard', path: '/Home', icon: LayoutDashboard },
-      { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'GBTConnect Real-Time Chat & Broadcast' },
-      { label: 'Attendance', path: '/Attendance', icon: UserCheck, title: 'Attendance & Punch Roster' },
-      { label: 'Profile', path: '/Profile', icon: User },
-    ];
-  } else if (currentUserType === 2) {
-    // HR (Type 2)
-    primaryNavItems = [
-      { label: 'Dashboard', path: '/Home', icon: LayoutDashboard },
-      { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'GBTConnect Real-Time Chat & Broadcast' },
-      { label: 'Attendance', path: '/Attendance', icon: UserCheck, title: 'Attendance & Punch Roster' },
-      { label: 'Resumes', path: '/Resumes', icon: FileText },
-      { label: 'User', path: '/Users', icon: Users },
-    ];
-  } else if (currentUserType === 3) {
-    // Manager (Type 3)
-    primaryNavItems = [
-      { label: 'Dashboard', path: '/Home', icon: LayoutDashboard },
-      { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'GBTConnect Real-Time Chat & Broadcast' },
-      { label: 'Attendance', path: '/Attendance', icon: UserCheck, title: 'Attendance & Punch Roster' },
-      { label: 'Sales', path: '/Sales', icon: TrendingUp },
-      { label: 'Resumes', path: '/Resumes', icon: FileText },
-      { label: 'Marketing', path: '/Marketing', icon: Megaphone },
-      { label: 'User', path: '/Users', icon: Users },
-    ];
-  } else {
-    // Super Admin (Type 1)
-    primaryNavItems = [
-      { label: 'Dashboard', path: '/Home', icon: LayoutDashboard },
-      { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'GBTConnect Real-Time Chat & Broadcast' },
-      { label: 'Attendance', path: '/Attendance', icon: UserCheck, title: 'Attendance & Punch Roster' },
-      { label: 'Sales', path: '/Sales', icon: TrendingUp },
-      { label: 'Resumes', path: '/Resumes', icon: FileText },
-      { label: 'Marketing', path: '/Marketing', icon: Megaphone },
-      { label: 'BGC', path: '/BGC', icon: ShieldCheck, title: 'BGC (Background Check)' },
-      { label: 'Placement', path: '/Placement', icon: Award },
-      { label: 'User', path: '/Users', icon: Users },
-    ];
-  }
-
-  // Secondary office management modules in the "More" dropdown
+  // Secondary modules in the "More" dropdown
   const secondaryNavItems = currentUserType === 1 ? [
-    { label: 'Projects & Tasks', path: '/Projects', icon: FolderKanban, desc: 'Sprint tracking & task board' },
-    { label: 'Finance & Invoices', path: '/Finance', icon: Receipt, desc: 'Billing, expenses & payroll' },
-    { label: 'System Logs', path: '/Logs', icon: FileCode2, desc: 'Audit trails & login logs' },
-    // { label: 'Company Settings', path: '/Settings', icon: Settings, desc: 'Permissions & configuration' },
+    { label: 'System Logs', path: '/Logs', icon: FileCode2, desc: 'Audit trail and login history' },
   ] : [];
 
   const allNavItems = [...primaryNavItems, ...secondaryNavItems];
