@@ -468,3 +468,4 @@ exports.DeleteMarketingEntry = async (req, reply) => {
         });
     }
 };
+exports.ensureMarketingTable = ensureMarketingTable;

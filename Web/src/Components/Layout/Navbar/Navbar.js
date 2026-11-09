@@ -88,8 +88,18 @@ export default function Navbar() {
   // Role-based navigation modules
   let primaryNavItems = [];
 
-  if (currentUserType === 4 || currentUserType === 5) {
-    // Regular Staff (Type 4) and Candidate (Type 5) see Profile instead of User management (Resumes and Marketing hidden)
+  if (currentUserType === 4) {
+    // Regular Staff (Type 4) sees Resumes and Marketing + Profile
+    primaryNavItems = [
+      { label: 'Dashboard', path: '/Home', icon: LayoutDashboard },
+      { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'GBTConnect Real-Time Chat & Broadcast' },
+      { label: 'Attendance', path: '/Attendance', icon: UserCheck, title: 'Attendance & Punch Roster' },
+      { label: 'Resumes', path: '/Resumes', icon: FileText },
+      { label: 'Marketing', path: '/Marketing', icon: Megaphone },
+      { label: 'Profile', path: '/Profile', icon: User },
+    ];
+  } else if (currentUserType === 5) {
+    // Candidate (Type 5)
     primaryNavItems = [
       { label: 'Dashboard', path: '/Home', icon: LayoutDashboard },
       { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'GBTConnect Real-Time Chat & Broadcast' },

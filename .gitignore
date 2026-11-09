@@ -25,3 +25,6 @@ npm-debug.log*
 .idea/
 *.sw?
 Api/Notification/Notification.json
+
+# Local test credentials
+Api/tests/.test-accounts.json

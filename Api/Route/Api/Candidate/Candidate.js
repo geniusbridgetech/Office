@@ -1,5 +1,6 @@
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
+const { hasTeamAccess } = require("../../../Utils/Security");
 
 /**
  * Ensure `candidate_resumes` table exists in database and is seeded if empty
@@ -234,11 +235,10 @@ exports.GetCandidates = async (req, reply) => {
  */
 exports.CreateCandidate = async (req, reply) => {
     try {
-        const loggedInUserType = parseInt(req.userdata?.type) || 0;
-        if (loggedInUserType === 4 || loggedInUserType === 5) {
-            return reply.send({
+        if (!hasTeamAccess(req.userdata, "RESUME")) {
+            return reply.code(403).send({
                 error: "True",
-                message: "Permission Denied: Only Admin, HR, and Managers can add candidate resumes."
+                message: "Permission Denied: Only Admin, HR, Managers and the Resume team can add candidate resumes."
             });
         }
 

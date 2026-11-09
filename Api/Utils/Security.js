@@ -69,7 +69,35 @@ const manageableTypes = (actorType) => MANAGES[Number(actorType)] || [];
 const canManageUserType = (actorType, targetType) => manageableTypes(actorType).includes(Number(targetType));
 const roleName = (type) => ROLE_NAMES[Number(type)] || `Type ${type}`;
 
+/**
+ * Departments a User (type 4) can belong to. Each owns one step of the candidate pipeline:
+ * Sales → Compliance → Resume → Marketing → Placed → (Compliance) → Completed.
+ */
+const TEAMS = ["SALES", "COMPLIANCE", "RESUME", "MARKETING"];
+const isManagement = (type) => [ROLES.ADMIN, ROLES.SUPER, ROLES.MANAGER].includes(Number(type));
+const userTeam = (user) => {
+    const t = String(user?.team || "").toUpperCase();
+    return TEAMS.includes(t) ? t : null;
+};
+/** Management, or a User whose department is one of `teams`. */
+const hasTeamAccess = (user, ...teams) => isManagement(user?.type) || teams.includes(userTeam(user));
+
+/** Fastify preHandler: management roles or members of the given departments. */
+const requireTeam = (...teams) => async (req, reply) => {
+    if (!hasTeamAccess(req.userdata, ...teams)) {
+        return reply.code(403).send({
+            error: "True",
+            message: "You do not have permission to perform this action.",
+        });
+    }
+};
+
 module.exports = {
+    TEAMS,
+    isManagement,
+    userTeam,
+    hasTeamAccess,
+    requireTeam,
     ROLES,
     ROLE_NAMES,
     MANAGES,

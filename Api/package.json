@@ -6,7 +6,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node index.js",
-    "test:security": "node tests/security-check.js"
+    "test:security": "node tests/security-check.js",
+    "test:pipeline": "node tests/pipeline-e2e.js",
+    "test:setup-db": "node tests/setup-test-db.js"
   },
   "keywords": [],
   "author": "",

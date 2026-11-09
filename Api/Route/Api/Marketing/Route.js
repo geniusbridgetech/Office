@@ -1,9 +1,9 @@
-const { requireRole } = require("../../../Utils/Security");
+const { requireTeam } = require("../../../Utils/Security");
 const MarketingController = require("./Marketing");
 
 function marketingRoutes(fastify, options, done) {
-    // Marketing: Admin and Managers only
-    fastify.addHook("preHandler", requireRole(1, 3));
+    // Marketing: Admin, HR, Managers and the Marketing department
+    fastify.addHook("preHandler", requireTeam("MARKETING"));
 
     fastify.post("/getMarketingHistory", MarketingController.GetMarketingHistory);
     fastify.post("/createMarketingEntry", MarketingController.CreateMarketingEntry);

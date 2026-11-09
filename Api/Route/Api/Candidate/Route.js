@@ -1,9 +1,9 @@
-const { requireRole } = require("../../../Utils/Security");
+const { requireTeam } = require("../../../Utils/Security");
 const CandidateController = require("./Candidate");
 
 function candidateRoutes(fastify, options, done) {
-    // Candidates / resumes: Admin, HR and Managers only
-    fastify.addHook("preHandler", requireRole(1, 2, 3));
+    // Candidates / resumes: Admin, HR, Managers and the Resume department
+    fastify.addHook("preHandler", requireTeam("RESUME"));
 
     fastify.post("/getCandidates", CandidateController.GetCandidates);
     fastify.post("/createCandidate", CandidateController.CreateCandidate);

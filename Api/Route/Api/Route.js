@@ -13,6 +13,7 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Marketing/Route"));
     fastify.register(require("./Chat/Route"));
     fastify.register(require("./SystemLogs/Route"));
+    fastify.register(require("./Pipeline/Route"));
 
     done();
 }

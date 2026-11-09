@@ -1,4 +1,10 @@
-const { hashPassword, canManageUserType, manageableTypes, roleName } = require("../../../Utils/Security");
+const { hashPassword, canManageUserType, manageableTypes, roleName, TEAMS } = require("../../../Utils/Security");
+
+// Department (team) only applies to Users (type 4); anything else is stored as NULL
+const cleanTeam = (team, userType) => {
+    const t = String(team || "").toUpperCase();
+    return Number(userType) === 4 && TEAMS.includes(t) ? t : null;
+};
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const SalaryApi = require("../Salary/Salary");
@@ -48,6 +54,9 @@ const ensureUserColumns = once(async () => {
     await excuteQuery("SELECT linked_accounts FROM user LIMIT 1").catch(async () => {
         await excuteQuery("ALTER TABLE user ADD COLUMN linked_accounts TEXT NULL").catch(() => { });
     });
+    await excuteQuery("SELECT team FROM user LIMIT 1").catch(async () => {
+        await excuteQuery("ALTER TABLE user ADD COLUMN team VARCHAR(30) NULL").catch(() => { });
+    });
 });
 const ensureDocumentRecordsTable = once(ensureDocumentRecordsTableRaw); // runs once per server start, not on every request
 
@@ -76,7 +85,7 @@ const GetUsers = async (req, reply) => {
                 COALESCE(doc.offer_letter, '') AS offer_letter, 
                 COALESCE(doc.other_certificate, '') AS other_certificate,
                 COALESCE(doc.is_verified, 0) AS is_verified, 
-                u.type, u.status, u.department,
+                u.type, u.status, u.department, u.team,
                 u.date_created, u.date_updated, u.last_login_date,
                 u.esi_number, u.bank_account, u.bank_ifsc, u.linked_accounts
             FROM user u
@@ -163,7 +172,8 @@ const CreateUser = async (req, reply) => {
             mobile,
             type = 4,
             status = 1,
-            linked_accounts
+            linked_accounts,
+            team
         } = req.body?.data || req.body || {};
 
 
@@ -229,6 +239,7 @@ const CreateUser = async (req, reply) => {
                 type = ?,
                 status = ?,
                 department = ?,
+                team = ?,
                 linked_accounts = ?,
                 date_created = NOW()
         `;
@@ -242,6 +253,7 @@ const CreateUser = async (req, reply) => {
             userType,
             userStatus,
             deptName,
+            cleanTeam(team, userType),
             linkedAccountsStr
         ];
 
@@ -259,6 +271,7 @@ const CreateUser = async (req, reply) => {
                 type: userType,
                 status: userStatus,
                 department: deptName,
+                team: cleanTeam(team, userType),
                 linked_accounts: linkedAccountsStr,
                 date_created: new Date().toISOString()
             }
@@ -291,7 +304,8 @@ const EditUser = async (req, reply) => {
             type,
             status,
             password,
-            linked_accounts
+            linked_accounts,
+            team
         } = req.body?.data || req.body || {};
 
         if (!id) {
@@ -382,6 +396,12 @@ const EditUser = async (req, reply) => {
             updateFields.push("cpassword = ''");
             // Changing the password logs the user out everywhere
             updateFields.push("token = ''");
+        }
+
+        // Department can be changed by whoever manages this user (not by the user themself)
+        if (team !== undefined && !isSelf) {
+            updateFields.push("team = ?");
+            params.push(cleanTeam(team, targetUser.type));
         }
 
         if (linked_accounts !== undefined) {
