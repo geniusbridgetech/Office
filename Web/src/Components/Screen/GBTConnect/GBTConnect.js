@@ -1,1106 +1,592 @@
 import React, { useState, useEffect, useRef, useContext, useMemo, useCallback } from 'react';
+import { MessagesSquare, Lock } from 'lucide-react';
 import Backend from '../../Backend/Backend';
 import SocketContext from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
 import { playNotif } from '../../Sound/SoundManager';
 import { chatStorage } from './utils/chatStorage';
-import { copyToClipboard } from './utils/chatHelpers';
-import { Lock } from 'lucide-react';
+import ChatList, { convTitle } from './chat/ChatList';
+import ConversationPane from './chat/ConversationPane';
+import InfoPanel from './chat/InfoPanel';
+import { NewChatDialog, AddMembersDialog, ForwardDialog, MessageInfoDialog, DeleteDialog, Lightbox } from './chat/Dialogs';
+import { fileToDataUrl, IMAGE_EXT, AUDIO_EXT } from './chat/format';
 
-// Subcomponents
-import ChatSidebar from './components/Sidebar/ChatSidebar';
-import ChatHeader from './components/ChatArea/ChatHeader';
-import MessageList from './components/ChatArea/MessageList';
-import MessageInput from './components/ChatArea/MessageInput';
-import MessageContextMenu from './components/ChatArea/MessageContextMenu';
-import PinnedMessageBanner from './components/ChatArea/PinnedMessageBanner';
-import ChatInfoDrawer from './components/Drawers/ChatInfoDrawer';
+const useIsMobile = () => {
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
+  useEffect(() => {
+    const on = () => setM(window.innerWidth < 768);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return m;
+};
 
-// Modals
-import DirectChatModal from './components/Modals/DirectChatModal';
-import GroupChatModal from './components/Modals/GroupChatModal';
-import AddMemberModal from './components/Modals/AddMemberModal';
-import BroadcastModal from './components/Modals/BroadcastModal';
-import ImageLightboxModal from './components/Modals/ImageLightboxModal';
-import MemberProfileModal from './components/Modals/MemberProfileModal';
-import MessageInfoModal from './components/Modals/MessageInfoModal';
-import ForwardMessageModal from './components/Modals/ForwardMessageModal';
-import DeleteMessageModal from './components/Modals/DeleteMessageModal';
-import TranslateModal from './components/Modals/TranslateModal';
+const currentUser = () => {
+  let u = {};
+  try { u = JSON.parse(localStorage.getItem('userdata') || '{}') || {}; } catch (e) { /* ignore */ }
+  return {
+    id: parseInt(localStorage.getItem('id') || u.id || '0', 10),
+    name: u.name || localStorage.getItem('username') || 'Me',
+    type: parseInt(localStorage.getItem('userType') || u.type || '4', 10),
+  };
+};
 
+/** GBTConnect — company messenger (direct chats, groups, announcements). */
 export default function GBTConnect() {
   const socket = useContext(SocketContext);
   const toast = useToast();
-  const backend = useMemo(() => new Backend(), []);
+  const isMobile = useIsMobile();
+  const me = useMemo(currentUser, []);
+  const backendRef = useRef(null);
+  const api = useCallback(async (endpoint, data) => {
+    if (!backendRef.current) backendRef.current = await new Backend().init();
+    return backendRef.current.call(endpoint, data);
+  }, []);
 
-  // Current Logged-in User Info
-  const currentUserId = parseInt(localStorage.getItem('id') || '1', 10);
-  const currentUsername = localStorage.getItem('username') || 'User';
-  const currentName = localStorage.getItem('name') || currentUsername;
-  const currentUserType = parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '4', 10);
-
-  // Role permissions
-  const canCreateGroup = currentUserType === 1 || currentUserType === 2 || currentUserType === 3;
-  const canBroadcast = currentUserType === 1;
-
-  // Conversations & Active State
   const [conversations, setConversations] = useState([]);
-  const [activeConvId, setActiveConvId] = useState(null);
-  const [messages, setMessages] = useState([]);
-  const [inputText, setInputText] = useState('');
   const [loadingConvs, setLoadingConvs] = useState(true);
-  const [loadingMessages, setLoadingMessages] = useState(false);
-  const [sendingMessage, setSendingMessage] = useState(false);
+  const [activeId, setActiveId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [readState, setReadState] = useState([]);
+  const [firstUnreadId, setFirstUnreadId] = useState(null);
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [presence, setPresence] = useState({});
+  const [typing, setTyping] = useState({}); // { convId: { userId: name } }
+  const [directory, setDirectory] = useState([]);
+  const [showInfo, setShowInfo] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [pendingFile, setPendingFile] = useState(null);
+  const [dialog, setDialog] = useState(null); // { kind, ... }
+  const [lightbox, setLightbox] = useState(null);
+  const [deletedForMe, setDeletedForMe] = useState(() => chatStorage.getDeletedForMeIds());
 
-  // Filtering & Tabs
-  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'direct' | 'group' | 'broadcast'
-  const [searchQuery, setSearchQuery] = useState('');
-  const [messageSearchQuery, setMessageSearchQuery] = useState('');
-  const [showSearchInChat, setShowSearchInChat] = useState(false);
-  const [showInfoDrawer, setShowInfoDrawer] = useState(false);
+  const activeIdRef = useRef(null);
+  activeIdRef.current = activeId;
+  const typingTimers = useRef({});
+  const lastTypingEmit = useRef(0);
 
-  // Typing & Attachments
-  const [typingUsers, setTypingUsers] = useState({});
-  const typingTimeoutRef = useRef(null);
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [selectedAttachment, setSelectedAttachment] = useState(null);
-  const [attachmentPreview, setAttachmentPreview] = useState(null);
-  const [broadcastPriority, setBroadcastPriority] = useState('important');
-  const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const canCreateGroup = [1, 2, 3].includes(me.type);
+  const active = conversations.find((c) => String(c.id) === String(activeId));
 
-  // Directory users
-  const [userDirectory, setUserDirectory] = useState([]);
-  const [loadingDirectory, setLoadingDirectory] = useState(false);
-
-  // Advanced Message Action States
-  const [replyingTo, setReplyingTo] = useState(null);
-  const [editingMessage, setEditingMessage] = useState(null);
-  const [contextMenuState, setContextMenuState] = useState(null); // { message, position: {x, y} }
-  const [infoModalMessage, setInfoModalMessage] = useState(null);
-  const [forwardModalMessage, setForwardModalMessage] = useState(null);
-  const [deleteModalMessage, setDeleteModalMessage] = useState(null);
-  const [translateModalMessage, setTranslateModalMessage] = useState(null);
-  const [imageLightboxUrl, setImageLightboxUrl] = useState(null);
-  const [selectedMemberProfile, setSelectedMemberProfile] = useState(null);
-
-  // Creation Modals
-  const [showDirectModal, setShowDirectModal] = useState(false);
-  const [showGroupModal, setShowGroupModal] = useState(false);
-  const [showAddMemberModal, setShowAddMemberModal] = useState(false);
-  const [showBroadcastModal, setShowBroadcastModal] = useState(false);
-
-  // Local Storage state (Pins, Stars, Deleted for me, Translations)
-  const [starredIds, setStarredIds] = useState(() => chatStorage.getStarredIds());
-  const [deletedForMeIds, setDeletedForMeIds] = useState(() => chatStorage.getDeletedForMeIds());
-  const [pinnedIds, setPinnedIds] = useState(() => new Set(chatStorage.getPinsByConv(activeConvId)));
-  const [translations, setTranslations] = useState({});
-
-  useEffect(() => {
-    if (activeConvId) {
-      setPinnedIds(new Set(chatStorage.getPinsByConv(activeConvId)));
-    }
-  }, [activeConvId]);
-
-  // ---------------- Load Conversations ----------------
-  const loadConversations = useCallback(async (autoSelectFirst = false) => {
-    try {
-      setLoadingConvs(true);
-      await backend.init();
-      const res = await backend.getChatConversations();
-      const convs = Array.isArray(res?.data)
-        ? res.data
-        : Array.isArray(res?.conversations)
-          ? res.conversations
-          : Array.isArray(res)
-            ? res
-            : [];
-      setConversations(convs);
-
-      if (convs.length > 0) {
-        setActiveConvId((prev) => {
-          if (prev && convs.some((c) => String(c.id) === String(prev))) {
-            return prev;
-          }
-          return autoSelectFirst ? convs[0].id : prev || convs[0].id;
-        });
-      }
-      return convs;
-    } catch (err) {
-      console.error('[GBTConnect] Error loading conversations:', err);
-      return [];
-    } finally {
-      setLoadingConvs(false);
-    }
-  }, [backend]);
-
-  // ---------------- Load Messages ----------------
-  const loadMessages = useCallback(async (convId) => {
-    if (!convId) return;
-    try {
-      setLoadingMessages(true);
-      await backend.init();
-      const res = await backend.getChatMessages({ conversation_id: convId });
-      const loadedMsgs = Array.isArray(res?.data)
-        ? res.data
-        : Array.isArray(res?.messages)
-          ? res.messages
-          : Array.isArray(res)
-            ? res
-            : [];
-      setMessages(loadedMsgs);
-
-      // Server is the source of truth for pins (shared) and stars (per user)
-      loadedMsgs.forEach((m) => {
-        if (m.is_pinned !== undefined) chatStorage.setPinState(convId, m.id, Number(m.is_pinned) === 1);
-        if (m.is_starred !== undefined) chatStorage.setStarState(m.id, Number(m.is_starred) === 1);
+  // ---------- Loading ----------
+  const loadConversations = useCallback(async () => {
+    const res = await api('getChatConversations');
+    setLoadingConvs(false);
+    if (res?.error !== 'False') return [];
+    const list = res.data || [];
+    setConversations(list);
+    setPresence((p) => {
+      const next = { ...p };
+      list.forEach((c) => {
+        if (c.other_user?.id && !next[c.other_user.id]) next[c.other_user.id] = { online: c.other_user.online, last_seen_at: c.other_user.last_seen_at };
       });
-      setPinnedIds(new Set(chatStorage.getPinsByConv(convId)));
-      setStarredIds(chatStorage.getStarredIds());
-
-      // Mark as read in conversation list
-      setConversations((prev) =>
-        prev.map((c) => (String(c.id) === String(convId) ? { ...c, unread_count: 0 } : c))
-      );
-    } catch (err) {
-      console.error('[GBTConnect] Error loading messages:', err);
-    } finally {
-      setLoadingMessages(false);
-    }
-  }, [backend]);
-
-  // ---------------- Load User Directory ----------------
-  const loadUserDirectory = useCallback(async () => {
-    try {
-      setLoadingDirectory(true);
-      await backend.init();
-      let users = [];
-      try {
-        const res = await backend.getChatUsers();
-        users = Array.isArray(res?.data)
-          ? res.data
-          : Array.isArray(res?.users)
-            ? res.users
-            : Array.isArray(res)
-              ? res
-              : [];
-      } catch (e) {
-        console.warn('getChatUsers failed, trying getUsers fallback:', e);
-      }
-
-      if (users.length === 0) {
-        try {
-          const res = await backend.getUsers();
-          users = Array.isArray(res?.data)
-            ? res.data
-            : Array.isArray(res?.users)
-              ? res.users
-              : Array.isArray(res)
-                ? res
-                : [];
-        } catch (e) {
-          console.warn('getUsers fallback failed:', e);
-        }
-      }
-
-      setUserDirectory(users);
-    } catch (err) {
-      console.error('[GBTConnect] Error loading directory:', err);
-    } finally {
-      setLoadingDirectory(false);
-    }
-  }, [backend]);
-
-  // Initial fetch
-  useEffect(() => {
-    loadConversations(true);
-    loadUserDirectory();
-  }, [loadConversations, loadUserDirectory]);
-
-  // When active conversation changes, load messages & join room
-  useEffect(() => {
-    if (activeConvId) {
-      loadMessages(activeConvId);
-      setReplyingTo(null);
-      setEditingMessage(null);
-      setTypingUsers({});
-
-      if (socket && socket.connected) {
-        socket.emit('chat_join_room', { conversation_id: activeConvId });
-      }
-
-      return () => {
-        if (socket && socket.connected) {
-          socket.emit('chat_leave_room', { conversation_id: activeConvId });
-        }
-      };
-    }
-  }, [activeConvId, loadMessages, socket]);
-
-  // ---------------- Socket Event Handlers ----------------
-  useEffect(() => {
-    if (!socket) return;
-
-    const handleNewMessage = (msg) => {
-      if (parseInt(msg.conversation_id, 10) === parseInt(activeConvId, 10)) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === msg.id || (msg.temp_id && m.temp_id === msg.temp_id))) {
-            return prev.map((m) => (m.temp_id === msg.temp_id ? msg : m));
-          }
-          return [...prev, msg];
-        });
-
-        if (parseInt(msg.sender_id, 10) !== currentUserId) {
-          playNotif();
-        }
-      }
-
-      // Update sidebar snippet
-      setConversations((prev) => {
-        const found = prev.find((c) => c.id === msg.conversation_id);
-        if (found) {
-          return prev.map((c) =>
-            c.id === msg.conversation_id
-              ? {
-                ...c,
-                last_message: msg.attachment_url ? '📎 Attachment' : msg.message,
-                last_message_time: msg.created_at || new Date().toISOString(),
-                unread_count:
-                  c.id === activeConvId
-                    ? 0
-                    : (parseInt(c.unread_count || 0, 10) + 1)
-              }
-              : c
-          );
-        } else {
-          loadConversations();
-          return prev;
-        }
-      });
-    };
-
-    const handleBroadcastMessage = (bcast) => {
-      playNotif();
-      if (activeConvId === bcast.conversation_id) {
-        setMessages((prev) => [...prev, bcast]);
-      }
-      loadConversations();
-    };
-
-    const handleUserTyping = ({ conversation_id, user_id, username, name }) => {
-      if (parseInt(conversation_id, 10) === parseInt(activeConvId, 10) && parseInt(user_id, 10) !== currentUserId) {
-        setTypingUsers((prev) => ({ ...prev, [user_id]: name || username }));
-      }
-    };
-
-    const handleUserStopTyping = ({ conversation_id, user_id }) => {
-      if (parseInt(conversation_id, 10) === parseInt(activeConvId, 10)) {
-        setTypingUsers((prev) => {
-          const updated = { ...prev };
-          delete updated[user_id];
-          return updated;
-        });
-      }
-    };
-
-    const handleMessageDeleted = ({ message_id, deleted_by, deleted_by_type }) => {
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === message_id
-            ? {
-              ...m,
-              is_deleted: 1,
-              deleted_by: deleted_by || m.deleted_by,
-              deleted_by_type: deleted_by_type || m.deleted_by_type
-            }
-            : m
-        )
-      );
-    };
-
-    const handleMessageEdited = ({ message_id, message }) => {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === message_id ? { ...m, message, is_edited: 1 } : m))
-      );
-    };
-
-    const handleGroupInvited = () => {
-      loadConversations();
-    };
-
-    const handleParticipantsUpdated = ({ conversation_id, participants }) => {
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === conversation_id ? { ...c, participants, participant_count: participants.length } : c
-        )
-      );
-    };
-
-    const handleMessagePinned = ({ conversation_id, message_id, is_pinned }) => {
-      chatStorage.setPinState(conversation_id, message_id, is_pinned);
-      if (String(conversation_id) === String(activeConvId)) {
-        setPinnedIds(new Set(chatStorage.getPinsByConv(activeConvId)));
-      }
-    };
-
-    socket.on('chat_new_message', handleNewMessage);
-    socket.on('chat_broadcast_message', handleBroadcastMessage);
-    socket.on('chat_user_typing', handleUserTyping);
-    socket.on('chat_user_stop_typing', handleUserStopTyping);
-    socket.on('chat_message_deleted', handleMessageDeleted);
-    socket.on('chat_message_edited', handleMessageEdited);
-    socket.on('chat_message_pinned', handleMessagePinned);
-    socket.on('chat_group_invited', handleGroupInvited);
-    socket.on('chat_participants_updated', handleParticipantsUpdated);
-
-    return () => {
-      socket.off('chat_new_message', handleNewMessage);
-      socket.off('chat_broadcast_message', handleBroadcastMessage);
-      socket.off('chat_user_typing', handleUserTyping);
-      socket.off('chat_user_stop_typing', handleUserStopTyping);
-      socket.off('chat_message_deleted', handleMessageDeleted);
-      socket.off('chat_message_edited', handleMessageEdited);
-      socket.off('chat_message_pinned', handleMessagePinned);
-      socket.off('chat_group_invited', handleGroupInvited);
-      socket.off('chat_participants_updated', handleParticipantsUpdated);
-    };
-  }, [socket, activeConvId, currentUserId, loadConversations]);
-
-  // ---------------- Typing Broadcast ----------------
-  const handleTypingEmit = () => {
-    if (!socket || !socket.connected || !activeConvId) return;
-    socket.emit('chat_typing', {
-      conversation_id: activeConvId,
-      user_id: currentUserId,
-      username: currentUsername,
-      name: currentName
+      return next;
     });
+    return list;
+  }, [api]);
 
-    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    typingTimeoutRef.current = setTimeout(() => {
-      if (socket && socket.connected && activeConvId) {
-        socket.emit('chat_stop_typing', {
-          conversation_id: activeConvId,
-          user_id: currentUserId
-        });
-      }
-    }, 2000);
-  };
+  const loadDirectory = useCallback(async () => {
+    const res = await api('getChatUsers');
+    if (res?.error === 'False') {
+      setDirectory(res.data || []);
+      setPresence((p) => {
+        const next = { ...p };
+        (res.data || []).forEach((u) => { next[u.id] = { online: u.online, last_seen_at: u.last_seen_at, ...(next[u.id] || {}) }; });
+        return next;
+      });
+    }
+  }, [api]);
 
-  // ---------------- Active Conversation Object ----------------
-  const activeConversation = conversations.find((c) => String(c.id) === String(activeConvId));
-  const isActiveConvBroadcast = activeConversation?.type === 'broadcast';
-  const isActiveConvGroup = activeConversation?.type === 'group';
+  useEffect(() => {
+    loadConversations().then((list) => {
+      if (!isMobile && list.length && !activeIdRef.current) openConversation(list[0].id, list);
+    });
+    loadDirectory();
+  }, [loadConversations, loadDirectory]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const canManageActiveGroup =
-    isActiveConvGroup &&
-    (currentUserType === 1 ||
-      currentUserType === 2 ||
-      currentUserType === 3 ||
-      activeConversation?.created_by === currentUserId);
-
-  // ---------------- Send Message ----------------
-  const handleSendMessage = async () => {
-    if ((!inputText.trim() && !selectedAttachment) || !activeConvId || sendingMessage) return;
-
-    if (isActiveConvBroadcast && currentUserType !== 1) {
-      toast.error('Only Admins can post in the announcements channel');
+  const openConversation = useCallback(async (id, list = conversations) => {
+    setActiveId(id);
+    setReplyTo(null);
+    setEditing(null);
+    setPendingFile(null);
+    setMessages([]);
+    setHasMore(false);
+    const conv = list.find((c) => String(c.id) === String(id));
+    const lastRead = Number(conv?.last_read_message_id || 0);
+    const res = await api('getChatMessages', { conversation_id: id });
+    if (String(activeIdRef.current) !== String(id)) return;
+    if (res?.error !== 'False') {
+      toast.error(res?.message || 'Could not load messages');
       return;
     }
+    const msgs = res.data || [];
+    const firstUnread = Number(conv?.unread_count) > 0
+      ? msgs.find((m) => m.id > lastRead && Number(m.sender_id) !== me.id && m.message_type !== 'system')?.id
+      : null;
+    setFirstUnreadId(firstUnread || null);
+    setMessages(msgs);
+    setHasMore(!!res.has_more);
+    setReadState(res.read_state || []);
+    setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
+  }, [api, conversations, me.id, toast]);
 
-    const messageText = inputText.trim();
-    const tempId = `temp_${Date.now()}`;
-    setSendingMessage(true);
+  // Join the active conversation's live room (and again after reconnects)
+  useEffect(() => {
+    if (!socket || !activeId) return undefined;
+    const join = () => socket.emit('chat_join_room', { conversation_id: activeId });
+    join();
+    socket.on('connect', join);
+    return () => {
+      socket.off('connect', join);
+      socket.emit('chat_leave_room', { conversation_id: activeId });
+    };
+  }, [socket, activeId]);
 
-    let uploadedAttachment = null;
-    if (selectedAttachment) {
-      try {
-        await backend.init();
-        const formData = new FormData();
-        formData.append('file', selectedAttachment);
-        const uploadRes = await backend.uploadChatAttachment(formData);
-        if (uploadRes && (uploadRes.success || uploadRes.url || uploadRes.data?.url)) {
-          uploadedAttachment = uploadRes.data || uploadRes;
-        }
-      } catch (err) {
-        console.error('[GBTConnect] Error uploading attachment:', err);
+  const loadOlder = useCallback(async () => {
+    if (!activeId || loadingOlder || !hasMore || !messages.length) return;
+    setLoadingOlder(true);
+    const res = await api('getChatMessages', { conversation_id: activeId, before_id: messages.find((m) => m.id)?.id });
+    setLoadingOlder(false);
+    if (res?.error === 'False') {
+      setMessages((prev) => [...(res.data || []), ...prev]);
+      setHasMore(!!res.has_more);
+    }
+  }, [activeId, loadingOlder, hasMore, messages, api]);
+
+  // ---------- Read receipts ----------
+  const markReadIfVisible = useCallback((convId, messageId) => {
+    if (document.visibilityState !== 'visible' || String(convId) !== String(activeIdRef.current)) return;
+    api('markChatRead', { conversation_id: convId, message_id: messageId });
+  }, [api]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && activeIdRef.current) {
+        api('markChatRead', { conversation_id: activeIdRef.current });
+        setConversations((prev) => prev.map((c) => (String(c.id) === String(activeIdRef.current) ? { ...c, unread_count: 0 } : c)));
       }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); };
+  }, [api]);
 
-      // If server upload did not return a URL, fallback to base64 Data URL
-      if (!uploadedAttachment?.url) {
-        const fileDataUrl = await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = (e) => resolve(e.target?.result);
-          reader.onerror = () => resolve(null);
-          reader.readAsDataURL(selectedAttachment);
+  useEffect(() => {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => { });
+  }, []);
+
+  // ---------- Live events ----------
+  useEffect(() => {
+    if (!socket) return undefined;
+    const isActive = (id) => String(id) === String(activeIdRef.current);
+
+    const onNew = (msg) => {
+      if (!isActive(msg.conversation_id)) return;
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        if (msg.temp_id && prev.some((m) => m.temp_id === msg.temp_id)) return prev.map((m) => (m.temp_id === msg.temp_id ? msg : m));
+        return [...prev, msg];
+      });
+      if (Number(msg.sender_id) !== me.id) {
+        markReadIfVisible(msg.conversation_id, msg.id);
+        clearTyping(msg.conversation_id, msg.sender_id);
+      }
+    };
+
+    const onConvUpdated = (u) => {
+      const mineMsg = Number(u.sender_id) === me.id;
+      const viewing = isActive(u.conversation_id) && document.visibilityState === 'visible';
+      let known = false;
+      setConversations((prev) => {
+        known = prev.some((c) => String(c.id) === String(u.conversation_id));
+        const next = prev.map((c) => (String(c.id) !== String(u.conversation_id) ? c : {
+          ...c,
+          last_message: u.last_message,
+          last_message_time: u.last_message_time,
+          last_message_sender: u.sender_name,
+          last_message_sender_id: u.sender_id,
+          last_message_id: u.message_id,
+          unread_count: mineMsg || viewing ? 0 : Number(c.unread_count || 0) + 1,
+        }));
+        return next.sort((a, b) => new Date(b.last_message_time || b.date_created) - new Date(a.last_message_time || a.date_created));
+      });
+      setTimeout(() => { if (!known) loadConversations(); }, 0);
+      if (!mineMsg && !viewing) {
+        const conv = conversations.find((c) => String(c.id) === String(u.conversation_id));
+        if (Number(conv?.is_muted) !== 1) {
+          playNotif?.();
+          if (document.visibilityState !== 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try { new Notification(conv ? convTitle(conv) : u.sender_name, { body: `${conv?.type === 'direct' ? '' : `${u.sender_name}: `}${u.last_message}`, tag: `conv-${u.conversation_id}` }); } catch (e) { /* ignore */ }
+          }
+        }
+      }
+    };
+
+    const onRead = (r) => {
+      if (isActive(r.conversation_id)) {
+        setReadState((prev) => {
+          const found = prev.some((x) => String(x.user_id) === String(r.user_id));
+          const row = { user_id: r.user_id, last_read_message_id: r.last_read_message_id, last_read_at: r.at };
+          return found
+            ? prev.map((x) => (String(x.user_id) === String(r.user_id) ? { ...x, ...row, last_read_message_id: Math.max(Number(x.last_read_message_id || 0), r.last_read_message_id) } : x))
+            : [...prev, row];
         });
-        if (fileDataUrl) {
-          uploadedAttachment = {
-            url: fileDataUrl,
-            name: selectedAttachment.name,
-            type: selectedAttachment.type,
-            size: `${(selectedAttachment.size / 1024).toFixed(1)} KB`
-          };
-        }
       }
-    }
-
-    const payload = {
-      conversation_id: activeConvId,
-      message: messageText,
-      temp_id: tempId,
-      reply_to_id: replyingTo?.id || null,
-      reply_to_sender: replyingTo?.sender_name || null,
-      reply_to_text: replyingTo ? (replyingTo.attachment_url ? '📎 Attachment' : replyingTo.message) : null,
-      attachment_url: uploadedAttachment?.url || null,
-      attachment_name: uploadedAttachment?.name || selectedAttachment?.name || null,
-      attachment_type: uploadedAttachment?.type || selectedAttachment?.type || null,
-      attachment_size: uploadedAttachment?.size || (selectedAttachment ? `${(selectedAttachment.size / 1024).toFixed(1)} KB` : null),
-      priority: isActiveConvBroadcast ? broadcastPriority : 'normal'
+      if (Number(r.user_id) !== me.id) {
+        setConversations((prev) => prev.map((c) => (String(c.id) === String(r.conversation_id) && c.type === 'direct'
+          ? { ...c, other_last_read_message_id: Math.max(Number(c.other_last_read_message_id || 0), r.last_read_message_id) } : c)));
+      }
     };
 
-    // Optimistic UI update
-    const optimisticMsg = {
-      ...payload,
-      id: tempId,
-      sender_id: currentUserId,
-      sender_name: currentName,
-      sender_type: currentUserType,
-      created_at: new Date().toISOString(),
-      status: 'sending'
+    const patch = (id, fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m)));
+    const onReaction = (d) => isActive(d.conversation_id) && patch(d.message_id, { reactions: d.reactions });
+    const onEdited = (d) => isActive(d.conversation_id) && patch(d.message_id, { message: d.message, is_edited: 1 });
+    const onDeleted = (d) => isActive(d.conversation_id) && patch(d.message_id, { is_deleted: 1, message: '', attachment_url: null, reply_to: null, reactions: [] });
+    const onPinned = (d) => isActive(d.conversation_id) && patch(d.message_id, { is_pinned: d.is_pinned ? 1 : 0 });
+
+    const onTyping = (d) => {
+      if (Number(d.user_id) === me.id) return;
+      setTyping((t) => ({ ...t, [d.conversation_id]: { ...(t[d.conversation_id] || {}), [d.user_id]: d.name || d.username } }));
+      const key = `${d.conversation_id}:${d.user_id}`;
+      clearTimeout(typingTimers.current[key]);
+      typingTimers.current[key] = setTimeout(() => clearTyping(d.conversation_id, d.user_id), 5000);
     };
-    setMessages((prev) => [...prev, optimisticMsg]);
-    setInputText('');
-    setSelectedAttachment(null);
-    setAttachmentPreview(null);
-    setReplyingTo(null);
+    const onStopTyping = (d) => clearTyping(d.conversation_id, d.user_id);
+    const onPresence = (d) => setPresence((p) => ({ ...p, [d.user_id]: { online: d.online, last_seen_at: d.last_seen_at || p[d.user_id]?.last_seen_at } }));
+    const onMembers = () => loadConversations();
 
-    try {
-      await backend.init();
-      const res = await backend.sendChatMessage(payload);
-      if (res && res.success) {
-        setMessages((prev) =>
-          prev.map((m) => (m.temp_id === tempId ? { ...res.data, temp_id: tempId, status: 'sent' } : m))
-        );
-        if (socket && socket.connected) {
-          socket.emit('chat_stop_typing', {
-            conversation_id: activeConvId,
-            user_id: currentUserId
-          });
-        }
-      }
-    } catch (err) {
-      console.error('[GBTConnect] Error sending message:', err);
-    } finally {
-      setSendingMessage(false);
-    }
-  };
+    const events = {
+      chat_new_message: onNew, chat_conversation_updated: onConvUpdated, chat_read: onRead, chat_message_reaction: onReaction,
+      chat_message_edited: onEdited, chat_message_deleted: onDeleted, chat_message_pinned: onPinned, chat_user_typing: onTyping,
+      chat_user_stop_typing: onStopTyping, presence_update: onPresence, chat_participants_updated: onMembers, chat_group_invited: onMembers,
+    };
+    Object.entries(events).forEach(([e, fn]) => socket.on(e, fn));
+    return () => Object.entries(events).forEach(([e, fn]) => socket.off(e, fn));
+  }, [socket, me.id, conversations, loadConversations, markReadIfVisible]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---------------- Message Context Menu Trigger ----------------
-  const handleOpenContextMenu = (position, message) => {
-    setContextMenuState({
-      message,
-      position
+  function clearTyping(convId, userId) {
+    setTyping((t) => {
+      if (!t[convId]?.[userId]) return t;
+      const c = { ...t[convId] };
+      delete c[userId];
+      return { ...t, [convId]: c };
     });
+  }
+
+  const emitTyping = () => {
+    if (!socket || !activeId) return;
+    const now = Date.now();
+    if (now - lastTypingEmit.current < 2000) return;
+    lastTypingEmit.current = now;
+    socket.emit('chat_typing', { conversation_id: activeId });
   };
 
-  // ---------------- Actions: Reply, Copy, Edit, Delete, Pin, Star, Translate, Forward ----------------
-  const handleReply = (message) => {
-    setReplyingTo(message);
-    setEditingMessage(null);
+  // ---------- Sending ----------
+  const uploadFile = async (file) => {
+    const base64 = await fileToDataUrl(file);
+    const res = await api('uploadChatAttachment', { base64, filename: file.name });
+    if (res?.error !== 'False') throw new Error(res?.message || 'Upload failed');
+    return res.data;
   };
 
-  const handleCopy = (text) => {
-    copyToClipboard(text);
-    toast.success('Message copied to clipboard!');
-  };
-
-  const handleStartEdit = (message) => {
-    setEditingMessage(message);
-    setReplyingTo(null);
-    setInputText(message.message || '');
-  };
-
-  const handleSaveEdit = async () => {
-    if (!editingMessage || !inputText.trim()) return;
-    const msgId = editingMessage.id;
-    const updatedText = inputText.trim();
-
-    // Optimistic update
-    setMessages((prev) =>
-      prev.map((m) => (m.id === msgId ? { ...m, message: updatedText, is_edited: 1 } : m))
-    );
-    setEditingMessage(null);
-    setInputText('');
-
-    try {
-      await backend.init();
-      const res = await backend.editChatMessage({
-        message_id: msgId,
-        conversation_id: activeConvId,
-        message: updatedText
-      });
-      // The server pushes the edit to everyone in the conversation
-      if (!res || res.error !== 'False') {
-        toast.error(res?.message || 'Could not edit message');
-        loadMessages(activeConvId);
-      }
-    } catch (err) {
-      console.error('[GBTConnect] Error editing message:', err);
-      toast.error('Could not edit message');
-      loadMessages(activeConvId);
-    }
-  };
-
-  const handleDeleteForMe = (message) => {
-    chatStorage.addDeletedForMe(message.id);
-    setDeletedForMeIds((prev) => new Set([...prev, message.id, String(message.id)]));
-  };
-
-  const handleDeleteForEveryone = async (message) => {
-    const msgId = message.id;
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId
-          ? {
-            ...m,
-            is_deleted: 1,
-            deleted_by: currentName,
-            deleted_by_type: currentUserType
-          }
-          : m
-      )
-    );
-
-    try {
-      await backend.init();
-      const res = await backend.deleteChatMessage({
-        message_id: msgId,
-        delete_for_everyone: true,
-        deleted_by: currentName,
-        deleted_by_type: currentUserType
-      });
-      // The server pushes the deletion to everyone in the conversation
-      if (!res || res.error !== 'False') {
-        toast.error(res?.message || 'Could not delete message');
-        loadMessages(activeConvId);
-      }
-    } catch (err) {
-      console.error('[GBTConnect] Error deleting message:', err);
-    }
-  };
-
-  const handleTogglePin = async (message) => {
-    const convId = activeConvId;
-    const isNowPinned = chatStorage.togglePin(convId, message.id);
-    setPinnedIds(new Set(chatStorage.getPinsByConv(convId)));
-    const revert = (msg) => {
-      chatStorage.setPinState(convId, message.id, !isNowPinned);
-      setPinnedIds(new Set(chatStorage.getPinsByConv(convId)));
-      toast.error(msg || 'Could not update pin');
+  const send = async ({ text, file, voice }) => {
+    if (!active) return false;
+    const temp_id = `tmp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const type = file ? (voice || AUDIO_EXT.test(file.name) ? 'audio' : IMAGE_EXT.test(file.name) ? 'image' : 'file') : 'text';
+    const optimistic = {
+      temp_id, id: undefined, conversation_id: active.id, sender_id: me.id, sender_name: me.name, message: text, message_type: type,
+      attachment_url: file && type === 'image' ? URL.createObjectURL(file) : null, attachment_name: file?.name, reactions: [],
+      reply_to: replyTo ? { id: replyTo.id, sender_id: replyTo.sender_id, sender_name: replyTo.sender_name, message: replyTo.message, message_type: replyTo.message_type, attachment_name: replyTo.attachment_name } : null,
+      date_created: new Date().toISOString(), pending: true,
     };
+    setMessages((prev) => [...prev, optimistic]);
+    const replyId = replyTo?.id || null;
+    setReplyTo(null);
     try {
-      await backend.init();
-      const res = await backend.pinChatMessage({
-        conversation_id: convId,
-        message_id: message.id,
-        is_pinned: isNowPinned
+      let att = null;
+      if (file) att = await uploadFile(file);
+      const res = await api('sendChatMessage', {
+        conversation_id: active.id, message: text, message_type: type, temp_id, reply_to_id: replyId,
+        attachment_url: att?.url || null, attachment_name: att?.name || null, attachment_size: att?.size || null,
       });
-      if (!res || res.error !== 'False') revert(res?.message);
-    } catch (err) {
-      console.warn('[GBTConnect] Error syncing pin to backend:', err);
-      revert();
-    }
-  };
-
-  const handleToggleStar = async (message) => {
-    const isNowStarred = chatStorage.toggleStar(message.id);
-    setStarredIds(chatStorage.getStarredIds());
-    const revert = (msg) => {
-      chatStorage.setStarState(message.id, !isNowStarred);
-      setStarredIds(chatStorage.getStarredIds());
-      toast.error(msg || 'Could not update star');
-    };
-    try {
-      await backend.init();
-      const res = await backend.starChatMessage({
-        message_id: message.id,
-        is_starred: isNowStarred
+      if (res?.error !== 'False') throw new Error(res?.message || 'Message not sent');
+      setMessages((prev) => {
+        const already = prev.some((m) => m.id === res.data.id);
+        return already ? prev.filter((m) => m.temp_id !== temp_id || m.id) : prev.map((m) => (m.temp_id === temp_id ? res.data : m));
       });
-      if (!res || res.error !== 'False') revert(res?.message);
-    } catch (err) {
-      console.warn('[GBTConnect] Error syncing star to backend:', err);
-      revert();
-    }
-  };
-
-  const handleApplyTranslation = (msgId, translatedText, lang) => {
-    chatStorage.setCachedTranslation(msgId, lang, translatedText);
-    setTranslations((prev) => ({ ...prev, [msgId]: translatedText }));
-  };
-
-  const handleForwardMessage = async (message, selectedItems) => {
-    try {
-      await backend.init();
-
-      for (const item of selectedItems) {
-        let convId = item.id;
-        if (item.type === 'user') {
-          const resDirect = await backend.createDirectChat({ recipient_id: item.id });
-          const newConv = resDirect?.data || resDirect;
-          if (newConv && newConv.id) {
-            convId = newConv.id;
-          }
-        }
-
-        if (convId) {
-          const payload = {
-            conversation_id: convId,
-            message: message.message || '',
-            attachment_url: message.attachment_url || null,
-            attachment_name: message.attachment_name || null,
-            attachment_type: message.attachment_type || null,
-            attachment_size: message.attachment_size || null,
-            is_forwarded: 1
-          };
-          const res = await backend.sendChatMessage(payload);
-
-          if (String(convId) === String(activeConvId)) {
-            const newMsg = res?.data || {
-              ...payload,
-              id: Date.now(),
-              sender_id: currentUserId,
-              sender_name: currentName,
-              sender_type: currentUserType,
-              created_at: new Date().toISOString()
-            };
-            setMessages((prev) => [...prev, newMsg]);
-          }
-        }
-      }
-
-      loadConversations();
-    } catch (err) {
-      console.error('[GBTConnect] Error forwarding message:', err);
-    }
-  };
-
-  const handleReaction = (message, emoji) => {
-    setMessages((prev) =>
-      prev.map((m) => {
-        if (m.id !== message.id) return m;
-        const currentReactions = { ...(m.reactions || {}) };
-        currentReactions[emoji] = (currentReactions[emoji] || 0) + 1;
-        return { ...m, reactions: currentReactions };
-      })
-    );
-  };
-
-  const handleJumpToMessage = (msgId) => {
-    const el = document.getElementById(`msg-${msgId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.classList.add('ring-2', 'ring-blue-500', 'rounded-lg', 'transition-all');
-      setTimeout(() => {
-        el.classList.remove('ring-2', 'ring-blue-500');
-      }, 2000);
-    }
-  };
-
-  // ---------------- Modals Actions ----------------
-  const handleSelectDirectUser = async (targetUserId) => {
-    try {
-      setShowDirectModal(false);
-      setSelectedMemberProfile(null);
-      if (!targetUserId) return;
-
-      // 1. Check if direct chat already exists in conversation list
-      const existingConv = conversations.find(
-        (c) =>
-          c.type === 'direct' &&
-          (String(c.other_user?.id) === String(targetUserId) ||
-            String(c.other_user_id) === String(targetUserId) ||
-            String(c.recipient_id) === String(targetUserId) ||
-            String(c.user_id) === String(targetUserId) ||
-            (Array.isArray(c.participants) &&
-              c.participants.some(
-                (p) => String(p.user_id || p.id) === String(targetUserId)
-              )))
-      );
-
-      if (existingConv && existingConv.id) {
-        setActiveConvId(existingConv.id);
-        return;
-      }
-
-      // 2. Create direct chat via backend
-      await backend.init();
-      const res = await backend.createDirectChat({
-        recipient_id: targetUserId,
-        target_user_id: targetUserId,
-        user_id: targetUserId,
-        other_user_id: targetUserId
-      });
-      const newConv = res?.data || res?.conversation || res;
-      const convId = newConv?.id || res?.conversation_id || res?.id || res?.data?.id;
-
-      const loadedList = await loadConversations();
-      if (convId) {
-        setActiveConvId(convId);
-      } else if (Array.isArray(loadedList)) {
-        const found = loadedList.find(
-          (c) =>
-            c.type === 'direct' &&
-            (String(c.other_user?.id) === String(targetUserId) ||
-              String(c.other_user_id) === String(targetUserId) ||
-              String(c.recipient_id) === String(targetUserId) ||
-              String(c.user_id) === String(targetUserId) ||
-              (Array.isArray(c.participants) &&
-                c.participants.some(
-                  (p) => String(p.user_id || p.id) === String(targetUserId)
-                )))
-        );
-        if (found?.id) {
-          setActiveConvId(found.id);
-        }
-      }
-    } catch (err) {
-      console.error('[GBTConnect] Error starting direct chat:', err);
-    }
-  };
-
-  const handleCreateGroup = async (groupData) => {
-    try {
-      await backend.init();
-      const res = await backend.createGroupChat(groupData);
-      if (res && (res.success || res.error === 'False' || res.data)) {
-        await loadConversations();
-        if (res.data?.id) setActiveConvId(res.data.id);
-      }
-    } catch (err) {
-      console.error('[GBTConnect] Error creating group:', err);
-    }
-  };
-
-  const handleAddMembersToGroup = async (userIds) => {
-    try {
-      await backend.init();
-      const res = await backend.updateGroupParticipants({
-        conversation_id: activeConvId,
-        add_user_ids: userIds
-      });
-      if (res && (res.success || res.error === 'False')) {
-        await loadConversations();
-      }
-    } catch (err) {
-      console.error('[GBTConnect] Error adding members:', err);
-    }
-  };
-
-  const handleRemoveMember = async (userId) => {
-    try {
-      await backend.init();
-      const res = await backend.updateGroupParticipants({
-        conversation_id: activeConvId,
-        remove_user_ids: [userId]
-      });
-      if (res && (res.success || res.error === 'False')) {
-        await loadConversations();
-      }
-    } catch (err) {
-      console.error('[GBTConnect] Error removing member:', err);
-    }
-  };
-
-  const handleCreateBroadcast = async (broadcastData) => {
-    try {
-      await backend.init();
-      const res = await backend.createBroadcastMessage(broadcastData);
-      if (res && (res.success || res.error === 'False')) {
-        await loadConversations();
-      }
-    } catch (err) {
-      console.error('[GBTConnect] Error creating broadcast:', err);
-    }
-  };
-
-  // ---------------- Filtered Data ----------------
-  const pinnedMessagesList = useMemo(() => {
-    return messages.filter((m) => {
-      const isP = pinnedIds.has(m.id) || pinnedIds.has(String(m.id)) || (m.id && pinnedIds.has(Number(m.id)));
-      return isP && m.is_deleted !== 1;
-    });
-  }, [messages, pinnedIds]);
-
-  const visibleMessages = useMemo(() => {
-    return messages.filter((m) => {
-      if (currentUserType !== 1 && (deletedForMeIds.has(m.id) || deletedForMeIds.has(String(m.id)))) return false;
-      if (!messageSearchQuery.trim()) return true;
-      const q = messageSearchQuery.toLowerCase();
-      return (
-        (m.message || '').toLowerCase().includes(q) ||
-        (m.sender_name || '').toLowerCase().includes(q)
-      );
-    });
-  }, [messages, deletedForMeIds, messageSearchQuery, currentUserType]);
-
-  const filteredConversations = useMemo(() => {
-    return conversations.filter((c) => {
-      if (activeTab === 'direct' && c.type !== 'direct') return false;
-      if (activeTab === 'group' && c.type !== 'group') return false;
-      if (activeTab === 'broadcast' && c.type !== 'broadcast') return false;
-
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const titleMatch = (c.display_title || c.title || '').toLowerCase().includes(query);
-        const lastMsgMatch = (c.last_message || '').toLowerCase().includes(query);
-        const userMatch =
-          c.other_user?.username?.toLowerCase().includes(query) ||
-          c.other_user?.department?.toLowerCase().includes(query);
-        return titleMatch || lastMsgMatch || userMatch;
-      }
       return true;
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.temp_id !== temp_id));
+      toast.error(err.message || 'Message not sent');
+      return false;
+    }
+  };
+
+  const saveEdit = async (text) => {
+    const m = editing;
+    setEditing(null);
+    if (!m || text === m.message) return;
+    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, message: text, is_edited: 1 } : x)));
+    const res = await api('editChatMessage', { message_id: m.id, message: text });
+    if (res?.error !== 'False') {
+      setMessages((prev) => prev.map((x) => (x.id === m.id ? m : x)));
+      toast.error(res?.message || 'Could not edit message');
+    }
+  };
+
+  // ---------- Message actions ----------
+  const statusOf = useCallback((m) => {
+    if (!m.id || m.pending) return 'pending';
+    if (active?.type === 'broadcast') return null;
+    const others = readState.filter((r) => Number(r.user_id) !== me.id);
+    if (others.length && others.every((r) => Number(r.last_read_message_id) >= Number(m.id))) return 'read';
+    const othersIds = active?.type === 'direct' && active.other_user ? [active.other_user.id] : (active?.participants || []).map((p) => p.user_id).filter((id) => Number(id) !== me.id);
+    const delivered = othersIds.some((id) => presence[id]?.online || (presence[id]?.last_seen_at && new Date(presence[id].last_seen_at) > new Date(m.date_created)));
+    return delivered ? 'delivered' : 'sent';
+  }, [readState, active, presence, me.id]);
+
+  const starredIds = useMemo(() => new Set(messages.filter((m) => Number(m.is_starred) === 1).map((m) => m.id)), [messages]);
+
+  const actions = {
+    reply: (m) => { setEditing(null); setReplyTo(m); },
+    react: async (m, emoji) => {
+      const res = await api('reactChatMessage', { message_id: m.id, emoji });
+      if (res?.error === 'False') setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, reactions: res.data.reactions } : x)));
+      else toast.error(res?.message || 'Could not react');
+    },
+    copy: async (m) => {
+      try { await navigator.clipboard.writeText(m.message || ''); toast.success('Copied'); } catch (e) { toast.error('Could not copy'); }
+    },
+    forward: (m) => setDialog({ kind: 'forward', message: m }),
+    star: async (m) => {
+      const next = Number(m.is_starred) !== 1;
+      setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, is_starred: next ? 1 : 0 } : x)));
+      const res = await api('starChatMessage', { message_id: m.id, is_starred: next });
+      if (res?.error !== 'False') setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, is_starred: next ? 0 : 1 } : x)));
+    },
+    pin: async (m) => {
+      const next = Number(m.is_pinned) !== 1;
+      const res = await api('pinChatMessage', { message_id: m.id, is_pinned: next });
+      if (res?.error === 'False') setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, is_pinned: next ? 1 : 0 } : x)));
+      else toast.error(res?.message || 'Could not pin');
+    },
+    edit: (m) => { setReplyTo(null); setEditing(m); },
+    info: (m) => setDialog({ kind: 'info', message: m }),
+    remove: (m) => setDialog({ kind: 'delete', message: m }),
+    openImage: (url) => setLightbox(url),
+    notLoaded: () => toast.info('That message is further back — scroll up to load older messages'),
+  };
+
+  const forwardTo = async (ids) => {
+    const m = dialog.message;
+    setDialog(null);
+    let ok = 0;
+    for (const id of ids) {
+      const res = await api('sendChatMessage', {
+        conversation_id: id, message: m.message_type === 'text' ? m.message : (m.message || ''), message_type: m.message_type === 'broadcast' ? 'text' : m.message_type,
+        attachment_url: m.attachment_url, attachment_name: m.attachment_name, attachment_size: m.attachment_size,
+      });
+      if (res?.error === 'False') ok++;
+    }
+    toast[ok === ids.length ? 'success' : 'error'](ok === ids.length ? `Forwarded to ${ok} chat${ok > 1 ? 's' : ''}` : `Forwarded to ${ok} of ${ids.length}`);
+  };
+
+  const deleteMessage = async (forAll) => {
+    const m = dialog.message;
+    setDialog(null);
+    if (!forAll) {
+      chatStorage.addDeletedForMe(m.id);
+      setDeletedForMe(chatStorage.getDeletedForMeIds());
+      return;
+    }
+    const res = await api('deleteChatMessage', { message_id: m.id });
+    if (res?.error === 'False') setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, is_deleted: 1, message: '', attachment_url: null, reply_to: null, reactions: [] } : x)));
+    else toast.error(res?.message || 'Could not delete');
+  };
+
+  // ---------- Conversations ----------
+  const startDirect = async (userId) => {
+    setDialog(null);
+    const existing = conversations.find((c) => c.type === 'direct' && Number(c.other_user?.id) === Number(userId));
+    if (existing) return openConversation(existing.id);
+    const res = await api('createDirectChat', { target_user_id: userId });
+    if (res?.error !== 'False') return toast.error(res?.message || 'Could not start chat');
+    const list = await loadConversations();
+    return openConversation(res.data.id, list);
+  };
+
+  const createGroup = async ({ title, participant_ids }) => {
+    setDialog(null);
+    const res = await api('createGroupChat', { title, participant_ids });
+    if (res?.error !== 'False') return toast.error(res?.message || 'Could not create group');
+    toast.success(`Group "${title}" created`);
+    const list = await loadConversations();
+    return openConversation(res.data.id, list);
+  };
+
+  const updateMembers = async (payload, msg) => {
+    const res = await api('updateGroupParticipants', { conversation_id: active.id, ...payload });
+    if (res?.error === 'False') {
+      toast.success(msg);
+      loadConversations();
+    } else toast.error(res?.message || 'Could not update members');
+  };
+
+  const openAnnouncements = () => {
+    const b = conversations.find((c) => c.type === 'broadcast');
+    if (b) openConversation(b.id);
+  };
+
+  // ---------- Derived ----------
+  const visibleConversations = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return conversations.filter((c) => {
+      if (filter === 'unread' && !(Number(c.unread_count) > 0)) return false;
+      if (['direct', 'group', 'broadcast'].includes(filter) && c.type !== filter) return false;
+      if (!q) return true;
+      return convTitle(c).toLowerCase().includes(q) || String(c.last_message || '').toLowerCase().includes(q);
     });
-  }, [conversations, activeTab, searchQuery]);
+  }, [conversations, filter, search]);
 
-  const sharedMediaFiles = useMemo(() => {
-    return messages.filter((m) => m.attachment_url && m.is_deleted !== 1 && !deletedForMeIds.has(m.id));
-  }, [messages, deletedForMeIds]);
+  const typingByConv = useMemo(() => {
+    const out = {};
+    Object.entries(typing).forEach(([cid, users]) => {
+      const names = Object.values(users || {});
+      if (names.length) out[cid] = names[0];
+    });
+    return out;
+  }, [typing]);
 
-  const existingParticipantIds = useMemo(() => {
-    return (activeConversation?.participants || []).map((p) => p.user_id);
-  }, [activeConversation]);
+  const shownMessages = useMemo(() => messages.filter((m) => !m.id || !deletedForMe.has(m.id)), [messages, deletedForMe]);
+  const canManageMembers = active?.type === 'group' && ([1, 2, 3].includes(me.type) || Number(active.created_by) === me.id);
+  const totalUnread = conversations.reduce((n, c) => n + (Number(c.unread_count) || 0), 0);
 
-  const nonMemberUsers = useMemo(() => {
-    return userDirectory.filter((u) => u.id !== currentUserId && !existingParticipantIds.includes(u.id));
-  }, [userDirectory, existingParticipantIds, currentUserId]);
+  useEffect(() => {
+    const base = document.title.replace(/^\(\d+\)\s*/, '');
+    document.title = totalUnread ? `(${totalUnread}) ${base}` : base;
+    return () => { document.title = document.title.replace(/^\(\d+\)\s*/, ''); };
+  }, [totalUnread]);
+
+  // ---------- Layout ----------
+  const showList = !isMobile || !activeId;
+  const showConversation = !!active && (!isMobile || !showInfo);
+  const infoOpen = showInfo && active;
 
   return (
-    <div className="flex flex-1 h-full w-full overflow-hidden rounded-none md:rounded-lg bg-white dark:bg-slate-900 border-0 md:border border-slate-200/80 dark:border-slate-800 shadow-none md:shadow-xl transition-all">
-      {/* ─── LEFT SIDEBAR ─── */}
-      <ChatSidebar
-        conversations={filteredConversations}
-        activeConvId={activeConvId}
-        onSelectConversation={(id) => setActiveConvId(id)}
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        loadingConvs={loadingConvs}
-        canCreateGroup={canCreateGroup}
-        canBroadcast={canBroadcast}
-        onOpenDirectModal={() => {
-          loadUserDirectory();
-          setShowDirectModal(true);
-        }}
-        onOpenGroupModal={() => setShowGroupModal(true)}
-        onOpenBroadcastModal={() => setShowBroadcastModal(true)}
-        onRefresh={() => loadConversations()}
-      />
-
-      {/* ─── MAIN CHAT AREA ─── */}
-      <div className={`flex-1 flex-col h-full bg-slate-50/50 dark:bg-slate-950/40 min-w-0 relative w-full ${
-        activeConvId ? 'flex' : 'hidden md:flex'
-      }`}>
-        {activeConversation ? (
-          <>
-            {/* Header */}
-            <ChatHeader
-              activeConversation={activeConversation}
-              typingUsers={typingUsers}
-              showSearch={showSearchInChat}
-              setShowSearch={setShowSearchInChat}
-              messageSearchQuery={messageSearchQuery}
-              setMessageSearchQuery={setMessageSearchQuery}
-              showInfoDrawer={showInfoDrawer}
-              setShowInfoDrawer={setShowInfoDrawer}
-              onBackMobile={() => setActiveConvId(null)}
-            />
-
-            {/* Pinned Messages Banner */}
-            <PinnedMessageBanner
-              pinnedMessages={pinnedMessagesList}
-              onJumpToMessage={handleJumpToMessage}
-              onUnpin={(msg) => handleTogglePin(msg)}
-            />
-
-            {/* Message List */}
-            <MessageList
-              messages={visibleMessages}
-              currentUserId={currentUserId}
-              currentUserType={currentUserType}
-              isGroup={isActiveConvGroup}
-              loadingMessages={loadingMessages}
-              pinnedIds={pinnedIds}
-              starredIds={starredIds}
-              translations={translations}
-              typingUsers={typingUsers}
-              showScrollBottom={showScrollBottom}
-              onScrollToBottom={() => { }}
-              onContextMenu={handleOpenContextMenu}
-              onImageClick={(url) => setImageLightboxUrl(url)}
-              onReply={handleReply}
-              onReaction={handleReaction}
-              onJumpToQuotedMessage={handleJumpToMessage}
-              onToggleStar={handleToggleStar}
-            />
-
-            {/* Message Input Footer */}
-            {isActiveConvBroadcast && currentUserType !== 1 ? (
-              <div className="p-4 bg-slate-50/90 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 text-center flex items-center justify-center select-none animate-in fade-in duration-150">
-                <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 text-xs font-bold shadow-2xs">
-                  <Lock size={15} className="text-amber-500 shrink-0" />
-                  <span>Only Admins can post in this announcements channel</span>
-                </div>
-              </div>
-            ) : (
-              <MessageInput
-                inputText={inputText}
-                setInputText={setInputText}
-                sendingMessage={sendingMessage}
-                onSendMessage={handleSendMessage}
-                onTyping={handleTypingEmit}
-                replyingTo={replyingTo}
-                onCancelReply={() => setReplyingTo(null)}
-                editingMessage={editingMessage}
-                onCancelEdit={() => {
-                  setEditingMessage(null);
-                  setInputText('');
-                }}
-                onSaveEdit={handleSaveEdit}
-                selectedAttachment={selectedAttachment}
-                setSelectedAttachment={setSelectedAttachment}
-                attachmentPreview={attachmentPreview}
-                setAttachmentPreview={setAttachmentPreview}
-                isBroadcast={isActiveConvBroadcast}
-                broadcastPriority={broadcastPriority}
-                setBroadcastPriority={setBroadcastPriority}
-                showEmojiPicker={showEmojiPicker}
-                setShowEmojiPicker={setShowEmojiPicker}
-              />
-            )}
-          </>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
-            <h3 className="font-bold text-base text-slate-700 dark:text-slate-300">
-              Welcome to GBT Connect
-            </h3>
-            <p className="text-xs text-slate-400 mt-1 max-w-sm">
-              Select an existing chat from the left or start a new direct or group chat.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* ─── RIGHT CHAT INFO DRAWER ─── */}
-      <ChatInfoDrawer
-        isOpen={showInfoDrawer}
-        onClose={() => setShowInfoDrawer(false)}
-        activeConversation={activeConversation}
-        currentUserId={currentUserId}
-        canManageActiveGroup={canManageActiveGroup}
-        onOpenAddMemberModal={() => setShowAddMemberModal(true)}
-        onRemoveMember={handleRemoveMember}
-        onOpenMemberProfile={(m) => setSelectedMemberProfile(m)}
-        onImageClick={(url) => setImageLightboxUrl(url)}
-        sharedMediaFiles={sharedMediaFiles}
-      />
-
-      {/* ─── FLOATING CONTEXT MENU (ON LONG PRESS / RIGHT CLICK) ─── */}
-      {contextMenuState && (
-        <MessageContextMenu
-          menuPosition={contextMenuState.position}
-          message={contextMenuState.message}
-          currentUserId={currentUserId}
-          currentUserType={currentUserType}
-          isPinned={pinnedIds.has(contextMenuState.message?.id) || pinnedIds.has(String(contextMenuState.message?.id))}
-          isStarred={starredIds.has(contextMenuState.message?.id) || starredIds.has(String(contextMenuState.message?.id))}
-          onClose={() => setContextMenuState(null)}
-          onReply={(msg) => handleReply(msg)}
-          onCopy={(text) => handleCopy(text)}
-          onForward={(msg) => setForwardModalMessage(msg)}
-          onEdit={(msg) => handleStartEdit(msg)}
-          onDelete={(msg) => setDeleteModalMessage(msg)}
-          onInfo={(msg) => setInfoModalMessage(msg)}
-          onTogglePin={(msg) => handleTogglePin(msg)}
-          onToggleStar={(msg) => handleToggleStar(msg)}
-          onTranslate={(msg) => setTranslateModalMessage(msg)}
-          onReaction={(msg, emoji) => handleReaction(msg, emoji)}
-        />
+    <div className="flex flex-1 h-full min-h-0 w-full overflow-hidden md:rounded-lg md:border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+      {showList && (
+        <div className={`${isMobile ? 'w-full' : 'w-[340px] lg:w-[380px] shrink-0 border-r border-slate-200 dark:border-slate-800'} h-full min-h-0`}>
+          <ChatList
+            conversations={visibleConversations}
+            activeId={activeId}
+            onOpen={(id) => { setShowInfo(false); openConversation(id); }}
+            filter={filter}
+            onFilter={setFilter}
+            search={search}
+            onSearch={setSearch}
+            typingByConv={typingByConv}
+            presence={presence}
+            currentUserId={me.id}
+            loading={loadingConvs}
+            canCreateGroup={canCreateGroup}
+            canBroadcast={me.type === 1 && conversations.some((c) => c.type === 'broadcast')}
+            onNewChat={() => setDialog({ kind: 'new', mode: 'direct' })}
+            onNewGroup={() => setDialog({ kind: 'new', mode: 'group' })}
+            onNewBroadcast={openAnnouncements}
+          />
+        </div>
       )}
 
-      {/* ─── MODALS ─── */}
-      <DirectChatModal
-        isOpen={showDirectModal}
-        onClose={() => setShowDirectModal(false)}
-        users={userDirectory.filter((u) => String(u.id) !== String(currentUserId))}
-        loadingUsers={loadingDirectory}
-        onSelectUser={handleSelectDirectUser}
-      />
+      {!isMobile && !active && (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-slate-50 dark:bg-slate-950">
+          <MessagesSquare size={44} className="text-slate-300 dark:text-slate-700" aria-hidden="true" />
+          <h2 className="mt-4 text-lg font-semibold text-slate-800 dark:text-slate-100">GBTConnect</h2>
+          <p className="mt-1 text-sm text-slate-500 max-w-sm">Choose a chat on the left, or start a new one with a colleague.</p>
+          <p className="mt-6 flex items-center gap-1.5 text-xs text-slate-400"><Lock size={12} aria-hidden="true" /> Only members of a chat can read its messages</p>
+        </div>
+      )}
 
-      <GroupChatModal
-        isOpen={showGroupModal}
-        onClose={() => setShowGroupModal(false)}
-        users={userDirectory.filter((u) => String(u.id) !== String(currentUserId))}
-        onCreateGroup={handleCreateGroup}
-      />
+      {showConversation && (
+        <div className="flex-1 min-w-0 h-full min-h-0">
+          <ConversationPane
+            conversation={active}
+            messages={shownMessages}
+            hasMore={hasMore}
+            loadingOlder={loadingOlder}
+            onLoadOlder={loadOlder}
+            currentUserId={me.id}
+            currentUserType={me.type}
+            presence={presence}
+            typingNames={Object.values(typing[active.id] || {})}
+            firstUnreadId={firstUnreadId}
+            statusOf={statusOf}
+            starredIds={starredIds}
+            isMobile={isMobile}
+            onBack={() => { setActiveId(null); setShowInfo(false); }}
+            onShowInfo={() => setShowInfo((v) => !v)}
+            actions={actions}
+            composerProps={{
+              replyTo, editing, pendingFile, setPendingFile,
+              onCancelReply: () => setReplyTo(null),
+              onCancelEdit: () => setEditing(null),
+              onSend: send,
+              onSaveEdit: saveEdit,
+              onTyping: emitTyping,
+              onError: (msg) => toast.error(msg),
+              onDropFile: (f) => setPendingFile(f),
+            }}
+          />
+        </div>
+      )}
 
-      <AddMemberModal
-        isOpen={showAddMemberModal}
-        onClose={() => setShowAddMemberModal(false)}
-        users={nonMemberUsers}
-        onAddMembers={handleAddMembersToGroup}
-      />
+      {infoOpen && (
+        <div className={`${isMobile ? 'w-full' : 'w-[340px] shrink-0'} h-full min-h-0`}>
+          <InfoPanel
+            conversation={active}
+            messages={shownMessages}
+            presence={presence}
+            starredIds={starredIds}
+            currentUserId={me.id}
+            canManageMembers={canManageMembers}
+            onClose={() => setShowInfo(false)}
+            onAddMembers={() => setDialog({ kind: 'addMembers' })}
+            onRemoveMember={(id, name) => window.confirm(`Remove ${name} from this group?`) && updateMembers({ remove_user_ids: [id] }, `${name} removed`)}
+            onOpenImage={setLightbox}
+            onJump={(id) => { if (isMobile) setShowInfo(false); setTimeout(() => document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); }}
+            onMessageUser={startDirect}
+          />
+        </div>
+      )}
 
-      <BroadcastModal
-        isOpen={showBroadcastModal}
-        onClose={() => setShowBroadcastModal(false)}
-        onCreateBroadcast={handleCreateBroadcast}
-      />
-
-      <ImageLightboxModal
-        imageUrl={imageLightboxUrl}
-        onClose={() => setImageLightboxUrl(null)}
-      />
-
-      <MemberProfileModal
-        isOpen={!!selectedMemberProfile}
-        member={selectedMemberProfile}
-        onClose={() => setSelectedMemberProfile(null)}
-        onStartDirectChat={handleSelectDirectUser}
-        onCopySuccess={(label) => toast.success(`${label} copied!`)}
-      />
-
-      <MessageInfoModal
-        isOpen={!!infoModalMessage}
-        message={infoModalMessage}
-        onClose={() => setInfoModalMessage(null)}
-      />
-
-      <ForwardMessageModal
-        isOpen={!!forwardModalMessage}
-        message={forwardModalMessage}
-        conversations={conversations}
-        users={userDirectory.filter((u) => String(u.id) !== String(currentUserId))}
-        onClose={() => setForwardModalMessage(null)}
-        onForward={handleForwardMessage}
-      />
-
-      <DeleteMessageModal
-        isOpen={!!deleteModalMessage}
-        message={deleteModalMessage}
-        currentUserId={currentUserId}
-        currentUserType={currentUserType}
-        onClose={() => setDeleteModalMessage(null)}
-        onDeleteForMe={handleDeleteForMe}
-        onDeleteForEveryone={handleDeleteForEveryone}
-      />
-
-      <TranslateModal
-        isOpen={!!translateModalMessage}
-        message={translateModalMessage}
-        onClose={() => setTranslateModalMessage(null)}
-        onApplyTranslation={handleApplyTranslation}
-      />
+      {dialog?.kind === 'new' && (
+        <NewChatDialog mode={dialog.mode} users={directory} currentUserId={me.id} presence={presence}
+          onClose={() => setDialog(null)} onStartDirect={startDirect} onCreateGroup={createGroup} />
+      )}
+      {dialog?.kind === 'addMembers' && active && (
+        <AddMembersDialog users={directory} existingIds={(active.participants || []).map((p) => Number(p.user_id))} currentUserId={me.id} presence={presence}
+          onClose={() => setDialog(null)}
+          onAdd={(ids) => { setDialog(null); updateMembers({ add_user_ids: ids }, `${ids.length} member${ids.length > 1 ? 's' : ''} added`); }} />
+      )}
+      {dialog?.kind === 'forward' && (
+        <ForwardDialog message={dialog.message} conversations={conversations} onClose={() => setDialog(null)} onForward={forwardTo} />
+      )}
+      {dialog?.kind === 'info' && (
+        <MessageInfoDialog message={dialog.message} readState={readState} currentUserId={me.id} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'delete' && (
+        <DeleteDialog
+          message={dialog.message}
+          canDeleteForAll={Number(dialog.message.sender_id) === me.id || me.type === 1}
+          onClose={() => setDialog(null)}
+          onDeleteForMe={() => deleteMessage(false)}
+          onDeleteForAll={() => deleteMessage(true)}
+        />
+      )}
+      {lightbox && <Lightbox url={lightbox} onClose={() => setLightbox(null)} />}
     </div>
   );
 }

@@ -1,0 +1,260 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Check, CheckCheck, ChevronDown, Reply, Copy, Forward, Star, Pin, Pencil, Info, Trash2, Ban, FileText, Download, SmilePlus,
+} from 'lucide-react';
+import { timeOf, linkParts, nameColor, QUICK_REACTIONS, EMOJI_SET } from './format';
+
+export const fileUrl = (u) => (!u ? '' : /^https?:|^data:|^blob:/.test(u) ? u : `${window.API_BASE_URL || ''}${u}`);
+
+function Ticks({ status }) {
+  if (!status) return null;
+  if (status === 'read') return <CheckCheck size={15} className="text-sky-500" aria-label="Read" />;
+  if (status === 'delivered') return <CheckCheck size={15} className="text-slate-400" aria-label="Delivered" />;
+  if (status === 'pending') return <span className="w-3 h-3 rounded-full border border-slate-400 border-t-transparent animate-spin" aria-label="Sending" />;
+  return <Check size={15} className="text-slate-400" aria-label="Sent" />;
+}
+
+function Text({ text }) {
+  return linkParts(text).map((p, i) => (p.href
+    ? <a key={i} href={p.href} target="_blank" rel="noreferrer noopener" className="text-sky-700 dark:text-sky-300 underline break-all">{p.text}</a>
+    : <React.Fragment key={i}>{p.text}</React.Fragment>));
+}
+
+/** One message row (bubble + reactions + actions menu). */
+export default function MessageBubble({
+  message: m, mine, showName, status, isGroupLike, isPinned, isStarred, highlighted, currentUserId,
+  canEdit, canDeleteForAll, canPin, onReply, onReact, onCopy, onForward, onStar, onPin, onEdit, onInfo, onDelete, onJump, onOpenImage,
+}) {
+  const [menu, setMenu] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [placement, setPlacement] = useState({ pickerDown: false, menuStyle: {} });
+  const ref = useRef(null);
+  const bubbleRef = useRef(null);
+
+  // Menus are positioned against the window (fixed) wherever they fit, so they are never clipped
+  const MENU_W = 192;
+  const MENU_H = 340;
+  const measure = () => {
+    const box = (bubbleRef.current || ref.current)?.getBoundingClientRect();
+    const area = ref.current?.closest('[role="log"]')?.getBoundingClientRect();
+    if (!box) return;
+    const below = window.innerHeight - box.bottom;
+    const top = below >= MENU_H + 8 ? box.bottom + 4 : Math.max(8, Math.min(box.top - MENU_H - 4, window.innerHeight - MENU_H - 8));
+    const left = Math.min(Math.max(8, mine ? box.right - MENU_W : box.left), window.innerWidth - MENU_W - 8);
+    setPlacement({ pickerDown: area ? box.top - area.top < 70 : false, menuStyle: { position: 'fixed', top, left, width: MENU_W } });
+  };
+  const openMenu = () => { measure(); setPicker(false); setMenu(true); };
+  const openPicker = () => { measure(); setMenu(false); setPicker(true); };
+
+  useEffect(() => {
+    if (!menu && !picker) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) { setMenu(false); setPicker(false); } };
+    const esc = (e) => { if (e.key === 'Escape') { setMenu(false); setPicker(false); } };
+    const log = ref.current?.closest('[role="log"]');
+    const onScroll = () => setMenu(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    log?.addEventListener('scroll', onScroll);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+      log?.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [menu, picker]);
+
+  if (m.message_type === 'system') {
+    return (
+      <div className="flex justify-center my-2">
+        <span className="px-3 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 bg-white/90 dark:bg-slate-800 shadow-sm max-w-[85%] text-center">{m.message}</span>
+      </div>
+    );
+  }
+
+  const deleted = Number(m.is_deleted) === 1;
+  const myReaction = (m.reactions || []).find((r) => (r.user_ids || []).map(Number).includes(Number(currentUserId)))?.emoji;
+  const isImage = m.message_type === 'image' && m.attachment_url;
+  const isAudio = m.message_type === 'audio' && m.attachment_url;
+  const isFile = m.message_type === 'file' && m.attachment_url;
+  const caption = m.message && !/^Sent attachment:/.test(m.message) ? m.message : '';
+
+  const run = (fn) => () => { setMenu(false); fn?.(m); };
+  const items = deleted ? [] : [
+    { label: 'Reply', icon: Reply, on: run(onReply) },
+    { label: 'React', icon: SmilePlus, on: openPicker },
+    caption || m.message_type === 'text' ? { label: 'Copy', icon: Copy, on: run(onCopy) } : null,
+    { label: 'Forward', icon: Forward, on: run(onForward) },
+    { label: isStarred ? 'Unstar' : 'Star', icon: Star, on: run(onStar) },
+    canPin ? { label: isPinned ? 'Unpin' : 'Pin', icon: Pin, on: run(onPin) } : null,
+    canEdit ? { label: 'Edit', icon: Pencil, on: run(onEdit) } : null,
+    mine ? { label: 'Message info', icon: Info, on: run(onInfo) } : null,
+    { label: 'Delete', icon: Trash2, on: run(onDelete), danger: true },
+  ].filter(Boolean);
+
+  return (
+    <div
+      id={`msg-${m.id}`}
+      ref={ref}
+      className={`group flex ${mine ? 'justify-end' : 'justify-start'} ${showName ? 'mt-2' : 'mt-0.5'} px-3 sm:px-[6%]`}
+      onContextMenu={(e) => { if (!deleted) { e.preventDefault(); openMenu(); } }}
+    >
+      <div className={`relative max-w-[85%] sm:max-w-[65%] ${(m.reactions || []).length ? 'mb-3' : ''}`}>
+        <div
+          ref={bubbleRef}
+          className={`relative rounded-lg px-2 pt-1.5 pb-1 shadow-sm transition-colors ${mine
+            ? 'bg-brand-100 dark:bg-brand-900 text-slate-900 dark:text-slate-50'
+            : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50'
+            } ${showName ? (mine ? 'rounded-tr-none' : 'rounded-tl-none') : ''} ${highlighted ? 'ring-2 ring-amber-400' : ''}`}
+        >
+          {/* Menu trigger */}
+          {!deleted && (
+            <button
+              type="button"
+              onClick={() => (menu ? setMenu(false) : openMenu())}
+              aria-label="Message options"
+              className={`absolute top-1 right-1 z-10 p-0.5 rounded-full text-slate-500 dark:text-slate-300 bg-inherit opacity-0 group-hover:opacity-100 focus:opacity-100 ${menu ? 'opacity-100' : ''} cursor-pointer`}
+            >
+              <ChevronDown size={16} />
+            </button>
+          )}
+
+          {showName && !mine && isGroupLike && (
+            <div className={`text-xs font-semibold mb-0.5 pr-5 ${nameColor(m.sender_name)}`}>{m.sender_name}</div>
+          )}
+
+          {m.reply_to && !deleted && (
+            <button
+              type="button"
+              onClick={() => onJump?.(m.reply_to.id)}
+              className={`block w-full text-left mb-1 rounded-md border-l-4 px-2 py-1 text-xs cursor-pointer ${mine
+                ? 'bg-brand-200/60 dark:bg-brand-950/60 border-brand-500'
+                : 'bg-slate-100 dark:bg-slate-900/60 border-sky-500'
+                }`}
+            >
+              <span className={`block font-semibold ${nameColor(m.reply_to.sender_name)}`}>
+                {Number(m.reply_to.sender_id) === Number(currentUserId) ? 'You' : m.reply_to.sender_name}
+              </span>
+              <span className="block text-slate-600 dark:text-slate-300 truncate">
+                {m.reply_to.is_deleted ? 'This message was deleted'
+                  : m.reply_to.message_type === 'image' ? 'Photo'
+                    : m.reply_to.message_type === 'audio' ? 'Voice message'
+                      : m.reply_to.message_type === 'file' ? (m.reply_to.attachment_name || 'File')
+                        : m.reply_to.message}
+              </span>
+            </button>
+          )}
+
+          {deleted ? (
+            <p className="flex items-center gap-1.5 text-sm italic text-slate-500 dark:text-slate-400 pr-14">
+              <Ban size={14} aria-hidden="true" /> This message was deleted
+            </p>
+          ) : (
+            <>
+              {isImage && (
+                <button type="button" onClick={() => onOpenImage?.(fileUrl(m.attachment_url))} className="block -mx-1 mb-1 cursor-zoom-in">
+                  <img src={fileUrl(m.attachment_url)} alt={m.attachment_name || 'Photo'} loading="lazy"
+                    className="rounded-md max-h-72 max-w-full sm:max-w-sm object-cover bg-slate-200 dark:bg-slate-700" />
+                </button>
+              )}
+              {isAudio && (
+                <audio controls preload="metadata" src={fileUrl(m.attachment_url)} className="h-10 w-60 max-w-full my-0.5" aria-label="Voice message" />
+              )}
+              {isFile && (
+                <a href={fileUrl(m.attachment_url)} target="_blank" rel="noreferrer" download={m.attachment_name || true}
+                  className="flex items-center gap-3 rounded-md bg-black/5 dark:bg-white/5 px-3 py-2 mb-1 min-w-[220px] hover:bg-black/10 dark:hover:bg-white/10">
+                  <FileText size={28} className="text-slate-500 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium truncate">{m.attachment_name || 'File'}</span>
+                    <span className="block text-xs text-slate-500">{m.attachment_size || ''}</span>
+                  </span>
+                  <Download size={18} className="text-slate-500 shrink-0" aria-hidden="true" />
+                </a>
+              )}
+              {(m.message_type === 'text' || m.message_type === 'broadcast' || caption) && (
+                <p className="text-sm whitespace-pre-wrap break-words leading-relaxed pr-1">
+                  <Text text={m.message_type === 'text' || m.message_type === 'broadcast' ? m.message : caption} />
+                  {/* spacer so the time never overlaps the last line */}
+                  <span className="inline-block w-16" aria-hidden="true" />
+                </p>
+              )}
+            </>
+          )}
+
+          <span className="float-right -mt-4 ml-2 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 select-none relative top-0.5">
+            {isStarred && <Star size={11} className="fill-current" aria-label="Starred" />}
+            {isPinned && <Pin size={11} aria-label="Pinned" />}
+            {Number(m.is_edited) === 1 && !deleted && <span>edited</span>}
+            <span>{timeOf(m.date_created)}</span>
+            {mine && !deleted && <Ticks status={status} />}
+          </span>
+          <span className="block clear-both" />
+        </div>
+
+        {/* Reactions */}
+        {(m.reactions || []).length > 0 && (
+          <div className={`absolute -bottom-3.5 ${mine ? 'right-2' : 'left-2'} flex gap-0.5`}>
+            {m.reactions.map((r) => (
+              <button
+                key={r.emoji}
+                type="button"
+                onClick={() => onReact?.(m, r.emoji)}
+                title={(r.users || []).join(', ')}
+                className={`flex items-center gap-0.5 px-1.5 h-6 rounded-full text-xs shadow-sm border cursor-pointer ${r.emoji === myReaction
+                  ? 'bg-brand-50 border-brand-300 dark:bg-brand-950 dark:border-brand-700'
+                  : 'bg-white border-slate-200 dark:bg-slate-800 dark:border-slate-700'
+                  }`}
+              >
+                <span>{r.emoji}</span>
+                {r.count > 1 && <span className="tabular-nums text-slate-600 dark:text-slate-300">{r.count}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Quick reaction button (hover) */}
+        {!deleted && (
+          <button
+            type="button"
+            onClick={() => (picker ? setPicker(false) : openPicker())}
+            aria-label="React"
+            className={`absolute top-1/2 -translate-y-1/2 ${mine ? '-left-9' : '-right-9'} p-1.5 rounded-full bg-white/90 dark:bg-slate-800 text-slate-500 shadow-sm opacity-0 group-hover:opacity-100 focus:opacity-100 ${picker ? 'opacity-100' : ''} cursor-pointer hidden sm:block`}
+          >
+            <SmilePlus size={16} />
+          </button>
+        )}
+
+        {picker && (
+          <div className={`absolute z-30 ${placement.pickerDown ? 'top-full mt-1' : '-top-12'} ${mine ? 'right-0' : 'left-0'} bg-white dark:bg-slate-800 rounded-full shadow-lg border border-slate-200 dark:border-slate-700 px-2 py-1 flex items-center gap-1`}>
+            {QUICK_REACTIONS.map((e) => (
+              <button key={e} type="button" onClick={() => { setPicker(false); onReact?.(m, e); }}
+                className={`w-8 h-8 rounded-full text-lg hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer ${e === myReaction ? 'bg-brand-50 dark:bg-brand-950' : ''}`}
+                aria-label={`React ${e}`}>
+                {e}
+              </button>
+            ))}
+            <details className="relative">
+              <summary className="list-none w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer" aria-label="More emojis">+</summary>
+              <div className={`absolute ${mine ? 'right-0' : 'left-0'} top-10 w-64 grid grid-cols-8 gap-0.5 p-2 bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700`}>
+                {EMOJI_SET.map((e) => (
+                  <button key={e} type="button" onClick={() => { setPicker(false); onReact?.(m, e); }} className="w-7 h-7 rounded hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">{e}</button>
+                ))}
+              </div>
+            </details>
+          </div>
+        )}
+
+        {menu && items.length > 0 && (
+          <div role="menu" style={placement.menuStyle} className={`z-50 py-1 bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700`}>
+            {items.map((it) => (
+              <button key={it.label} type="button" role="menuitem" onClick={it.on}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer ${it.danger ? 'text-red-600 dark:text-red-400' : 'text-slate-700 dark:text-slate-200'}`}>
+                <it.icon size={16} aria-hidden="true" /> {it.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

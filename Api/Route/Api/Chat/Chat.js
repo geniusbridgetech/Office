@@ -274,9 +274,10 @@ const markRead = async (user, convId, messageId) => {
 };
 
 const previewFor = (type, text, attachmentName) => {
-    if (type === "image") return "Photo";
+    const caption = String(text || "").trim();
+    if (type === "image") return caption ? `Photo · ${caption.slice(0, 200)}` : "Photo";
     if (type === "audio") return "Voice message";
-    if (type === "file") return attachmentName ? `File: ${attachmentName}` : "File";
+    if (type === "file") return `File: ${attachmentName || "attachment"}${caption ? ` · ${caption.slice(0, 200)}` : ""}`;
     return String(text || "").slice(0, 500);
 };
 
@@ -341,6 +342,7 @@ const GetChatConversations = async (req, reply) => {
                       AND m.id > IFNULL(cp.last_read_message_id, 0)
                       AND m.sender_id != ?
                       AND m.is_deleted = 0
+                      AND m.message_type != 'system'
                 ) AS unread_count,
                 (
                     SELECT COUNT(*) 
@@ -894,9 +896,9 @@ const GetChatUsers = async (req, reply) => {
     try {
         const users = await excuteQuery(`
             SELECT 
-                id, username, name, type, department, email, mobile, last_login_date, status
+                id, username, name, type, department, team, email, mobile, last_login_date, last_seen_at, status
             FROM user
-            WHERE (status != 2 OR status IS NULL)
+            WHERE status = 1
             ORDER BY 
                 CASE 
                     WHEN type = 1 THEN 1
@@ -911,7 +913,7 @@ const GetChatUsers = async (req, reply) => {
             error: "False",
             status: 1,
             message: "Users directory loaded",
-            data: users || []
+            data: (users || []).map((u) => ({ ...u, online: isOnline(u.id) }))
         });
     } catch (err) {
         console.error("[GBTConnect] Error in GetChatUsers:", err);
