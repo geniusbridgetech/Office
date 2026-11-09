@@ -92,7 +92,7 @@ export default function Pipeline({ initialStage, title, subtitle }) {
       : 'Candidates assigned to you. Ask your manager to set your department to see your team queue.');
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+    <div className="w-full min-w-0 space-y-4">
       <PageHeader
         title={title || 'Candidate pipeline'}
         subtitle={headerSubtitle}

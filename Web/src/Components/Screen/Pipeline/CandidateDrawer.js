@@ -223,7 +223,7 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
   );
 
   const renderPaymentForm = (kind) => (
-    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end pt-1">
+    <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-end pt-1">
       <Field label="Amount">
         <input className={inputClass} type="number" min="0" step="0.01" value={payment.kind === kind ? payment.amount : ''}
           onChange={(e) => setPayment({ ...payment, kind, amount: e.target.value })} />
@@ -249,7 +249,7 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
           }
         }}
       >
-        Add payment
+        <span className="whitespace-nowrap">Add payment</span>
       </Button>
     </div>
   );

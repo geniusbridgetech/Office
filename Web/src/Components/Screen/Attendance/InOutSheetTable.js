@@ -38,7 +38,7 @@ export default function InOutSheetTable({
       // Overtime / Extra work time completed -> GREEN
       return {
         text: num.toFixed(2),
-        bg: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-black',
+        bg: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 font-semibold',
         label: `${Math.abs(num)}m Extra`
       };
     } else if (num === 0) {
@@ -131,7 +131,7 @@ export default function InOutSheetTable({
   const absentCount = records.filter(r => r.status === 'Absent' || !r.punch_in || r.punch_in === 'Ab').length;
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden flex flex-col">
+    <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden flex flex-col">
       
       {/* ─── Unified Card Header & Toolbar ─────────────────────────── */}
       <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900">
@@ -227,7 +227,7 @@ export default function InOutSheetTable({
           {tableLayout === 'compact' && (
             <div className="w-full overflow-hidden">
               <table className="w-full table-fixed text-left border-collapse text-[10.5px] select-text">
-                <thead className="bg-slate-100/90 dark:bg-slate-800 text-[10px] uppercase tracking-wider font-black text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
+                <thead className="bg-slate-100/90 dark:bg-slate-800 text-[10px] uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
                   <tr>
                     <th className="py-3 px-1.5 text-center w-[70px] border-r border-slate-200 dark:border-slate-700">
                       Date
@@ -327,7 +327,7 @@ export default function InOutSheetTable({
                           {isAbsent ? (
                             <span className="text-rose-500 font-bold">Ab</span>
                           ) : (
-                            <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">{r.punch_in || '--:--'}</span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{r.punch_in || '--:--'}</span>
                           )}
                         </td>
 
@@ -353,12 +353,12 @@ export default function InOutSheetTable({
                           {isAbsent ? (
                             <span className="text-rose-500 font-bold">Ab</span>
                           ) : (
-                            <span className="text-rose-600 dark:text-rose-400 font-extrabold">{r.punch_out || '--:--'}</span>
+                            <span className="text-rose-600 dark:text-rose-400 font-semibold">{r.punch_out || '--:--'}</span>
                           )}
                         </td>
 
                         {/* Total Break */}
-                        <td className="py-2 px-1 text-center font-black text-sky-700 dark:text-sky-300 border-r border-slate-100 dark:border-slate-800">
+                        <td className="py-2 px-1 text-center font-semibold text-sky-700 dark:text-sky-300 border-r border-slate-100 dark:border-slate-800">
                           {isAbsent ? '0.00' : formatMins(r.total_break_mins)}
                         </td>
 
@@ -373,7 +373,7 @@ export default function InOutSheetTable({
                         </td>
 
                         {/* Net Remaining / Actual Work Time */}
-                        <td className="py-2 px-1 text-center font-black text-indigo-700 dark:text-indigo-300 border-r border-slate-100 dark:border-slate-800">
+                        <td className="py-2 px-1 text-center font-semibold text-indigo-700 dark:text-indigo-300 border-r border-slate-100 dark:border-slate-800">
                           {isAbsent ? '0.00' : formatMins(r.actual_work_mins)}
                         </td>
 
@@ -426,10 +426,10 @@ export default function InOutSheetTable({
               <table className="w-full text-left border-collapse text-xs select-text">
                 <thead className="bg-slate-100/90 dark:bg-slate-800 text-[10.5px] font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
                   <tr>
-                    <th className="py-2.5 px-3 min-w-[90px] border-r border-slate-200 dark:border-slate-700 bg-slate-200/60 dark:bg-slate-800 font-black">
+                    <th className="py-2.5 px-3 min-w-[90px] border-r border-slate-200 dark:border-slate-700 bg-slate-200/60 dark:bg-slate-800 font-semibold">
                       Date
                     </th>
-                    <th className="py-2.5 px-3 min-w-[120px] border-r border-slate-200 dark:border-slate-700 bg-slate-200/60 dark:bg-slate-800 font-black">
+                    <th className="py-2.5 px-3 min-w-[120px] border-r border-slate-200 dark:border-slate-700 bg-slate-200/60 dark:bg-slate-800 font-semibold">
                       Name
                     </th>
                     <th className="py-2.5 px-2 text-center min-w-[65px] bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border-r border-slate-200 dark:border-slate-700">
@@ -441,7 +441,7 @@ export default function InOutSheetTable({
                     <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-amber-50/50 dark:bg-amber-950/20 text-slate-700 dark:text-slate-300">
                       1st In
                     </th>
-                    <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-blue-100/60 dark:bg-blue-900/40 text-blue-900 dark:text-blue-200 font-black border-r border-slate-200 dark:border-slate-700">
+                    <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-blue-100/60 dark:bg-blue-900/40 text-blue-900 dark:text-blue-200 font-semibold border-r border-slate-200 dark:border-slate-700">
                       B1 (m)
                     </th>
                     <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-amber-50/50 dark:bg-amber-950/20 text-slate-700 dark:text-slate-300">
@@ -450,7 +450,7 @@ export default function InOutSheetTable({
                     <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-amber-50/50 dark:bg-amber-950/20 text-slate-700 dark:text-slate-300">
                       2nd In
                     </th>
-                    <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-blue-100/60 dark:bg-blue-900/40 text-blue-900 dark:text-blue-200 font-black border-r border-slate-200 dark:border-slate-700">
+                    <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-blue-100/60 dark:bg-blue-900/40 text-blue-900 dark:text-blue-200 font-semibold border-r border-slate-200 dark:border-slate-700">
                       B2 (m)
                     </th>
                     <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-amber-50/50 dark:bg-amber-950/20 text-slate-700 dark:text-slate-300">
@@ -459,13 +459,13 @@ export default function InOutSheetTable({
                     <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-amber-50/50 dark:bg-amber-950/20 text-slate-700 dark:text-slate-300">
                       3rd In
                     </th>
-                    <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-blue-100/60 dark:bg-blue-900/40 text-blue-900 dark:text-blue-200 font-black border-r border-slate-200 dark:border-slate-700">
+                    <th className="py-2.5 px-1.5 text-center min-w-[60px] bg-blue-100/60 dark:bg-blue-900/40 text-blue-900 dark:text-blue-200 font-semibold border-r border-slate-200 dark:border-slate-700">
                       B3 (m)
                     </th>
                     <th className="py-2.5 px-2 text-center min-w-[65px] bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300 border-r border-slate-200 dark:border-slate-700">
                       Log Out
                     </th>
-                    <th className="py-2.5 px-2 text-center min-w-[70px] bg-sky-100/80 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 font-black border-r border-slate-200 dark:border-slate-700">
+                    <th className="py-2.5 px-2 text-center min-w-[70px] bg-sky-100/80 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 font-semibold border-r border-slate-200 dark:border-slate-700">
                       Tot Break
                     </th>
                     <th className="py-2.5 px-2 text-center min-w-[65px] bg-purple-50 dark:bg-purple-950/30 text-purple-800 dark:text-purple-300 font-bold border-r border-slate-200 dark:border-slate-700">
@@ -474,10 +474,10 @@ export default function InOutSheetTable({
                     <th className="py-2.5 px-2 text-center min-w-[65px] bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold border-r border-slate-200 dark:border-slate-700">
                       Gross (m)
                     </th>
-                    <th className="py-2.5 px-2 text-center min-w-[70px] bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-300 font-black border-r border-slate-200 dark:border-slate-700">
+                    <th className="py-2.5 px-2 text-center min-w-[70px] bg-indigo-50 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-300 font-semibold border-r border-slate-200 dark:border-slate-700">
                       Net Work
                     </th>
-                    <th className="py-2.5 px-2 text-center min-w-[70px] bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 font-black border-r border-slate-200 dark:border-slate-700">
+                    <th className="py-2.5 px-2 text-center min-w-[70px] bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 font-semibold border-r border-slate-200 dark:border-slate-700">
                       Due Time
                     </th>
                     <th className="py-2.5 px-2.5 text-center min-w-[70px]">
@@ -556,7 +556,7 @@ export default function InOutSheetTable({
                         }`}>
                           {isAbsent ? 'Ab' : r.punch_out || '--:--'}
                         </td>
-                        <td className="py-2 px-2 text-center font-black text-sky-700 dark:text-sky-300 bg-sky-50/40 dark:bg-sky-950/20 border-r border-slate-100 dark:border-slate-800">
+                        <td className="py-2 px-2 text-center font-semibold text-sky-700 dark:text-sky-300 bg-sky-50/40 dark:bg-sky-950/20 border-r border-slate-100 dark:border-slate-800">
                           {isAbsent ? '0.00' : formatMins(r.total_break_mins)}
                         </td>
                         <td className="py-2 px-2 text-center text-purple-700 dark:text-purple-300 border-r border-slate-100 dark:border-slate-800">
@@ -565,7 +565,7 @@ export default function InOutSheetTable({
                         <td className="py-2 px-2 text-center text-slate-700 dark:text-slate-300 border-r border-slate-100 dark:border-slate-800">
                           {isAbsent ? '0' : r.total_work_mins || '540'}
                         </td>
-                        <td className="py-2 px-2 text-center font-black text-indigo-700 dark:text-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20 border-r border-slate-100 dark:border-slate-800">
+                        <td className="py-2 px-2 text-center font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20 border-r border-slate-100 dark:border-slate-800">
                           {isAbsent ? '0.00' : formatMins(r.actual_work_mins)}
                         </td>
                         <td className="py-2 px-2 text-center border-r border-slate-100 dark:border-slate-800">

@@ -19,10 +19,10 @@ export default function MemberProfileModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150 select-none">
-      <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-150 select-none">
+      <div className="w-full max-w-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden animate-in zoom-in-95 duration-150">
         {/* Header Cover */}
-        <div className="h-24 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 relative p-3">
+        <div className="h-24 bg-blue-600 relative p-3">
           <button
             type="button"
             onClick={onClose}
@@ -34,8 +34,8 @@ export default function MemberProfileModal({
 
         {/* Profile Card Body */}
         <div className="px-5 pb-5 pt-0 -mt-10 flex flex-col items-center text-center">
-          <div className="w-20 h-20 rounded-3xl bg-white dark:bg-slate-900 p-1 shadow-xl mb-2">
-            <div className="w-full h-full rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xl font-bold">
+          <div className="w-20 h-20 rounded-xl bg-white dark:bg-slate-900 p-1 shadow-xl mb-2">
+            <div className="w-full h-full rounded-lg bg-indigo-500 flex items-center justify-center text-white text-xl font-bold">
               {getInitials(member.name || member.username)}
             </div>
           </div>
@@ -91,7 +91,7 @@ export default function MemberProfileModal({
                 onStartDirectChat(member.user_id || member.id);
                 onClose();
               }}
-              className="w-full mt-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md shadow-blue-500/20 transition cursor-pointer"
+              className="w-full mt-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md transition cursor-pointer"
             >
               <MessageSquare className="w-4 h-4" /> Start Direct Chat
             </button>

@@ -79,8 +79,8 @@ export default function AddCandidateModal({ isOpen, onClose, onAddCandidate }) {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-4 animate-in fade-in duration-150">
+      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
         
         {/* Modal Header */}
         <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -170,12 +170,12 @@ export default function AddCandidateModal({ isOpen, onClose, onAddCandidate }) {
                 onChange={(e) => setFormData({ ...formData, dept: e.target.value })}
                 className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 focus:outline-hidden font-medium cursor-pointer"
               >
-                <option value="Engineering & Tech">💻 Engineering & Tech</option>
-                <option value="Sales & Growth">📈 Sales & Growth</option>
-                <option value="Marketing">📢 Marketing</option>
-                <option value="Human Resources">👥 HR</option>
-                <option value="Design & UI/UX">🎨 Design & UI/UX</option>
-                <option value="Operations">👔 Operations</option>
+                <option value="Engineering & Tech">Engineering & Tech</option>
+                <option value="Sales & Growth">Sales & Growth</option>
+                <option value="Marketing">Marketing</option>
+                <option value="Human Resources">HR</option>
+                <option value="Design & UI/UX">Design & UI/UX</option>
+                <option value="Operations">Operations</option>
               </select>
             </div>
 
@@ -201,12 +201,12 @@ export default function AddCandidateModal({ isOpen, onClose, onAddCandidate }) {
                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                 className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 focus:outline-hidden font-medium cursor-pointer"
               >
-                <option value="NEW">📥 New Applied</option>
-                <option value="SHORTLISTED">📋 Shortlisted</option>
-                <option value="INTERVIEW">🎙️ In Interview</option>
-                <option value="OFFERED">💼 Offer Extended</option>
-                <option value="HIRED">🎉 Hired</option>
-                <option value="REJECTED">❌ Rejected</option>
+                <option value="NEW">New Applied</option>
+                <option value="SHORTLISTED">Shortlisted</option>
+                <option value="INTERVIEW">In Interview</option>
+                <option value="OFFERED">Offer Extended</option>
+                <option value="HIRED">Hired</option>
+                <option value="REJECTED">Rejected</option>
               </select>
             </div>
           </div>
@@ -263,7 +263,7 @@ export default function AddCandidateModal({ isOpen, onClose, onAddCandidate }) {
             </button>
             <button
               type="submit"
-              className="flex-1 py-1.5 px-3 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold shadow-md shadow-purple-500/25 transition-all cursor-pointer"
+              className="flex-1 py-1.5 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold shadow-md transition-all cursor-pointer"
             >
               Add Candidate
             </button>

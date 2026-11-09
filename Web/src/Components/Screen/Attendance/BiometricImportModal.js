@@ -172,17 +172,17 @@ export default function BiometricImportModal({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-black/65 animate-in fade-in duration-150">
+      <div className="w-full max-w-4xl bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[92vh]">
         
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-purple-500/10 via-indigo-500/5 to-transparent">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-purple-500/10 ">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-purple-600 text-white shadow-md shadow-purple-600/20">
+            <div className="p-2 rounded-xl bg-purple-600 text-white shadow-md ">
               <UploadCloud size={20} />
             </div>
             <div>
-              <h2 className="text-base font-black text-slate-900 dark:text-white">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                 Biometric Punch Machine Importer
               </h2>
               <p className="text-xs text-slate-400">
@@ -256,7 +256,7 @@ export default function BiometricImportModal({
 
           {/* Upload Drop Area */}
           {!showRawTextInput ? (
-            <div className="p-6 rounded-2xl bg-gradient-to-br from-purple-500/5 via-indigo-500/5 to-pink-500/5 border-2 border-dashed border-purple-500/30 dark:border-purple-500/20 text-center relative">
+            <div className="p-6 rounded-lg bg-purple-500/5 border-2 border-dashed border-purple-500/30 dark:border-purple-500/20 text-center relative">
               <input
                 id="biometric-modal-file-upload"
                 type="file"
@@ -267,12 +267,12 @@ export default function BiometricImportModal({
               />
 
               <div className="flex flex-col items-center justify-center gap-2.5">
-                <div className="w-12 h-12 rounded-2xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shadow-inner">
+                <div className="w-12 h-12 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shadow-inner">
                   {isParsing ? <Loader2 size={24} className="animate-spin" /> : <UploadCloud size={24} />}
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                     {fileName ? `File Selected: ${fileName}` : 'Upload Biometric PDF or CSV Report'}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-0.5">
@@ -283,7 +283,7 @@ export default function BiometricImportModal({
                 <div className="flex items-center gap-2 mt-1">
                   <label
                     htmlFor="biometric-modal-file-upload"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/25 transition-all cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
                   >
                     <FileText size={14} />
                     <span>{isParsing ? 'Parsing Document...' : 'Choose Biometric PDF'}</span>
@@ -324,7 +324,7 @@ export default function BiometricImportModal({
                 type="button"
                 onClick={handleParseRawText}
                 disabled={isParsing || !rawText.trim()}
-                className="flex items-center gap-2 px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/25 transition-all cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
                 {isParsing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
                 <span>Extract Punch Records</span>
@@ -424,7 +424,7 @@ export default function BiometricImportModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900/50">
+        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900">
           <div className="text-xs text-slate-500">
             {parsedRecords.length > 0 ? (
               <span>Ready to save <strong>{parsedRecords.length}</strong> records</span>
@@ -445,7 +445,7 @@ export default function BiometricImportModal({
               type="button"
               onClick={handleSaveToDatabase}
               disabled={isSaving || parsedRecords.length === 0 || !selectedUserId}
-              className="flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white text-xs font-bold shadow-lg shadow-purple-500/25 transition-all cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-2 px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-lg transition-all cursor-pointer disabled:opacity-50"
             >
               {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
               <span>Save All To Database ({parsedRecords.length})</span>

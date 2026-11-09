@@ -47,10 +47,10 @@ export default function ChatHeader({
             <div
               className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-white text-sm shadow-sm ${
                 isBroadcast
-                  ? 'bg-gradient-to-tr from-amber-500 to-rose-500'
+                  ? ' bg-amber-500 '
                   : isGroup
-                  ? 'bg-gradient-to-tr from-indigo-500 to-purple-600'
-                  : 'bg-gradient-to-tr from-blue-500 to-cyan-500'
+                  ? ' bg-indigo-500 '
+                  : ' bg-blue-500 '
               }`}
             >
               {isBroadcast ? (

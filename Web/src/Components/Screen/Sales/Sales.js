@@ -199,9 +199,9 @@ export default function Sales() {
     <div className="space-y-4 animate-in fade-in duration-150">
       
       {/* ─── Top Header Section ─────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-pink-500 text-white shadow-md shadow-purple-500/20 shrink-0">
+          <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
             <TrendingUp size={24} />
           </div>
           <div>
@@ -243,7 +243,7 @@ export default function Sales() {
           {canEditSales && (
             <button
               onClick={() => setIsAddModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold text-xs shadow-md shadow-purple-500/25 flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <Plus size={16} />
               <span>Add New Sale</span>
@@ -256,7 +256,7 @@ export default function Sales() {
       <SalesStatsCards sales={filteredSales} activeMonth={activeMonth} />
 
       {/* ─── Month Navigation Tabs (Clean Attendance Segmented Pill Style) ─────────────── */}
-      <div className="bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
         <div className="flex items-center gap-1 overflow-x-auto custom-scrollbar pb-1 sm:pb-0">
           {monthTabs.map(tab => {
             const count = getMonthCount(tab);
@@ -267,7 +267,7 @@ export default function Sales() {
                 onClick={() => setActiveMonth(tab)}
                 className={`px-3.5 py-1.5 rounded-xl font-bold text-xs whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                   isActive
-                    ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
+                    ? 'bg-purple-600 text-white shadow-md '
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
@@ -286,7 +286,7 @@ export default function Sales() {
       </div>
 
       {/* ─── Filter & Search Bar ─────────────── */}
-      <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+      <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         <div className="relative w-full sm:w-80">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
@@ -360,7 +360,7 @@ export default function Sales() {
       </div>
 
       {/* ─── Sales Table ─────────────── */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden">
         <div className="w-full overflow-hidden">
           <table className="w-full text-left border-collapse">
             <thead>

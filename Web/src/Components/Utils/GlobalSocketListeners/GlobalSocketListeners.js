@@ -88,11 +88,11 @@ export default function GlobalSocketListeners() {
         <div className="fixed top-4 right-4 z-[99999] max-w-sm w-full animate-fade-in pointer-events-auto select-none">
             <div className={`relative overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-2xl transition-all duration-300 ${
                 isAppDark
-                    ? 'bg-[#0f172a]/95 border-slate-700/80 text-white shadow-black/60'
-                    : 'bg-white/95 border-slate-200 text-slate-900 shadow-xl'
+                    ? 'bg-[#0f172a]/95 border-slate-700/80 text-white '
+                    : 'bg-white border-slate-200 text-slate-900 shadow-xl'
             }`}>
                 {/* Top Accent Gradient Line */}
-                <div className="h-1.5 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-600" />
+                <div className="h-1.5 w-full bg-blue-500 " />
 
                 <div className="p-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2 border-b border-slate-700/20 pb-2">

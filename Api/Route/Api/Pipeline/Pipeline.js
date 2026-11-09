@@ -153,11 +153,27 @@ const parsePortals = (v) => {
 };
 
 const toNumberOrNull = (v) => (v === "" || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
+// MySQL DATE columns arrive as JS Dates at local midnight; format from local parts so the day never shifts
+const dateOnly = (v) => {
+    if (!v) return v ?? null;
+    if (v instanceof Date && !isNaN(v)) {
+        return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
+    }
+    return String(v).slice(0, 10);
+};
+const DATE_FIELDS = ["agreement_signed_on", "placement_start_date", "placement_agreement_signed_on", "paid_on", "submission_date"];
+const fixDates = (row) => {
+    if (!row) return row;
+    const out = { ...row };
+    DATE_FIELDS.forEach((f) => { if (f in out) out[f] = dateOnly(out[f]); });
+    return out;
+};
+
 const toDateOrNull = (v) => (v && /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? String(v).slice(0, 10) : null);
 
 const formatCandidate = (row, { includeResume = false } = {}) => {
     const out = {
-        ...row,
+        ...fixDates(row),
         deal_amount: row.deal_amount !== null && row.deal_amount !== undefined ? Number(row.deal_amount) : null,
         placement_salary: row.placement_salary !== null && row.placement_salary !== undefined ? Number(row.placement_salary) : null,
         placement_percent: row.placement_percent !== null && row.placement_percent !== undefined ? Number(row.placement_percent) : null,
@@ -353,8 +369,8 @@ const GetPipelineCandidate = async (req, reply) => {
                 placement_paid: totals.PLACEMENT,
             }, { includeResume: true }),
             events: events || [],
-            payments: (payments || []).map((p) => ({ ...p, amount: Number(p.amount) })),
-            submissions: submissions || [],
+            payments: (payments || []).map((p) => ({ ...fixDates(p), amount: Number(p.amount) })),
+            submissions: (submissions || []).map(fixDates),
             bgc: bgcRows?.[0] || null,
             can_work: !!canWork(user, c),
             can_manage: isManagement(user.type),
@@ -381,7 +397,9 @@ const CreatePipelineCandidate = async (req, reply) => {
             const leads = await excuteQuery("SELECT * FROM sales_lead WHERE id = ? LIMIT 1", [parseInt(d.sales_lead_id)]);
             const l = leads?.[0];
             if (!l) return fail(reply, "Sales lead not found");
-            const amount = toNumberOrNull(String(l.amount || "").replace(/[^0-9.]/g, ""));
+            // Lead amounts are free text ("$200", "$300/$500", "$300-1000") — take the first number only
+            const firstNumber = String(l.amount || "").match(/\d[\d,]*(?:\.\d+)?/);
+            const amount = firstNumber ? toNumberOrNull(firstNumber[0].replace(/,/g, "")) : null;
             src = {
                 name: l.candidate_name, email: l.email, phone: l.contact_number, job_role: l.job_role,
                 visa: l.visa, linkedin_url: l.linkedin_url, notes: l.notes, deal_amount: amount, ...d,
@@ -670,7 +688,7 @@ const GetPipelineBgc = async (req, reply) => {
             WHERE c.stage IN ('PLACED', 'COMPLETED') OR b.id IS NOT NULL
             ORDER BY c.date_updated DESC
         `);
-        return ok(reply, "Background checks loaded", rows || []);
+        return ok(reply, "Background checks loaded", (rows || []).map(fixDates));
     } catch (err) {
         console.error("GetPipelineBgc error:", err);
         return fail(reply, "Failed to load background checks.");

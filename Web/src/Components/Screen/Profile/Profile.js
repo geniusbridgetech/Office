@@ -54,53 +54,53 @@ const AVATAR_GRADIENTS = {
   purple: {
     id: 'purple',
     name: 'Cosmic Violet',
-    classes: 'from-purple-600 via-fuchsia-600 to-pink-500',
-    ring: 'from-purple-500 via-fuchsia-500 to-pink-500',
-    glow: 'shadow-purple-500/30',
-    accent: 'bg-gradient-to-tr from-purple-600 via-fuchsia-600 to-pink-500'
+    classes: 'bg-purple-600 ',
+    ring: 'bg-purple-500 ',
+    glow: '',
+    accent: ' bg-purple-600 '
   },
   cyan: {
     id: 'cyan',
     name: 'Cyber Cyan',
-    classes: 'from-cyan-500 via-blue-600 to-indigo-600',
-    ring: 'from-cyan-400 via-blue-500 to-indigo-500',
-    glow: 'shadow-cyan-500/30',
-    accent: 'bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600'
+    classes: 'bg-cyan-500 ',
+    ring: 'bg-cyan-400 ',
+    glow: '',
+    accent: ' bg-cyan-500 '
   },
   sunset: {
     id: 'sunset',
     name: 'Sunset Blaze',
-    classes: 'from-amber-500 via-rose-500 to-purple-600',
-    ring: 'from-amber-400 via-rose-500 to-purple-500',
-    glow: 'shadow-rose-500/30',
-    accent: 'bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600'
+    classes: 'bg-amber-500 ',
+    ring: 'bg-amber-400 ',
+    glow: '',
+    accent: ' bg-amber-500 '
   },
   emerald: {
     id: 'emerald',
     name: 'Emerald Luxe',
-    classes: 'from-emerald-500 via-teal-600 to-cyan-600',
-    ring: 'from-emerald-400 via-teal-500 to-cyan-500',
-    glow: 'shadow-emerald-500/30',
-    accent: 'bg-gradient-to-tr from-emerald-500 via-teal-600 to-cyan-600'
+    classes: 'bg-emerald-500 ',
+    ring: 'bg-emerald-400 ',
+    glow: '',
+    accent: ' bg-emerald-500 '
   },
   midnight: {
     id: 'midnight',
     name: 'Royal Midnight',
-    classes: 'from-slate-900 via-indigo-950 to-purple-950',
-    ring: 'from-indigo-500 via-purple-500 to-pink-500',
-    glow: 'shadow-indigo-500/30',
-    accent: 'bg-gradient-to-tr from-slate-900 via-indigo-950 to-purple-950'
+    classes: 'bg-slate-900 ',
+    ring: 'bg-indigo-500 ',
+    glow: '',
+    accent: ' bg-slate-900 '
   }
 };
 
 // Preset personas
 const PRESET_AVATARS = [
-  { id: 'dev', label: 'Tech Pro', emoji: '👨‍💻', bg: 'from-blue-600 to-indigo-700' },
-  { id: 'leader', label: 'Executive', emoji: '👩‍💼', bg: 'from-purple-600 to-pink-600' },
-  { id: 'rocket', label: 'Innovator', emoji: '🚀', bg: 'from-amber-500 to-rose-600' },
-  { id: 'cyber', label: 'Cyber Ninja', emoji: '⚡', bg: 'from-cyan-500 to-blue-600' },
-  { id: 'crown', label: 'Director', emoji: '👑', bg: 'from-yellow-500 to-amber-600' },
-  { id: 'star', label: 'Star Lead', emoji: '🌟', bg: 'from-emerald-500 to-teal-700' }
+  { id: 'dev', label: 'Tech Pro', emoji: '', bg: 'bg-blue-600 ' },
+  { id: 'leader', label: 'Executive', emoji: '', bg: 'bg-purple-600 ' },
+  { id: 'rocket', label: 'Innovator', emoji: '', bg: 'bg-amber-500 ' },
+  { id: 'cyber', label: 'Cyber Ninja', emoji: '', bg: 'bg-cyan-500 ' },
+  { id: 'crown', label: 'Director', emoji: '', bg: 'bg-yellow-500 ' },
+  { id: 'star', label: 'Star Lead', emoji: '', bg: 'bg-emerald-500 ' }
 ];
 
 // Helper to generate initials (e.g. "Devang Ramani" -> "DR", "Devang" -> "D")
@@ -226,7 +226,7 @@ export default function Profile() {
   const userId = localStorage.getItem('id') || '001';
 
   const userRole = currentUserType === 1 
-    ? 'Super Admin' 
+    ? 'Admin' 
     : currentUserType === 2 
     ? 'HR Manager' 
     : currentUserType === 3 
@@ -419,17 +419,17 @@ export default function Profile() {
     <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 pb-16 animate-in fade-in duration-200">
       
       {/* ─── Top Page Header ────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-gradient-to-tr from-purple-600 via-pink-600 to-rose-500 text-white shadow-md shadow-purple-500/20 shrink-0">
+          <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
             <User size={22} />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
+              <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white tracking-tight">
                 My Profile & Account Settings
               </h1>
-              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
                 {userRole.toUpperCase()}
               </span>
             </div>
@@ -469,21 +469,21 @@ export default function Profile() {
         <div className="lg:col-span-4 space-y-5">
           
           {/* 1. Hero Identity Card */}
-          <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 transition-all space-y-4">
+          <div className="relative overflow-hidden rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 transition-all space-y-4">
             {/* Ambient Top Glow */}
-            <div className="absolute top-0 left-0 right-0 h-28 bg-gradient-to-r from-purple-600/15 via-pink-500/15 to-indigo-500/15 dark:from-purple-600/25 dark:via-pink-500/25 dark:to-indigo-500/25 pointer-events-none" />
+            <div className="absolute top-0 left-0 right-0 h-28 bg-purple-600/15 dark:bg-purple-600/25 pointer-events-none" />
 
             <div className="relative flex flex-col items-center text-center space-y-3">
               {/* Modern Avatar with Dynamic Glow Ring & Verified Badge */}
               <div className="relative group">
                 {/* Ambient Halo Glow */}
                 <div
-                  className={`absolute -inset-1.5 rounded-3xl bg-gradient-to-tr ${currentGrad.ring} opacity-40 blur-lg group-hover:opacity-75 transition-all duration-300 pointer-events-none`}
+                  className={`absolute -inset-1.5 rounded-xl ${currentGrad.ring} opacity-40 blur-lg group-hover:opacity-75 transition-all duration-300 pointer-events-none`}
                 />
 
                 {/* Outer Ring Border */}
                 <div
-                  className={`relative w-28 h-28 sm:w-32 sm:h-32 aspect-square rounded-3xl p-1 bg-gradient-to-tr ${currentGrad.ring} shadow-xl ${currentGrad.glow} ring-4 ring-white dark:ring-slate-900 transition-all duration-300 transform group-hover:scale-[1.02] shrink-0`}
+                  className={`relative w-28 h-28 sm:w-32 sm:h-32 aspect-square rounded-xl p-1 ${currentGrad.ring} shadow-xl ${currentGrad.glow} ring-4 ring-white dark:ring-slate-900 transition-all duration-300 transform group-hover:scale-[1.02] shrink-0`}
                 >
                   {/* Inner Avatar Box */}
                   <div
@@ -491,8 +491,8 @@ export default function Profile() {
                       userAvatar
                         ? 'bg-slate-900'
                         : avatarPreset
-                        ? `bg-gradient-to-br ${currentPresetObj?.bg || currentGrad.classes}`
-                        : `bg-gradient-to-br ${currentGrad.classes}`
+                        ? ` ${currentPresetObj?.bg || currentGrad.classes}`
+                        : ` ${currentGrad.classes}`
                     }`}
                   >
                     {userAvatar ? (
@@ -502,17 +502,17 @@ export default function Profile() {
                         className="w-full h-full object-cover rounded-[22px]"
                       />
                     ) : avatarPreset ? (
-                      <span className="text-4xl sm:text-5xl filter drop-shadow-md select-none transform transition-transform duration-200 group-hover:scale-110">
-                        {currentPresetObj?.emoji || '👤'}
+                      <span className="text-4xl sm:text-5xl filter select-none transform transition-transform duration-200 ">
+                        {currentPresetObj?.emoji || ''}
                       </span>
                     ) : (
                       <>
                         {/* Top Glass Sheen */}
-                        <div className="absolute inset-0 bg-gradient-to-b from-white/25 via-transparent to-black/20 pointer-events-none" />
-                        <div className="absolute top-0 inset-x-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent pointer-events-none" />
+                        <div className="absolute inset-0 bg-white/25 pointer-events-none" />
+                        <div className="absolute top-0 inset-x-0 h-1/2 bg-white/25 pointer-events-none" />
 
                         {/* Initials Text */}
-                        <span className="relative z-10 font-black text-3xl sm:text-4xl text-white tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
+                        <span className="relative z-10 font-semibold text-3xl sm:text-4xl text-white tracking-wider ">
                           {userInitials}
                         </span>
                       </>
@@ -522,11 +522,11 @@ export default function Profile() {
                     <button
                       type="button"
                       onClick={() => setIsAvatarModalOpen(true)}
-                      className="absolute inset-0 bg-slate-950/65 backdrop-blur-xs opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-bold transition-opacity cursor-pointer z-10 gap-1 rounded-[22px]"
+                      className="absolute inset-0 bg-slate-950/65 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-bold transition-opacity cursor-pointer z-10 gap-1 rounded-[22px]"
                       title="Customize avatar or upload photo"
                     >
-                      <Camera size={20} className="drop-shadow text-white" />
-                      <span className="text-[10px] tracking-wider uppercase font-black">Customize</span>
+                      <Camera size={20} className=" text-white" />
+                      <span className="text-[10px] tracking-wider uppercase font-semibold">Customize</span>
                     </button>
                   </div>
 
@@ -536,8 +536,8 @@ export default function Profile() {
                     title="Account Verified & Online"
                   >
                     <span className="relative flex h-7 w-7 items-center justify-center">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-40"></span>
-                      <span className="relative inline-flex items-center justify-center rounded-full h-7 w-7 bg-gradient-to-tr from-emerald-500 to-teal-500 text-white ring-4 ring-white dark:ring-slate-900 shadow-md">
+                      <span className=" absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-40"></span>
+                      <span className="relative inline-flex items-center justify-center rounded-full h-7 w-7 bg-emerald-500 text-white ring-4 ring-white dark:ring-slate-900 shadow-md">
                         <CheckCircle2 size={13} strokeWidth={2.8} />
                       </span>
                     </span>
@@ -547,7 +547,7 @@ export default function Profile() {
                   <button
                     type="button"
                     onClick={() => setIsAvatarModalOpen(true)}
-                    className="absolute -top-1 -right-1 z-20 p-1.5 rounded-full bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-md ring-2 ring-purple-500/30 hover:scale-110 hover:text-purple-600 dark:hover:text-purple-400 transition-all cursor-pointer"
+                    className="absolute -top-1 -right-1 z-20 p-1.5 rounded-full bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-md ring-2 ring-slate-200 hover:text-purple-600 dark:hover:text-purple-400 transition-all cursor-pointer"
                     title="Customize Profile Avatar"
                   >
                     <Camera size={13} />
@@ -561,14 +561,14 @@ export default function Profile() {
                 onClick={() => setIsAvatarModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/50 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/80 transition-all cursor-pointer shadow-2xs hover:shadow-xs group"
               >
-                <Sparkles size={11} className="text-purple-500 group-hover:rotate-12 transition-transform" />
+                <Sparkles size={11} className="text-purple-500 transition-transform" />
                 <span>Customize Avatar</span>
                 <ChevronRight size={11} className="text-purple-400" />
               </button>
 
               {/* User Name & Role */}
               <div className="space-y-1 pt-1">
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                <h2 className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
                   {formData.name || name}
                 </h2>
                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
@@ -632,14 +632,14 @@ export default function Profile() {
           </div>
 
           {/* 2. Night Shift & Office Rules Summary */}
-          <div className="rounded-3xl bg-gradient-to-br from-indigo-50/80 via-purple-50/60 to-slate-50/80 dark:from-slate-900 dark:via-purple-950/20 dark:to-slate-900 border border-purple-200/80 dark:border-purple-800/50 shadow-xs p-4 sm:p-5 space-y-3">
+          <div className="rounded-xl bg-indigo-50/80 dark:bg-slate-900 border border-purple-200/80 dark:border-purple-800/50 shadow-xs p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400">
                   <Clock size={16} />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                  <h3 className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider">
                     Office Shift Rules
                   </h3>
                   <p className="text-[10px] text-slate-500">Night Shift Timings</p>
@@ -656,17 +656,17 @@ export default function Profile() {
             </div>
 
             <div className="space-y-2 text-xs pt-1">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-white/80 dark:bg-slate-800/60 border border-purple-100 dark:border-slate-800">
+              <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-800/60 border border-purple-100 dark:border-slate-800">
                 <span className="text-slate-500 dark:text-slate-400">Shift Window</span>
                 <span className="font-mono font-bold text-purple-700 dark:text-purple-300">18:30 → 03:30 (9h)</span>
               </div>
 
-              <div className="flex items-center justify-between p-2 rounded-xl bg-white/80 dark:bg-slate-800/60 border border-purple-100 dark:border-slate-800">
+              <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-800/60 border border-purple-100 dark:border-slate-800">
                 <span className="text-slate-500 dark:text-slate-400">Target Net Work</span>
                 <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300">465m (7h 45m)</span>
               </div>
 
-              <div className="flex items-center justify-between p-2 rounded-xl bg-white/80 dark:bg-slate-800/60 border border-purple-100 dark:border-slate-800">
+              <div className="flex items-center justify-between p-2 rounded-xl bg-white dark:bg-slate-800/60 border border-purple-100 dark:border-slate-800">
                 <span className="text-slate-500 dark:text-slate-400">Total Breaks</span>
                 <span className="font-mono font-bold text-amber-600 dark:text-amber-400">75 mins (3 Breaks)</span>
               </div>
@@ -674,7 +674,7 @@ export default function Profile() {
           </div>
 
           {/* 3. Account Profiles & Multi-Login Switching */}
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-4 sm:p-5 space-y-3">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
@@ -706,7 +706,7 @@ export default function Profile() {
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-purple-600 to-pink-500 flex items-center justify-center text-white font-bold text-xs shrink-0">
+                        <div className="w-7 h-7 rounded-lg bg-purple-600 flex items-center justify-center text-white font-bold text-xs shrink-0">
                           {(acc.name || acc.username || 'U').charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
@@ -745,14 +745,14 @@ export default function Profile() {
         <div className="lg:col-span-8 space-y-5">
           
           {/* 1. Personal & Contact Information Form */}
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400">
                   <Briefcase size={17} />
                 </div>
                 <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                  <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                     Personal & Enterprise Information
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -773,7 +773,7 @@ export default function Profile() {
 
             {/* Read-Only Notice for User Type 4 / Staff */}
             {!canEditProfile && (
-              <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 text-amber-800 dark:text-amber-200 text-xs">
+              <div className="flex items-start gap-3 p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 text-amber-800 dark:text-amber-200 text-xs">
                 <ShieldAlert size={17} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <p className="font-bold text-amber-900 dark:text-amber-200">
@@ -948,7 +948,7 @@ export default function Profile() {
                     <button
                       type="submit"
                       disabled={isSavingProfile}
-                      className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold shadow-md shadow-purple-500/25 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+                      className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-md hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
                     >
                       {isSavingProfile ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                       <span>Save Profile Changes</span>
@@ -970,13 +970,13 @@ export default function Profile() {
           </div>
 
           {/* 2. Appearance, Visual Theme & Workspace Preferences */}
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
                 <Sparkles size={17} />
               </div>
               <div>
-                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                   Appearance & Workspace Preferences
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -993,7 +993,7 @@ export default function Profile() {
                 onClick={() => setThemeName('light')}
                 className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                   themeName === 'light'
-                    ? 'bg-purple-50/90 dark:bg-purple-950/40 border-purple-500 ring-2 ring-purple-500/25 shadow-xs'
+                    ? 'bg-purple-50/90 dark:bg-purple-950/40 border-purple-500 ring-2 ring-slate-200 shadow-xs'
                     : 'bg-slate-50/80 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-slate-300'
                 }`}
               >
@@ -1023,7 +1023,7 @@ export default function Profile() {
                 onClick={() => setThemeName('dark')}
                 className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                   themeName === 'dark'
-                    ? 'bg-purple-50/90 dark:bg-purple-950/40 border-purple-500 ring-2 ring-purple-500/25 shadow-xs'
+                    ? 'bg-purple-50/90 dark:bg-purple-950/40 border-purple-500 ring-2 ring-slate-200 shadow-xs'
                     : 'bg-slate-50/80 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-slate-300'
                 }`}
               >
@@ -1052,7 +1052,7 @@ export default function Profile() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
               
               {/* Font Size Selector */}
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
                 <div className="flex items-center gap-2">
                   <Type size={16} className="text-purple-600 dark:text-purple-400" />
                   <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -1078,7 +1078,7 @@ export default function Profile() {
               </div>
 
               {/* Sound Effects Toggle */}
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
+              <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
                 <div className="flex items-center gap-2">
                   {soundEnabled ? (
                     <Volume2 size={16} className="text-emerald-500" />
@@ -1106,13 +1106,13 @@ export default function Profile() {
           </div>
 
           {/* 3. System Runtime Diagnostics & Cache Management */}
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
                 <Smartphone size={17} />
               </div>
               <div>
-                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
                   System Diagnostics & Application Runtime
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1122,22 +1122,22 @@ export default function Profile() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
                 <span className="text-[10px] text-slate-400 font-medium block">App Build</span>
                 <span className="font-bold text-slate-800 dark:text-slate-200">v1.0.0 Enterprise</span>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
                 <span className="text-[10px] text-slate-400 font-medium block">Runtime Engine</span>
                 <span className="font-bold text-slate-800 dark:text-slate-200">Vite 6 + React</span>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
                 <span className="text-[10px] text-slate-400 font-medium block">Security Layer</span>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400">TLS Protected</span>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
                 <span className="text-[10px] text-slate-400 font-medium block">DB State</span>
                 <span className="font-bold text-purple-600 dark:text-purple-400">Synced Real-Time</span>
               </div>
@@ -1170,9 +1170,9 @@ export default function Profile() {
 
       {/* Avatar Customization Modal */}
       {isAvatarModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200">
           <div 
-            className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-5 animate-in zoom-in-95 duration-200"
+            className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl p-6 space-y-5 animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -1182,7 +1182,7 @@ export default function Profile() {
                   <Palette size={18} />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                     Customize Profile Avatar
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -1200,18 +1200,18 @@ export default function Profile() {
             </div>
 
             {/* Live Preview Box */}
-            <div className="flex flex-col items-center justify-center p-4 rounded-2xl bg-gradient-to-b from-slate-50 to-purple-50/30 dark:from-slate-800/50 dark:to-purple-950/20 border border-slate-200/80 dark:border-slate-800">
+            <div className="flex flex-col items-center justify-center p-4 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800">
               <div className="relative">
                 <div
-                  className={`w-24 h-24 aspect-square rounded-2xl p-1 bg-gradient-to-tr ${currentGrad.ring} shadow-lg ${currentGrad.glow} ring-4 ring-white dark:ring-slate-900 shrink-0`}
+                  className={`w-24 h-24 aspect-square rounded-lg p-1 ${currentGrad.ring} shadow-lg ${currentGrad.glow} ring-4 ring-white dark:ring-slate-900 shrink-0`}
                 >
                   <div
                     className={`w-full h-full rounded-[14px] overflow-hidden relative flex items-center justify-center ${
                       userAvatar
                         ? 'bg-slate-900'
                         : avatarPreset
-                        ? `bg-gradient-to-br ${currentPresetObj?.bg || currentGrad.classes}`
-                        : `bg-gradient-to-br ${currentGrad.classes}`
+                        ? ` ${currentPresetObj?.bg || currentGrad.classes}`
+                        : ` ${currentGrad.classes}`
                     }`}
                   >
                     {userAvatar ? (
@@ -1223,7 +1223,7 @@ export default function Profile() {
                     ) : avatarPreset ? (
                       <span className="text-3xl select-none">{currentPresetObj?.emoji}</span>
                     ) : (
-                      <span className="font-black text-2xl text-white tracking-wider">
+                      <span className="font-semibold text-2xl text-white tracking-wider">
                         {userInitials}
                       </span>
                     )}
@@ -1266,7 +1266,7 @@ export default function Profile() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md shadow-purple-500/20 transition-all cursor-pointer"
+                  className="flex-1 flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
                 >
                   <Upload size={14} />
                   <span>{userAvatar ? 'Upload New Photo' : 'Upload Profile Photo'}</span>
@@ -1301,11 +1301,11 @@ export default function Profile() {
                       onClick={() => handleSelectPreset(preset)}
                       className={`flex flex-col items-center justify-center p-2 rounded-2xl border transition-all cursor-pointer group ${
                         isSelected
-                          ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/40 ring-2 ring-purple-500/20 shadow-xs'
+                          ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/40 ring-2 ring-slate-200 shadow-xs'
                           : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40'
                       }`}
                     >
-                      <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${preset.bg} flex items-center justify-center shadow-xs text-xl group-hover:scale-105 transition-transform`}>
+                      <div className={`w-10 h-10 rounded-xl ${preset.bg} flex items-center justify-center shadow-xs text-xl transition-transform`}>
                         {preset.emoji}
                       </div>
                       <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 mt-1 truncate max-w-full">
@@ -1333,12 +1333,12 @@ export default function Profile() {
                       onClick={() => handleSelectGradient(grad.id)}
                       className={`flex flex-col items-center gap-1.5 p-2 rounded-xl border transition-all cursor-pointer ${
                         isSelected
-                          ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/40 ring-2 ring-purple-500/20'
+                          ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/40 ring-2 ring-slate-200'
                           : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                       }`}
                       title={grad.name}
                     >
-                      <div className={`w-8 h-8 rounded-lg bg-gradient-to-tr ${grad.preview} shadow-xs flex items-center justify-center text-white font-bold text-xs`}>
+                      <div className={`w-8 h-8 rounded-lg ${grad.preview} shadow-xs flex items-center justify-center text-white font-bold text-xs`}>
                         {userInitials}
                       </div>
                       <span className="text-[9px] font-bold text-slate-600 dark:text-slate-400 truncate max-w-[60px]">
@@ -1355,7 +1355,7 @@ export default function Profile() {
               <button
                 type="button"
                 onClick={() => setIsAvatarModalOpen(false)}
-                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-black shadow-md transition-all cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold shadow-md transition-all cursor-pointer"
               >
                 Done
               </button>

@@ -89,13 +89,13 @@ export default function UserLinkedAccountsModal({ isOpen, onClose, user, onSaveA
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in duration-150 overflow-y-auto">
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[90vh] flex flex-col my-auto">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3 sm:p-4 animate-in fade-in duration-150 overflow-y-auto">
+      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[90vh] flex flex-col my-auto">
         
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-md shadow-purple-500/20 shrink-0">
+            <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
               <Share2 size={18} />
             </div>
             <div>
@@ -258,7 +258,7 @@ export default function UserLinkedAccountsModal({ isOpen, onClose, user, onSaveA
               <button
                 type="button"
                 onClick={handleAddAccount}
-                className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shrink-0 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-sm shadow-purple-500/20"
+                className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shrink-0 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-sm "
               >
                 <Plus size={14} />
                 <span>Add to List</span>
@@ -281,7 +281,7 @@ export default function UserLinkedAccountsModal({ isOpen, onClose, user, onSaveA
             type="button"
             onClick={handleSave}
             disabled={isSaving}
-            className="px-5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold shadow-md shadow-purple-500/25 transition-all cursor-pointer disabled:opacity-60 flex items-center gap-1.5 text-xs"
+            className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold shadow-md transition-all cursor-pointer disabled:opacity-60 flex items-center gap-1.5 text-xs"
           >
             <CheckCircle2 size={15} />
             <span>{isSaving ? 'Saving Changes...' : 'Save Linked Accounts'}</span>

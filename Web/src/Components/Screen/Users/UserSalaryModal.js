@@ -359,21 +359,21 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
   if (!isOpen || !user) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden my-auto max-h-[92vh]">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-black/65 overflow-y-auto animate-in fade-in duration-150">
+      <div className="bg-white dark:bg-slate-900 w-full max-w-4xl rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden my-auto max-h-[92vh]">
         
         {/* ─── Modal Header ────────────────────────────────────────── */}
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/50">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-black text-sm shadow-md shadow-emerald-500/20">
+            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-semibold text-sm shadow-md ">
               <DollarSign size={20} />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
                   Salary & Punch Attendance
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
                   {user.name || user.username}
                 </span>
               </div>
@@ -441,11 +441,11 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
             
             {/* Quick Summary Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-xl bg-gradient-to-tr from-emerald-500/10 to-teal-500/10 border border-emerald-500/20">
+              <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                 <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
                   Net Monthly In-Hand
                 </div>
-                <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+                <div className="text-2xl font-semibold text-slate-900 dark:text-white mt-1">
                   ₹{Number(salaryForm.net_salary || 0).toLocaleString('en-IN')}
                 </div>
                 <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -457,7 +457,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
                 <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   Base CTC Salary
                 </div>
-                <div className="text-xl font-extrabold text-slate-900 dark:text-white mt-1">
+                <div className="text-xl font-semibold text-slate-900 dark:text-white mt-1">
                   ₹{Number(salaryForm.base_salary || 0).toLocaleString('en-IN')}
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">
@@ -469,7 +469,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
                 <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   Estimated Hourly Rate
                 </div>
-                <div className="text-xl font-extrabold text-slate-900 dark:text-white mt-1">
+                <div className="text-xl font-semibold text-slate-900 dark:text-white mt-1">
                   ₹{Number(salaryForm.hourly_rate || 0).toLocaleString('en-IN')}/hr
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">
@@ -480,7 +480,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
 
             {/* Earnings / Components */}
             <div>
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2 flex items-center gap-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2 flex items-center gap-1.5">
                 <TrendingUp size={13} className="text-emerald-500" />
                 <span>Earnings & Allowances</span>
               </h3>
@@ -580,7 +580,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
 
             {/* Deductions */}
             <div>
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2 flex items-center gap-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2 flex items-center gap-1.5">
                 <Percent size={13} className="text-rose-500" />
                 <span>Statutory & Other Deductions</span>
               </h3>
@@ -634,7 +634,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
 
             {/* Bank Details */}
             <div>
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2 flex items-center gap-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2 flex items-center gap-1.5">
                 <Building size={13} className="text-blue-500" />
                 <span>Bank Account & Payout Details</span>
               </h3>
@@ -744,7 +744,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
               <button
                 type="submit"
                 disabled={isSaving}
-                className="flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-lg shadow-emerald-500/25 transition-all cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-lg transition-all cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                 <span>Save Salary Configuration</span>
@@ -758,7 +758,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
           <div className="p-5 overflow-y-auto space-y-4 flex-1">
             
             {/* Upload PDF Box */}
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-500/5 via-indigo-500/5 to-pink-500/5 border-2 border-dashed border-purple-500/30 dark:border-purple-500/20 text-center relative">
+            <div className="p-4 rounded-lg bg-purple-500/5 border-2 border-dashed border-purple-500/30 dark:border-purple-500/20 text-center relative">
               <input
                 id={fileInputId}
                 type="file"
@@ -769,12 +769,12 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
               />
               
               <div className="flex flex-col items-center justify-center gap-2">
-                <div className="w-12 h-12 rounded-2xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shadow-inner">
+                <div className="w-12 h-12 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shadow-inner">
                   {isParsingPdf ? <Loader2 size={24} className="animate-spin" /> : <UploadCloud size={24} />}
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                     Upload Biometric Punch Machine Attendance (PDF / CSV)
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-0.5">
@@ -784,7 +784,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
 
                 <label
                   htmlFor={fileInputId}
-                  className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md shadow-purple-600/25 transition-all cursor-pointer"
+                  className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
                 >
                   <FileText size={14} />
                   <span>Choose Punch Machine PDF</span>
@@ -796,23 +796,23 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 text-center">
                 <div className="text-[10px] font-bold text-slate-400 uppercase">Total Logged</div>
-                <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5">{totalDaysCount} Days</div>
+                <div className="text-lg font-semibold text-slate-900 dark:text-white mt-0.5">{totalDaysCount} Days</div>
               </div>
               <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center">
                 <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase">Present</div>
-                <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{presentDays}</div>
+                <div className="text-lg font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5">{presentDays}</div>
               </div>
               <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-center">
                 <div className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase">Half Day</div>
-                <div className="text-lg font-black text-amber-600 dark:text-amber-400 mt-0.5">{halfDays}</div>
+                <div className="text-lg font-semibold text-amber-600 dark:text-amber-400 mt-0.5">{halfDays}</div>
               </div>
               <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-center">
                 <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase">Absent</div>
-                <div className="text-lg font-black text-rose-600 dark:text-rose-400 mt-0.5">{absentDays}</div>
+                <div className="text-lg font-semibold text-rose-600 dark:text-rose-400 mt-0.5">{absentDays}</div>
               </div>
               <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-center col-span-2 sm:col-span-1">
                 <div className="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase">Late / Short</div>
-                <div className="text-lg font-black text-blue-600 dark:text-blue-400 mt-0.5">{lateDays}</div>
+                <div className="text-lg font-semibold text-blue-600 dark:text-blue-400 mt-0.5">{lateDays}</div>
               </div>
             </div>
 
@@ -960,7 +960,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
                   type="button"
                   onClick={handleSaveAttendanceToDb}
                   disabled={isSaving || attendanceRecords.length === 0}
-                  className="flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white text-xs font-bold shadow-lg shadow-purple-500/25 transition-all cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2 px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-lg transition-all cursor-pointer disabled:opacity-50"
                 >
                   {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                   <span>Save Attendance To Database</span>
@@ -973,12 +973,12 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
         {/* ─── Tab 3: Pay Slip & Calculated Payout ─────────────────── */}
         {activeTab === 'payslip' && (
           <div className="p-5 overflow-y-auto space-y-4 flex-1">
-            <div className="p-5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
+            <div className="p-5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
               
               {/* Slip Header */}
               <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-700 pb-4">
                 <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                     GeniusBridgeTech Office Management
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1021,7 +1021,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                 {/* Gross Earnings */}
                 <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-500/20 space-y-2">
-                  <div className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                     Earnings Breakdown
                   </div>
                   <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300">
@@ -1040,7 +1040,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
                       <span className="font-mono font-bold">₹{salaryForm.bonus}</span>
                     </div>
                   )}
-                  <div className="border-t border-emerald-200 dark:border-emerald-800/60 pt-2 flex justify-between text-xs font-black text-emerald-800 dark:text-emerald-200">
+                  <div className="border-t border-emerald-200 dark:border-emerald-800/60 pt-2 flex justify-between text-xs font-semibold text-emerald-800 dark:text-emerald-200">
                     <span>Total Gross Earnings</span>
                     <span className="font-mono">₹{estimatedGrossPayable.toFixed(2)}</span>
                   </div>
@@ -1048,7 +1048,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
 
                 {/* Deductions */}
                 <div className="p-3.5 rounded-xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-500/20 space-y-2">
-                  <div className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-300">
                     Deductions Breakdown
                   </div>
                   <div className="flex justify-between text-xs text-slate-600 dark:text-slate-300">
@@ -1063,7 +1063,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
                     <span>Other Deductions</span>
                     <span className="font-mono font-bold">₹{salaryForm.other_deductions || 0}</span>
                   </div>
-                  <div className="border-t border-rose-200 dark:border-rose-800/60 pt-2 flex justify-between text-xs font-black text-rose-800 dark:text-rose-200">
+                  <div className="border-t border-rose-200 dark:border-rose-800/60 pt-2 flex justify-between text-xs font-semibold text-rose-800 dark:text-rose-200">
                     <span>Total Deductions</span>
                     <span className="font-mono">₹{totalDeductions.toFixed(2)}</span>
                   </div>
@@ -1071,12 +1071,12 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
               </div>
 
               {/* Net Payout Banner */}
-              <div className="p-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white flex items-center justify-between shadow-lg shadow-purple-600/20">
+              <div className="p-4 rounded-xl bg-purple-600 text-white flex items-center justify-between shadow-lg ">
                 <div>
                   <div className="text-[11px] uppercase font-bold tracking-wider text-purple-200">
                     Net Salary Payable For This Month
                   </div>
-                  <div className="text-2xl font-black mt-0.5">
+                  <div className="text-2xl font-semibold mt-0.5">
                     ₹{estimatedNetPayable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
                 </div>

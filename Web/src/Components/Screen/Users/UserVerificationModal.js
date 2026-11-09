@@ -129,13 +129,13 @@ export default function UserVerificationModal({ isOpen, onClose, user, onSaveVer
 
   return createPortal(
     <>
-      <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in duration-150">
-        <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+      <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3 sm:p-4 animate-in fade-in duration-150">
+        <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
           
           {/* Modal Header */}
           <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-md">
+              <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-sm shadow-md">
                 {user.name ? user.name.charAt(0) : user.username ? user.username.charAt(0) : 'U'}
               </div>
               <div>
@@ -557,7 +557,7 @@ export default function UserVerificationModal({ isOpen, onClose, user, onSaveVer
               <button
                 type="submit"
                 disabled={isSaving}
-                className="flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 shadow-md shadow-purple-500/25 transition-all cursor-pointer disabled:opacity-60"
+                className="flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md transition-all cursor-pointer disabled:opacity-60"
               >
                 <CheckCircle2 size={14} />
                 <span>{isSaving ? 'Saving...' : 'Save Verification'}</span>
@@ -570,8 +570,8 @@ export default function UserVerificationModal({ isOpen, onClose, user, onSaveVer
 
       {/* ─── Document Image Preview Modal ─────────────────────────────── */}
       {previewDoc && (
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="relative max-w-3xl w-full max-h-[90vh] bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl flex flex-col border border-slate-200 dark:border-slate-800">
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 p-4 animate-in fade-in duration-150">
+          <div className="relative max-w-3xl w-full max-h-[90vh] bg-white dark:bg-slate-900 rounded-lg overflow-hidden shadow-xl flex flex-col border border-slate-200 dark:border-slate-800">
             <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800">
               <h4 className="text-xs font-bold text-slate-900 dark:text-white">
                 {previewDoc.title}

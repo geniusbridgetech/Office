@@ -72,7 +72,7 @@ export const BiometricService = {
   /**
    * Trigger Fingerprint or Face ID native prompt
    */
-  async authenticate(reason = 'Unlock Sauda Pro Trading Terminal') {
+  async authenticate(reason = 'Unlock GBT Office') {
     if (this.isAuthenticating) {
       console.log('[BiometricService] Already authenticating, skipping duplicate request');
       return { success: false, reason: 'ALREADY_AUTHENTICATING' };

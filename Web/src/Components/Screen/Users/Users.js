@@ -244,11 +244,11 @@ export default function Users({ initialRoleFilter }) {
       {/* ─── Header & Summary ───────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-md">
+          <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-md">
             <UsersIcon size={20} />
           </div>
           <div>
-            <h1 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
+            <h1 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
               <span>Users Directory</span>
               <span className="text-xs px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300 font-bold border border-purple-200 dark:border-purple-800">
                 {managedUsers.length} Users
@@ -274,7 +274,7 @@ export default function Users({ initialRoleFilter }) {
           {canCreateUsers && (
             <button
               onClick={() => setIsAddModalOpen(true)}
-              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold text-xs shadow-md shadow-purple-500/25 transition-all cursor-pointer"
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
             >
               <UserPlus size={15} />
               <span>Create New User</span>

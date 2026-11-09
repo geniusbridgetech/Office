@@ -78,7 +78,7 @@ export default function SalesRow({ sale, onStatusChange, canEdit = true, pipelin
       {/* 1. Candidate Details & Role & Visa */}
       <td className="py-2.5 px-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0 uppercase">
+          <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0 uppercase">
             {candidateName.charAt(0)}
           </div>
           <div className="min-w-0">

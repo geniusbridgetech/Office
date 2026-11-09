@@ -313,7 +313,7 @@ export default function MarkAttendanceModal({
         title: 'Step 1: Punch In (Log In)',
         desc: 'Office arrival (Standard: 18:30)',
         nextField: 'punch_in',
-        actionLabel: '🟢 Stamp Log In Now',
+        actionLabel: 'Stamp Log In Now',
         icon: Clock,
         badgeColor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
       };
@@ -324,7 +324,7 @@ export default function MarkAttendanceModal({
         title: 'Step 2: 1st Break Out (Evening Tea)',
         desc: 'Standard Break 1: 20:30 – 20:45 (15 mins)',
         nextField: 'break1_out',
-        actionLabel: '☕ Start 1st Break Out',
+        actionLabel: 'Start 1st Break Out',
         icon: Coffee,
         badgeColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30'
       };
@@ -335,7 +335,7 @@ export default function MarkAttendanceModal({
         title: 'Step 2: 1st Break In (Back to Work)',
         desc: 'Return from Evening Tea break',
         nextField: 'break1_in',
-        actionLabel: '☕ End 1st Break (Back In)',
+        actionLabel: 'End 1st Break (Back In)',
         icon: ArrowRight,
         badgeColor: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30'
       };
@@ -346,7 +346,7 @@ export default function MarkAttendanceModal({
         title: 'Step 3: 2nd Break Out (Dinner / Lunch)',
         desc: 'Standard Break 2: 22:30 – 23:15 (45 mins)',
         nextField: 'break2_out',
-        actionLabel: '🍱 Start 2nd Break Out',
+        actionLabel: 'Start 2nd Break Out',
         icon: Utensils,
         badgeColor: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30'
       };
@@ -357,7 +357,7 @@ export default function MarkAttendanceModal({
         title: 'Step 3: 2nd Break In (Back to Work)',
         desc: 'Return from Dinner / Lunch break',
         nextField: 'break2_in',
-        actionLabel: '🍱 End 2nd Break (Back In)',
+        actionLabel: 'End 2nd Break (Back In)',
         icon: ArrowRight,
         badgeColor: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30'
       };
@@ -368,7 +368,7 @@ export default function MarkAttendanceModal({
         title: 'Step 4: 3rd Break Out (Night Tea)',
         desc: 'Standard Break 3: 01:30 – 01:45 (15 mins)',
         nextField: 'break3_out',
-        actionLabel: '🌙 Start 3rd Break Out',
+        actionLabel: 'Start 3rd Break Out',
         icon: Moon,
         badgeColor: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30'
       };
@@ -379,7 +379,7 @@ export default function MarkAttendanceModal({
         title: 'Step 4: 3rd Break In (Back to Work)',
         desc: 'Return from Night Tea break',
         nextField: 'break3_in',
-        actionLabel: '🌙 End 3rd Break (Back In)',
+        actionLabel: 'End 3rd Break (Back In)',
         icon: ArrowRight,
         badgeColor: 'bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 border-fuchsia-500/30'
       };
@@ -390,7 +390,7 @@ export default function MarkAttendanceModal({
         title: 'Step 5: Punch Out (Log Out)',
         desc: `Target Departure: ${shiftInsight.expectedLogoutTime}`,
         nextField: 'punch_out',
-        actionLabel: '🔴 Stamp Log Out Now',
+        actionLabel: 'Stamp Log Out Now',
         icon: CheckCircle2,
         badgeColor: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
       };
@@ -400,7 +400,7 @@ export default function MarkAttendanceModal({
       title: 'Shift Complete',
       desc: 'All punches recorded for today',
       nextField: null,
-      actionLabel: '✅ Shift Fully Recorded',
+      actionLabel: 'Shift Fully Recorded',
       icon: CheckCircle2,
       badgeColor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
     };
@@ -491,18 +491,18 @@ export default function MarkAttendanceModal({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 overflow-y-auto">
+      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
         
         {/* ─── Header ──────────────────────────────────────────────────────── */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50">
+        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-gradient-to-tr from-purple-600 via-pink-600 to-rose-500 text-white shadow-md shadow-purple-500/20">
+            <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md ">
               <UserCheck size={20} />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+                <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white tracking-tight">
                   {initialData ? 'Update Punch Entry' : 'Add Live Punch Entry'}
                 </h2>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
@@ -526,12 +526,12 @@ export default function MarkAttendanceModal({
         <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 max-h-[82vh] overflow-y-auto">
           
           {/* 1. Live Clock & Next Progressive Punch Card (High-Contrast for Light & Dark Theme) */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-purple-50/90 via-indigo-50/70 to-pink-50/80 dark:from-slate-900 dark:via-purple-950/40 dark:to-slate-900 border border-purple-200/90 dark:border-purple-800/60 shadow-xs space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-lg bg-purple-50/90 dark:bg-slate-900 border border-purple-200/90 dark:border-purple-800/60 shadow-xs space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2">
                 <Timer size={17} className="text-purple-600 dark:text-purple-400 animate-pulse" />
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Live System Time:</span>
-                <span className="text-xs sm:text-sm font-mono font-black text-purple-700 dark:text-amber-300 tracking-wider bg-white dark:bg-slate-950/80 px-2.5 py-1 rounded-lg border border-purple-200 dark:border-purple-800/80 shadow-xs">
+                <span className="text-xs sm:text-sm font-mono font-semibold text-purple-700 dark:text-amber-300 tracking-wider bg-white dark:bg-slate-950 px-2.5 py-1 rounded-lg border border-purple-200 dark:border-purple-800/80 shadow-xs">
                   {liveFormattedClock}
                 </span>
               </div>
@@ -542,10 +542,10 @@ export default function MarkAttendanceModal({
             </div>
 
             {/* Current Step Banner & Next Punch Action Button */}
-            <div className="bg-white/90 dark:bg-slate-950/70 p-3 sm:p-3.5 rounded-xl border border-purple-100 dark:border-slate-800/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="bg-white dark:bg-slate-950 p-3 sm:p-3.5 rounded-xl border border-purple-100 dark:border-slate-800/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border shadow-xs ${currentStep.badgeColor}`}>
+                  <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border shadow-xs ${currentStep.badgeColor}`}>
                     {currentStep.title}
                   </span>
                 </div>
@@ -558,10 +558,10 @@ export default function MarkAttendanceModal({
                     type="button"
                     onClick={handleStampAndSave}
                     disabled={isSaving}
-                    className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-md shadow-emerald-600/25 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
                   >
                     {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
-                    <span>⚡ Quick Punch ({liveHHMM})</span>
+                    <span>Quick Punch ({liveHHMM})</span>
                   </button>
                   <button
                     type="button"
@@ -647,12 +647,12 @@ export default function MarkAttendanceModal({
                     isStaffUser ? 'opacity-80 bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed' : 'cursor-pointer'
                   }`}
                 >
-                  <option value="Present">🟢 Present</option>
-                  <option value="Late">🟡 Late</option>
-                  <option value="Half Day">🟠 Half Day</option>
-                  <option value="Absent">🔴 Absent</option>
-                  <option value="On Leave">🟣 On Leave</option>
-                  <option value="Holiday">🔵 Holiday</option>
+                  <option value="Present">Present</option>
+                  <option value="Late">Late</option>
+                  <option value="Half Day">Half Day</option>
+                  <option value="Absent">Absent</option>
+                  <option value="On Leave">On Leave</option>
+                  <option value="Holiday">Holiday</option>
                 </select>
                 {isStaffUser && (
                   <Lock size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -683,14 +683,14 @@ export default function MarkAttendanceModal({
                 <div className="flex items-center gap-2 flex-wrap font-bold">
                   <span>Shift Window: 18:30 – 03:30 (Target: 7h 45m work)</span>
                   {shiftInsight.isLate && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-extrabold">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold">
                       +{shiftInsight.lateMins}m Late
                     </span>
                   )}
                 </div>
                 <p className="text-[11px] opacity-90">{shiftInsight.message}</p>
                 <div className="pt-1 flex items-center gap-3 text-[11px] font-mono">
-                  <span>Required Departure: <strong className="text-purple-700 dark:text-purple-300 font-black">{shiftInsight.expectedLogoutTime}</strong></span>
+                  <span>Required Departure: <strong className="text-purple-700 dark:text-purple-300 font-semibold">{shiftInsight.expectedLogoutTime}</strong></span>
                   <span>Total Break Taken: <strong>{formData.total_break_mins} mins</strong></span>
                 </div>
               </div>
@@ -702,9 +702,9 @@ export default function MarkAttendanceModal({
             <div className="space-y-3 pt-1">
               
               {/* Main Log In & Log Out Card */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                     <Clock size={14} className="text-purple-600" />
                     Main Punch Timings (Night Shift)
                   </span>
@@ -720,7 +720,7 @@ export default function MarkAttendanceModal({
                   }`}>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                        <span>🟢 Log In (Punch In)</span>
+                        <span>Log In (Punch In)</span>
                       </label>
                       <button
                         type="button"
@@ -757,7 +757,7 @@ export default function MarkAttendanceModal({
                   }`}>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                        <span>🔴 Log Out (Punch Out)</span>
+                        <span>Log Out (Punch Out)</span>
                       </label>
                       <button
                         type="button"
@@ -791,9 +791,9 @@ export default function MarkAttendanceModal({
               </div>
 
               {/* Progressive Break Timings: 3 Night Shift Breaks */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                     <Coffee size={14} className="text-amber-500" />
                     Night Shift Breaks (15m + 45m + 15m = 75m Allowance)
                   </span>
@@ -808,7 +808,7 @@ export default function MarkAttendanceModal({
                 } space-y-1.5`}>
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      ☕ 1st Break (Evening Tea • 20:30 - 20:45)
+                      1st Break (Evening Tea • 20:30 - 20:45)
                     </span>
                     <span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">
                       {formData.break1_mins || 0} mins taken
@@ -876,7 +876,7 @@ export default function MarkAttendanceModal({
                 } space-y-1.5`}>
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      🍱 2nd Break (Dinner / Lunch • 22:30 - 23:15)
+                      2nd Break (Dinner / Lunch • 22:30 - 23:15)
                     </span>
                     <span className="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400">
                       {formData.break2_mins || 0} mins taken
@@ -944,7 +944,7 @@ export default function MarkAttendanceModal({
                 } space-y-1.5`}>
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      ☕ 3rd Break (Night Tea • 01:30 - 01:45)
+                      3rd Break (Night Tea • 01:30 - 01:45)
                     </span>
                     <span className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400">
                       {formData.break3_mins || 0} mins taken
@@ -1012,15 +1012,15 @@ export default function MarkAttendanceModal({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60 text-center font-mono">
                 <div>
                   <span className="text-[10px] font-bold text-slate-500 block">Net Target</span>
-                  <span className="text-xs font-black text-purple-700 dark:text-purple-300">465m (7h 45m)</span>
+                  <span className="text-xs font-semibold text-purple-700 dark:text-purple-300">465m (7h 45m)</span>
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-slate-500 block">Total Break</span>
-                  <span className="text-xs font-black text-sky-600 dark:text-sky-400">{formData.total_break_mins} mins</span>
+                  <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">{formData.total_break_mins} mins</span>
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-slate-500 block">Net Work Done</span>
-                  <span className="text-xs font-black text-indigo-700 dark:text-indigo-300">
+                  <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
                     {formData.actual_work_mins ? `${formData.actual_work_mins}m (${formData.total_hours})` : 'In Progress'}
                   </span>
                 </div>
@@ -1063,7 +1063,7 @@ export default function MarkAttendanceModal({
             <button
               type="submit"
               disabled={isSaving}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white text-xs font-bold shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-lg hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
             >
               {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
               <span>Save Punch Entry</span>

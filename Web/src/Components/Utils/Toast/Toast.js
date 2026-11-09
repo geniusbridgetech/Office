@@ -68,7 +68,7 @@ export default function Toast({ message, type = "success", isVisible, onClose })
                             initial={{ width: "100%" }}
                             animate={{ width: "0%" }}
                             transition={{ duration: 4, ease: "linear" }}
-                            className="h-full bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)]"
+                            className="h-full from-[var(--primary)] to-[var(--secondary)]"
                         />
                     </div>
                 </motion.div>

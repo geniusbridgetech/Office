@@ -73,7 +73,7 @@ export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMod
         return (
           <div
             key={idx}
-            className={`p-3 sm:p-3.5 rounded-xl sm:rounded-2xl border ${card.bg} backdrop-blur-sm transition-all duration-200 hover:scale-[1.01] shadow-xs flex flex-col justify-between`}
+            className={`p-3 sm:p-3.5 rounded-xl sm:rounded-lg border ${card.bg} transition-all duration-200 hover:scale-[1.01] shadow-xs flex flex-col justify-between`}
           >
             <div className="flex items-center justify-between gap-1 mb-1.5">
               <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
@@ -85,7 +85,7 @@ export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMod
             </div>
 
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
-              <span className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+              <span className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
                 {card.value}
               </span>
               {card.badge && (

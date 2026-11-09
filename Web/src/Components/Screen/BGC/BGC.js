@@ -37,7 +37,7 @@ export default function BGC() {
     (!search.trim() || `${r.name} ${r.placement_client || ''} ${r.job_role || ''}`.toLowerCase().includes(search.trim().toLowerCase())));
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+    <div className="w-full min-w-0 space-y-4">
       <PageHeader
         title="Background checks"
         subtitle="Verification status for placed candidates. Open a candidate to update their checks."

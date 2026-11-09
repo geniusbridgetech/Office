@@ -166,7 +166,7 @@ export default function MessageItem({
     >
       {/* Incoming Avatar (for groups) */}
       {!isOwn && isGroup && (
-        <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-white text-[11px] font-bold shrink-0 self-end mb-1 shadow-sm">
+        <div className="w-7 h-7 rounded-full bg-indigo-500 flex items-center justify-center text-white text-[11px] font-bold shrink-0 self-end mb-1 shadow-sm">
           {getInitials(message.sender_name)}
         </div>
       )}
@@ -214,11 +214,11 @@ export default function MessageItem({
             isDeleted
               ? isAdmin
                 ? isOwn
-                  ? 'bg-gradient-to-r from-blue-700/90 to-indigo-700/90 text-white border-2 border-dashed border-rose-400/70 rounded-br-xs'
+                  ? ' bg-blue-700/90 text-white border-2 border-dashed border-rose-400/70 rounded-br-xs'
                   : 'bg-rose-50/50 dark:bg-rose-950/20 text-slate-800 dark:text-slate-100 border-2 border-dashed border-rose-400/60 rounded-bl-xs'
                 : 'bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-slate-400 italic text-xs'
               : isOwn
-              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-br-xs'
+              ? ' bg-blue-600 text-white rounded-br-xs'
               : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200/70 dark:border-slate-700/70 rounded-bl-xs'
           }`}
         >
@@ -414,7 +414,7 @@ export default function MessageItem({
                   e.stopPropagation();
                   onReaction(message, emoji);
                 }}
-                className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] hover:scale-110 transition flex items-center gap-1 shadow-xs cursor-pointer"
+                className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] transition flex items-center gap-1 shadow-xs cursor-pointer"
               >
                 <span>{emoji}</span>
                 <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">{count}</span>

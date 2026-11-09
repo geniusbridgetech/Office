@@ -78,12 +78,12 @@ export default function BiometricLockModal({ onUnlocked }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[999999] bg-[var(--background)]/95 backdrop-blur-xl flex flex-col items-center justify-center p-6 text-[var(--text)] select-none transition-colors duration-200">
-      <div className="w-full max-w-sm flex flex-col items-center text-center space-y-6 animate-in zoom-in-95 duration-200 bg-[var(--surface)] p-7 rounded-3xl border border-[var(--border)] shadow-2xl">
+    <div className="fixed inset-0 z-[999999] bg-[var(--background)]/95 flex flex-col items-center justify-center p-6 text-[var(--text)] select-none transition-colors duration-200">
+      <div className="w-full max-w-sm flex flex-col items-center text-center space-y-6 animate-in zoom-in-95 duration-200 bg-[var(--surface)] p-7 rounded-xl border border-[var(--border)] shadow-xl">
 
         {/* App Lock Logo Badge */}
         <div className="relative">
-          <div className="w-20 h-20 rounded-2xl bg-[var(--primary)]/15 border border-[var(--primary)]flex items-center justify-center text-[var(--primary)] shadow-lg">
+          <div className="w-20 h-20 rounded-lg bg-[var(--primary)]/15 border border-[var(--primary)]flex items-center justify-center text-[var(--primary)] shadow-lg">
             <Fingerprint size={48} className="animate-pulse" />
           </div>
           <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center border-2 border-[var(--surface)] shadow-md">
@@ -97,17 +97,17 @@ export default function BiometricLockModal({ onUnlocked }) {
             <ShieldCheck size={12} />
             <span>{biometricType}</span>
           </div>
-          <h2 className="text-xl font-extrabold tracking-tight uppercase text-[var(--text)] pt-2">
+          <h2 className="text-xl font-semibold tracking-tight uppercase text-[var(--text)] pt-2">
             {appName} Locked
           </h2>
           <p className="text-xs text-[var(--textSecondary)] max-w-xs leading-relaxed">
-            Verify your Face ID or Fingerprint to unlock your trading account.
+            Verify your Face ID or fingerprint to unlock GBT Office.
           </p>
         </div>
 
         {/* Error Alert */}
         {errorMessage && !showPinFallback && (
-          <div className="w-full p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-semibold flex items-center gap-2 text-left">
+          <div className="w-full p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-500 text-xs font-semibold flex items-center gap-2 text-left">
             <AlertCircle size={16} className="shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -120,7 +120,7 @@ export default function BiometricLockModal({ onUnlocked }) {
               type="button"
               onClick={triggerAuth}
               disabled={isAuthenticating}
-              className="w-full py-3.5 px-6 rounded-2xl bg-[var(--primary)] hover:bg-[var(--primary)]/90 text-white font-semibold text-sm shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer border-none"
+              className="w-full py-3.5 px-6 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary)]/90 text-white font-semibold text-sm shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer border-none"
             >
               {isAuthenticating ? (
                 <>
@@ -158,7 +158,7 @@ export default function BiometricLockModal({ onUnlocked }) {
                 onChange={(e) => setEnteredPin(e.target.value)}
                 placeholder="••••"
                 autoFocus
-                className="w-full px-4 py-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] text-[var(--text)] text-center text-lg tracking-widest font-mono focus:outline-none focus:border-[var(--primary)]"
+                className="w-full px-4 py-3 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--text)] text-center text-lg tracking-widest font-mono focus:outline-none focus:border-[var(--primary)]"
               />
             </div>
 
@@ -168,7 +168,7 @@ export default function BiometricLockModal({ onUnlocked }) {
 
             <button
               type="submit"
-              className="w-full py-3.5 px-6 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm shadow-xl active:scale-95 transition-all cursor-pointer border-none flex items-center justify-center gap-2"
+              className="w-full py-3.5 px-6 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm shadow-xl active:scale-95 transition-all cursor-pointer border-none flex items-center justify-center gap-2"
             >
               <Check size={18} />
               <span>Unlock App</span>

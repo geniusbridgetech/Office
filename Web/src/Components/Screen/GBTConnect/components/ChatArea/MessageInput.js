@@ -97,7 +97,7 @@ export default function MessageInput({
   };
 
   return (
-    <div className="border-t border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-3 relative select-none">
+    <div className="border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 relative select-none">
       {/* ─── Replying Banner ─── */}
       {replyingTo && (
         <div className="mb-2 px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80 flex items-center justify-between text-xs animate-in slide-in-from-bottom-2 duration-150">
@@ -230,7 +230,7 @@ export default function MessageInput({
 
       {/* ─── Emoji Picker Popover ─── */}
       {showEmojiPicker && (
-        <div className="absolute bottom-16 left-4 z-50 p-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl w-64 animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute bottom-16 left-4 z-50 p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl w-64 animate-in fade-in zoom-in-95 duration-150">
           <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100 dark:border-slate-700">
             <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
               Quick Emojis
@@ -249,7 +249,7 @@ export default function MessageInput({
                 key={em}
                 type="button"
                 onClick={() => handleEmojiClick(em)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition hover:scale-120 cursor-pointer"
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition cursor-pointer"
               >
                 {em}
               </button>
@@ -318,7 +318,7 @@ export default function MessageInput({
             type="button"
             onClick={onSaveEdit}
             disabled={!inputText.trim()}
-            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md shadow-amber-500/20 transition cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md transition cursor-pointer"
           >
             <Check className="w-4 h-4" />
             <span className="hidden sm:inline">Save</span>
@@ -328,7 +328,7 @@ export default function MessageInput({
             type="button"
             onClick={onSendMessage}
             disabled={(!inputText.trim() && !selectedAttachment) || sendingMessage}
-            className="p-2.5 md:px-4 md:py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md shadow-blue-500/20 transition cursor-pointer"
+            className="p-2.5 md:px-4 md:py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md transition cursor-pointer"
           >
             {sendingMessage ? (
               <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

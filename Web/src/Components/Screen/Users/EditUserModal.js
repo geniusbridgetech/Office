@@ -44,11 +44,11 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
 
   const getRoleLabel = (type) => {
     switch (parseInt(type)) {
-      case 1: return '🛡️ Admin (Type 1)';
-      case 2: return '💼 HR (Type 2)';
-      case 3: return '👔 Manager (Type 3)';
-      case 5: return '🎓 Candidate (Type 5)';
-      default: return '👤 User / Staff (Type 4)';
+      case 1: return 'Admin (Type 1)';
+      case 2: return 'HR (Type 2)';
+      case 3: return 'Manager (Type 3)';
+      case 5: return 'Candidate (Type 5)';
+      default: return 'User / Staff (Type 4)';
     }
   };
 
@@ -91,13 +91,13 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3 sm:p-4 animate-in fade-in duration-150">
+      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
 
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-md shadow-purple-500/20">
+            <div className="p-2 rounded-xl bg-purple-600 text-white shadow-md ">
               <UserCog size={18} />
             </div>
             <div>
@@ -207,8 +207,8 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
                 onChange={(e) => setFormData({ ...formData, status: parseInt(e.target.value) })}
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none font-semibold cursor-pointer"
               >
-                <option value="1">🟢 Active Account</option>
-                <option value="0">🔴 Disabled / Suspended</option>
+                <option value="1">Active Account</option>
+                <option value="0">Disabled / Suspended</option>
               </select>
             </div>
           </div>
@@ -248,7 +248,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold shadow-md shadow-purple-500/25 transition-all cursor-pointer disabled:opacity-60"
+              className="flex-1 py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold shadow-md transition-all cursor-pointer disabled:opacity-60"
             >
               {isSubmitting ? 'Saving Changes...' : 'Save User Details'}
             </button>

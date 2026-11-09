@@ -160,11 +160,11 @@ export default function Location({ children }) {
         <>
             {children}
             {!isNative && permission === "denied" && (
-                <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
-                    <div className="w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl">
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 px-4 ">
+                    <div className="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl">
                         <div className="flex flex-col items-center px-8 pt-10 text-center">
                             <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-full bg-black text-5xl text-white shadow-lg">
-                                📍
+                                
                             </div>
 
                             <h2 className="text-3xl font-semibold text-gray-900">
@@ -179,14 +179,14 @@ export default function Location({ children }) {
                         <div className="mt-8 grid grid-cols-2 gap-3 p-6">
                             <button
                                 onClick={handleSkip}
-                                className="rounded-2xl border border-gray-200 bg-gray-100 px-4 py-3 text-sm font-semibold text-gray-700 transition-all duration-200 hover:bg-gray-200 active:scale-95 cursor-pointer"
+                                className="rounded-lg border border-gray-200 bg-gray-100 px-4 py-3 text-sm font-semibold text-gray-700 transition-all duration-200 hover:bg-gray-200 active:scale-95 cursor-pointer"
                             >
                                 Skip
                             </button>
 
                             <button
                                 onClick={requestLocation}
-                                className="rounded-2xl bg-black px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all duration-200 hover:scale-[1.02] hover:bg-gray-900 active:scale-95 cursor-pointer"
+                                className="rounded-lg bg-black px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all duration-200 hover:scale-[1.02] hover:bg-gray-900 active:scale-95 cursor-pointer"
                             >
                                 Retry
                             </button>

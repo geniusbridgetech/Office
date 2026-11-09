@@ -126,8 +126,6 @@ export default function SignUp() {
     <div className="h-screen max-h-screen w-full flex flex-col justify-between bg-slate-50 dark:bg-[#070a12] text-slate-900 dark:text-white px-4 py-2 sm:py-3 font-sans select-none overflow-hidden relative">
       
       {/* Background Ambient Glows */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[400px] bg-gradient-to-b from-purple-600/20 via-fuchsia-600/10 to-transparent rounded-full blur-[120px] pointer-events-none -z-10" />
-      <div className="absolute bottom-0 right-0 w-[350px] h-[350px] bg-purple-500/10 rounded-full blur-[90px] pointer-events-none -z-10" />
 
       {/* Top Header */}
       <div className="max-w-xl w-full mx-auto pt-1 shrink-0 relative z-20">
@@ -143,10 +141,10 @@ export default function SignUp() {
 
       {/* Main Card */}
       <div className="flex-1 flex items-center justify-center relative z-20 overflow-hidden py-1">
-        <div className="max-w-xl w-full rounded-3xl bg-white/85 dark:bg-slate-900/90 backdrop-blur-2xl border border-purple-500/20 shadow-2xl p-5 sm:p-6 space-y-3.5">
+        <div className="max-w-xl w-full rounded-xl bg-white dark:bg-slate-900 border border-purple-500/20 shadow-xl p-5 sm:p-6 space-y-3.5">
           
           <div className="text-center space-y-1">
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
               {step === 1 ? 'Create New Account' : 'Verify Mobile OTP'}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -170,7 +168,7 @@ export default function SignUp() {
                     value={formData.username}
                     onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                     placeholder="Choose username"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/80 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
                   />
                 </div>
 
@@ -184,7 +182,7 @@ export default function SignUp() {
                     value={formData.fullName}
                     onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                     placeholder="Enter full name"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/80 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
                   />
                 </div>
               </div>
@@ -200,7 +198,7 @@ export default function SignUp() {
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     placeholder="name@company.com"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/80 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
                   />
                 </div>
 
@@ -214,7 +212,7 @@ export default function SignUp() {
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     placeholder="+91 98765 43210"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/80 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
                   />
                 </div>
               </div>
@@ -230,7 +228,7 @@ export default function SignUp() {
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     placeholder="••••••••••••"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/80 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
                   />
                 </div>
 
@@ -244,7 +242,7 @@ export default function SignUp() {
                     value={formData.confirmPassword}
                     onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                     placeholder="••••••••••••"
-                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/80 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
                   />
                 </div>
               </div>
@@ -267,7 +265,7 @@ export default function SignUp() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 sm:py-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-purple-700 hover:via-fuchsia-700 hover:to-pink-700 shadow-md shadow-purple-500/25 transition flex items-center justify-center gap-1.5 cursor-pointer mt-1 disabled:opacity-60"
+                className="w-full py-2.5 sm:py-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-purple-600 hover:bg-purple-700 shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer mt-1 disabled:opacity-60"
               >
                 {loading ? 'Sending Verification Code...' : 'Continue with Verification'}
                 <ArrowRight className="w-4 h-4" />
@@ -286,7 +284,7 @@ export default function SignUp() {
                   value={formData.otp}
                   onChange={(e) => setFormData({ ...formData, otp: e.target.value })}
                   placeholder="Enter 6-digit OTP (e.g. 123456)"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/80 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 text-xs sm:text-sm font-medium"
                 />
               </div>
 
@@ -304,7 +302,7 @@ export default function SignUp() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-2.5 sm:py-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-purple-600 to-pink-600 shadow-md shadow-purple-500/25 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="w-full py-2.5 sm:py-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-purple-600 shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {loading ? 'Creating Account...' : 'Verify & Complete Registration'}
               </button>

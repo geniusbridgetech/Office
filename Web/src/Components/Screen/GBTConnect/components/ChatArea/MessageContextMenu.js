@@ -112,7 +112,7 @@ export default function MessageContextMenu({
     <div
       ref={menuRef}
       style={{ left: `${x}px`, top: `${y}px` }}
-      className="fixed z-50 w-56 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-2xl p-1.5 animate-in fade-in zoom-in-95 duration-150 text-slate-700 dark:text-slate-200 text-xs font-medium select-none"
+      className="fixed z-50 w-56 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl p-1.5 animate-in fade-in zoom-in-95 duration-150 text-slate-700 dark:text-slate-200 text-xs font-medium select-none"
     >
       {/* Quick Reaction Bar */}
       {(!isDeleted || isAdmin) && (
@@ -125,7 +125,7 @@ export default function MessageContextMenu({
                 if (onReaction) onReaction(message, emoji);
                 onClose();
               }}
-              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition transform hover:scale-125 text-base cursor-pointer"
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition transform text-base cursor-pointer"
             >
               {emoji}
             </button>

@@ -59,8 +59,8 @@ export default function ChatInfoDrawer({
       </div>
 
       {/* Profile Overview */}
-      <div className="p-4 flex flex-col items-center text-center border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/50">
-        <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white text-xl font-bold mb-2.5 shadow-md">
+      <div className="p-4 flex flex-col items-center text-center border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900">
+        <div className="w-16 h-16 rounded-xl bg-blue-600 flex items-center justify-center text-white text-xl font-bold mb-2.5 shadow-md">
           {getInitials(activeConversation.display_title || activeConversation.title)}
         </div>
         <h4 className="font-bold text-sm text-slate-900 dark:text-white">
@@ -149,7 +149,7 @@ export default function ChatInfoDrawer({
                       onClick={() => onOpenMemberProfile(member)}
                       className="flex items-center gap-2 min-w-0 cursor-pointer flex-1"
                     >
-                      <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
+                      <div className="w-8 h-8 rounded-xl bg-indigo-500 flex items-center justify-center text-white text-xs font-bold shrink-0">
                         {getInitials(member.name || member.username)}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -204,7 +204,7 @@ export default function ChatInfoDrawer({
                       <img
                         src={m.attachment_url}
                         alt="attachment"
-                        className="w-full h-full object-cover group-hover:scale-105 transition"
+                        className="w-full h-full object-cover transition"
                       />
                     </div>
                   ) : (

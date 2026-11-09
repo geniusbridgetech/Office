@@ -118,6 +118,10 @@ const login = async (username) => {
     check("Payments totalled (500 upfront, 800 placement)", d.candidate?.upfront_paid === 500 && d.candidate?.placement_paid === 800, JSON.stringify([d.candidate?.upfront_paid, d.candidate?.placement_paid]));
     check("Expected placement fee = 8% of 120000", d.candidate?.placement_fee_expected === 9600, String(d.candidate?.placement_fee_expected));
     check("Agreement date auto-filled", !!d.candidate?.agreement_signed_on && !!d.candidate?.placement_agreement_signed_on);
+    const now = new Date();
+    const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    check("Agreement date is today (no timezone shift)", d.candidate?.agreement_signed_on === todayLocal, `${d.candidate?.agreement_signed_on} vs ${todayLocal}`);
+    check("Payment date kept exactly as entered", (d.payments || []).some((p) => p.paid_on === "2026-11-01"), JSON.stringify((d.payments || []).map((p) => p.paid_on)));
     check("Timeline has every step", ["CREATED", "MOVED", "PAYMENT", "AGREEMENT_SIGNED", "RESUME_UPLOADED", "RECRUITER_ASSIGNED", "SUBMISSION", "PLACEMENT_AGREEMENT_SIGNED", "BGC_UPDATED"].every((e) => (d.events || []).some((x) => x.event === e)), (d.events || []).map((x) => x.event).join(","));
     check("Submission linked to candidate", (d.submissions || []).length === 1 && d.submissions[0].platform === "Indeed");
     check("Portals stored as list", JSON.stringify(d.candidate?.portals) === JSON.stringify(["LinkedIn", "Indeed", "Dice"]));

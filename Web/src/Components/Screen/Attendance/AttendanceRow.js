@@ -91,7 +91,7 @@ export default function AttendanceRow({
       {/* Employee Column */}
       <td className="py-3 px-3.5 sm:px-4">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-purple-600 to-pink-500 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
             {name ? name.charAt(0).toUpperCase() : 'U'}
           </div>
           <div className="min-w-0">
@@ -131,7 +131,7 @@ export default function AttendanceRow({
 
       {/* Total Hours */}
       <td className="py-3 px-3 font-mono">
-        <span className="font-extrabold text-purple-600 dark:text-purple-400">
+        <span className="font-semibold text-purple-600 dark:text-purple-400">
           {total_hours || '00:00'} hrs
         </span>
       </td>

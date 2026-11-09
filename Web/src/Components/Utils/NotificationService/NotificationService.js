@@ -7,7 +7,7 @@ export async function setupNotificationChannel() {
         try {
             await LocalNotifications.createChannel({
                 id: 'default',
-                name: 'Trading Notifications',
+                name: 'Office Notifications',
                 description: 'Realtime order executions and market alerts',
                 importance: 5,
                 visibility: 1,

@@ -33,7 +33,7 @@ export default function ChatSidebar({
       {/* ─── Header & Action Buttons ─── */}
       <div className="p-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-1.5 bg-white dark:bg-slate-900">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shrink-0">
             <Radio className="w-4 h-4 animate-pulse" />
           </div>
           <div className="min-w-0">

@@ -22,7 +22,7 @@ export default function CandidateMarketingRow({
       {/* Candidate Name & Code */}
       <td className="py-2.5 px-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center font-bold text-[10px] uppercase shrink-0 shadow-xs">
+          <div className="w-7 h-7 rounded-lg bg-purple-600 text-white flex items-center justify-center font-bold text-[10px] uppercase shrink-0 shadow-xs">
             {candidate.name.charAt(0)}
           </div>
           <div>
@@ -113,7 +113,7 @@ export default function CandidateMarketingRow({
           {/* Market Resume Button */}
           <button
             onClick={() => onMarketCandidate(candidate)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white text-[11px] font-bold shadow-xs shadow-purple-500/20 transition cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold shadow-xs transition cursor-pointer"
             title="Market this resume to a new platform/client"
           >
             <Send size={12} />

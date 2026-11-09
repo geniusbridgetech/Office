@@ -6,7 +6,7 @@ import {
   Eye, 
   EyeOff, 
   LogIn, 
-  ShieldCheck, 
+
   Sun, 
   Moon, 
   ArrowRight
@@ -16,7 +16,6 @@ import Backend from '../../../Backend/Backend';
 import { playLogin, playError } from '../../../Sound/SoundManager';
 import { useToast } from '../../../context/ToastContext';
 import { useTheme } from '../../../context/ThemeContext';
-import PingMonitor from './PingMonitor';
 
 export default function Login() {
   const toast = useToast();
@@ -192,32 +191,24 @@ export default function Login() {
     <div className="h-screen max-h-screen w-full flex flex-col justify-between bg-slate-50 dark:bg-[#070a12] text-slate-900 dark:text-white transition-colors duration-300 relative overflow-hidden font-sans select-none">
       
       {/* Background Ambient Glows */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[500px] bg-gradient-to-b from-purple-600/20 via-fuchsia-600/10 to-transparent rounded-full blur-[130px] pointer-events-none -z-10" />
-      <div className="absolute bottom-0 right-0 w-[400px] h-[400px] bg-purple-500/10 rounded-full blur-[100px] pointer-events-none -z-10" />
-      <div className="absolute top-1/3 left-0 w-[350px] h-[350px] bg-pink-500/10 rounded-full blur-[100px] pointer-events-none -z-10" />
 
       {/* Top Header Bar */}
       <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between relative z-20 shrink-0">
         {/* Brand Logo & Name */}
         <div className="flex items-center gap-2.5">
-          <div className="relative group">
-            <div className="absolute -inset-1 bg-gradient-to-r from-purple-600 to-pink-600 rounded-xl blur-sm opacity-50 group-hover:opacity-100 transition duration-300" />
+          <div className="relative">
             <img
               src="/logo.png"
               alt="GeniusBridgeTech Logo"
-              className="relative w-9 h-9 object-contain rounded-xl bg-white/20 dark:bg-slate-900/60 p-1 border border-purple-500/30 shadow-md"
+              className="relative w-9 h-9 object-contain rounded-xl bg-white/20 dark:bg-slate-900 p-1 border border-purple-500/30 shadow-md"
             />
           </div>
           <div>
-            <span className="text-base sm:text-lg font-extrabold tracking-tight bg-gradient-to-r from-slate-900 via-purple-900 to-pink-600 dark:from-white dark:via-purple-200 dark:to-pink-400 bg-clip-text text-transparent">
+            <span className="text-base sm:text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
               Genius<span className="text-purple-600 dark:text-purple-400">Bridge</span>Tech
             </span>
             <div className="flex items-center gap-2">
-              <span className="text-[9.5px] uppercase font-bold tracking-widest text-slate-500 dark:text-slate-400">
-                Secure Terminal
-              </span>
-              <span className="text-slate-300 dark:text-slate-700">•</span>
-              <PingMonitor />
+              <span className="text-xs text-slate-500 dark:text-slate-400">Office workspace</span>
             </div>
           </div>
         </div>
@@ -228,7 +219,7 @@ export default function Login() {
           <button
             onClick={toggleTheme}
             aria-label="Toggle Theme"
-            className="p-1.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 shadow-sm backdrop-blur-md transition-all active:scale-95 cursor-pointer"
+            className="p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 shadow-sm transition-all active:scale-95 cursor-pointer"
             title={`Switch to ${isDark ? 'Light' : 'Dark'} Mode`}
           >
             {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-purple-600" />}
@@ -241,19 +232,15 @@ export default function Login() {
         <div className="w-full max-w-[410px]">
           
           {/* Card Frame with Glowing Border */}
-          <div className="relative rounded-3xl bg-white/85 dark:bg-slate-900/90 backdrop-blur-2xl border border-purple-500/20 shadow-2xl p-5 sm:p-6 space-y-3.5">
+          <div className="relative rounded-xl bg-white dark:bg-slate-900 border border-purple-500/20 shadow-xl p-5 sm:p-6 space-y-3.5">
             
             {/* Header / Greeting */}
             <div className="text-center space-y-1">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 mb-0.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                <span>256-Bit SSL Encrypted</span>
-              </div>
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                Account Sign In
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                Sign in
               </h1>
               <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                Enter your credentials to access your trading workspace.
+                Use your GBT Office username and password.
               </p>
             </div>
 
@@ -280,7 +267,7 @@ export default function Login() {
                     autoComplete="off"
                     data-lpignore="true"
                     data-form-type="other"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/80 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-xs sm:text-sm font-medium transition-all"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-xs sm:text-sm font-medium transition-all"
                   />
                 </div>
               </div>
@@ -317,7 +304,7 @@ export default function Login() {
                     data-lpignore="true"
                     data-form-type="other"
                     style={{ WebkitTextSecurity: showPassword ? 'none' : 'disc' }}
-                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/80 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-xs sm:text-sm font-medium transition-all"
+                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-xs sm:text-sm font-medium transition-all"
                   />
                   <button
                     type="button"
@@ -335,7 +322,7 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-2.5 sm:py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-purple-700 hover:via-fuchsia-700 hover:to-pink-700 shadow-md shadow-purple-500/25 hover:shadow-lg hover:shadow-purple-500/40 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-150 flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full py-2.5 sm:py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-white bg-purple-600 hover:bg-purple-700 shadow-md hover:shadow-lg hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-150 flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {isLoading ? (
                   <>
@@ -345,7 +332,7 @@ export default function Login() {
                 ) : (
                   <>
                     <LogIn className="w-4 h-4" />
-                    <span>Sign In to Terminal</span>
+                    <span>Sign in</span>
                     <ArrowRight className="w-4 h-4 ml-1" />
                   </>
                 )}

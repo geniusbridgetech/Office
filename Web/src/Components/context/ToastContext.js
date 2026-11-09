@@ -11,7 +11,7 @@ const TOAST_CONFIG = {
     icon: CheckCircle2,
     title: "Success",
     accentBorder: "border-emerald-500/30 dark:border-emerald-500/40",
-    bgClass: "bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white",
+    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
     iconBg: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
     barBg: "bg-emerald-500",
   },
@@ -19,7 +19,7 @@ const TOAST_CONFIG = {
     icon: XCircle,
     title: "Error",
     accentBorder: "border-rose-500/30 dark:border-rose-500/40",
-    bgClass: "bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white",
+    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
     iconBg: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
     barBg: "bg-rose-500",
   },
@@ -27,7 +27,7 @@ const TOAST_CONFIG = {
     icon: AlertTriangle,
     title: "Warning",
     accentBorder: "border-amber-500/30 dark:border-amber-500/40",
-    bgClass: "bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white",
+    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
     iconBg: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
     barBg: "bg-amber-500",
   },
@@ -35,7 +35,7 @@ const TOAST_CONFIG = {
     icon: Info,
     title: "Notice",
     accentBorder: "border-indigo-500/30 dark:border-indigo-500/40",
-    bgClass: "bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white",
+    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
     iconBg: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
     barBg: "bg-indigo-500",
   },
@@ -43,7 +43,7 @@ const TOAST_CONFIG = {
     icon: Loader2,
     title: "Processing",
     accentBorder: "border-purple-500/30 dark:border-purple-500/40",
-    bgClass: "bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white",
+    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
     iconBg: "bg-purple-500/15 text-purple-600 dark:text-purple-400",
     barBg: "bg-purple-500",
   }
@@ -57,7 +57,7 @@ function ToastItem({ id, message, type = "info", onDismiss, duration }) {
   return (
     <div
       role="alert"
-      className={`relative overflow-hidden rounded-2xl border shadow-xl backdrop-blur-xl transition-all duration-200 pointer-events-auto select-none min-w-[280px] max-w-sm animate-in slide-in-from-top-2 fade-in ${config.accentBorder} ${config.bgClass}`}
+      className={`relative overflow-hidden rounded-lg border shadow-xl transition-all duration-200 pointer-events-auto select-none min-w-[280px] max-w-sm animate-in slide-in-from-top-2 fade-in ${config.accentBorder} ${config.bgClass}`}
     >
       <div className="p-3 flex items-start gap-3">
         <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${config.iconBg}`}>

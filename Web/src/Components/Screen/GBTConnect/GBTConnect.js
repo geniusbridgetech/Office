@@ -403,7 +403,7 @@ export default function GBTConnect() {
     if ((!inputText.trim() && !selectedAttachment) || !activeConvId || sendingMessage) return;
 
     if (isActiveConvBroadcast && currentUserType !== 1) {
-      toast.error('Only Super Admins (Type 1) can post messages in broadcast channels');
+      toast.error('Only Admins can post in the announcements channel');
       return;
     }
 
@@ -699,7 +699,7 @@ export default function GBTConnect() {
     const el = document.getElementById(`msg-${msgId}`);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.classList.add('ring-2', 'ring-blue-500', 'rounded-2xl', 'transition-all');
+      el.classList.add('ring-2', 'ring-blue-500', 'rounded-lg', 'transition-all');
       setTimeout(() => {
         el.classList.remove('ring-2', 'ring-blue-500');
       }, 2000);
@@ -875,7 +875,7 @@ export default function GBTConnect() {
   }, [userDirectory, existingParticipantIds, currentUserId]);
 
   return (
-    <div className="flex flex-1 h-full w-full overflow-hidden rounded-none md:rounded-2xl bg-white dark:bg-slate-900 border-0 md:border border-slate-200/80 dark:border-slate-800 shadow-none md:shadow-xl transition-all">
+    <div className="flex flex-1 h-full w-full overflow-hidden rounded-none md:rounded-lg bg-white dark:bg-slate-900 border-0 md:border border-slate-200/80 dark:border-slate-800 shadow-none md:shadow-xl transition-all">
       {/* ─── LEFT SIDEBAR ─── */}
       <ChatSidebar
         conversations={filteredConversations}
@@ -946,10 +946,10 @@ export default function GBTConnect() {
 
             {/* Message Input Footer */}
             {isActiveConvBroadcast && currentUserType !== 1 ? (
-              <div className="p-4 bg-slate-50/90 dark:bg-slate-900/90 border-t border-slate-200/80 dark:border-slate-800 text-center flex items-center justify-center select-none animate-in fade-in duration-150">
-                <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 text-xs font-bold shadow-2xs">
+              <div className="p-4 bg-slate-50/90 dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 text-center flex items-center justify-center select-none animate-in fade-in duration-150">
+                <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 text-xs font-bold shadow-2xs">
                   <Lock size={15} className="text-amber-500 shrink-0" />
-                  <span>Only Super Admins can send messages in this broadcast channel</span>
+                  <span>Only Admins can post in this announcements channel</span>
                 </div>
               </div>
             ) : (

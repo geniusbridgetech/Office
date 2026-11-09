@@ -10,7 +10,7 @@ export default function ImageLightboxModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 animate-in fade-in duration-150 select-none"
     >
       <div className="relative max-w-4xl max-h-[90vh] flex flex-col items-center">
         {/* Top Control Bar */}
@@ -43,7 +43,7 @@ export default function ImageLightboxModal({
           onClick={(e) => e.stopPropagation()}
           src={imageUrl}
           alt="preview"
-          className="max-w-full max-h-[85vh] rounded-2xl object-contain shadow-2xl border border-white/10"
+          className="max-w-full max-h-[85vh] rounded-lg object-contain shadow-xl border border-white/10"
         />
       </div>
     </div>

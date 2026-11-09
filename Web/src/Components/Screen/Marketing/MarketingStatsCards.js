@@ -68,7 +68,7 @@ export default function MarketingStatsCards({ marketingEntries = [], candidates 
               <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
                 {card.title}
               </div>
-              <div className={`text-lg font-black font-mono mt-0.5 ${card.color}`}>
+              <div className={`text-lg font-semibold font-mono mt-0.5 ${card.color}`}>
                 {card.count}
               </div>
               <div className="text-[9.5px] text-slate-400 truncate max-w-[120px]">

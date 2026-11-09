@@ -49,8 +49,8 @@ export default function ConfirmationModal({
             buttonBg: 'bg-red-600 hover:bg-red-700 focus:ring-red-500 focus:ring-2 focus:ring-offset-2',
             borderColor: 'border-red-500/20',
             accentColor: 'bg-red-500',
-            gradientAccent: 'from-red-500 to-orange-500',
-            shadowColor: 'shadow-red-500/20',
+            gradientAccent: 'bg-red-500 ',
+            shadowColor: '',
         },
         warning: {
             iconBg: 'bg-amber-500/10',
@@ -58,8 +58,8 @@ export default function ConfirmationModal({
             buttonBg: 'bg-amber-600 hover:bg-amber-700 focus:ring-amber-500 focus:ring-2 focus:ring-offset-2',
             borderColor: 'border-amber-500/20',
             accentColor: 'bg-amber-500',
-            gradientAccent: 'from-amber-500 to-yellow-500',
-            shadowColor: 'shadow-amber-500/20',
+            gradientAccent: 'bg-amber-500 ',
+            shadowColor: '',
         },
         info: {
             iconBg: 'bg-blue-500/10',
@@ -67,8 +67,8 @@ export default function ConfirmationModal({
             buttonBg: 'bg-blue-600 hover:bg-blue-700 focus:ring-blue-500 focus:ring-2 focus:ring-offset-2',
             borderColor: 'border-blue-500/20',
             accentColor: 'bg-blue-500',
-            gradientAccent: 'from-blue-500 to-cyan-500',
-            shadowColor: 'shadow-blue-500/20',
+            gradientAccent: 'bg-blue-500 ',
+            shadowColor: '',
         },
         success: {
             iconBg: 'bg-green-500/10',
@@ -76,8 +76,8 @@ export default function ConfirmationModal({
             buttonBg: 'bg-green-600 hover:bg-green-700 focus:ring-green-500 focus:ring-2 focus:ring-offset-2',
             borderColor: 'border-green-500/20',
             accentColor: 'bg-green-500',
-            gradientAccent: 'from-green-500 to-emerald-500',
-            shadowColor: 'shadow-green-500/20',
+            gradientAccent: 'bg-green-500 ',
+            shadowColor: '',
         },
     };
 
@@ -95,15 +95,15 @@ export default function ConfirmationModal({
 
     return createPortal(
         <div
-            className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+            className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-4 animate-in fade-in duration-150"
             onClick={handleBackdropClick}
         >
             <div
-                className={`relative w-full max-w-md bg-[var(--card)] rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 ${currentVariant.shadowColor} ${className}`}
+                className={`relative w-full max-w-md bg-[var(--card)] rounded-lg shadow-xl overflow-hidden animate-in zoom-in-95 duration-200 ${currentVariant.shadowColor} ${className}`}
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Top accent bar - gradient */}
-                <div className={`h-1 w-full bg-gradient-to-r ${currentVariant.gradientAccent}`} />
+                <div className={`h-1 w-full ${currentVariant.gradientAccent}`} />
 
                 <div className="p-6">
                     {/* Close button (X) */}

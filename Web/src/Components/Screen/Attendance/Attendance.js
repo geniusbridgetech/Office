@@ -473,17 +473,17 @@ export default function Attendance() {
     <div className="space-y-4">
 
       {/* ─── Top Header Section ──────────────────────────────────────── */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-gradient-to-tr from-purple-600 via-pink-600 to-rose-500 text-white shadow-md shadow-purple-500/20 shrink-0">
+          <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
             <UserCheck size={24} />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
+              <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white tracking-tight">
                 In - Out Attendance & Shift Management
               </h1>
-              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
                 LIVE SHEET
               </span>
             </div>
@@ -498,7 +498,7 @@ export default function Attendance() {
           {(!isStaffUser || !isTodayPunchFullyCompleted) && (
             <button
               onClick={handleOpenAdd}
-              className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-gradient-to-r from-purple-600 via-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-bold shadow-xs shadow-purple-500/25 hover:shadow-purple-500/40 hover:scale-[1.02] active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
+              className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-xs hover:scale-[1.02] active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
             >
               <Plus size={13} strokeWidth={2.5} />
               <span>{isStaffUser && isTodayPunchStarted ? 'Next / Update Punch' : 'Mark Punch'}</span>
@@ -580,7 +580,7 @@ export default function Attendance() {
       />
 
       {/* ─── View Mode Switcher & Filter Bar ────────────────────────── */}
-      <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-3">
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* View Modes Tabs */}
@@ -652,7 +652,7 @@ export default function Attendance() {
                 >
                   <ChevronLeft size={14} />
                 </button>
-                <span className="text-xs font-black text-slate-800 dark:text-slate-200 px-2 font-mono">
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 px-2 font-mono">
                   {new Date(selectedYear, selectedMonth - 1, 1).toLocaleString('default', { month: 'long' })} {selectedYear}
                 </span>
                 <button
@@ -689,12 +689,12 @@ export default function Attendance() {
               className="w-full h-9 px-3 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer transition-all"
             >
               <option value="ALL">All Attendance Statuses</option>
-              <option value="Present">🟢 Present</option>
-              <option value="Late">🟡 Late</option>
-              <option value="Half Day">🟠 Half Day</option>
-              <option value="On Leave">🔵 On Leave</option>
-              <option value="Absent">🔴 Absent</option>
-              <option value="Holiday">🟣 Holiday</option>
+              <option value="Present">Present</option>
+              <option value="Late">Late</option>
+              <option value="Half Day">Half Day</option>
+              <option value="On Leave">On Leave</option>
+              <option value="Absent">Absent</option>
+              <option value="Holiday">Holiday</option>
             </select>
           </div>
 
@@ -748,7 +748,7 @@ export default function Attendance() {
 
       {/* ─── View 1: Daily Roster Table ─────────────────────────────── */}
       {viewMode === 'daily' && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Calendar size={15} className="text-purple-500" />
@@ -811,7 +811,7 @@ export default function Attendance() {
 
       {/* ─── View 2: Monthly Attendance Matrix Grid ─────────────────── */}
       {viewMode === 'monthly' && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden flex flex-col">
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Layers size={15} className="text-purple-500" />
@@ -948,7 +948,7 @@ export default function Attendance() {
 
       {/* ─── View 3: Detailed Logs History ──────────────────────────── */}
       {viewMode === 'history' && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <FileSpreadsheet size={15} className="text-purple-500" />

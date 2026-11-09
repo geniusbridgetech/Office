@@ -21,8 +21,8 @@ export default function TPassword({ open, isOpen, setOpen, onClose, onConfirm, t
     };
 
     return (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-[9999] p-4 select-none animate-fade-in">
-            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl transition-all">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999] p-4 select-none animate-fade-in">
+            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg w-full max-w-sm overflow-hidden shadow-xl transition-all">
                 {/* Header */}
                 <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--border)] bg-[var(--background)]/50">
                     <div className="flex items-center gap-2">

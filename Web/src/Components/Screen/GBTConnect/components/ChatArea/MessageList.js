@@ -69,7 +69,7 @@ export default function MessageList({
   if (messages.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-slate-400">
-        <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800/60 flex items-center justify-center text-slate-400 dark:text-slate-500 mb-3 shadow-inner">
+        <div className="w-14 h-14 rounded-lg bg-slate-100 dark:bg-slate-800/60 flex items-center justify-center text-slate-400 dark:text-slate-500 mb-3 shadow-inner">
           <MessageSquare className="w-7 h-7" />
         </div>
         <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">
@@ -96,7 +96,7 @@ export default function MessageList({
           <React.Fragment key={message.id || message.temp_id}>
             {showDateSeparator && (
               <div className="flex justify-center my-4 sticky top-1 z-10 pointer-events-none">
-                <span className="px-3 py-1 rounded-full bg-slate-200/80 dark:bg-slate-800/80 backdrop-blur-md text-[10px] font-semibold text-slate-600 dark:text-slate-400 shadow-xs border border-slate-300/40 dark:border-slate-700/40">
+                <span className="px-3 py-1 rounded-full bg-slate-200/80 dark:bg-slate-800/80 text-[10px] font-semibold text-slate-600 dark:text-slate-400 shadow-xs border border-slate-300/40 dark:border-slate-700/40">
                   {dateLabel}
                 </span>
               </div>
@@ -122,10 +122,10 @@ export default function MessageList({
       {/* Typing Bubble */}
       {Object.keys(typingUsers).length > 0 && (
         <div className="flex items-center gap-2 px-4 py-2">
-          <div className="px-3 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 rounded-bl-xs flex items-center gap-1.5 shadow-xs">
-            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce" />
-            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce [animation-delay:0.2s]" />
-            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-bounce [animation-delay:0.4s]" />
+          <div className="px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 rounded-bl-xs flex items-center gap-1.5 shadow-xs">
+            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full " />
+            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full [animation-delay:0.2s]" />
+            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full [animation-delay:0.4s]" />
           </div>
         </div>
       )}
@@ -138,7 +138,7 @@ export default function MessageList({
           type="button"
           onClick={onScrollToBottom}
           title="Scroll to bottom"
-          className="fixed bottom-20 right-8 p-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg transition duration-200 hover:scale-110 z-20 cursor-pointer"
+          className="fixed bottom-20 right-8 p-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg transition duration-200 z-20 cursor-pointer"
         >
           <ChevronDown className="w-4 h-4" />
         </button>

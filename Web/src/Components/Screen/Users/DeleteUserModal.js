@@ -64,8 +64,8 @@ export default function DeleteUserModal({ isOpen, onClose, user, onConfirmDelete
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-rose-200 dark:border-rose-900/40 overflow-hidden">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-4 animate-in fade-in duration-150">
+      <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-rose-200 dark:border-rose-900/40 overflow-hidden">
         
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-rose-50/50 dark:bg-rose-950/20">
@@ -94,7 +94,7 @@ export default function DeleteUserModal({ isOpen, onClose, user, onConfirmDelete
         {/* Modal Form */}
         <form onSubmit={handleConfirm} className="p-5 space-y-4">
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-500 to-red-600 text-white flex items-center justify-center font-bold text-sm uppercase shadow-sm shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-rose-500 text-white flex items-center justify-center font-bold text-sm uppercase shadow-sm shrink-0">
               {user.name ? user.name.charAt(0) : targetUsername.charAt(0) || 'U'}
             </div>
             <div className="flex-1 min-w-0">
@@ -163,7 +163,7 @@ export default function DeleteUserModal({ isOpen, onClose, user, onConfirmDelete
             <button
               type="submit"
               disabled={!isMatch || isDeleting}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-700 hover:to-red-700 shadow-md shadow-rose-500/25 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-md transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Trash2 size={14} />
               <span>{isDeleting ? 'Deleting...' : 'Confirm & Delete User'}</span>

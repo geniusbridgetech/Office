@@ -11,7 +11,7 @@ export default function PinnedMessageBanner({
   const currentPin = pinnedMessages[pinnedMessages.length - 1]; // show latest pin
 
   return (
-    <div className="mx-4 mt-2 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-500/20 dark:border-amber-500/30 flex items-center justify-between gap-2 text-xs shadow-sm backdrop-blur-sm z-10 animate-in slide-in-from-top-2 duration-150">
+    <div className="mx-4 mt-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20 dark:border-amber-500/30 flex items-center justify-between gap-2 text-xs shadow-sm z-10 animate-in slide-in-from-top-2 duration-150">
       <div
         onClick={() => onJumpToMessage(currentPin.id)}
         className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer hover:opacity-80 transition"

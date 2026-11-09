@@ -95,9 +95,9 @@ export default function QuickPunchWidget({
         title: 'STEP 1: LOG IN (PUNCH IN)',
         desc: 'Office arrival • Standard start 18:30 (Evening)',
         nextField: 'punch_in',
-        buttonLabel: `⚡ Quick Punch In (${liveHHMM})`,
+        buttonLabel: `Quick Punch In (${liveHHMM})`,
         badgeColor: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-        btnGradient: 'from-emerald-600 via-teal-600 to-emerald-600 hover:from-emerald-500 hover:to-teal-500 shadow-emerald-600/25',
+        btnGradient: 'bg-emerald-600 hover:bg-emerald-500 ',
         icon: Clock
       };
     }
@@ -107,9 +107,9 @@ export default function QuickPunchWidget({
         title: 'STEP 2: 1ST BREAK OUT (EVENING TEA)',
         desc: 'Standard Break 1: 20:30 – 20:45 (15 mins)',
         nextField: 'break1_out',
-        buttonLabel: `☕ 1st Break Out (${liveHHMM})`,
+        buttonLabel: `1st Break Out (${liveHHMM})`,
         badgeColor: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
-        btnGradient: 'from-amber-600 via-orange-600 to-amber-600 hover:from-amber-500 hover:to-orange-500 shadow-amber-600/25',
+        btnGradient: 'bg-amber-600 hover:bg-amber-500 ',
         icon: Coffee
       };
     }
@@ -119,9 +119,9 @@ export default function QuickPunchWidget({
         title: 'STEP 2: 1ST BREAK IN (BACK TO WORK)',
         desc: 'Return from Evening Tea break',
         nextField: 'break1_in',
-        buttonLabel: `☕ 1st Break In (${liveHHMM})`,
+        buttonLabel: `1st Break In (${liveHHMM})`,
         badgeColor: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30',
-        btnGradient: 'from-teal-600 via-emerald-600 to-teal-600 hover:from-teal-500 hover:to-emerald-500 shadow-teal-600/25',
+        btnGradient: 'bg-teal-600 hover:bg-teal-500 ',
         icon: ArrowRight
       };
     }
@@ -131,9 +131,9 @@ export default function QuickPunchWidget({
         title: 'STEP 3: 2ND BREAK OUT (DINNER / LUNCH)',
         desc: 'Standard Break 2: 22:30 – 23:15 (45 mins)',
         nextField: 'break2_out',
-        buttonLabel: `🍱 2nd Break Out (${liveHHMM})`,
+        buttonLabel: `2nd Break Out (${liveHHMM})`,
         badgeColor: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30',
-        btnGradient: 'from-blue-600 via-indigo-600 to-blue-600 hover:from-blue-500 hover:to-indigo-500 shadow-blue-600/25',
+        btnGradient: 'bg-blue-600 hover:bg-blue-500 ',
         icon: Utensils
       };
     }
@@ -143,9 +143,9 @@ export default function QuickPunchWidget({
         title: 'STEP 3: 2ND BREAK IN (BACK TO WORK)',
         desc: 'Return from Dinner / Lunch break',
         nextField: 'break2_in',
-        buttonLabel: `🍱 2nd Break In (${liveHHMM})`,
+        buttonLabel: `2nd Break In (${liveHHMM})`,
         badgeColor: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
-        btnGradient: 'from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:to-purple-500 shadow-indigo-600/25',
+        btnGradient: 'bg-indigo-600 hover:bg-indigo-500 ',
         icon: ArrowRight
       };
     }
@@ -155,9 +155,9 @@ export default function QuickPunchWidget({
         title: 'STEP 4: 3RD BREAK OUT (NIGHT TEA)',
         desc: 'Standard Break 3: 01:30 – 01:45 (15 mins)',
         nextField: 'break3_out',
-        buttonLabel: `🌙 3rd Break Out (${liveHHMM})`,
+        buttonLabel: `3rd Break Out (${liveHHMM})`,
         badgeColor: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30',
-        btnGradient: 'from-purple-600 via-fuchsia-600 to-purple-600 hover:from-purple-500 hover:to-fuchsia-500 shadow-purple-600/25',
+        btnGradient: 'bg-purple-600 hover:bg-purple-500 ',
         icon: Moon
       };
     }
@@ -167,9 +167,9 @@ export default function QuickPunchWidget({
         title: 'STEP 4: 3RD BREAK IN (BACK TO WORK)',
         desc: 'Return from Night Tea break',
         nextField: 'break3_in',
-        buttonLabel: `🌙 3rd Break In (${liveHHMM})`,
+        buttonLabel: `3rd Break In (${liveHHMM})`,
         badgeColor: 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-500/30',
-        btnGradient: 'from-fuchsia-600 via-pink-600 to-fuchsia-600 hover:from-fuchsia-500 hover:to-pink-500 shadow-fuchsia-600/25',
+        btnGradient: 'bg-fuchsia-600 hover:bg-fuchsia-500 ',
         icon: ArrowRight
       };
     }
@@ -179,9 +179,9 @@ export default function QuickPunchWidget({
         title: 'STEP 5: LOG OUT (PUNCH OUT)',
         desc: 'Night shift departure • Standard target 03:30',
         nextField: 'punch_out',
-        buttonLabel: `🔴 Quick Log Out (${liveHHMM})`,
+        buttonLabel: `Quick Log Out (${liveHHMM})`,
         badgeColor: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
-        btnGradient: 'from-rose-600 via-pink-600 to-rose-600 hover:from-rose-500 hover:to-pink-500 shadow-rose-600/25',
+        btnGradient: 'bg-rose-600 hover:bg-rose-500 ',
         icon: CheckCircle2
       };
     }
@@ -190,9 +190,9 @@ export default function QuickPunchWidget({
       title: 'SHIFT COMPLETED',
       desc: `Total work: ${rec.total_hours || 'Complete'} • All punches recorded for today`,
       nextField: null,
-      buttonLabel: '✅ Shift Fully Recorded',
+      buttonLabel: 'Shift Fully Recorded',
       badgeColor: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-      btnGradient: 'from-emerald-600 to-teal-600',
+      btnGradient: 'bg-emerald-600 ',
       icon: Sparkles
     };
   }, [todayRecord, liveHHMM]);
@@ -236,7 +236,7 @@ export default function QuickPunchWidget({
       const backend = await new Backend().init();
       const res = await backend.saveUserAttendance({ records: [updated] });
       if (res && res.error === 'False') {
-        toast.success(`⚡ Quick Punch stamped ${nowTime} for ${currentStep.title}!`);
+        toast.success(`Quick Punch stamped ${nowTime} for ${currentStep.title}!`);
         await fetchTodayAttendance();
         if (onPunchSuccess) onPunchSuccess(updated);
       } else {
@@ -250,14 +250,14 @@ export default function QuickPunchWidget({
   };
 
   return (
-    <div className={`p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-purple-50/90 via-indigo-50/70 to-pink-50/80 dark:from-slate-900 dark:via-purple-950/40 dark:to-slate-900 border border-purple-200/90 dark:border-purple-800/60 shadow-xs space-y-3 ${className}`}>
+    <div className={`p-3.5 sm:p-4 rounded-lg bg-purple-50/90 dark:bg-slate-900 border border-purple-200/90 dark:border-purple-800/60 shadow-xs space-y-3 ${className}`}>
       
       {/* Top Header: Clock + Date */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2">
           <Timer size={17} className="text-purple-600 dark:text-purple-400 animate-pulse shrink-0" />
           <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Live System Time:</span>
-          <span className="text-xs sm:text-sm font-mono font-black text-purple-700 dark:text-amber-300 tracking-wider bg-white dark:bg-slate-950/80 px-2.5 py-1 rounded-lg border border-purple-200 dark:border-purple-800/80 shadow-xs">
+          <span className="text-xs sm:text-sm font-mono font-semibold text-purple-700 dark:text-amber-300 tracking-wider bg-white dark:bg-slate-950 px-2.5 py-1 rounded-lg border border-purple-200 dark:border-purple-800/80 shadow-xs">
             {liveFormattedClock}
           </span>
         </div>
@@ -282,10 +282,10 @@ export default function QuickPunchWidget({
       </div>
 
       {/* Main Step Card & Quick Punch Action */}
-      <div className="bg-white/95 dark:bg-slate-950/75 p-3 sm:p-3.5 rounded-xl border border-purple-100 dark:border-slate-800/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-950 p-3 sm:p-3.5 rounded-xl border border-purple-100 dark:border-slate-800/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md border shadow-xs ${currentStep.badgeColor}`}>
+            <span className={`text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-md border shadow-xs ${currentStep.badgeColor}`}>
               {currentStep.title}
             </span>
             {todayRecord?.punch_in && (
@@ -309,12 +309,12 @@ export default function QuickPunchWidget({
             type="button"
             onClick={handleExecuteQuickPunch}
             disabled={isSaving || isLoading}
-            className={`w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r ${currentStep.btnGradient} text-white text-xs font-black shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 shrink-0`}
+            className={`w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl ${currentStep.btnGradient} text-white text-xs font-semibold shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 shrink-0`}
           >
             {isSaving ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
-              <Zap size={14} className="text-amber-300 animate-bounce" />
+              <Zap size={14} className="text-amber-300 " />
             )}
             <span>{currentStep.buttonLabel}</span>
           </button>
