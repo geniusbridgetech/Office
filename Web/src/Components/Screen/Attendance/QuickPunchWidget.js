@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Backend from '../../Backend/Backend';
+import { getCurrentUserType } from '../../Utils/roles';
 
 export default function QuickPunchWidget({
   onOpenFullModal,
@@ -248,6 +249,9 @@ export default function QuickPunchWidget({
       setIsSaving(false);
     }
   };
+
+  // Admins don't punch in/out, so the quick punch card is hidden for them
+  if (getCurrentUserType() === 1) return null;
 
   return (
     <div className={`p-3.5 sm:p-4 rounded-lg bg-purple-50/90 dark:bg-slate-900 border border-purple-200/90 dark:border-purple-800/60 shadow-xs space-y-3 ${className}`}>
