@@ -1,73 +1,68 @@
-# Putting GBT Office online
+# Updating the live server — office.geniusbridgetech.com
 
-This puts the **API** (Node/Fastify + live chat) and the **web app** (React build) on one Linux server:
+Your server (`144.31.146.244`, Nginx + HTTPS) already runs an **older** version:
 
 | Address | What runs there |
 |---|---|
-| `https://office.geniusbridgetech.com` | Web app (files from `Web/dist`, served by Nginx) |
-| `https://api.geniusbridgetech.com` | API + live chat (PM2 keeps `Api/index.js` running on port 2100; Nginx forwards to it) |
+| `https://office.geniusbridgetech.com` | Web app (React build, served by Nginx) |
+| `https://office.geniusbridgetech.com:2100` | API + live chat (Node) |
 
-Use different names if you prefer — just change them everywhere below, in `deploy/nginx-gbt-office.conf` and in `Web/.env.production`.
+We keep **the same addresses**, so desktop and mobile apps that are already installed keep working.
+After the update, Nginx handles HTTPS on port 2100 and passes requests to Node on `127.0.0.1:2101`.
 
-> **Shared hosting (cPanel) is not enough.** Live chat needs a long-running Node process and WebSockets.
-> Use a small VPS: Ubuntu 22.04/24.04, 2 GB RAM (e.g. DigitalOcean, Hostinger VPS, AWS Lightsail).
+> **Do this soon.** The old API on the server still has the security holes fixed in this version
+> (for example, password-reset codes visible to anyone).
+
+> **The server's database is the real one.** Do **not** import your Mac's database over it.
+> The new code adds its new tables and columns by itself the first time it starts.
+
+All commands below run **on the server** (`ssh user@144.31.146.244`) unless they say "Mac".
 
 ---
 
-## 1. Point the domains at the server
-
-In your domain's DNS settings add two **A records** pointing to the server's IP address:
-
-- `office` → `YOUR.SERVER.IP`
-- `api` → `YOUR.SERVER.IP`
-
-## 2. Install the software (once, on the server)
+## 1. Look at what is running now
 
 ```bash
-sudo apt update && sudo apt -y upgrade
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt -y install nodejs nginx mariadb-server certbot python3-certbot-nginx git
-sudo npm install -g pm2
-sudo mysql_secure_installation
+sudo ss -ltnp | grep -E ':(80|443|2100) '   # which program uses each port (nginx or node?)
+pm2 ls 2>/dev/null                          # is the old API run by PM2?
+ls /var/www /home/*/                        # where is the current code?
+sudo certbot certificates                   # certificate paths for office.geniusbridgetech.com
+mysql -e "SHOW DATABASES;"                  # name of the live database (gbt?)
+node -v                                     # must be v20 or newer for this version
 ```
 
-## 3. Move the database
+If `node -v` is older than v20: `curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt -y install nodejs && sudo npm i -g pm2`
 
-On your **Mac** (XAMPP MariaDB on port 3307), export the real database:
+Note the folder of the current app, the database name, and the certificate paths.
+
+## 2. Back up everything first
 
 ```bash
-/Applications/XAMPP/xamppfiles/bin/mysqldump -h 127.0.0.1 -P 3307 -u root -p --routines gbt > gbt.sql
+sudo mkdir -p /var/backups/gbt && cd /var/backups/gbt
+sudo mysqldump --routines gbt | gzip | sudo tee before-update-$(date +%F).sql.gz > /dev/null
+sudo tar czf before-update-code-$(date +%F).tgz /path/to/current/app        # folder from step 1
+sudo cp -r /etc/nginx /var/backups/gbt/nginx-before-update
 ```
 
-Copy it to the server (`scp gbt.sql user@YOUR.SERVER.IP:~`), then on the **server**:
+## 3. Upload the new code
+
+From the **Mac**, in `/Applications/GBT/Office` (or `git push` to a private GitHub repo and `git clone` on the server):
 
 ```bash
-sudo mysql -e "CREATE DATABASE gbt CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-sudo mysql -e "CREATE USER 'gbt'@'localhost' IDENTIFIED BY 'A-STRONG-PASSWORD';"
-sudo mysql -e "GRANT ALL PRIVILEGES ON gbt.* TO 'gbt'@'localhost'; FLUSH PRIVILEGES;"
-sudo mysql gbt < ~/gbt.sql
-# Remove old plain-text passwords (logins keep working)
-sudo mysql gbt < /var/www/gbt-office/Api/Database/migrations/001_remove_plaintext_passwords.sql   # after step 4
-```
-
-## 4. Put the API on the server
-
-Easiest is a **private** GitHub repository (`git push` from your Mac, `git clone` on the server).
-Without GitHub, copy the folder with `rsync` and skip `node_modules`, `dist`, `.env`:
-
-```bash
-# from the Mac, in /Applications/GBT/Office
 rsync -av --exclude node_modules --exclude dist --exclude dist-electron --exclude .env \
-  ./ user@YOUR.SERVER.IP:/var/www/gbt-office/
+  --exclude Database/constant.json --exclude Notification/Notification.json --exclude public/chat_uploads \
+  ./ user@144.31.146.244:/var/www/gbt-office/
 ```
 
-Also copy files people already sent in chat (they are not in git):
+If the old app lived somewhere else, also copy its chat files and Firebase key across on the server:
 
 ```bash
-rsync -av Api/public/chat_uploads/ user@YOUR.SERVER.IP:/var/www/gbt-office/Api/public/chat_uploads/
+cp -rn /path/to/current/app/Api/public/chat_uploads/. /var/www/gbt-office/Api/public/chat_uploads/
+cp /path/to/current/app/Api/Notification/Notification.json /var/www/gbt-office/Api/Notification/ 2>/dev/null
+cp /path/to/current/app/Api/Database/constant.json /var/www/gbt-office/Api/Database/
 ```
 
-On the **server**:
+## 4. Configure the API
 
 ```bash
 cd /var/www/gbt-office/Api
@@ -76,65 +71,70 @@ cp .env.example .env
 nano .env
 ```
 
-Fill in `.env` on the server:
-
 ```
-JWT_KEY=<run: openssl rand -hex 32>      # new value — never reuse the Mac one
-PORT=2100
+JWT_KEY=<keep the value from the old server's .env so nobody is logged out, or make a new one: openssl rand -hex 32>
+PORT=2101
 HOST=127.0.0.1
 TRUST_PROXY=true
 DB_HOST=127.0.0.1
 DB_PORT=3306
-DB_USER=gbt
-DB_PASS=A-STRONG-PASSWORD
+DB_USER=<live database user>
+DB_PASS=<live database password>
 DB_DATABASE=gbt
-SMS_AUTHKEY=...                          # same values as on the Mac
+SMS_AUTHKEY=...
 CALLMEBOT_API_KEY=...
 WHATSAPP_API_KEY=...
 SEED_DEMO_DATA=false
 ```
 
-`Database/constant.json` is still required (the `DB_*` values above override it). Copy `Database/constant.example.json` to `Database/constant.json`.
-If you use push notifications, also copy `Api/Notification/Notification.json` (Firebase key) to the server — it is not in git.
+(Old login tokens never expire and are rejected by the new version, so everyone signs in once anyway.)
 
-Start it and make it survive reboots:
-
-```bash
-pm2 start ecosystem.config.cjs
-pm2 save
-pm2 startup        # run the command it prints
-pm2 logs gbt-api   # should show "Connected to db..."
-```
-
-Changing `JWT_KEY` logs everyone out once — that is expected.
-
-## 5. Build the web app (on your Mac)
+## 5. Build the web app (Mac)
 
 ```bash
 cd /Applications/GBT/Office/Web
-cp .env.production.example .env.production     # contains VITE_API_BASE_URL=https://api.geniusbridgetech.com
+cp .env.production.example .env.production      # VITE_API_BASE_URL=https://office.geniusbridgetech.com:2100
 npm run build
-rsync -av --delete dist/ user@YOUR.SERVER.IP:/var/www/gbt-office/web/
+rsync -av --delete dist/ user@144.31.146.244:/var/www/gbt-office/web/
 ```
 
-## 6. Nginx + HTTPS (on the server)
+## 6. Switch over (about a minute of downtime)
 
 ```bash
+# stop the old API (use whichever matches step 1)
+pm2 stop all            # if it ran under PM2
+# sudo systemctl stop <service>   or   sudo kill <pid from ss>
+
+# start the new API
+cd /var/www/gbt-office/Api
+pm2 start ecosystem.config.cjs
+pm2 save && pm2 startup        # run the command pm2 startup prints
+pm2 logs gbt-api --lines 30    # should say "Connected to db..." and listen on 127.0.0.1:2101
+
+# Nginx: web app + API on :2100
 sudo cp /var/www/gbt-office/deploy/nginx-gbt-office.conf /etc/nginx/sites-available/gbt-office
-sudo ln -s /etc/nginx/sites-available/gbt-office /etc/nginx/sites-enabled/
+# edit certificate paths / root folder if step 1 showed different ones, and disable the old site file
+sudo ln -sf /etc/nginx/sites-available/gbt-office /etc/nginx/sites-enabled/gbt-office
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d office.geniusbridgetech.com -d api.geniusbridgetech.com
-sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
+
+# Remove plain-text passwords still stored in the live database (logins keep working)
+mysql gbt < /var/www/gbt-office/Api/Database/migrations/001_remove_plaintext_passwords.sql
 ```
 
-Port 2100 and the database stay closed to the internet; only Nginx (80/443) is open.
+Firewall: ports 80, 443 and 2100 open; 2101 and the database closed.
+
+```bash
+sudo ufw allow OpenSSH && sudo ufw allow 80,443,2100/tcp && sudo ufw enable
+```
 
 ## 7. Check it works
 
-- `https://api.geniusbridgetech.com/` shows `{"status":"OK","message":"API is healthy"}`
-- `https://office.geniusbridgetech.com` → sign in → Dashboard, Pipeline, Users load
-- GBTConnect: open the same chat on two devices — messages, typing and read ticks appear live
-- Send a photo in chat — it shows for the other person
+- `https://office.geniusbridgetech.com:2100/` → `{"status":"OK","message":"API is healthy"}`
+- `https://office.geniusbridgetech.com` → sign in → Dashboard, Pipeline and Users load
+- GBTConnect on two devices: messages, typing and blue read ticks appear live; a photo shows for the other person
+
+**If something is wrong**, roll back: `pm2 stop gbt-api`, start the old API again,
+restore `/var/backups/gbt/nginx-before-update` to `/etc/nginx`, and `sudo systemctl reload nginx`.
 
 ## Updating later
 
@@ -145,7 +145,7 @@ cd Api && npm ci --omit=dev && pm2 restart gbt-api
 
 # Web app (Mac)
 cd /Applications/GBT/Office/Web && npm run build
-rsync -av --delete dist/ user@YOUR.SERVER.IP:/var/www/gbt-office/web/
+rsync -av --delete dist/ user@144.31.146.244:/var/www/gbt-office/web/
 ```
 
 ## Desktop and mobile apps
@@ -153,30 +153,29 @@ rsync -av --delete dist/ user@YOUR.SERVER.IP:/var/www/gbt-office/web/
 They use the same `Web/.env.production`, so build them **after** creating it:
 
 ```bash
-npm run electron:build     # macOS / Windows / Linux installers in dist-electron/
-npm run cap:sync           # then open Android Studio / Xcode with cap:open:android / cap:open:ios
+npm run electron:build     # installers in dist-electron/
+npm run cap:sync           # then cap:open:android / cap:open:ios
 ```
 
-## Backups (do this from day one)
+## Backups (daily)
 
-Run nightly on the server (`crontab -e`):
+`sudo crontab -e`:
 
 ```
-0 2 * * * mysqldump gbt | gzip > /var/backups/gbt-$(date +\%F).sql.gz
-30 2 * * * tar czf /var/backups/chat-uploads-$(date +\%F).tgz -C /var/www/gbt-office/Api/public chat_uploads
-0 3 * * * find /var/backups -name 'gbt-*' -mtime +14 -delete
+0 2 * * * mysqldump gbt | gzip > /var/backups/gbt/gbt-$(date +\%F).sql.gz
+30 2 * * * tar czf /var/backups/gbt/chat-uploads-$(date +\%F).tgz -C /var/www/gbt-office/Api/public chat_uploads
+0 3 * * * find /var/backups/gbt -name 'gbt-*' -mtime +14 -delete
 ```
 
-Copy backups off the server regularly (e.g. to Google Drive or another machine).
+Copy backups off the server regularly.
 
 ## Testing without touching live data
-
-Run the automated tests against a copy, never the live database:
 
 ```bash
 cd Api
 npm run test:setup-db                       # copies gbt → gbt_test with test accounts
-DB_DATABASE=gbt_test PORT=2101 node index.js
-npm run test:pipeline && npm run test:chat  # in another terminal
+DB_DATABASE=gbt_test PORT=2102 node index.js
+API_URL=http://127.0.0.1:2102 npm run test:pipeline
+API_URL=http://127.0.0.1:2102 npm run test:chat
 npm run test:security
 ```
