@@ -331,7 +331,7 @@ export default function Marketing() {
         <div className="overflow-x-auto">
           {activeTab === 'CANDIDATES' ? (
             /* TAB 1: Candidates to Market Table */
-            <table className="w-full text-left text-xs">
+            <table className="mobile-cards w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-slate-400 uppercase font-semibold text-[10px]">
                   <th className="py-2.5 px-3">Candidate & Code</th>
@@ -378,7 +378,7 @@ export default function Marketing() {
             </table>
           ) : (
             /* TAB 2: Master Marketing History Table */
-            <table className="w-full text-left text-xs">
+            <table className="mobile-cards w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-slate-400 uppercase font-semibold text-[10px]">
                   <th className="py-2.5 px-3">Candidate</th>

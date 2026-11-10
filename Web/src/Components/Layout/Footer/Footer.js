@@ -5,8 +5,8 @@ import {
   Users,
   UserCheck,
   MessagesSquare,
-  User,
-  GitBranch
+  GitBranch,
+  Menu
 } from 'lucide-react';
 
 export default function Footer() {
@@ -30,16 +30,15 @@ export default function Footer() {
     };
   }, []);
 
-  // Mobile bottom bar: 5 tabs. Management gets Users, staff get Profile.
+  // Phone bottom bar: 4 main screens + Menu (opens the full menu with every page, profile and sign out)
   const isManagement = [1, 2, 3].includes(userType);
   const navTabs = [
     { label: 'Home', path: '/Home', icon: LayoutDashboard },
     { label: 'Pipeline', path: '/Pipeline', icon: GitBranch },
     { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare },
-    { label: 'Punch', path: '/Attendance', icon: UserCheck },
     isManagement
       ? { label: 'Users', path: '/Users', icon: Users }
-      : { label: 'Profile', path: '/Profile', icon: User },
+      : { label: 'Punch', path: '/Attendance', icon: UserCheck },
   ];
 
   return (
@@ -66,46 +65,41 @@ export default function Footer() {
           paddingTop: '4px',
         }}
       >
-        <div className="flex items-center justify-around px-1">
+        <div className="flex items-stretch justify-around px-1">
           {navTabs.map((tab) => {
             const Icon = tab.icon;
-            const isActive =
-              location.pathname === tab.path ||
-              (tab.path === '/Home' && location.pathname === '/');
-
+            const isActive = location.pathname === tab.path || (tab.path === '/Home' && location.pathname === '/');
             return (
               <NavLink
                 key={tab.path}
                 to={tab.path}
-                className="flex flex-col items-center justify-center flex-1 py-0.5 transition-transform active:scale-90 select-none group"
+                className="flex flex-col items-center justify-center flex-1 min-h-[52px] select-none group"
+                aria-current={isActive ? 'page' : undefined}
               >
-                {/* Icon Container with Subtle Active Glow Pill */}
-                <div
-                  className={`flex items-center justify-center w-11 h-6 rounded-full transition-all duration-150 ${
-                    isActive
-                      ? 'bg-purple-100/90 dark:bg-purple-950/80 text-purple-600 dark:text-purple-400'
-                      : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-300'
-                  }`}
-                >
-                  <Icon
-                    size={17}
-                    strokeWidth={isActive ? 2.35 : 1.85}
-                  />
-                </div>
-
-                {/* Tab Label */}
-                <span
-                  className={`text-[9.5px] tracking-tight mt-0.5 leading-none transition-colors duration-150 ${
-                    isActive
-                      ? 'text-purple-600 dark:text-purple-400 font-bold'
-                      : 'text-slate-500 dark:text-slate-400 font-medium'
-                  }`}
-                >
+                <span className={`flex items-center justify-center w-14 h-8 rounded-full transition-colors ${isActive
+                  ? 'bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-200'
+                  : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
+                  }`}>
+                  <Icon size={21} strokeWidth={isActive ? 2.25 : 1.9} />
+                </span>
+                <span className={`text-[11px] mt-0.5 leading-none ${isActive ? 'text-brand-700 dark:text-brand-300 font-semibold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>
                   {tab.label}
                 </span>
               </NavLink>
             );
           })}
+          <button
+            type="button"
+            data-menu-toggle
+            onClick={() => window.dispatchEvent(new Event('open_app_menu'))}
+            className="flex flex-col items-center justify-center flex-1 min-h-[52px] select-none group cursor-pointer"
+            aria-label="Open menu"
+          >
+            <span className="flex items-center justify-center w-14 h-8 rounded-full text-slate-500 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200">
+              <Menu size={21} strokeWidth={1.9} />
+            </span>
+            <span className="text-[11px] mt-0.5 leading-none text-slate-500 dark:text-slate-400 font-medium">Menu</span>
+          </button>
         </div>
       </nav>
     </>

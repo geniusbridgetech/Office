@@ -321,7 +321,7 @@ export default function Users({ initialRoleFilter }) {
       {/* ─── Users Table (Live Database Data) ───────────────────────── */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="mobile-cards w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-slate-400 uppercase font-semibold text-[10px]">
                 <th className="py-2.5 px-3">User & ID</th>

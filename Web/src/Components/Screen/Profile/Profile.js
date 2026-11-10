@@ -418,46 +418,33 @@ export default function Profile() {
   return (
     <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 pb-16 animate-in fade-in duration-200">
       
-      {/* ─── Top Page Header ────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
-            <User size={22} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white tracking-tight">
-                My Profile & Account Settings
-              </h1>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                {userRole.toUpperCase()}
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Manage personal details, shift configurations, theme appearance, and multi-login accounts
-            </p>
-          </div>
+      {/* ─── Page header ─── */}
+      <div className="flex items-start justify-end sm:justify-between gap-3">
+        <div className="min-w-0 hidden sm:block">
+          <h1 className="text-xl font-semibold text-slate-900 dark:text-white">My profile</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 hidden sm:block">
+            Personal details, shift timings, appearance and linked accounts
+          </p>
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={loadUserDetails}
             disabled={isLoadingProfile}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-all cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-9 w-10 sm:w-auto sm:px-3 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
             title="Refresh profile details"
+            aria-label="Refresh profile details"
           >
-            <RotateCw size={13} className={isLoadingProfile ? 'animate-spin text-purple-600' : ''} />
-            <span>Sync</span>
+            <RotateCw size={16} className={isLoadingProfile ? 'animate-spin' : ''} />
+            <span className="hidden sm:inline">Sync</span>
           </button>
-
           <button
             type="button"
             onClick={() => setIsLogoutModalOpen(true)}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/25 font-bold text-xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-md bg-white dark:bg-slate-800 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-sm font-medium hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
           >
-            <LogOut size={13} />
-            <span>Sign Out</span>
+            <LogOut size={16} />
+            <span>Sign out</span>
           </button>
         </div>
       </div>
@@ -469,25 +456,18 @@ export default function Profile() {
         <div className="lg:col-span-4 space-y-5">
           
           {/* 1. Hero Identity Card */}
-          <div className="relative overflow-hidden rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 transition-all space-y-4">
-            {/* Ambient Top Glow */}
-            <div className="absolute top-0 left-0 right-0 h-28 bg-purple-600/15 dark:bg-purple-600/25 pointer-events-none" />
-
-            <div className="relative flex flex-col items-center text-center space-y-3">
+          <div className="relative overflow-hidden rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 space-y-4">
+            <div className="relative flex flex-row sm:flex-col items-center gap-4 sm:gap-3 text-left sm:text-center">
               {/* Modern Avatar with Dynamic Glow Ring & Verified Badge */}
               <div className="relative group">
-                {/* Ambient Halo Glow */}
-                <div
-                  className={`absolute -inset-1.5 rounded-xl ${currentGrad.ring} opacity-40 blur-lg group-hover:opacity-75 transition-all duration-300 pointer-events-none`}
-                />
 
                 {/* Outer Ring Border */}
                 <div
-                  className={`relative w-28 h-28 sm:w-32 sm:h-32 aspect-square rounded-xl p-1 ${currentGrad.ring} shadow-xl ${currentGrad.glow} ring-4 ring-white dark:ring-slate-900 transition-all duration-300 transform group-hover:scale-[1.02] shrink-0`}
+                  className={`relative w-20 h-20 sm:w-28 sm:h-28 aspect-square rounded-xl p-0.5 ${currentGrad.ring} shadow-sm shrink-0`}
                 >
                   {/* Inner Avatar Box */}
                   <div
-                    className={`w-full h-full rounded-[22px] overflow-hidden relative flex items-center justify-center select-none shadow-inner ${
+                    className={`w-full h-full rounded-[10px] overflow-hidden relative flex items-center justify-center select-none shadow-inner ${
                       userAvatar
                         ? 'bg-slate-900'
                         : avatarPreset
@@ -499,20 +479,16 @@ export default function Profile() {
                       <img
                         src={userAvatar}
                         alt={formData.name || name}
-                        className="w-full h-full object-cover rounded-[22px]"
+                        className="w-full h-full object-cover rounded-[10px]"
                       />
                     ) : avatarPreset ? (
-                      <span className="text-4xl sm:text-5xl filter select-none transform transition-transform duration-200 ">
+                      <span className="text-3xl sm:text-5xl select-none">
                         {currentPresetObj?.emoji || ''}
                       </span>
                     ) : (
                       <>
-                        {/* Top Glass Sheen */}
-                        <div className="absolute inset-0 bg-white/25 pointer-events-none" />
-                        <div className="absolute top-0 inset-x-0 h-1/2 bg-white/25 pointer-events-none" />
-
                         {/* Initials Text */}
-                        <span className="relative z-10 font-semibold text-3xl sm:text-4xl text-white tracking-wider ">
+                        <span className="relative z-10 font-semibold text-2xl sm:text-4xl text-white tracking-wide">
                           {userInitials}
                         </span>
                       </>
@@ -522,7 +498,7 @@ export default function Profile() {
                     <button
                       type="button"
                       onClick={() => setIsAvatarModalOpen(true)}
-                      className="absolute inset-0 bg-slate-950/65 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-bold transition-opacity cursor-pointer z-10 gap-1 rounded-[22px]"
+                      className="absolute inset-0 bg-slate-950/65 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[11px] font-bold transition-opacity cursor-pointer z-10 gap-1 rounded-[10px]"
                       title="Customize avatar or upload photo"
                     >
                       <Camera size={20} className=" text-white" />
@@ -535,9 +511,8 @@ export default function Profile() {
                     className="absolute -bottom-1 -right-1 z-20 flex items-center justify-center pointer-events-none"
                     title="Account Verified & Online"
                   >
-                    <span className="relative flex h-7 w-7 items-center justify-center">
-                      <span className=" absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-40"></span>
-                      <span className="relative inline-flex items-center justify-center rounded-full h-7 w-7 bg-emerald-500 text-white ring-4 ring-white dark:ring-slate-900 shadow-md">
+                    <span className="relative flex h-6 w-6 items-center justify-center">
+                      <span className="relative inline-flex items-center justify-center rounded-full h-6 w-6 bg-emerald-500 text-white ring-2 ring-white dark:ring-slate-900">
                         <CheckCircle2 size={13} strokeWidth={2.8} />
                       </span>
                     </span>
@@ -547,7 +522,8 @@ export default function Profile() {
                   <button
                     type="button"
                     onClick={() => setIsAvatarModalOpen(true)}
-                    className="absolute -top-1 -right-1 z-20 p-1.5 rounded-full bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-md ring-2 ring-slate-200 hover:text-purple-600 dark:hover:text-purple-400 transition-all cursor-pointer"
+                    className="absolute -top-2 -right-2 z-20 w-8 h-8 flex items-center justify-center rounded-full bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200 dark:border-slate-700 hover:text-brand-600 cursor-pointer"
+                    aria-label="Change profile photo"
                     title="Customize Profile Avatar"
                   >
                     <Camera size={13} />
@@ -559,7 +535,7 @@ export default function Profile() {
               <button
                 type="button"
                 onClick={() => setIsAvatarModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/50 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/80 transition-all cursor-pointer shadow-2xs hover:shadow-xs group"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-brand-50 hover:bg-brand-100 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 cursor-pointer"
               >
                 <Sparkles size={11} className="text-purple-500 transition-transform" />
                 <span>Customize Avatar</span>
@@ -567,11 +543,12 @@ export default function Profile() {
               </button>
 
               {/* User Name & Role */}
-              <div className="space-y-1 pt-1">
-                <h2 className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
+              <div className="min-w-0 flex-1 sm:flex-none space-y-1.5 sm:pt-1">
+                <h2 className="text-lg sm:text-2xl font-semibold text-slate-900 dark:text-white tracking-tight truncate">
                   {formData.name || name}
                 </h2>
-                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                <p className="sm:hidden text-sm text-slate-500 dark:text-slate-400 font-mono truncate">@{username}</p>
+                <div className="flex items-center justify-start sm:justify-center gap-1.5 flex-wrap">
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/60">
                     <Shield size={12} className="shrink-0" />
                     {userRole}
@@ -583,7 +560,7 @@ export default function Profile() {
               </div>
 
               {/* Username with 1-click copy */}
-              <div className="flex items-center justify-center gap-1.5 bg-slate-100/80 dark:bg-slate-800/80 px-3 py-1 rounded-xl">
+              <div className="hidden sm:flex items-center justify-center gap-1.5 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-md">
                 <span className="text-xs font-mono font-bold text-slate-600 dark:text-slate-300">
                   @{username}
                 </span>

@@ -29,7 +29,7 @@ import {
   GitBranch,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { getCurrentUserType, getCurrentUserTeam, isManagementType, manageableTypes, roleLabel, teamLabel } from '../../Utils/roles';
+import { getCurrentUser, getCurrentUserType, getCurrentUserTeam, isManagementType, manageableTypes, roleLabel, teamLabel } from '../../Utils/roles';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { playLogout } from '../../Sound/SoundManager';
@@ -82,7 +82,7 @@ export default function Navbar() {
 
   // User credentials from localStorage
   const username = localStorage.getItem('username') || localStorage.getItem('savedUsername') || 'Admin';
-  const name = localStorage.getItem('name') || username;
+  const name = localStorage.getItem('name') || getCurrentUser().name || username;
   const server = localStorage.getItem('server') || 'GeniusBridgeTech';
   const currentUserType = getCurrentUserType();
   const currentTeam = getCurrentUserTeam();
@@ -128,13 +128,29 @@ export default function Navbar() {
       if (!e.target.closest('#more-dropdown-container')) {
         setIsMoreMenuOpen(false);
       }
-      if (!e.target.closest('#mobile-menu-container') && !e.target.closest('#mobile-menu-toggle')) {
+      if (!e.target.closest('#mobile-menu-container') && !e.target.closest('#mobile-menu-toggle') && !e.target.closest('[data-menu-toggle]')) {
         setIsMobileMenuOpen(false);
       }
     };
     document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
+    // The bottom bar's "Menu" tab (Footer) opens the drawer
+    const openMenu = () => setIsMobileMenuOpen(true);
+    window.addEventListener('open_app_menu', openMenu);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+      window.removeEventListener('open_app_menu', openMenu);
+    };
   }, []);
+
+  // Esc closes the drawer; lock page scroll while it is open
+  useEffect(() => {
+    if (!isMobileMenuOpen) return undefined;
+    const esc = (e) => e.key === 'Escape' && setIsMobileMenuOpen(false);
+    document.addEventListener('keydown', esc);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', esc); document.body.style.overflow = prev; };
+  }, [isMobileMenuOpen]);
 
   // Handle user logout
   const handleConfirmLogout = () => {
@@ -168,10 +184,19 @@ export default function Navbar() {
   };
 
   const isSecondaryActive = secondaryNavItems.some(item => location.pathname === item.path);
+  const isChatRoute = ['/gbtconnect', '/chat', '/connect'].some((p) => location.pathname.toLowerCase().startsWith(p));
+  const currentPageLabel = ({ '/': 'Dashboard', '/GBTConnect': 'Chat', '/Profile': 'My profile' })[location.pathname]
+    || allNavItems.find((i) => i.path === location.pathname)?.label || 'GBT Office';
+
+  const renderAvatar = (cls) => (navAvatar
+    ? <img src={navAvatar} alt="" className={`${cls} rounded-full object-cover shrink-0`} />
+    : navPreset && PRESET_EMOJIS[navPreset]
+      ? <span className={`${cls} rounded-full bg-brand-600 flex items-center justify-center shrink-0 select-none`}>{PRESET_EMOJIS[navPreset]}</span>
+      : <span className={`${cls} rounded-full bg-brand-600 text-white flex items-center justify-center font-semibold shrink-0 select-none`}>{getNavInitials(name || username)}</span>);
 
   return (
     <>
-      <header className="sticky top-0 z-50 w-full bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800/80 shadow-xs transition-colors duration-200 hidden md:block">
+      <header className="sticky top-0 z-50 w-full bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800/80 shadow-xs transition-colors duration-200 hidden xl:block">
         <div className="w-full px-2.5 sm:px-4 h-12 flex items-center justify-between gap-2">
 
           {/* ─── Left: Brand Logo ─────────────────── */}
@@ -336,12 +361,21 @@ export default function Navbar() {
                       <span>Dashboard</span>
                     </NavLink>
                     <NavLink
-                      to="/Logs"
+                      to="/Profile"
                       className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     >
-                      <FileCode2 size={13} className="text-blue-500" />
-                      <span>System Logs</span>
+                      <User size={13} className="text-slate-500" />
+                      <span>My profile</span>
                     </NavLink>
+                    {currentUserType === 1 && (
+                      <NavLink
+                        to="/Logs"
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <FileCode2 size={13} className="text-slate-500" />
+                        <span>System Logs</span>
+                      </NavLink>
+                    )}
                     {/* <NavLink
                       to="/Settings"
                       className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -381,6 +415,102 @@ export default function Navbar() {
           </div>
         </div>
       </header>
+
+      {/* ─── Phones & tablets: compact app bar (hidden on the phone chat screen, which has its own header) ─── */}
+      <header className={`sticky top-0 z-40 w-full bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 xl:hidden ${isChatRoute ? 'hidden md:block' : ''}`}>
+        <div className="h-14 px-3 sm:px-4 flex items-center gap-3">
+          <NavLink to="/Home" className="flex items-center gap-2 shrink-0" aria-label="GBT Office home">
+            <img src="/logo.png" alt="" className="w-8 h-8 object-contain rounded-lg" />
+          </NavLink>
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-semibold text-slate-900 dark:text-white truncate leading-tight">{currentPageLabel}</p>
+            <p className="text-xs text-slate-500 truncate leading-tight">GBT Office</p>
+          </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="hidden sm:flex w-10 h-10 items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            aria-label={themeName === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+          >
+            {themeName === 'light' ? <Moon size={19} /> : <Sun size={19} className="text-amber-400" />}
+          </button>
+          <button
+            id="mobile-menu-toggle"
+            type="button"
+            onClick={() => setIsMobileMenuOpen((v) => !v)}
+            className="flex items-center gap-2 pl-1 pr-2.5 h-10 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            aria-label="Open menu"
+            aria-expanded={isMobileMenuOpen}
+          >
+            {renderAvatar('w-8 h-8 text-xs')}
+            <Menu size={18} className="text-slate-600 dark:text-slate-300" />
+          </button>
+        </div>
+      </header>
+
+      {/* ─── Slide-in menu (phones & tablets) ─── */}
+      {isMobileMenuOpen && (
+        <div className="fixed inset-0 z-[60] xl:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setIsMobileMenuOpen(false)} />
+          <div
+            id="mobile-menu-container"
+            className="absolute right-0 top-0 h-full w-[86%] max-w-sm bg-white dark:bg-slate-900 shadow-xl flex flex-col"
+            style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+          >
+            {/* Who is signed in */}
+            <div className="flex items-start gap-3 px-5 pt-5 pb-4 border-b border-slate-200 dark:border-slate-800">
+              {renderAvatar('w-12 h-12 text-base')}
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-slate-900 dark:text-white truncate">{name}</p>
+                <p className="text-sm text-slate-500 truncate">@{username}</p>
+                <span className="inline-block mt-1.5 text-xs font-medium px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300">{userRole}</span>
+              </div>
+              <button type="button" onClick={() => setIsMobileMenuOpen(false)} className="w-10 h-10 -mr-2 flex items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="Close menu">
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Pages */}
+            <nav className="flex-1 overflow-y-auto py-2" aria-label="Pages">
+              {[...primaryNavItems.filter((i) => i.path !== '/Profile'), ...secondaryNavItems].map((item) => {
+                const Icon = item.icon;
+                const active = location.pathname === item.path || (item.path === '/Home' && location.pathname === '/');
+                return (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    className={`flex items-center gap-3.5 mx-2 px-3 h-12 rounded-lg text-[15px] transition-colors ${active
+                      ? 'bg-brand-50 text-brand-700 dark:bg-brand-950/70 dark:text-brand-200 font-semibold'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                  >
+                    <Icon size={20} className={active ? 'text-brand-600 dark:text-brand-300' : 'text-slate-400'} />
+                    <span>{item.label === 'GBTConnect' ? 'Chat' : item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </nav>
+
+            {/* Account */}
+            <div className="border-t border-slate-200 dark:border-slate-800 p-2 space-y-1">
+              <NavLink to="/Profile" className="flex items-center gap-3.5 px-3 h-12 rounded-lg text-[15px] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                <User size={20} className="text-slate-400" /> My profile
+              </NavLink>
+              <button type="button" onClick={toggleTheme} className="w-full flex items-center gap-3.5 px-3 h-12 rounded-lg text-[15px] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                {themeName === 'light' ? <Moon size={20} className="text-slate-400" /> : <Sun size={20} className="text-amber-400" />}
+                {themeName === 'light' ? 'Dark mode' : 'Light mode'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setIsMobileMenuOpen(false); setIsLogoutModalOpen(true); }}
+                className="w-full flex items-center gap-3.5 px-3 h-12 rounded-lg text-[15px] font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+              >
+                <LogOut size={20} /> Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Logout Confirmation Modal */}
       <ConfirmationModal

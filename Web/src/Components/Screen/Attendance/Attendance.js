@@ -762,7 +762,7 @@ export default function Attendance() {
           </div>
 
           <div className="overflow-x-auto custom-scrollbar">
-            <table className="w-full text-left border-collapse">
+            <table className="mobile-cards w-full text-left border-collapse">
               <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200/70 dark:border-slate-800/70 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
                 <tr>
                   <th className="py-2.5 px-3.5 sm:px-4">Employee</th>
@@ -828,7 +828,7 @@ export default function Attendance() {
           </div>
 
           <div className="overflow-x-auto custom-scrollbar max-h-[600px]">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="mobile-cards w-full text-left border-collapse text-xs">
               <thead className="bg-slate-100 dark:bg-slate-800/80 sticky top-0 border-b border-slate-200 dark:border-slate-700 z-10 text-[10px]">
                 <tr>
                   <th className="p-2.5 font-bold text-slate-600 dark:text-slate-300 min-w-[160px] sticky left-0 bg-slate-100 dark:bg-slate-800 shadow-xs">
@@ -959,7 +959,7 @@ export default function Attendance() {
           </div>
 
           <div className="overflow-x-auto custom-scrollbar">
-            <table className="w-full text-left border-collapse">
+            <table className="mobile-cards w-full text-left border-collapse">
               <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200/70 dark:border-slate-800/70 text-[10.5px] font-bold text-slate-500 uppercase tracking-wider">
                 <tr>
                   <th className="py-2.5 px-3.5 sm:px-4">Employee</th>

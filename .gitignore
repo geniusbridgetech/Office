@@ -16,8 +16,9 @@ Api/Database/constant.json
 Api/public/chat_uploads/
 Api/public/uploads/
 
-# Logs
-logs/
+# Log files (only these folders — not source folders named Logs)
+/logs/
+Api/logs/
 *.log
 npm-debug.log*
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { useLocation } from 'react-router-dom';
 import Navbar from './Navbar/Navbar';
 import Footer from './Footer/Footer';
+import MobileTableLabels from '../Utils/MobileTableLabels';
 
 export default function AuthLayout({ children }) {
   const location = useLocation();
@@ -20,6 +21,8 @@ export default function AuthLayout({ children }) {
           {children}
         </div>
       </main>
+
+      <MobileTableLabels />
 
       {/* Fixed Bottom Footer */}
       <Footer />

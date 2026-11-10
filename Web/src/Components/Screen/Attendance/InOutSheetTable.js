@@ -226,7 +226,7 @@ export default function InOutSheetTable({
               ──────────────────────────────────────────────────────────────────────── */}
           {tableLayout === 'compact' && (
             <div className="w-full overflow-hidden">
-              <table className="w-full table-fixed text-left border-collapse text-[10.5px] select-text">
+              <table className="mobile-cards w-full table-fixed text-left border-collapse text-[10.5px] select-text">
                 <thead className="bg-slate-100/90 dark:bg-slate-800 text-[10px] uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
                   <tr>
                     <th className="py-3 px-1.5 text-center w-[70px] border-r border-slate-200 dark:border-slate-700">
@@ -423,7 +423,7 @@ export default function InOutSheetTable({
               ──────────────────────────────────────────────────────────────────────── */}
           {tableLayout === 'spreadsheet' && (
             <div className="overflow-x-auto custom-scrollbar">
-              <table className="w-full text-left border-collapse text-xs select-text">
+              <table className="mobile-cards w-full text-left border-collapse text-xs select-text">
                 <thead className="bg-slate-100/90 dark:bg-slate-800 text-[10.5px] font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
                   <tr>
                     <th className="py-2.5 px-3 min-w-[90px] border-r border-slate-200 dark:border-slate-700 bg-slate-200/60 dark:bg-slate-800 font-semibold">
