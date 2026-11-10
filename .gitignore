@@ -9,6 +9,7 @@ dist-electron/
 .env
 .env.*
 !.env.example
+!.env.production.example
 Api/Database/constant.json
 
 # User uploads (private employee/chat files)
@@ -28,3 +29,4 @@ Api/Notification/Notification.json
 
 # Local test credentials
 Api/tests/.test-accounts.json
+Api/logs/

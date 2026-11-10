@@ -1,8 +1,11 @@
+require('dotenv').config();
 const fastify = require("fastify")({
     logger: true,
     bodyLimit: 30 * 1024 * 1024, // 30MB limit
+    // Behind Nginx set TRUST_PROXY=true so request.ip is the visitor's real IP (rate limits, login logs).
+    // Leave it off when the API is reached directly, otherwise clients could fake their IP.
+    trustProxy: process.env.TRUST_PROXY === "true",
 });
-require('dotenv').config();
 const cors = require("@fastify/cors");
 const path = require("path");
 const { Server } = require("socket.io");
@@ -285,7 +288,8 @@ io.on("connection", (socket) => {
 // Export io globally so other routes / controllers can emit socket events
 global.io = io;
 
-fastify.listen({ port: Number(process.env.PORT) || 2100, host: "0.0.0.0" }, (err, address) => {
+// HOST=127.0.0.1 on a server behind Nginx keeps the API off the public internet
+fastify.listen({ port: Number(process.env.PORT) || 2100, host: process.env.HOST || "0.0.0.0" }, (err, address) => {
     if (err) {
         console.error(err);
         process.exit(1);
