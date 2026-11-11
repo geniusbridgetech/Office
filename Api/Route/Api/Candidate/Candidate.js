@@ -1,6 +1,10 @@
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
-const { hasTeamAccess } = require("../../../Utils/Security");
+const { isManagement } = require("../../../Utils/Security");
+
+const HIRING_STATUSES = ["NEW", "SHORTLISTED", "INTERVIEW", "OFFERED", "HIRED", "REJECTED"];
+const EDITABLE_FIELDS = ["name", "role", "dept", "email", "phone", "experience", "skills", "education", "rating", "appliedDate", "resumeUrl", "notes"];
+const denied = (reply, message) => reply.code(403).send({ error: "True", message });
 
 /**
  * Ensure `candidate_resumes` table exists in database and is seeded if empty
@@ -235,11 +239,8 @@ exports.GetCandidates = async (req, reply) => {
  */
 exports.CreateCandidate = async (req, reply) => {
     try {
-        if (!hasTeamAccess(req.userdata, "RESUME", { allowUnassigned: true })) {
-            return reply.code(403).send({
-                error: "True",
-                message: "Permission Denied: Only Admin, HR, Managers and the Resume team can add candidate resumes."
-            });
+        if (!isManagement(req.userdata?.type)) {
+            return denied(reply, "Only Admin, HR and Managers can add candidates.");
         }
 
         await ensureCandidateTable();
@@ -340,6 +341,19 @@ exports.EditCandidate = async (req, reply) => {
             });
         }
 
+        if (status !== undefined && !HIRING_STATUSES.includes(String(status).toUpperCase())) {
+            return reply.send({ error: "True", message: "Choose a valid hiring status." });
+        }
+        // Staff can view resumes and change only the hiring status
+        if (!isManagement(req.userdata?.type)) {
+            if (EDITABLE_FIELDS.some((f) => payload[f] !== undefined)) {
+                return denied(reply, "You can only change the hiring status. Ask a Manager or HR to edit candidate details.");
+            }
+            if (status === undefined) {
+                return reply.send({ error: "True", message: "Choose a hiring status." });
+            }
+        }
+
         // Fetch existing candidate
         const [existing] = await excuteQuery(`SELECT * FROM candidate_resumes WHERE id = ?`, [id]);
         if (!existing) {
@@ -416,6 +430,10 @@ exports.DeleteCandidate = async (req, reply) => {
                 error: "True",
                 message: "Candidate ID is required for deletion."
             });
+        }
+
+        if (!isManagement(req.userdata?.type)) {
+            return denied(reply, "Only Admin, HR and Managers can delete candidates.");
         }
 
         await excuteQuery(`DELETE FROM candidate_resumes WHERE id = ?`, [id]);

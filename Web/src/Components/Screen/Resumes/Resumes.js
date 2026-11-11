@@ -5,6 +5,7 @@ import Backend from '../../Backend/Backend';
 import ResumeStatsCards from './ResumeStatsCards';
 import AddCandidateModal from './AddCandidateModal';
 import EditCandidateModal from './EditCandidateModal';
+import { STATUS_LABELS } from './CandidateRow';
 import CandidateRow from './CandidateRow';
 
 export default function Resumes() {
@@ -42,97 +43,9 @@ export default function Resumes() {
       console.warn("Could not fetch candidates from backend, using fallback:", err);
     }
 
-    // Default Fallback Dataset if offline
-    setCandidatesList((prev) => {
-      if (prev && prev.length > 0) return prev;
-      return [
-        {
-          id: 1,
-          candCode: 'CAN-3011',
-          name: 'Aditya Sharma',
-          role: 'Full Stack React & Node Engineer',
-          dept: 'Engineering & Tech',
-          email: 'aditya.sharma.dev@gmail.com',
-          phone: '+91 98450 11223',
-          experience: '4.5 Years',
-          skills: 'React, Node.js, Fastify, MySQL, AWS',
-          education: 'B.Tech CSE (NIT)',
-          status: 'INTERVIEW',
-          rating: 5,
-          appliedDate: '2026-09-02',
-          resumeUrl: '',
-          notes: 'Strong backend & database fundamentals.'
-        },
-        {
-          id: 2,
-          candCode: 'CAN-3012',
-          name: 'Ananya Verma',
-          role: 'UI/UX & Product Designer',
-          dept: 'Design & UI/UX',
-          email: 'ananya.v.design@outlook.com',
-          phone: '+91 97123 99881',
-          experience: '3 Years',
-          skills: 'Figma, Design Systems, Tailwind, Prototyping',
-          education: 'B.Des (NID)',
-          status: 'SHORTLISTED',
-          rating: 4,
-          appliedDate: '2026-09-03',
-          resumeUrl: '',
-          notes: 'Exceptional visual design portfolio.'
-        },
-        {
-          id: 3,
-          candCode: 'CAN-3013',
-          name: 'Rohit Deshmukh',
-          role: 'Performance Marketing Lead',
-          dept: 'Marketing',
-          email: 'rohit.deshmukh@gmail.com',
-          phone: '+91 94280 55443',
-          experience: '5 Years',
-          skills: 'Meta Ads, Google Ads, SEO, Analytics',
-          education: 'MBA Marketing',
-          status: 'HIRED',
-          rating: 5,
-          appliedDate: '2026-08-25',
-          resumeUrl: '',
-          notes: 'Joined office this month.'
-        },
-        {
-          id: 4,
-          candCode: 'CAN-3014',
-          name: 'Pooja Nair',
-          role: 'HR & Talent Acquisition Specialist',
-          dept: 'Human Resources',
-          email: 'pooja.nair.hr@gmail.com',
-          phone: '+91 88490 12345',
-          experience: '2.5 Years',
-          skills: 'Tech Hiring, Payroll, Talent Sourcing',
-          education: 'MBA HR',
-          status: 'OFFERED',
-          rating: 4,
-          appliedDate: '2026-08-28',
-          resumeUrl: '',
-          notes: 'Offer letter extended, joining next week.'
-        },
-        {
-          id: 5,
-          candCode: 'CAN-3015',
-          name: 'Manish Joshi',
-          role: 'Enterprise Sales Executive',
-          dept: 'Sales & Growth',
-          email: 'manish.joshi.sales@gmail.com',
-          phone: '+91 98250 77665',
-          experience: '3 Years',
-          skills: 'B2B Sales, CRM, Cold Outreach, Lead Conversion',
-          education: 'B.Com / MBA',
-          status: 'NEW',
-          rating: 4,
-          appliedDate: '2026-09-05',
-          resumeUrl: '',
-          notes: 'New application received via website.'
-        }
-      ];
-    });
+    // Never show made-up candidates — tell the user loading failed
+    toast.error('Could not load candidates. Please refresh or check your connection.');
+    setCandidatesList([]);
     setIsLoading(false);
   }, []);
 
@@ -206,25 +119,18 @@ export default function Resumes() {
     toast.success('Candidate profile removed from pipeline');
   };
 
-  // Quick Cycle Status Handler
-  const handleCycleStatus = async (id) => {
-    const sequence = ['NEW', 'SHORTLISTED', 'INTERVIEW', 'OFFERED', 'HIRED', 'REJECTED'];
+  // Hiring status change (staff may change only this); reverts if the server refuses
+  const handleSetStatus = async (id, nextStatus) => {
     const targetCand = candidatesList.find(c => c.id === id);
-    if (!targetCand) return;
-
-    const currentIndex = sequence.indexOf(targetCand.status);
-    const nextStatus = sequence[(currentIndex + 1) % sequence.length];
-
-    const updated = { ...targetCand, status: nextStatus };
-    setCandidatesList(prev => prev.map(c => (c.id === id ? updated : c)));
-    toast.info(`Candidate ${targetCand.name} status changed to ${nextStatus}`);
-
-    if (backend && typeof backend.editCandidate === 'function') {
-      try {
-        await backend.editCandidate({ id, status: nextStatus });
-      } catch (err) {
-        console.warn("Failed to sync status update to backend:", err);
-      }
+    if (!targetCand || targetCand.status === nextStatus) return;
+    setCandidatesList(prev => prev.map(c => (c.id === id ? { ...c, status: nextStatus } : c)));
+    const b = backendRef.current;
+    const res = b ? await b.editCandidate({ id, status: nextStatus }).catch(() => null) : null;
+    if (res && res.error === 'False') {
+      toast.success(`${targetCand.name}: hiring status set to ${STATUS_LABELS[nextStatus] || nextStatus}`);
+    } else {
+      setCandidatesList(prev => prev.map(c => (c.id === id ? { ...c, status: targetCand.status } : c)));
+      toast.error(res?.message || 'Could not update the hiring status');
     }
   };
 
@@ -368,12 +274,14 @@ export default function Resumes() {
                     <div className="flex flex-col items-center justify-center gap-1.5">
                       <FileText size={24} className="text-slate-300 dark:text-slate-600" />
                       <p>No candidates found matching your filter criteria.</p>
-                      <button
-                        onClick={() => setIsAddModalOpen(true)}
-                        className="text-xs text-purple-600 dark:text-purple-400 font-bold hover:underline cursor-pointer mt-1"
-                      >
-                        + Add a candidate profile
-                      </button>
+                      {canAddCandidate && (
+                        <button
+                          onClick={() => setIsAddModalOpen(true)}
+                          className="text-xs text-purple-600 dark:text-purple-400 font-bold hover:underline cursor-pointer mt-1"
+                        >
+                          + Add a candidate profile
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -382,7 +290,8 @@ export default function Resumes() {
                   <CandidateRow
                     key={candidate.id}
                     candidate={candidate}
-                    onCycleStatus={handleCycleStatus}
+                    canManage={canAddCandidate}
+                    onSetStatus={handleSetStatus}
                     onViewResume={handleViewResume}
                     onEditCandidate={(cand) => setEditingCandidate(cand)}
                   />

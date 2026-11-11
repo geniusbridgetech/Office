@@ -1,57 +1,28 @@
 import React from 'react';
-import { Mail, Phone, FileText, CheckCircle2, Clock, XCircle, Star, Edit3, Trash2 } from 'lucide-react';
-import { useToast } from '../../context/ToastContext';
+import { Mail, Phone, FileText, Edit3, Star } from 'lucide-react';
 
-export default function CandidateRow({ candidate, onCycleStatus, onViewResume, onEditCandidate }) {
-  const toast = useToast();
+export const STATUS_LABELS = {
+  NEW: 'New',
+  SHORTLISTED: 'Shortlisted',
+  INTERVIEW: 'In interview',
+  OFFERED: 'Offer extended',
+  HIRED: 'Hired',
+  REJECTED: 'Rejected',
+};
+const STATUS_TONE = {
+  NEW: 'bg-slate-50 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600',
+  SHORTLISTED: 'bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800',
+  INTERVIEW: 'bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-950/60 dark:text-brand-300 dark:border-brand-800',
+  OFFERED: 'bg-teal-50 text-teal-700 border-teal-300 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800',
+  HIRED: 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
+  REJECTED: 'bg-red-50 text-red-700 border-red-300 dark:bg-red-950/50 dark:text-red-300 dark:border-red-800',
+};
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'HIRED':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-            <CheckCircle2 size={10} />
-            <span>Hired</span>
-          </span>
-        );
-      case 'OFFERED':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/30">
-            <CheckCircle2 size={10} />
-            <span>Offer Extended</span>
-          </span>
-        );
-      case 'INTERVIEW':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/30">
-            <Clock size={10} />
-            <span>In Interview</span>
-          </span>
-        );
-      case 'SHORTLISTED':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30">
-            <Clock size={10} />
-            <span>Shortlisted</span>
-          </span>
-        );
-      case 'REJECTED':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
-            <XCircle size={10} />
-            <span>Rejected</span>
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-            <Clock size={10} />
-            <span>New Applied</span>
-          </span>
-        );
-    }
-  };
-
+/**
+ * Candidate row. Everyone can view the resume and change the hiring status;
+ * only Admin / HR / Managers (canManage) can edit the candidate's details.
+ */
+export default function CandidateRow({ candidate, onSetStatus, onViewResume, onEditCandidate, canManage = false }) {
   return (
     <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
       {/* Candidate Name & Code */}
@@ -98,53 +69,68 @@ export default function CandidateRow({ candidate, onCycleStatus, onViewResume, o
         <div className="text-[10px] text-slate-400 truncate max-w-[140px]">{candidate.email || '—'}</div>
       </td>
 
-      {/* Status & Quick Cycle */}
+      {/* Hiring status */}
       <td className="py-2.5 px-3">
-        <button
-          onClick={() => onCycleStatus(candidate.id)}
-          className="cursor-pointer transition-transform"
-          title="Click to cycle candidate status"
+        <select
+          value={candidate.status || 'NEW'}
+          onChange={(e) => onSetStatus(candidate.id, e.target.value)}
+          aria-label={`Hiring status for ${candidate.name}`}
+          className={`text-xs font-medium pl-2.5 pr-7 py-1.5 rounded-md border cursor-pointer outline-none focus:ring-2 focus:ring-brand-500 ${STATUS_TONE[candidate.status] || STATUS_TONE.NEW}`}
         >
-          {getStatusBadge(candidate.status)}
-        </button>
+          {Object.entries(STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
       </td>
 
-      {/* Action Buttons: Edit, Call, Mail, Resume */}
+      {/* Actions: resume, call, email, edit (managers only) */}
       <td className="py-2.5 px-3">
-        <div className="flex items-center gap-1.5">
-          {/* Edit Candidate Button */}
-          <button
-            onClick={() => onEditCandidate(candidate)}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 text-[11px] font-bold border border-purple-200 dark:border-purple-800/60 transition cursor-pointer"
-            title="Edit Candidate Details"
-          >
-            <Edit3 size={12} />
-            <span>Edit</span>
-          </button>
-
-          <button
-            onClick={() => toast.info(`Calling candidate ${candidate.name} (${candidate.phone})`)}
-            className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-500 hover:text-white transition-colors cursor-pointer"
-            title="Call Candidate"
-          >
-            <Phone size={11} />
-          </button>
-
-          <button
-            onClick={() => toast.info(`Email sent to ${candidate.email}`)}
-            className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-blue-500 hover:text-white transition-colors cursor-pointer"
-            title="Email Candidate"
-          >
-            <Mail size={11} />
-          </button>
-
-          {candidate.resumeUrl && (
+        <div className="flex items-center gap-1.5 justify-end md:justify-start flex-wrap">
+          {candidate.resumeUrl ? (
             <button
+              type="button"
               onClick={() => onViewResume(candidate)}
-              className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 hover:bg-purple-600 hover:text-white transition-colors cursor-pointer"
-              title="View Resume / CV"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium cursor-pointer"
+              title="View resume"
             >
-              <FileText size={11} />
+              <FileText size={14} />
+              <span>Resume</span>
+            </button>
+          ) : (
+            <span className="text-xs text-slate-400 px-1">No resume</span>
+          )}
+
+          {candidate.phone && (
+            <a
+              href={`tel:${String(candidate.phone).replace(/[^0-9+]/g, '')}`}
+              className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              title={`Call ${candidate.phone}`}
+              aria-label={`Call ${candidate.name}`}
+            >
+              <Phone size={14} />
+            </a>
+          )}
+
+          {candidate.email && (
+            <a
+              href={`mailto:${candidate.email}`}
+              className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              title={`Email ${candidate.email}`}
+              aria-label={`Email ${candidate.name}`}
+            >
+              <Mail size={14} />
+            </a>
+          )}
+
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => onEditCandidate(candidate)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer"
+              title="Edit candidate details"
+            >
+              <Edit3 size={13} />
+              <span>Edit</span>
             </button>
           )}
         </div>

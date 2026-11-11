@@ -1,9 +1,9 @@
-const { requireTeam } = require("../../../Utils/Security");
+const { requireRole } = require("../../../Utils/Security");
 const CandidateController = require("./Candidate");
 
 function candidateRoutes(fastify, options, done) {
-    // Candidates / resumes: Admin, HR, Managers and the Resume department
-    fastify.addHook("preHandler", requireTeam("RESUME", { allowUnassigned: true }));
+    // Resumes: everyone can view; staff (type 4) may only change the hiring status (checked in the handlers)
+    fastify.addHook("preHandler", requireRole(1, 2, 3, 4));
 
     fastify.post("/getCandidates", CandidateController.GetCandidates);
     fastify.post("/createCandidate", CandidateController.CreateCandidate);

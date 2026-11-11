@@ -154,6 +154,32 @@ const login = async (username) => {
         check("Same lead cannot be added twice", r.body.error === "True");
     }
 
+    // --- Resumes: staff view + hiring status only; Marketing open to all staff
+    r = await post("/getCandidates", {}, S);
+    check("Staff (Sales dept) can view resumes", r.body.error === "False" && Array.isArray(r.body.data), JSON.stringify(r.body).slice(0, 120));
+    let cand = (r.body.data || [])[0];
+    if (!cand) {
+        r = await post("/createCandidate", { name: "E2E Resume Cand", role: "QA", email: "qa@test.local" }, M);
+        r = await post("/getCandidates", {}, S);
+        cand = (r.body.data || [])[0];
+    }
+    r = await post("/editCandidate", { id: cand.id, status: "INTERVIEW" }, S);
+    check("Staff can change hiring status", r.body.error === "False", JSON.stringify(r.body));
+    r = await post("/editCandidate", { id: cand.id, status: "MAYBE" }, S);
+    check("Invalid hiring status rejected", r.body.error === "True");
+    r = await post("/editCandidate", { id: cand.id, name: "Hacked name" }, S);
+    check("Staff cannot edit candidate details", r.status === 403, JSON.stringify(r.body));
+    r = await post("/editCandidate", { id: cand.id, status: "HIRED", notes: "x" }, S);
+    check("Staff cannot sneak other fields in with a status change", r.status === 403);
+    r = await post("/createCandidate", { name: "Nope" }, S);
+    check("Staff cannot add candidates", r.status === 403);
+    r = await post("/deleteCandidate", { id: cand.id }, S);
+    check("Staff cannot delete candidates", r.status === 403);
+    r = await post("/editCandidate", { id: cand.id, notes: "Manager note", status: "SHORTLISTED" }, M);
+    check("Manager can edit candidate details", r.body.error === "False", JSON.stringify(r.body));
+    r = await post("/getMarketingHistory", {}, S);
+    check("Staff (Sales dept) can open Marketing", r.body.error === "False", JSON.stringify(r.body).slice(0, 120));
+
     // --- Departments on users
     r = await post("/getUsers", {}, A);
     const comp = (r.body.data || []).find((u) => u.username === "T_COMPLIANCE");
