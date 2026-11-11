@@ -82,7 +82,8 @@ function AnswerEditor({ entry, onClose, onSaved }) {
 
   let matches = null;
   if (test.trim() && form.keywords) {
-    try { matches = new RegExp(form.keywords, 'i').test(test); } catch (e) { matches = 'bad'; }
+    // Same rule as the extension: each keyword must start a word
+    try { matches = new RegExp(`(?<![a-z0-9])(?:${form.keywords})`, 'i').test(test); } catch (e) { matches = 'bad'; }
   }
 
   const save = async () => {

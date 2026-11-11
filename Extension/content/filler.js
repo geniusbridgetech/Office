@@ -6,6 +6,7 @@
 (function () {
   if (window.GBTFiller) return;
   const M = window.GBTMatcher;
+  const norm = (v) => M.norm(v);
   const COLORS = { filled: '#16a34a', check: '#d97706', needs: '#dc2626' };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const text = (el) => (el ? String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim() : '');
@@ -46,10 +47,20 @@
       if (grp.getAttribute('aria-labelledby')) { const t = byIds(grp.getAttribute('aria-labelledby')); if (t) return t; }
       if (grp.getAttribute('aria-label')) return grp.getAttribute('aria-label');
     }
+    // Walk up to the question text. For a group, start above the list of choices and skip the choices' own labels.
     let node = el.parentElement;
+    if (group) {
+      const list = el.closest('ul, ol, [role="radiogroup"], [role="group"]');
+      node = (list || el.closest('label') || el).parentElement;
+    }
+    const choiceLabels = group && el.name ? new Set([...document.querySelectorAll(`input[name="${CSS.escape(el.name)}"]`)].map((i) => norm(optionLabel(i)))) : null;
     for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
-      const q = node.querySelector(':scope > label, :scope > legend, :scope > [data-automation-id*="formLabel"], :scope > [class*="label"], :scope > [class*="question"], :scope > h3, :scope > h4, :scope > p, :scope > span');
-      if (q && !q.contains(el) && text(q).length > 1) return text(q).slice(0, 400);
+      const cands = node.querySelectorAll(':scope > label, :scope > legend, :scope > [data-automation-id*="formLabel"], :scope > [class*="label"], :scope > [class*="question"], :scope > h3, :scope > h4, :scope > p, :scope > span');
+      for (const q of cands) {
+        const t = text(q);
+        if (q.contains(el) || t.length < 2 || (choiceLabels && choiceLabels.has(norm(t)))) continue;
+        return t.slice(0, 400);
+      }
     }
     return el.getAttribute('placeholder') || el.getAttribute('name') || '';
   }
@@ -108,11 +119,11 @@
     return new File([blob], name || 'resume.pdf', { type: blob.type || 'application/pdf' });
   }
 
-  async function pickFromListbox(trigger, answer) {
+  async function pickFromListbox(trigger, answer, ctx) {
     clickLikeUser(trigger);
     await sleep(450);
     const options = [...document.querySelectorAll('[role="option"]')].filter(visible);
-    const idx = M.chooseOption(answer, options.map(text));
+    const idx = M.chooseOption(answer, options.map(text), ctx);
     if (idx < 0) {
       trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       return false;
@@ -122,14 +133,74 @@
     return true;
   }
 
+  // ---------- searchable dropdowns (react-select on Greenhouse/Lever/Ashby, ARIA comboboxes) ----------
+  const comboControl = (el) => el.closest('[class*="select__control"],[class*="-control"],[role="group"]') || el.parentElement;
+  const comboHasValue = (el) => {
+    const c = el.closest('[class*="select__control"],[class*="-control"]');
+    return !!(c && c.querySelector('[class*="single-value"],[class*="singleValue"],[class*="multi-value"],[class*="multiValue"]'));
+  };
+  // Options that belong to THIS combobox (not e.g. a hidden phone-country list elsewhere on the page)
+  function comboOptions(el) {
+    const ids = [el.getAttribute('aria-controls'), el.getAttribute('aria-owns')].filter(Boolean);
+    for (const id of ids) {
+      const box = document.getElementById(id);
+      if (box) { const o = [...box.querySelectorAll('[role="option"]')].filter(visible); if (o.length) return o; }
+    }
+    if (el.id) {
+      const o = [...document.querySelectorAll(`[id^="react-select-${CSS.escape(el.id)}-option-"]`)].filter(visible);
+      if (o.length) return o;
+    }
+    return [...document.querySelectorAll('[role="listbox"] [role="option"], [class*="select__menu"] [role="option"], [class*="-menu"] [class*="-option"]')].filter(visible);
+  }
+  function pressDown(target) {
+    const r = target.getBoundingClientRect();
+    const o = { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: r.left + 4, clientY: r.top + 4, view: window };
+    target.dispatchEvent(new PointerEvent('pointerdown', o));
+    target.dispatchEvent(new MouseEvent('mousedown', o));
+    target.dispatchEvent(new MouseEvent('mouseup', o));
+    target.dispatchEvent(new MouseEvent('click', o));
+  }
+  function typeInto(el, value) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true })); // no blur: that would close the menu
+  }
+  async function pickCombobox(el, answer, ctx) {
+    const ctrl = comboControl(el);
+    el.focus();
+    pressDown(ctrl.querySelector('[class*="value-container"],[class*="ValueContainer"]') || ctrl);
+    await sleep(300);
+    let options = comboOptions(el);
+    let idx = M.chooseOption(answer, options.map(text), ctx);
+    if (idx < 0) {
+      // Long lists (countries, schools) only show what you search for
+      typeInto(el, String(answer).slice(0, 40));
+      await sleep(600);
+      options = comboOptions(el);
+      idx = M.chooseOption(answer, options.map(text), ctx);
+    }
+    if (idx < 0) {
+      typeInto(el, '');
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return null;
+    }
+    const chosen = text(options[idx]);
+    pressDown(options[idx]);
+    await sleep(200);
+    return chosen;
+  }
+
   // ---------- main fill ----------
   async function run(bundle) {
     lastBundle = bundle;
     clearMarks();
     const values = { profile: bundle.profile || {}, derived: bundle.derived || {}, answers: (bundle.answers || []).slice().sort((a, b) => b.priority - a.priority) };
     const report = { filled: [], check: [], needs: [], skipped: 0 };
+    const typed = [];
     const record = (bucket, el, question, answer, note) => {
-      report[bucket].push({ question: String(question || '').slice(0, 300), answer: answer || '', note: note || '' });
+      const item = { question: String(question || '').slice(0, 300), answer: answer || '', note: note || '' };
+      report[bucket].push(item);
+      if (bucket === 'filled' && el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.type !== 'file') typed.push({ el, item });
       mark(el, bucket === 'filled' ? 'filled' : bucket === 'check' ? 'check' : 'needs', note || (answer ? `filled "${answer}"` : ''));
     };
 
@@ -148,13 +219,13 @@
       if (inputs.some((i) => i.checked)) { report.skipped++; continue; }
       const d = M.decide({ label: q, type: single ? 'checkbox' : 'radio', isLong: q.length > 45 }, values);
       if (d.kind === 'consent') { record('needs', inputs[0].closest('label') || inputs[0], q, '', 'Please read and confirm this yourself'); continue; }
-      if (!d.answer) { if (d.kind !== 'none' || /\*|required/i.test(q)) record('needs', inputs[0].closest('fieldset') || inputs[0], q, '', d.missing ? `Add "${d.missing}" to the profile` : 'No answer in the question bank'); continue; }
+      if (!d.answer) { if (d.kind !== 'none' || /[*✱]|required/i.test(q)) record('needs', inputs[0].closest('fieldset') || inputs[0], q, '', d.missing ? `Add "${d.missing}" to the profile` : 'No answer in the question bank'); continue; }
       if (single) {
         if (/^yes\b/i.test(d.answer)) { clickLikeUser(inputs[0]); record('filled', inputs[0], q, 'Yes'); }
         else record('check', inputs[0], q, d.answer, 'Left unticked — check');
         continue;
       }
-      const idx = M.chooseOption(d.answer, inputs.map(optionLabel));
+      const idx = M.chooseOption(d.answer, inputs.map(optionLabel), { question: q, ...values });
       if (idx >= 0) { clickLikeUser(inputs[idx]); record('filled', inputs[idx], q, optionLabel(inputs[idx])); }
       else record('needs', inputs[0].closest('fieldset') || inputs[0], q, d.answer, `No choice matches "${d.answer}"`);
     }
@@ -164,13 +235,15 @@
       if (el.type === 'file') return true;
       if (['hidden', 'submit', 'button', 'image', 'reset', 'password', 'radio', 'checkbox', 'search'].includes(el.type) && el.tagName !== 'BUTTON') return false;
       if (el.disabled || el.readOnly) return false;
+      if (el.getAttribute('aria-hidden') === 'true' || (el.tabIndex < 0 && !el.id && !el.name)) return false;
       return visible(el);
     });
 
     for (const el of controls) {
       const q = questionFor(el);
       const isListbox = el.tagName === 'BUTTON';
-      if (!isListbox && !isEmpty(el)) { report.skipped++; continue; }
+      const isCombo = el.getAttribute('role') === 'combobox' && el.tagName === 'INPUT';
+      if (!isListbox && (isCombo ? comboHasValue(el) : !isEmpty(el))) { report.skipped++; continue; }
       if (isListbox && !/^(select|choose)/i.test(text(el)) && text(el)) { report.skipped++; continue; }
 
       const d = M.decide({
@@ -196,25 +269,22 @@
       }
       if (d.kind === 'consent') { record('needs', el, q, '', 'Please read and confirm this yourself'); continue; }
       if (d.kind === 'none') {
-        if (el.required || el.getAttribute('aria-required') === 'true' || /\*/.test(q)) record('needs', el, q, '', 'No answer in the question bank');
+        if (el.required || el.getAttribute('aria-required') === 'true' || /[*✱]/.test(q)) record('needs', el, q, '', 'No answer in the question bank');
         continue;
       }
       if (!d.answer) { record('needs', el, q, '', `Add "${d.missing}" to the candidate profile`); continue; }
 
       if (el.tagName === 'SELECT') {
-        const idx = M.chooseOption(d.answer, [...el.options].map((o) => o.text));
+        const idx = M.chooseOption(d.answer, [...el.options].map((o) => o.text), { question: q, ...values });
         if (idx >= 0) { setNativeValue(el, el.options[idx].value); record('filled', el, q, el.options[idx].text); }
         else record('needs', el, q, d.answer, `No option matches "${d.answer}"`);
       } else if (isListbox) {
-        const okPick = await pickFromListbox(el, d.answer);
+        const okPick = await pickFromListbox(el, d.answer, { question: q, ...values });
         okPick ? record('check', el, q, d.answer, 'Custom dropdown — please check') : record('needs', el, q, d.answer, `No option matches "${d.answer}"`);
-      } else if (el.getAttribute('role') === 'combobox') {
-        setNativeValue(el, d.answer);
-        await sleep(450);
-        const options = [...document.querySelectorAll('[role="option"]')].filter(visible);
-        const idx = M.chooseOption(d.answer, options.map(text));
-        if (idx >= 0) { clickLikeUser(options[idx]); record('check', el, q, text(options[idx]), 'Picked from a list — please check'); }
-        else record('check', el, q, d.answer, 'Typed into a search box — please check');
+      } else if (isCombo) {
+        const picked = await pickCombobox(el, d.answer, { question: q, ...values });
+        if (picked) record(d.kind === 'bank' && d.entry && d.entry.priority < 40 ? 'check' : 'filled', comboControl(el), q, picked);
+        else record('needs', comboControl(el), q, d.answer, `No choice matches "${d.answer}"`);
       } else if (el.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(d.answer)) {
         record('needs', el, q, d.answer, 'Enter this date by hand');
       } else {
@@ -222,6 +292,18 @@
         if (el.type === 'number' || el.inputMode === 'numeric') v = String(v).replace(/[^\d.]/g, '');
         setNativeValue(el, v);
         record(d.kind === 'bank' && d.entry && d.entry.priority < 40 ? 'check' : 'filled', el, q, v);
+      }
+    }
+
+    // Some boxes (location / company search) clear what was typed unless a suggestion is picked
+    if (typed.length) {
+      await sleep(400);
+      for (const { el, item } of typed) {
+        if (String(el.value || '').trim()) continue;
+        report.filled.splice(report.filled.indexOf(item), 1);
+        item.note = `Type "${item.answer}" and pick it from the list`;
+        report.needs.push(item);
+        mark(el, 'needs', item.note);
       }
     }
 

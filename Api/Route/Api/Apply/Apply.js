@@ -58,13 +58,19 @@ const ensureApplyTables = once(async () => {
             INDEX idx_ja_created (date_created)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+    // Built-in questions carry a version; each database gets the versions it has not seen yet
+    // (so new questions arrive, and questions a manager deleted do not come back).
+    await excuteQuery("CREATE TABLE IF NOT EXISTS apply_meta (k VARCHAR(50) PRIMARY KEY, v VARCHAR(255)) ENGINE=InnoDB");
+    const meta = await excuteQuery("SELECT v FROM apply_meta WHERE k = 'seed_version'");
     const count = await excuteQuery("SELECT COUNT(*) AS n FROM apply_answers");
-    if (Number(count?.[0]?.n) === 0) {
-        for (const [category, priority, keywords, question, answer] of SEED_ANSWERS) {
-            await excuteQuery("INSERT INTO apply_answers (category, priority, keywords, question, answer) VALUES (?, ?, ?, ?, ?)",
-                [category, priority, keywords, question, answer]);
-        }
+    let seen = meta?.length ? Number(meta[0].v) : (Number(count?.[0]?.n) > 0 ? 1 : 0);
+    const latest = Math.max(...SEED_ANSWERS.map((a) => a[5] || 1));
+    for (const [category, priority, keywords, question, answer, version = 1] of SEED_ANSWERS) {
+        if (version <= seen) continue;
+        await excuteQuery("INSERT INTO apply_answers (category, priority, keywords, question, answer) VALUES (?, ?, ?, ?, ?)",
+            [category, priority, keywords, question, answer]);
     }
+    await excuteQuery("REPLACE INTO apply_meta (k, v) VALUES ('seed_version', ?)", [String(latest)]);
 });
 
 // ---------- helpers ----------

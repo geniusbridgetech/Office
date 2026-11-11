@@ -101,5 +101,59 @@ check('12 years → "10+ years"', M.chooseOption('12', ['0-2 years', '3-6 years'
 check('LinkedIn source option', M.chooseOption('LinkedIn', ['Company website', 'LinkedIn', 'Indeed', 'Referral']), 1);
 check('Nothing sensible → -1', M.chooseOption('Purple', ['Yes', 'No']), -1);
 
+// --- Found on real job sites (GitLab/Greenhouse, Palantir/Lever)
+check('"Preferred" does not trigger the "referred" rule', ans('Preferred Name | What would you like us to call you?', h1b) !== 'No', true);
+check('Preferred name → name', ans("What's the name you'd prefer us to use throughout the interview process?", h1b), 'Asha Patel');
+check('Previously worked at / consulted', ans('Have you previously worked at or consulted for GitLab?*', h1b), 'No');
+check('Country of residence', ans('What is your current country of residence?*', h1b), 'United States');
+check('Heard about this opportunity', ans('Please tell us how you heard about this opportunity.✱', h1b), 'LinkedIn');
+check('Lever sponsorship radio (H1B)', ans('Will you now or in the future require sponsorship for employment visa status (e.g., H-1B, etc.)?✱', h1b), 'Yes');
+check('Authorized in the country applying', ans('Are you legally authorized to work in the country for which you are applying?✱', gc), 'Yes');
+check('Upload button labelled "Attach" with id resume', kind('Attach', h1b, { type: 'file', id: 'resume' }), 'resume');
+check('"Attach" with id cover_letter is skipped', kind('Attach', h1b, { type: 'file', id: 'cover_letter' }), 'skip');
+check('Singapore citizen is not answered by US rules', kind('Are you a Singapore citizen?✱', h1b), 'none');
+check('AI notetaker consent left to the recruiter', ['consent', 'none'].includes(kind('As part of our interview process, we may use AI notetakers. Please see our candidate privacy policy. Do you consent?', h1b, { type: 'radio' })), true);
+
+// --- Options read by meaning (real Lyft / Dropbox / Airbnb / GitLab wording)
+const ctxH = (q) => ({ question: q, ...h1b }), ctxG = (q) => ({ question: q, ...gc });
+const lyft = ['I am authorized to work for any employer in the country in which this position is based.', "I require/will require Lyft's sponsorship to obtain work authorization in the country in which this position is based (e.g. H-1B, TN, etc.)", 'My status to work in the country in which this position is based is unknown.'];
+check('Lyft work authorization (H1B) → requires sponsorship', M.chooseOption(ans('Work Authorization', h1b) || 'Yes', lyft, ctxH('Work Authorization')), 1);
+check('Lyft work authorization (GC) → any employer', M.chooseOption(ans('Work Authorization', gc) || 'Yes', lyft, ctxG('Work Authorization')), 0);
+const dbx = ['No, I can work for any employer in the offer location without sponsorship', 'Yes, I require sponsorship for work authorization in the offer location'];
+const dbxQ = 'Are you currently authorized to work for any employer in the country outlined for this role?';
+check('Dropbox backwards wording (GC) → no sponsorship option', M.chooseOption(ans(dbxQ, gc), dbx, ctxG(dbxQ)), 0);
+check('Dropbox backwards wording (H1B) → sponsorship option', M.chooseOption(ans(dbxQ, h1b), dbx, ctxH(dbxQ)), 1);
+const abnb = ['Yes, I will require immigration sponsorship now to legally work in the country where the job is located.', 'Yes, I will require immigration sponsorship in the future to legally work in the country where the job is located.', 'No, I do not and will not require immigration sponsorship to legally work in the country where the job is located.'];
+const abnbQ = 'Will you now or in the future require company sponsorship to retain or extend your work authorization?';
+check('Airbnb now/future (H1B) → now', M.chooseOption(ans(abnbQ, h1b), abnb, ctxH(abnbQ)), 0);
+check('Airbnb now/future (GC) → no', M.chooseOption(ans(abnbQ, gc), abnb, ctxG(abnbQ)), 2);
+const opt = makeValues({ ...base, visa_status: 'OPT' });
+check('Airbnb now/future (OPT) → future', M.chooseOption(ans(abnbQ, opt), abnb, { question: abnbQ, ...opt }), 1);
+const glab = ['No', 'Yes, Netherlands Highly Skilled Migrant Visa', 'Yes, EU Blue Card', 'Yes, USMCA Professional (TN) Visa (USA)', 'Yes, F-1 Visa OPT (USA)'];
+const glabQ = 'Will you now or in the future require sponsorship for a visa to remain in your current location?';
+check('GitLab visa list, H1B not listed → recruiter picks', M.chooseOption(ans(glabQ, h1b), glab, ctxH(glabQ)), -1);
+check('GitLab visa list, OPT listed → that one', M.chooseOption(ans(glabQ, opt), glab, { question: glabQ, ...opt }), 4);
+check('Sponsorship type (H1B)', ans('If you do require employee sponsorship or assistance for work authorization, please list the type', h1b), 'H1B');
+check('Sponsorship type (GC)', ans('If you do require employee sponsorship or assistance for work authorization, please list the type', gc), 'Not applicable');
+
+// --- Places
+check('City and state', ans('If located in the US, in what city and state do you reside?', h1b), 'Dallas, TX');
+check('State question → state', ans('What U.S State do you currently reside in?', h1b), 'TX');
+check('"United States." does not trigger the state rule', ans('This position is based in the United States. Do you currently reside in commutable proximity to the office?', h1b) !== 'TX', true);
+check('TX → "(US) Texas"', M.chooseOption('TX', ['(US) Illinois', '(US) Texas']), 1);
+check('Dallas, TX → "US - Texas"', M.chooseOption('Dallas, TX', ['Canada - Ontario', 'US - Texas']), 1);
+check('United States → "USA"', M.chooseOption('United States', ['United Kingdom', 'USA', 'Not Listed']), 1);
+check('Country where you reside', ans('Please select the country where you currently reside.', h1b), 'United States');
+check('Export list → None of the above', M.chooseOption('No', ['Citizen or permanent resident of Cuba, Iran, North Korea, or Syria', 'None of the above']), 1);
+
+// --- Guards
+check('"Do you live near SF?" is not answered with the city', ans('Do you currently reside near the city of San Francisco, CA?', h1b) !== 'Dallas, TX', true);
+check('"May we contact your employer?" is not answered with the employer', ans('May we contact your current employer?', h1b) !== 'Acme Corp', true);
+check('Disability yes/no wording still declines', ans('Do you live with a disability (as outlined by the ADA)?', h1b), 'I do not want to answer');
+check('"I certify… true" select is left to the recruiter', kind('I certify that the information provided in this application is true and correct to the best of my knowledge.', h1b, { type: 'select' }), 'consent');
+check('Never worked here', M.chooseOption('No', ['I currently work at Robinhood', 'I have previously worked at Robinhood', 'I have never worked at Robinhood']), 2);
+check('"…in which you reside" yes/no is not answered with the country', ans('Do you plan to move out of the state/country in which you currently reside within the next 6 months?', h1b) !== 'United States', true);
+check('Preferred first name falls back to first name', ans('Preferred First Name', h1b), 'Asha');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

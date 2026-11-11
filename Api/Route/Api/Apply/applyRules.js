@@ -36,6 +36,8 @@ const deriveAnswers = (p) => {
         authorized_without_sponsorship: needsSponsorship ? (needsSponsorship === "No" ? "Yes" : "No") : "",
         us_person: visa ? yn(citizenOrGc) : "",
         work_authorization_type: { USC: "U.S. Citizen", GC: "Green Card (Permanent Resident)" }[visa] || p.visa_status || "",
+        // "If you need sponsorship, which type?" — the visa when sponsorship is needed, otherwise not applicable
+        sponsorship_type: needsSponsorship === "Yes" ? (p.visa_status || "") : needsSponsorship === "No" ? "Not applicable" : "",
         highest_degree: p.masters_degree ? "Master's Degree" : p.bachelors_degree ? "Bachelor's Degree" : "",
         latest_university: p.masters_university || p.bachelors_university || "",
         has_bachelors: p.bachelors_degree || p.masters_degree ? "Yes" : "",
@@ -110,6 +112,18 @@ const SEED_ANSWERS = [
     ["Self-identification", 60, "disabilit", "Do you have a disability?", "{disability_answer}"],
     ["Self-identification", 55, "gender|\\bsex\\b", "Gender", "{gender_answer}"],
     ["Self-identification", 55, "race|ethnicity|hispanic|latino", "Race / ethnicity", "{race_answer}"],
+
+    // --- v2/v3: found while testing real Greenhouse and Lever forms (added to existing question banks too)
+    ["Company history", 62, "previously (worked|been employed|consulted)|(worked|consulted) (at|for) .{0,60}(before|previously|in the past)|ever (been )?(employed|worked) (by|at|for)|consulted for", "Have you previously worked at or consulted for this company?", "No", 2],
+    ["Personal", 55, "name (you'?d|you would) (like|prefer)|preferred (first )?name|what should we call you|name you go by", "What name would you prefer us to use?", "{display_name}", 2],
+    ["Company history", 52, "heard about|how (did|do) you (find|learn about|come across)|where did you (see|find|hear)", "Please tell us how you heard about this opportunity.", "LinkedIn", 3],
+    ["Personal", 70, "preferred (first |full |last )?name|name (that )?you would like (to be|us to)", "Preferred full name (the name you would like to be referred to as)", "{display_name}", 4],
+    ["Company history", 63, "ever,? (or are you currently )?(work(ed|ing)?|been employed) (at|for|by)|currently work (at|for) .{0,40} or (have you )?(ever|previously)", "Have you ever, or are you currently, working at this company?", "No", 4],
+    ["Location & remote", 60, "country.{0,40}(reside|residence|live|located)|(reside|live|located).{0,25}\\bcountry", "Please select the country where you currently reside.", "{country}", 4],
+    ["Location & remote", 60, "(which|what) (u\\.?s\\.? )?state|state (or|/) province (do|you)|(?<!city (and|&|/) )state do you (currently )?(reside|live)", "What U.S. state do you currently reside in?", "{state}", 4],
+    ["Work authorization", 82, "cuba|iran|north korea|syria|crimea|sanctioned (country|countries)", "Do any of these (sanctioned country citizenship / residence) apply to you?", "None of the above", 4],
+    ["Work authorization", 88, "(type|kind) of (visa|sponsorship|work authori[sz]ation)( support)? (you|do you|would you)? ?(require|need)|list the type|if (yes|you do require).{0,60}(type|kind|which)", "If you require sponsorship, what type?", "{sponsorship_type}", 4],
+    ["Location & remote", 55, "country (of|you) (residence|reside|live)|current country|country do you (currently )?(live|reside)|which country", "What is your current country of residence?", "{country}", 2],
 ];
 
 
