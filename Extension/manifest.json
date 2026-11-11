@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GBT Apply Assistant",
   "short_name": "GBT Apply",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Fills job applications from a GBT Office candidate profile, runs an Auto Apply queue for authorized candidates, and records every application.",
   "action": {
     "default_popup": "popup/popup.html",

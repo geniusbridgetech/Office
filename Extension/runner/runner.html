@@ -41,7 +41,11 @@
             <select id="limit"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
           </label>
         </div>
-        <label class="check" id="aiRow" hidden><input type="checkbox" id="useAi"> <span>Answer remaining questions with AI <b id="aiBadge">Paid</b></span></label>
+        <div class="mode" role="radiogroup" aria-label="How to answer questions">
+          <label class="mode-opt"><input type="radio" name="mode" id="modeFree" value="FREE" checked><span><b>Free</b>Rules and question bank. Jobs with essays go to "Needs you".</span></label>
+          <label class="mode-opt" id="modePaidRow"><input type="radio" name="mode" id="useAi" value="AI"><span><b>Paid (AI) <i id="paidState"></i></b>AI also answers essays and skill questions, so more jobs are submitted.</span></label>
+        </div>
+        <div id="modeNote" class="note" hidden></div>
         <div id="consentNote" class="note"></div>
         <div class="row">
           <button id="btnStart" class="btn primary big">Start</button>

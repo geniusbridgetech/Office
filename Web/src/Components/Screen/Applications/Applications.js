@@ -6,6 +6,7 @@ import ApplyProfiles from './ApplyProfiles';
 import QuestionBank from './QuestionBank';
 import ExtensionSetup from './ExtensionSetup';
 import AiSettings from './AiSettings';
+import MyAiPlan from './MyAiPlan';
 import { getCurrentUserType } from '../../Utils/roles';
 
 const TABS = [
@@ -13,7 +14,7 @@ const TABS = [
   { id: 'profiles', label: 'Candidate profiles', icon: UserCog },
   { id: 'bank', label: 'Question bank', icon: BookOpen },
   { id: 'setup', label: 'Chrome extension', icon: Puzzle },
-  { id: 'ai', label: 'AI (Paid)', icon: Sparkles, adminOnly: true },
+  { id: 'ai', label: 'Free / Paid (AI)', icon: Sparkles },
 ];
 
 /**
@@ -59,7 +60,7 @@ export default function Applications() {
       {tab === 'profiles' && <ApplyProfiles />}
       {tab === 'bank' && <QuestionBank />}
       {tab === 'setup' && <ExtensionSetup />}
-      {tab === 'ai' && isAdmin && <AiSettings />}
+      {tab === 'ai' && (isAdmin ? <div className="space-y-4"><MyAiPlan /><AiSettings /></div> : <MyAiPlan />)}
     </div>
   );
 }

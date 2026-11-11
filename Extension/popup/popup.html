@@ -61,6 +61,12 @@
 
     <div id="candCard" class="card cand" hidden></div>
 
+    <div class="mode" role="radiogroup" aria-label="How to answer questions">
+      <button type="button" class="mode-opt" id="modeFree" role="radio" aria-checked="true"><b>Free</b><span>Rules + question bank</span></button>
+      <button type="button" class="mode-opt" id="modePaid" role="radio" aria-checked="false"><b><svg><use href="#i-spark"/></svg>Paid (AI)</b><span>AI also answers essays</span></button>
+    </div>
+    <div id="modeNote" class="mode-note" hidden></div>
+
     <button id="btnFill" class="btn primary big"><svg><use href="#i-wand"/></svg><span>Fill this application</span></button>
 
     <div id="fillResult" class="result" hidden></div>

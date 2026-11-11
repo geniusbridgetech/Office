@@ -39,6 +39,22 @@ function setRunning(on) {
 }
 const candidate = () => candidates.find((c) => String(c.id) === $('candidate').value);
 
+// ---------- Free / Paid ----------
+const paidReady = () => plan.plan === 'AI' && plan.ai_ready;
+function renderMode() {
+  const ready = paidReady();
+  $('paidState').textContent = ready ? `$${Number(plan.spent_this_month_usd || 0).toFixed(2)} of $${Number(plan.monthly_limit_usd || 0).toFixed(2)} used` : 'Locked';
+  $('paidState').className = ready ? 'ready' : 'locked';
+  const note = $('modeNote');
+  if (!$('useAi').checked) { note.hidden = true; return; }
+  note.hidden = false;
+  if (ready) { note.className = 'note ok'; note.textContent = 'Paid: for each job, AI answers the questions the rules could not, using the resume. AI never answers sponsorship, work authorization, self-identification or salary.'; }
+  else if (plan.plan !== 'AI') { note.className = 'note warn'; note.textContent = 'Your account is on the Free plan. Ask your Admin to switch you to Paid in GBT Office → Applications → AI (Paid). Until then this run uses Free.'; }
+  else { note.className = 'note warn'; note.textContent = 'Paid is on for you, but the Admin has not added the Claude API key yet. Until then this run uses Free.'; }
+}
+document.querySelectorAll('input[name="mode"]').forEach((r) => { r.onchange = () => { try { localStorage.setItem('gbt_mode', r.value); } catch (e) { /* ignore */ } renderMode(); }; });
+try { if (localStorage.getItem('gbt_mode') === 'AI') $('useAi').checked = true; } catch (e) { /* ignore */ }
+
 // ---------- loading ----------
 async function init() {
   const s = await send('status');
@@ -46,7 +62,7 @@ async function init() {
   $('who').textContent = `Signed in as ${s.session.name || s.session.username} · ${s.apiBase.replace(/^https?:\/\//, '')}`;
   const p = await api('getApplyPlan', {});
   if (p.ok && p.data) plan = p.data;
-  $('aiRow').hidden = !(plan.plan === 'AI' && plan.ai_ready);
+  renderMode();
   const r = await api('getApplyCandidates', {});
   if (!r.ok) { log(r.message || 'Could not load candidates', 'bad'); return; }
   candidates = r.data || [];
@@ -148,7 +164,7 @@ async function applyOne(c, bundle, next) {
   if (!result.filled && !result.needs && !result.check) return { status: 'NEEDS_YOU', reason: 'No application form found on this page (it may need an "Apply" click or a sign-in)' };
 
   // Paid AI: answer what the rules could not
-  if ($('useAi').checked && plan.plan === 'AI' && result.pending.length) {
+  if ($('useAi').checked && paidReady() && result.pending.length) {
     now(`Asking AI about ${result.pending.length} question(s)`);
     const ctx = (await inFrames(tab.id, () => (window.GBTFiller ? window.GBTFiller.jobContext() : null), [], [0]))[0]?.result || {};
     const ai = await api('aiAnswerQuestions', { candidate_id: c.id, job: ctx, questions: result.pending.map(({ frameId, ...q }) => q) });

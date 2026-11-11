@@ -19,6 +19,8 @@ const STATUS = { SUBMITTED: 'Submitted', FILLED: 'Draft', NEEDS_ATTENTION: 'Need
 
 let candidates = [];
 let plan = { plan: 'FREE' };
+let mode = 'FREE';
+const paidReady = () => plan.plan === 'AI' && plan.ai_ready;
 let view = 'viewLogin';
 
 function show(next) {
@@ -55,7 +57,9 @@ async function init() {
   show('viewMain');
   const p = await send('plan');
   if (p.ok) plan = p;
+  try { mode = (await chrome.storage.local.get(['answerMode'])).answerMode || 'FREE'; } catch (e) { mode = 'FREE'; }
   renderPlan();
+  renderMode();
   await loadCandidates(s.candidateId);
   if (s.lastFill && s.lastFill.candidateId === s.candidateId && Date.now() - s.lastFill.at < 30 * 60 * 1000) renderFill(s.lastFill);
 }
@@ -105,6 +109,30 @@ async function loadRecent() {
       <span class="t">${esc(a.job_title || a.company || a.portal)}</span>
       <span class="m">${esc(a.portal)}${a.company ? ` · ${esc(a.company)}` : ''} · ${esc(STATUS[a.status] || a.status)} · ${esc(timeAgo(a.date_created))}</span>
     </li>`).join('');
+}
+
+function renderMode() {
+  $('modeFree').setAttribute('aria-checked', String(mode === 'FREE'));
+  $('modePaid').setAttribute('aria-checked', String(mode === 'AI'));
+  $('modePaid').classList.toggle('locked', !paidReady());
+  const note = $('modeNote');
+  if (mode !== 'AI') { note.hidden = true; return; }
+  note.hidden = false;
+  if (paidReady()) {
+    note.className = 'mode-note ok';
+    note.textContent = `Paid: after the rules, AI answers the open questions from the resume. $${Number(plan.spent_this_month_usd || 0).toFixed(2)} of $${Number(plan.monthly_limit_usd || 0).toFixed(2)} used this month.`;
+  } else if (plan.plan !== 'AI') {
+    note.className = 'mode-note';
+    note.textContent = 'Your account is on the Free plan. Ask your Admin to switch you to Paid in GBT Office → Applications → AI (Paid).';
+  } else {
+    note.className = 'mode-note';
+    note.textContent = 'Paid is on for you, but the Admin has not added the Claude API key yet (GBT Office → Applications → AI (Paid)).';
+  }
+}
+async function setMode(m) {
+  mode = m;
+  try { await chrome.storage.local.set({ answerMode: m }); } catch (e) { /* ignore */ }
+  renderMode();
 }
 
 function renderPlan() {
@@ -173,8 +201,18 @@ $('btnFill').onclick = () => busy($('btnFill'), async () => {
   const r = await send('fill');
   if (!r.ok) return message(r.message);
   renderFill(r);
-  if (!r.frames) message('No form found on this page. Open the application form (click "Apply") and try again.', 'warn');
+  if (!r.frames) return message('No form found on this page. Open the application form (click "Apply") and try again.', 'warn');
+  if (mode === 'AI' && paidReady() && r.pending > 0) {
+    $('btnAi').hidden = true;
+    const a = await send('aiFill');
+    if (!a.ok) return message(a.message);
+    renderFill({ ...a, pending: 0 });
+    message(`Paid: AI answered ${a.answered} question${a.answered === 1 ? '' : 's'}${a.cost_usd ? ` (about $${Number(a.cost_usd).toFixed(3)})` : ''}. They are marked amber: read them before submitting.`, 'ok');
+    const p2 = await send('plan'); if (p2.ok) { plan = p2; renderPlan(); renderMode(); }
+  }
 });
+$('modeFree').onclick = () => setMode('FREE');
+$('modePaid').onclick = () => setMode('AI');
 $('btnLog').onclick = () => log('SUBMITTED');
 $('btnAi').onclick = () => busy($('btnAi'), async () => {
   message('');
