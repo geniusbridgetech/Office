@@ -139,6 +139,9 @@ const ensurePipelineTables = once(async () => {
     try {
         await require("../Sales/Sales").ensureSalesTable();
         await require("../Candidate/Candidate").ensureCandidateTable();
+        // The original code's sample people (Aditya Sharma, Ananya Verma, …) are removed first
+        const samples = await require("./Samples").removeSampleData();
+        if (samples.people || samples.marketing) console.log("Removed sample data:", samples);
         const done = await Link.backfill();
         if (done.orphans || done.leads || done.resumes || done.marketing) console.log("Pipeline linked to existing records:", done);
     } catch (e) {

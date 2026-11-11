@@ -212,6 +212,7 @@ const formatMarketingRow = (row) => {
 exports.GetMarketingHistory = async (req, reply) => {
     try {
         await ensureMarketingTable();
+        await require("../Pipeline/Pipeline").ensurePipelineTables(); // links records and removes the old sample data
         const payload = req.body?.data || req.body || {};
         const { search = '', platform = '', status = '', candidateId = null } = payload;
 

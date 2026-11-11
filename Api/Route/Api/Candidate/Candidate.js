@@ -180,6 +180,7 @@ const formatCandidateRow = (row) => {
 exports.GetCandidates = async (req, reply) => {
     try {
         await ensureCandidateTable();
+        await require("../Pipeline/Pipeline").ensurePipelineTables(); // links records and removes the old sample data
         const payload = req.body?.data || req.body || {};
         const { search = '', dept = '', status = '' } = payload;
 
