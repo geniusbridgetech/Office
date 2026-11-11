@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GBT Apply Assistant</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="../icons/icon32.png" alt="" width="22" height="22">
+    <div class="grow"><b>GBT Apply Assistant</b><small id="who"></small></div>
+    <button id="btnSettings" class="icon" title="Server settings" aria-label="Server settings">⚙</button>
+  </header>
+
+  <section id="viewSettings" hidden>
+    <label>GBT Office server<input id="apiBase" placeholder="https://office.geniusbridgetech.com:2100"></label>
+    <p class="hint">Use the same address as the GBT Office API.</p>
+    <button id="saveApi" class="primary">Save</button>
+  </section>
+
+  <section id="viewLogin" hidden>
+    <p class="hint">Sign in with your GBT Office account.</p>
+    <label>Username<input id="username" autocomplete="username"></label>
+    <label>Password<input id="password" type="password" autocomplete="current-password"></label>
+    <button id="btnLogin" class="primary">Sign in</button>
+  </section>
+
+  <section id="viewMain" hidden>
+    <label>Candidate
+      <select id="candidate"><option value="">Loading…</option></select>
+    </label>
+    <div id="candInfo" class="info" hidden></div>
+
+    <button id="btnFill" class="primary big">Fill this application</button>
+    <div id="fillResult" class="result" hidden></div>
+
+    <div class="row">
+      <button id="btnLog" class="primary">Log as submitted</button>
+      <button id="btnDraft">Save as draft</button>
+    </div>
+    <p class="hint">Check the form and click the site's own Submit button, then log it here.</p>
+
+    <h4>Recent applications</h4>
+    <ul id="recent" class="recent"><li class="muted">—</li></ul>
+
+    <footer><span id="server" class="muted"></span><button id="btnLogout" class="link">Sign out</button></footer>
+  </section>
+
+  <div id="msg" class="msg" hidden></div>
+  <script src="popup.js"></script>
+</body>
+</html>

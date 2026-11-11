@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Workday — My Information</title></head>
+<body style="font-family:sans-serif;max-width:640px;margin:20px auto">
+<h1>Data Engineer</h1>
+<div data-automation-id="applyFlowPage">
+  <div data-automation-id="formField-legalNameSection_firstName"><label id="lbl-fn" data-automation-id="formLabel">Given Name(s)</label>
+    <input aria-labelledby="lbl-fn" id="wd-fn" aria-required="true"></div>
+  <div><label id="lbl-ln" data-automation-id="formLabel">Family Name</label><input aria-labelledby="lbl-ln" id="wd-ln"></div>
+  <div><label id="lbl-addr" data-automation-id="formLabel">Address Line 1</label><input aria-labelledby="lbl-addr" id="wd-addr"></div>
+  <div><label id="lbl-city" data-automation-id="formLabel">City</label><input aria-labelledby="lbl-city" id="wd-city"></div>
+  <div><label id="lbl-zip" data-automation-id="formLabel">Postal Code</label><input aria-labelledby="lbl-zip" id="wd-zip"></div>
+  <div><label id="lbl-state" data-automation-id="formLabel">State</label>
+    <button type="button" id="wd-state" aria-haspopup="listbox" aria-labelledby="lbl-state" onclick="openList(this, ['Select One','California','Texas','New York'])">Select One</button></div>
+  <div><label id="lbl-sp">Will you now or in the future require sponsorship for an employment visa status? (e.g. H-1B, L-1, etc.)?</label>
+    <button type="button" id="wd-sp" aria-haspopup="listbox" aria-labelledby="lbl-sp" onclick="openList(this, ['Select One','Yes','No'])">Select One</button></div>
+  <div><label id="lbl-ex" data-automation-id="formLabel">Have you previously worked for this company?</label>
+    <div role="radiogroup" aria-labelledby="lbl-ex">
+      <label><input type="radio" name="ex" id="ex_y"> Yes</label><label><input type="radio" name="ex" id="ex_n"> No</label></div></div>
+  <div><label><input type="checkbox" id="wd-terms"> Yes, I have read and consent to the terms and conditions.</label></div>
+</div>
+<div id="lb" role="listbox" style="border:1px solid #ccc;display:none"></div>
+<script>
+function openList(btn, opts) {
+  const lb = document.getElementById('lb');
+  lb.innerHTML = '';
+  lb.style.display = 'block';
+  opts.slice(1).forEach((o) => {
+    const d = document.createElement('div');
+    d.setAttribute('role', 'option');
+    d.textContent = o;
+    d.onclick = () => { btn.textContent = o; lb.style.display = 'none'; };
+    lb.appendChild(d);
+  });
+}
+</script>
+<script src="/Extension/lib/matcher.js"></script>
+<script src="/Extension/content/filler.js"></script>
+<script src="harness.js"></script>
+</body></html>

@@ -22,6 +22,7 @@ import {
   Building2,
   BadgePercent,
   Megaphone,
+  Send,
   FileText,
   ShieldCheck,
   Award,
@@ -101,6 +102,7 @@ export default function Navbar() {
     // All staff (type 4) can open Resumes (view + hiring status) and Marketing
     { label: 'Resumes', path: '/Resumes', icon: FileText, show: mgmt || staff },
     { label: 'Marketing', path: '/Marketing', icon: Megaphone, show: mgmt || staff },
+    { label: 'Applications', path: '/Applications', icon: Send, title: 'Job applications and the Apply Assistant extension', show: mgmt || staff },
     { label: 'Placement', path: '/Placement', icon: Award, show: inTeam('COMPLIANCE') },
     { label: 'BGC', path: '/BGC', icon: ShieldCheck, title: 'Background checks', show: inTeam('COMPLIANCE') },
     { label: 'Users', path: '/Users', icon: Users, show: manageableTypes(currentUserType).length > 0 },

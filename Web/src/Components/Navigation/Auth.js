@@ -14,6 +14,7 @@ import Attendance from '../Screen/Attendance/Attendance';
 import GBTConnect from '../Screen/GBTConnect/GBTConnect';
 import Profile from '../Screen/Profile/Profile';
 import SystemLogs from '../Screen/Logs/SystemLogs';
+import Applications from '../Screen/Applications/Applications';
 
 export default function Auth() {
   const userType = getCurrentUserType();
@@ -39,6 +40,7 @@ export default function Auth() {
         <Route path="/Resumes" element={<Resumes />} />
         <Route path="/Resume" element={<Navigate to="/Resumes" replace />} />
         <Route path="/Marketing" element={<Marketing />} />
+        <Route path="/Applications" element={<Applications />} />
         <Route path="/Placement" element={<Placement />} />
         <Route path="/BGC" element={<BGC />} />
 
