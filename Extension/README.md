@@ -54,6 +54,40 @@ Same job link + same candidate is flagged as a duplicate (you can still log it a
 Recruiters see only their own candidates; Admin / HR / Managers see everyone.
 In the extension itself only the GBT Office sign-in token and the selected candidate are kept (Chrome local storage).
 
+## Auto Apply (queue of jobs)
+
+1. In GBT Office → Applications → Candidate profiles, open the candidate and set
+   **Candidate authorized auto-submit? = Yes** — only after the candidate agreed in writing.
+2. Click the extension → **Open Auto Apply**. Choose the candidate, paste job links, **Add to queue**.
+3. Press **Start** and leave the tab open. Jobs open in a separate window, one after another.
+
+For each job it fills the form and attaches the resume, then:
+
+| Situation | Result |
+| --- | --- |
+| Authorized, Greenhouse / Lever / Ashby, nothing required left, no CAPTCHA or sign-in | **Submitted** automatically, screenshot + record saved |
+| Required question it cannot answer (essay, skill rating…) | **Needs you** (saved as a draft with what is missing) |
+| CAPTCHA, sign-in page, site errors, several-page form | **Needs you** — never solved or bypassed |
+| Candidate not authorized, or another site | Filled, **Needs you** — a person submits |
+
+LinkedIn, Indeed, Glassdoor, ZipRecruiter and Monster links are refused (they ban automated applying).
+Wait between jobs and a daily limit per candidate are set on the Auto Apply page.
+
+## Free and Paid (AI) plans
+
+- **Free** (default): rules + question bank only.
+- **Paid (AI)**: the Admin turns it on per user in GBT Office → Applications → **AI (Paid)**, adds the Claude API key
+  (or sets `ANTHROPIC_API_KEY` on the server), picks the model and a monthly $ limit per user.
+  Claude then answers the open questions (why this company, skill questions, short essays) from the candidate's
+  resume and profile. In the popup: **Answer N open questions with AI** (answers marked amber to check); in Auto Apply:
+  tick **Answer remaining questions with AI**.
+- AI never answers: work authorization, sponsorship, citizenship, gender/race/veteran/disability, criminal
+  history, salary, certifications. It must not invent facts; if the resume does not support an answer it leaves it empty.
+- Every AI call is logged in `apply_ai_usage` (tokens, cost, user, candidate). The key stays on the server.
+
+New tables: `apply_queue`, `apply_settings`, `apply_user_plans`, `apply_ai_usage`.
+Tests: `node Extension/test/auto-apply-e2e.js` (real Chrome + extension on local practice pages).
+
 ## Files
 
 - `manifest.json` — Chrome MV3 manifest (site list in `host_permissions`)

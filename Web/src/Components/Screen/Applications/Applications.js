@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
-import { ClipboardList, UserCog, BookOpen, Puzzle } from 'lucide-react';
+import { ClipboardList, UserCog, BookOpen, Puzzle, Sparkles } from 'lucide-react';
 import { PageHeader } from '../../Utils/ui';
 import ApplicationRecords from './ApplicationRecords';
 import ApplyProfiles from './ApplyProfiles';
 import QuestionBank from './QuestionBank';
 import ExtensionSetup from './ExtensionSetup';
+import AiSettings from './AiSettings';
+import { getCurrentUserType } from '../../Utils/roles';
 
 const TABS = [
   { id: 'records', label: 'Applications', icon: ClipboardList },
   { id: 'profiles', label: 'Candidate profiles', icon: UserCog },
   { id: 'bank', label: 'Question bank', icon: BookOpen },
   { id: 'setup', label: 'Chrome extension', icon: Puzzle },
+  { id: 'ai', label: 'AI (Paid)', icon: Sparkles, adminOnly: true },
 ];
 
 /**
@@ -18,8 +21,10 @@ const TABS = [
  * bank, the recruiter reviews and submits, and every application is recorded here.
  */
 export default function Applications() {
+  const isAdmin = getCurrentUserType() === 1;
+  const tabs = TABS.filter((t) => !t.adminOnly || isAdmin);
   const [tab, setTab] = useState(() => {
-    try { return localStorage.getItem('applications_tab') || 'records'; } catch (e) { return 'records'; }
+    try { const t = localStorage.getItem('applications_tab'); return tabs.some((x) => x.id === t) ? t : 'records'; } catch (e) { return 'records'; }
   });
   const choose = (id) => {
     setTab(id);
@@ -33,7 +38,7 @@ export default function Applications() {
         subtitle="Fill applications with the GBT Apply Assistant, then track every one here."
       />
       <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-slate-200 dark:border-slate-800" role="tablist">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -54,6 +59,7 @@ export default function Applications() {
       {tab === 'profiles' && <ApplyProfiles />}
       {tab === 'bank' && <QuestionBank />}
       {tab === 'setup' && <ExtensionSetup />}
+      {tab === 'ai' && isAdmin && <AiSettings />}
     </div>
   );
 }

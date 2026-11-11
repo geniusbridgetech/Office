@@ -18,6 +18,7 @@ const timeAgo = (v) => {
 const STATUS = { SUBMITTED: 'Submitted', FILLED: 'Draft', NEEDS_ATTENTION: 'Needs attention', FAILED: 'Failed' };
 
 let candidates = [];
+let plan = { plan: 'FREE' };
 let view = 'viewLogin';
 
 function show(next) {
@@ -52,6 +53,9 @@ async function init() {
   if (!s.session) { $('who').textContent = 'Not signed in'; show('viewLogin'); setTimeout(() => $('username').focus(), 0); return; }
   $('who').textContent = `Signed in as ${s.session.name || s.session.username}`;
   show('viewMain');
+  const p = await send('plan');
+  if (p.ok) plan = p;
+  renderPlan();
   await loadCandidates(s.candidateId);
   if (s.lastFill && s.lastFill.candidateId === s.candidateId && Date.now() - s.lastFill.at < 30 * 60 * 1000) renderFill(s.lastFill);
 }
@@ -103,7 +107,18 @@ async function loadRecent() {
     </li>`).join('');
 }
 
+function renderPlan() {
+  const line = $('planLine');
+  line.hidden = false;
+  line.innerHTML = plan.plan === 'AI'
+    ? `Plan: <b>Paid (AI)</b> · $${Number(plan.spent_this_month_usd || 0).toFixed(2)} of $${Number(plan.monthly_limit_usd || 0).toFixed(2)} used this month${plan.ai_ready ? '' : ' · AI not set up yet'}`
+    : 'Plan: <b>Free</b> · rules and question bank only';
+}
+
 function renderFill(r) {
+  const canAi = plan.plan === 'AI' && plan.ai_ready && r.pending > 0;
+  $('btnAi').hidden = !canAi;
+  if (canAi) $('btnAiText').textContent = `Answer ${r.pending} open question${r.pending === 1 ? '' : 's'} with AI`;
   const box = $('fillResult');
   box.hidden = false;
   box.innerHTML = `
@@ -161,6 +176,15 @@ $('btnFill').onclick = () => busy($('btnFill'), async () => {
   if (!r.frames) message('No form found on this page. Open the application form (click "Apply") and try again.', 'warn');
 });
 $('btnLog').onclick = () => log('SUBMITTED');
+$('btnAi').onclick = () => busy($('btnAi'), async () => {
+  message('');
+  const r = await send('aiFill');
+  if (!r.ok) return message(r.message);
+  renderFill({ ...r, pending: 0 });
+  message(`AI answered ${r.answered} question${r.answered === 1 ? '' : 's'}${r.cost_usd ? ` (about $${Number(r.cost_usd).toFixed(3)})` : ''}. They are marked amber: please read them before submitting.`, 'ok');
+  const p = await send('plan'); if (p.ok) { plan = p; renderPlan(); }
+});
+$('btnAuto').onclick = async () => { await send('openRunner'); window.close(); };
 $('btnDraft').onclick = () => log('FILLED');
 
 init();

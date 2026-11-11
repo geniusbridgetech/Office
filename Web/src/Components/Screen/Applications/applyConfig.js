@@ -68,6 +68,14 @@ export const PROFILE_SECTIONS = [
     ],
   },
   {
+    title: 'Automation',
+    note: 'Turn this on only when the candidate has agreed in writing (for example in the GBT agreement) that GBT may submit job applications and accept application terms for them. Auto Apply submits only for these candidates.',
+    fields: [
+      ['auto_submit_consent', 'Candidate authorized auto-submit?', { options: ['No', 'Yes'] }],
+      ['auto_submit_consent_date', 'Authorized on', { readOnly: true, hint: 'Filled in automatically when you save' }],
+    ],
+  },
+  {
     title: 'Links & notes', fields: [
       ['linkedin_url', 'LinkedIn URL', { type: 'url', wide: true }], ['portfolio_url', 'Portfolio / GitHub', { type: 'url', wide: true }],
       ['career_advisor', 'Career advisor'], ['notes', 'Notes for the recruiter', { wide: true, textarea: true }],

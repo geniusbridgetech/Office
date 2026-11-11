@@ -15,6 +15,8 @@ const PROFILE_FIELDS = [
     "previous_salary", "expected_salary_annual", "expected_salary_hourly",
     "willing_to_travel", "travel_percent", "drivers_license",
     "linkedin_url", "portfolio_url", "career_advisor", "notes",
+    // Automation: the candidate has authorized GBT to submit applications and accept application terms for them
+    "auto_submit_consent", "auto_submit_consent_date",
 ];
 
 const NO_SPONSORSHIP = ["USC", "GC", "US CITIZEN", "GREEN CARD"];

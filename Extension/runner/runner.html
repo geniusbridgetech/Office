@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GBT Auto Apply</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="runner.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../icons/icon48.png" alt="" width="32" height="32">
+    <div class="grow">
+      <h1>Auto Apply</h1>
+      <p class="sub" id="who">Loading…</p>
+    </div>
+    <span class="state" id="state">Stopped</span>
+  </header>
+
+  <main class="wrap">
+    <section class="col">
+      <div class="card">
+        <label class="field"><span>Candidate</span><select id="candidate"></select></label>
+        <div id="candInfo" class="cand-info"></div>
+      </div>
+
+      <div class="card">
+        <h2>Add job links</h2>
+        <p class="hint">Paste links from company job pages (Greenhouse, Lever, Ashby and others), one per line. LinkedIn, Indeed, Glassdoor, ZipRecruiter and Monster do not allow automatic applying, so they are skipped.</p>
+        <textarea id="links" rows="6" placeholder="https://boards.greenhouse.io/company/jobs/123&#10;https://jobs.lever.co/company/abc-123"></textarea>
+        <div class="row"><button id="btnAdd" class="btn">Add to queue</button><span id="addMsg" class="hint"></span></div>
+      </div>
+
+      <div class="card">
+        <h2>Run</h2>
+        <div class="settings">
+          <label class="field small"><span>Wait between jobs</span>
+            <select id="pace"><option value="20">20 seconds</option><option value="45" selected>45 seconds</option><option value="90">90 seconds</option><option value="180">3 minutes</option></select>
+          </label>
+          <label class="field small"><span>Daily limit</span>
+            <select id="limit"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
+          </label>
+        </div>
+        <label class="check" id="aiRow" hidden><input type="checkbox" id="useAi"> <span>Answer remaining questions with AI <b id="aiBadge">Paid</b></span></label>
+        <div id="consentNote" class="note"></div>
+        <div class="row">
+          <button id="btnStart" class="btn primary big">Start</button>
+          <button id="btnStop" class="btn big" disabled>Stop</button>
+        </div>
+        <p class="hint">Keep this tab open. Jobs open in a separate window; you can keep working in other windows.</p>
+      </div>
+    </section>
+
+    <section class="col wide">
+      <div class="stats" id="stats"></div>
+      <div class="card">
+        <div class="card-head"><h2>Now</h2></div>
+        <div id="now" class="now idle">Not running</div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>Queue</h2>
+          <div class="tabs" id="tabs"></div>
+          <div class="grow"></div>
+          <button id="btnRetry" class="btn small">Retry "Needs you"</button>
+          <button id="btnClear" class="btn small">Clear done</button>
+        </div>
+        <ul id="queue" class="queue"></ul>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Activity</h2></div>
+        <ol id="log" class="log"></ol>
+      </div>
+    </section>
+  </main>
+  <script src="runner.js"></script>
+</body>
+</html>

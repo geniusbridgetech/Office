@@ -179,3 +179,10 @@ API_URL=http://127.0.0.1:2102 npm run test:pipeline
 API_URL=http://127.0.0.1:2102 npm run test:chat
 npm run test:security
 ```
+
+## Apply Assistant: paid AI option (optional)
+
+- After pulling, run `npm install` in `Api/` (adds `@anthropic-ai/sdk`).
+- Either add `ANTHROPIC_API_KEY=sk-ant-...` to `Api/.env` and restart PM2, or let the Admin paste the key in
+  GBT Office → Applications → AI (Paid). Without a key, everyone stays on the Free plan.
+- Do NOT set `APPLY_AUTO_SUBMIT_TEST_HOSTS` in production (it is only for local tests).

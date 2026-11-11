@@ -196,6 +196,18 @@ const SaveApplyProfile = async (req, reply) => {
         PROFILE_FIELDS.forEach((f) => {
             if (profile && profile[f] !== undefined) clean[f] = clip(profile[f], f === "notes" || f === "other_courses" || f === "reason_for_change" ? 2000 : 300) || "";
         });
+        // Auto-submit authorization: stamp when it is given and record who recorded it
+        const prev = parseJSON((await excuteQuery("SELECT data FROM apply_profiles WHERE candidate_id = ? LIMIT 1", [c.id]))?.[0]?.data, {});
+        clean.auto_submit_consent = clean.auto_submit_consent === "Yes" ? "Yes" : "No";
+        if (clean.auto_submit_consent === "Yes" && prev.auto_submit_consent !== "Yes") {
+            clean.auto_submit_consent_date = new Date().toISOString().slice(0, 10);
+            await excuteQuery("INSERT INTO pipeline_events (candidate_id, event, note, user_id, user_name) VALUES (?, 'AUTO_SUBMIT_AUTHORIZED', 'Candidate authorized automatic job applications', ?, ?)",
+                [c.id, user.id, user.name || user.username]).catch(() => { });
+        } else if (clean.auto_submit_consent === "Yes") {
+            clean.auto_submit_consent_date = prev.auto_submit_consent_date || clean.auto_submit_consent_date || "";
+        } else {
+            clean.auto_submit_consent_date = "";
+        }
         // Passwords are never stored here — keep them in a password manager
         await excuteQuery(
             `INSERT INTO apply_profiles (candidate_id, data, updated_by) VALUES (?, ?, ?)
@@ -372,6 +384,10 @@ const GetJobApplication = async (req, reply) => {
 };
 
 module.exports = {
+    loadCandidate,
+    canApplyFor,
+    buildProfile,
+    parseJSON,
     PROFILE_FIELDS,
     deriveAnswers,
     portalFromUrl,

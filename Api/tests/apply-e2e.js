@@ -125,6 +125,69 @@ const login = async (username) => {
     check("Submitted applications show in Marketing submissions", JSON.stringify(r.body.data || {}).includes("boards.greenhouse.io/acme/jobs/123"), Object.keys(r.body.data || {}).join(","));
     check("Timeline event added", JSON.stringify(r.body.data?.events || []).includes("Applied on Greenhouse"));
 
+    // --- Auto Apply Queue
+    console.log("\n==== Auto Apply Queue ====");
+    r = await post("/addToApplyQueue", { candidate_id: id, urls: "https://boards.greenhouse.io/acme/jobs/555\nhttps://boards.greenhouse.io/acme/jobs/555?utm_source=x\nhttps://www.linkedin.com/jobs/view/1\nhttps://boards.greenhouse.io/acme/jobs/123\nnot a link" }, K);
+    check("Queue: adds new links once (tracking params ignored)", r.body.data?.added === 1, JSON.stringify(r.body));
+    check("Queue: LinkedIn refused", r.body.data?.not_allowed?.length === 1);
+    check("Queue: already-applied job skipped", r.body.data?.already_applied === 1, JSON.stringify(r.body.data));
+    r = await post("/addToApplyQueue", { candidate_id: id, urls: "https://boards.greenhouse.io/acme/jobs/999" }, S);
+    check("Queue: other staff cannot add", r.body.error === "True");
+    r = await post("/nextApplyQueueItem", { candidate_id: id }, K);
+    const qi = r.body.data?.item;
+    check("Queue: next item is handed out and marked running", qi?.status === "RUNNING" && /555/.test(qi.job_url), JSON.stringify(r.body));
+    check("Queue: auto-submit off until the candidate authorizes", r.body.data?.auto_submit_allowed === false && r.body.data?.candidate_authorized === false);
+    r = await post("/nextApplyQueueItem", { candidate_id: id }, K);
+    check("Queue: empty after the only item", r.body.data?.item === null);
+    r = await post("/updateApplyQueueItem", { id: qi.id, status: "NEEDS_YOU", reason: "test" }, K);
+    check("Queue: result saved", r.body.error === "False");
+    r = await post("/updateApplyQueueItem", { id: qi.id, status: "SUBMITTED" }, S);
+    check("Queue: other staff cannot change it", r.body.error === "True");
+    r = await post("/manageApplyQueue", { candidate_id: id, action: "retry" }, K);
+    r = await post("/getApplyQueue", { candidate_id: id }, K);
+    check("Queue: retry puts it back", r.body.data?.counts?.QUEUED === 1, JSON.stringify(r.body.data?.counts));
+    r = await post("/getApplyBundle", { candidate_id: id }, K);
+    await post("/saveApplyProfile", { candidate_id: id, profile: { ...r.body.data.profile, auto_submit_consent: "Yes" } }, K);
+    r = await post("/getApplyBundle", { candidate_id: id }, K);
+    check("Consent: authorization stamped with today's date", r.body.data?.profile?.auto_submit_consent === "Yes" && /^\d{4}-\d{2}-\d{2}$/.test(r.body.data?.profile?.auto_submit_consent_date || ""));
+    r = await post("/nextApplyQueueItem", { candidate_id: id }, K);
+    check("Queue: authorized + Greenhouse → auto-submit allowed", r.body.data?.auto_submit_allowed === true, JSON.stringify(r.body.data));
+    r = await post("/getPipelineCandidate", { id }, A);
+    check("Consent: shows on the candidate timeline", JSON.stringify(r.body.data?.events || []).includes("AUTO_SUBMIT_AUTHORIZED"));
+
+    // --- Paid AI option
+    console.log("\n==== Paid AI option ====");
+    r = await post("/getApplyPlan", {}, K);
+    check("AI: users start on the Free plan", r.body.data?.plan === "FREE", JSON.stringify(r.body));
+    r = await post("/aiAnswerQuestions", { candidate_id: id, questions: [{ id: 0, question: "Why do you want to work here?" }] }, K);
+    check("AI: Free plan is refused", r.status === 403 && /Free plan/.test(r.body.message || ""), JSON.stringify(r.body));
+    r = await post("/getAiSettings", {}, M);
+    check("AI: only the Admin opens AI settings", r.status === 403);
+    r = await post("/saveAiSettings", { api_key: "not-a-key" }, A);
+    check("AI: rejects something that is not an API key", r.body.error === "True");
+    const FAKE = "sk-ant-test-" + "x".repeat(40) + "1234";
+    r = await post("/saveAiSettings", { api_key: FAKE, model: "claude-opus-5-5", effort: "low" }, A);
+    check("AI: Admin saves key and model", r.body.error === "False", JSON.stringify(r.body));
+    r = await post("/getAiSettings", {}, A);
+    check("AI: key is never sent back (only a hint)", r.body.data?.key_set === true && r.body.data?.key_hint === "••••1234" && !JSON.stringify(r.body).includes(FAKE), JSON.stringify(r.body.data?.key_hint));
+    r = await post("/setApplyUserPlan", { user_id: K.id, plan: "AI", monthly_limit_usd: 5 }, M);
+    check("AI: only the Admin changes plans", r.status === 403);
+    r = await post("/setApplyUserPlan", { user_id: K.id, plan: "AI", monthly_limit_usd: 5 }, A);
+    r = await post("/getApplyPlan", {}, K);
+    check("AI: recruiter now on Paid (AI) with a $5 limit", r.body.data?.plan === "AI" && r.body.data?.monthly_limit_usd === 5 && r.body.data?.ai_ready === true, JSON.stringify(r.body.data));
+    r = await post("/aiAnswerQuestions", { candidate_id: id, questions: [{ id: 0, question: "Will you require visa sponsorship?" }, { id: 1, question: "What is your gender?" }] }, K);
+    check("AI: sponsorship / self-ID questions never go to AI", r.body.error === "False" && r.body.data?.answers?.length === 0, JSON.stringify(r.body));
+    r = await post("/aiAnswerQuestions", { candidate_id: id, job: { title: "Data Engineer", company: "Acme" }, questions: [{ id: 0, question: "Why do you want to work at Acme?", kind: "textarea" }] }, S);
+    check("AI: Free-plan staff still refused", r.body.error === "True");
+    r = await post("/aiAnswerQuestions", { candidate_id: id, job: { title: "Data Engineer", company: "Acme" }, questions: [{ id: 0, question: "Why do you want to work at Acme?", kind: "textarea" }] }, K);
+    check("AI: a bad key gives a clear message", r.body.error === "True" && /API key is not valid/.test(r.body.message || ""), JSON.stringify(r.body));
+    const { excuteQuery } = require("../Database/db");
+    const leaked = await excuteQuery("SELECT COUNT(*) n FROM system_logs WHERE payload LIKE ?", [`%${FAKE}%`]);
+    check("AI: the key is not written to System Logs", Number(leaked?.[0]?.n) === 0);
+    // clean up: no key, recruiter back on Free
+    await post("/saveAiSettings", { remove_key: true }, A);
+    await post("/setApplyUserPlan", { user_id: K.id, plan: "FREE", monthly_limit_usd: 20 }, A);
+
     console.log(`\n${pass} passed, ${fail} failed`);
     process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

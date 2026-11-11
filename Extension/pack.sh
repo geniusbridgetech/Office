@@ -4,5 +4,5 @@ set -e
 cd "$(dirname "$0")"
 OUT=../Web/public/gbt-apply-extension.zip
 rm -f "$OUT"
-zip -qr "$OUT" manifest.json background.js popup content lib icons README.md
+zip -qr "$OUT" manifest.json background.js popup runner content lib icons README.md
 echo "Built $OUT"

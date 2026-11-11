@@ -183,13 +183,13 @@ function ProfileEditor({ id, onClose, onSaved }) {
                   {s.fields.map(([key, label, opt = {}]) => (
                     <Field key={key} label={label} hint={opt.hint} className={opt.wide ? 'sm:col-span-2' : ''}>
                       {opt.options ? (
-                        <select className={inputClass} value={profile[key] || ''} onChange={set(key)}>
-                          {[...new Set([...(opt.options), profile[key] || ''])].map((o) => <option key={o} value={o}>{o || '—'}</option>)}
+                        <select className={inputClass} value={profile[key] || (opt.options[0] === '' ? '' : opt.options[0])} onChange={set(key)}>
+                          {[...new Set([...(opt.options), profile[key] || opt.options[0]])].map((o) => <option key={o} value={o}>{o || '—'}</option>)}
                         </select>
                       ) : opt.textarea ? (
                         <textarea rows={2} className={inputClass} value={profile[key] || ''} onChange={set(key)} />
                       ) : (
-                        <input type={opt.type || 'text'} className={inputClass} value={profile[key] || ''} onChange={set(key)} />
+                        <input type={opt.type || 'text'} className={inputClass} value={profile[key] || ''} onChange={set(key)} readOnly={!!opt.readOnly} disabled={!!opt.readOnly} />
                       )}
                     </Field>
                   ))}

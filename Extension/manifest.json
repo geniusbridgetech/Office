@@ -2,16 +2,33 @@
   "manifest_version": 3,
   "name": "GBT Apply Assistant",
   "short_name": "GBT Apply",
-  "version": "1.2.1",
-  "description": "Fills job applications from a GBT Office candidate profile and records every application. The recruiter reviews and clicks Submit.",
+  "version": "1.3.0",
+  "description": "Fills job applications from a GBT Office candidate profile, runs an Auto Apply queue for authorized candidates, and records every application.",
   "action": {
     "default_popup": "popup/popup.html",
     "default_title": "GBT Apply Assistant",
-    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
-  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
-  "background": { "service_worker": "background.js" },
-  "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "unlimitedStorage"
+  ],
   "host_permissions": [
     "https://*.geniusbridgetech.com/*",
     "http://localhost/*",
@@ -43,5 +60,7 @@
     "https://*.smartrecruiters.com/*",
     "https://*.lever.co/*"
   ],
-  "optional_host_permissions": ["https://*/*", "http://*/*"]
+  "optional_host_permissions": [
+    "<all_urls>"
+  ]
 }

@@ -74,7 +74,7 @@ fastify.addHook("onResponse", async (request, reply) => {
                 const sanitizedBody = JSON.parse(JSON.stringify(request.body));
                 for (const obj of [sanitizedBody, sanitizedBody?.data]) {
                     if (!obj || typeof obj !== "object") continue;
-                    for (const k of ["password", "cpassword", "otp", "resetToken", "token"]) {
+                    for (const k of ["password", "cpassword", "otp", "resetToken", "token", "api_key", "screenshot", "resume_url"]) {
                         if (obj[k] !== undefined) obj[k] = "******";
                     }
                 }
@@ -128,7 +128,7 @@ fastify.addHook("onResponse", async (request, reply) => {
                     date_created: new Date().toISOString()
                 });
             }
-        }).catch(() => {});
+        }).catch(() => { });
     } catch (err) {
         // Safe fail
     }

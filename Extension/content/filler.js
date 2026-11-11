@@ -191,17 +191,35 @@
   }
 
   // ---------- main fill ----------
-  async function run(bundle) {
+  const isRequired = (el, q) => !!(el && (el.required || el.getAttribute('aria-required') === 'true' || el.closest('[aria-required="true"],.required-field,[class*="required"]'))) || /[*✱]|\(required\)/i.test(String(q || ''));
+  let pending = [];   // unanswered questions (for the paid AI option), with their elements
+  let lastOpts = {};
+
+  /**
+   * Fill the page. opts.autoConsent = the candidate authorized GBT to accept application terms for them
+   * (only used by Auto Apply, and only when the profile says so).
+   */
+  async function run(bundle, opts = {}) {
     lastBundle = bundle;
+    lastOpts = opts;
+    pending = [];
     clearMarks();
+    const mayConsent = !!opts.autoConsent && bundle.profile && bundle.profile.auto_submit_consent === 'Yes';
     const values = { profile: bundle.profile || {}, derived: bundle.derived || {}, answers: (bundle.answers || []).slice().sort((a, b) => b.priority - a.priority) };
     const report = { filled: [], check: [], needs: [], skipped: 0 };
     const typed = [];
-    const record = (bucket, el, question, answer, note) => {
-      const item = { question: String(question || '').slice(0, 300), answer: answer || '', note: note || '' };
+    const record = (bucket, el, question, answer, note, required) => {
+      const item = { question: String(question || '').slice(0, 300), answer: answer || '', note: note || '', required: required === undefined ? isRequired(el, question) : !!required };
       report[bucket].push(item);
+      Object.defineProperty(item, 'el', { value: el, enumerable: false });
       if (bucket === 'filled' && el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.type !== 'file') typed.push({ el, item });
       mark(el, bucket === 'filled' ? 'filled' : bucket === 'check' ? 'check' : 'needs', note || (answer ? `filled "${answer}"` : ''));
+      return item;
+    };
+    // An unanswered question the paid AI may answer later
+    const askLater = (kind, el, q, options, required, extra = {}) => {
+      const item = record('needs', kind === 'radio' ? (el.closest('fieldset') || el) : el, q, '', 'No answer in the question bank', required);
+      pending.push({ id: pending.length, kind, el, q, options: options || [], required, item, ...extra });
     };
 
     // 1) Radio groups & checkbox groups (one question, several choices)
@@ -218,8 +236,21 @@
       const q = single ? optionLabel(inputs[0]) || questionFor(inputs[0]) : questionFor(inputs[0], { group: true });
       if (inputs.some((i) => i.checked)) { report.skipped++; continue; }
       const d = M.decide({ label: q, type: single ? 'checkbox' : 'radio', isLong: q.length > 45 }, values);
-      if (d.kind === 'consent') { record('needs', inputs[0].closest('label') || inputs[0], q, '', 'Please read and confirm this yourself'); continue; }
-      if (!d.answer) { if (d.kind !== 'none' || /[*✱]|required/i.test(q)) record('needs', inputs[0].closest('fieldset') || inputs[0], q, '', d.missing ? `Add "${d.missing}" to the profile` : 'No answer in the question bank'); continue; }
+      const groupRequired = inputs.some((i) => isRequired(i)) || /[*✱]|required/i.test(q);
+      if (d.kind === 'consent') {
+        if (mayConsent && single) { clickLikeUser(inputs[0]); record('check', inputs[0], q, 'Accepted', 'Accepted for the candidate (authorized auto-submit)', true); continue; }
+        if (mayConsent && !single) {
+          const idx = inputs.map(optionLabel).findIndex((o) => /^(yes|i agree|i accept|i acknowledge|i consent|i certify|i understand|agree|accept)/i.test(o.trim()));
+          if (idx >= 0) { clickLikeUser(inputs[idx]); record('check', inputs[idx], q, optionLabel(inputs[idx]), 'Accepted for the candidate (authorized auto-submit)', true); continue; }
+        }
+        record('needs', inputs[0].closest('label') || inputs[0], q, '', 'Please read and confirm this yourself', groupRequired);
+        continue;
+      }
+      if (!d.answer) {
+        if (d.kind === 'none' && !single) askLater('radio', inputs[0], q, inputs.map(optionLabel), groupRequired, { inputs });
+        else if (d.kind !== 'none' || groupRequired) record('needs', inputs[0].closest('fieldset') || inputs[0], q, '', d.missing ? `Add "${d.missing}" to the profile` : 'No answer in the question bank', groupRequired);
+        continue;
+      }
       if (single) {
         if (/^yes\b/i.test(d.answer)) { clickLikeUser(inputs[0]); record('filled', inputs[0], q, 'Yes'); }
         else record('check', inputs[0], q, d.answer, 'Left unticked — check');
@@ -267,9 +298,27 @@
         }
         continue;
       }
-      if (d.kind === 'consent') { record('needs', el, q, '', 'Please read and confirm this yourself'); continue; }
+      if (d.kind === 'consent') {
+        if (mayConsent) {
+          // e-signature box: the candidate's full name; consent selects / dropdowns: the "agree" choice
+          if (el.tagName !== 'SELECT' && !isListbox && !isCombo && /signature|sign/i.test(q)) { setNativeValue(el, values.derived.full_name || ''); record('check', el, q, values.derived.full_name, 'Signed with the candidate\'s name (authorized auto-submit)', true); continue; }
+          if (el.tagName === 'SELECT') {
+            const idx = [...el.options].findIndex((o) => /^(yes|i agree|i accept|i acknowledge|i consent|i certify|i understand|agree|accept)/i.test(o.text.trim()));
+            if (idx > 0 || (idx === 0 && el.options.length === 1)) { setNativeValue(el, el.options[idx].value); record('check', el, q, el.options[idx].text, 'Accepted for the candidate (authorized auto-submit)', true); continue; }
+          }
+          if (isCombo) {
+            const picked = await pickCombobox(el, 'Yes', { question: q, ...values });
+            if (picked) { record('check', comboControl(el), q, picked, 'Accepted for the candidate (authorized auto-submit)', true); continue; }
+          }
+        }
+        record('needs', el, q, '', 'Please read and confirm this yourself');
+        continue;
+      }
       if (d.kind === 'none') {
-        if (el.required || el.getAttribute('aria-required') === 'true' || /[*✱]/.test(q)) record('needs', el, q, '', 'No answer in the question bank');
+        const req = isRequired(el, q);
+        const kind = el.tagName === 'SELECT' ? 'select' : isCombo ? 'combo' : isListbox ? 'listbox' : el.tagName === 'TEXTAREA' ? 'textarea' : 'text';
+        const options = el.tagName === 'SELECT' ? [...el.options].map((o) => o.text).filter((t, i) => i > 0 || !/^(select|choose|--|please)/i.test(t)) : [];
+        if (req || kind === 'textarea' || options.length) askLater(kind, kind === 'combo' ? comboControl(el) : el, q, options, req, { input: el, maxLength: el.maxLength > 0 ? el.maxLength : null });
         continue;
       }
       if (!d.answer) { record('needs', el, q, '', `Add "${d.missing}" to the candidate profile`); continue; }
@@ -314,8 +363,96 @@
 
   const summary = (r) => ({
     filled: r.filled.length, check: r.check.length, needs: r.needs.length, skipped: r.skipped,
-    needsList: r.needs.slice(0, 30).map((x) => x.question + (x.note ? ` — ${x.note}` : '')),
+    requiredNeeds: r.needs.filter((x) => x.required).length,
+    needsList: r.needs.slice(0, 30).map((x) => x.question + (x.note ? ` — ${x.note}` : '') + (x.required ? '' : ' (optional)')),
+    // Unanswered questions, for the paid AI option (no page elements, just text)
+    pending: pending.filter((p) => report_has(r, p.item)).map((p) => ({ id: p.id, kind: p.kind, question: p.q, options: p.options.slice(0, 60), required: p.required, maxLength: p.maxLength || null })),
   });
+  const report_has = (r, item) => r.needs.includes(item);
+
+  /** Fill answers that came back from the paid AI. answers: [{ id, answer, confident }] */
+  async function applyAnswers(answers, { trust = false } = {}) {
+    const r = lastReport;
+    if (!r) return null;
+    const values = { profile: lastBundle.profile || {}, derived: lastBundle.derived || {}, answers: [] };
+    for (const a of answers || []) {
+      const p = pending.find((x) => x.id === a.id);
+      if (!p || !report_has(r, p.item) || !String(a.answer || '').trim()) continue;
+      const answer = String(a.answer).trim();
+      let shown = null;
+      if (p.kind === 'radio') {
+        const idx = M.chooseOption(answer, p.inputs.map(optionLabel));
+        if (idx >= 0) { clickLikeUser(p.inputs[idx]); shown = optionLabel(p.inputs[idx]); }
+      } else if (p.kind === 'select') {
+        const idx = M.chooseOption(answer, [...p.input.options].map((o) => o.text));
+        if (idx >= 0) { setNativeValue(p.input, p.input.options[idx].value); shown = p.input.options[idx].text; }
+      } else if (p.kind === 'combo') {
+        shown = await pickCombobox(p.input, answer, { question: p.q, ...values });
+      } else if (p.kind === 'listbox') {
+        if (await pickFromListbox(p.input, answer, {})) shown = answer;
+      } else {
+        const v = p.maxLength ? answer.slice(0, p.maxLength) : answer;
+        setNativeValue(p.input, v);
+        shown = v;
+      }
+      if (!shown) continue;
+      r.needs.splice(r.needs.indexOf(p.item), 1);
+      const item = { question: p.q, answer: shown, note: 'Answered by AI — please check', required: p.required, ai: true };
+      (trust && a.confident ? r.filled : r.check).push(item);
+      mark(p.el, trust && a.confident ? 'filled' : 'check', item.note);
+    }
+    renderPanel(lastBundle, r);
+    return summary(r);
+  }
+
+  /** Job title, company and the job description text (for the paid AI option). */
+  function jobContext() {
+    const meta = (n) => document.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content || '';
+    const main = document.querySelector('#content, .job-description, [class*="description"], main, article') || document.body;
+    return {
+      url: location.href,
+      title: (text(document.querySelector('h1')) || meta('og:title') || document.title || '').slice(0, 250),
+      company: (meta('og:site_name') || '').slice(0, 250),
+      description: text(main).slice(0, 12000),
+    };
+  }
+
+  /** Things only a person can do: CAPTCHA challenges and sign-in walls. */
+  function blockers() {
+    const shown = (el) => el && visible(el) && el.getBoundingClientRect().width > 60 && el.getBoundingClientRect().height > 60;
+    const captcha = [...document.querySelectorAll('iframe[src*="recaptcha/api2/bframe"], iframe[src*="recaptcha/enterprise/bframe"], iframe[src*="hcaptcha.com"], iframe[src*="challenges.cloudflare.com"], .cf-turnstile, #px-captcha')].some(shown);
+    const login = [...document.querySelectorAll('input[type="password"]')].some(visible);
+    const list = [];
+    if (captcha) list.push('CAPTCHA — finish it by hand');
+    if (login) list.push('The site asks to sign in or create an account');
+    return list;
+  }
+
+  /** Find the button that sends the application. Never clicks anything here. */
+  function findSubmit() {
+    const btns = [...document.querySelectorAll('button, input[type="submit"], [role="button"]')].filter(visible).filter((b) => !b.disabled);
+    const label = (b) => (b.value || text(b) || b.getAttribute('aria-label') || '').trim();
+    const final = btns.find((b) => /^(submit( (my |your )?application)?|send( my)? application|apply( now)?|submit & apply|complete application)$/i.test(label(b)))
+      || btns.find((b) => b.type === 'submit' && /submit|apply/i.test(label(b)));
+    if (final) return { el: final, label: label(final), multiStep: false };
+    const next = btns.find((b) => /^(next|continue|save (and|&) continue|review)$/i.test(label(b)));
+    return next ? { el: null, label: label(next), multiStep: true } : { el: null, label: '', multiStep: false };
+  }
+
+  /** Auto Apply only: click the site's own submit button. */
+  function submit() {
+    const s = findSubmit();
+    if (!s.el) return { clicked: false, multiStep: s.multiStep, label: s.label };
+    s.el.scrollIntoView({ block: 'center' });
+    clickLikeUser(s.el);
+    return { clicked: true, label: s.label };
+  }
+
+  /** After submitting: did it go through, or did the site complain? */
+  function afterSubmit() {
+    const errors = [...document.querySelectorAll('[aria-invalid="true"], .error:not(:empty), [class*="error-message"]:not(:empty), [role="alert"]')].filter(visible).map(text).filter((t) => t && t.length < 200).slice(0, 5);
+    return { looks_submitted: collect().looks_submitted, errors, blockers: blockers(), url: location.href };
+  }
 
   // ---------- job details for the record ----------
   function collect() {
@@ -423,5 +560,5 @@
     });
   }
 
-  window.GBTFiller = { run, collect, clearMarks };
+  window.GBTFiller = { run, status: () => (lastReport ? summary(lastReport) : null), collect, clearMarks, applyAnswers, jobContext, blockers, findSubmit, submit, afterSubmit };
 })();

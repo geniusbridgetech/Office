@@ -70,9 +70,10 @@ async function fill(tabId) {
   const bundle = await loadBundle(candidateId);
   await inject(tabId);
   const frames = await inFrames(tabId, async (b) => (window.GBTFiller ? window.GBTFiller.run(b) : null), [bundle]);
-  const total = { filled: 0, check: 0, needs: 0, skipped: 0, needsList: [], frames: frames.length };
+  const total = { filled: 0, check: 0, needs: 0, skipped: 0, needsList: [], frames: frames.length, pending: 0 };
   for (const f of frames) {
     total.filled += f.result.filled; total.check += f.result.check; total.needs += f.result.needs; total.skipped += f.result.skipped;
+    total.pending += (f.result.pending || []).length;
     total.needsList.push(...(f.result.needsList || []));
   }
   await store.set({ lastFill: { tabId, at: Date.now(), candidateId, ...total } });
@@ -109,7 +110,19 @@ async function logApplication(tabId, { status = 'SUBMITTED', notes = '', force =
   return { ok: true, id: r.data?.id, looks_submitted: merged.looks_submitted, message: status === 'SUBMITTED' ? 'Saved in GBT Office ✓' : 'Saved as draft' };
 }
 
+// Endpoints the Auto Apply page may call through the signed-in session
+const RUNNER_ENDPOINTS = ['getApplyCandidates', 'getApplyBundle', 'addToApplyQueue', 'getApplyQueue', 'nextApplyQueueItem', 'updateApplyQueueItem', 'manageApplyQueue', 'logJobApplication', 'getApplyPlan', 'aiAnswerQuestions'];
+
 const handlers = {
+  async api({ endpoint, data }) {
+    if (!RUNNER_ENDPOINTS.includes(endpoint)) throw new Error('Not allowed');
+    const r = await api(endpoint, data || {});
+    return { ok: !isError(r), ...r };
+  },
+  async openRunner() {
+    await chrome.tabs.create({ url: chrome.runtime.getURL('runner/runner.html') });
+    return { ok: true };
+  },
   async status() {
     const s = await settings();
     const { lastFill } = await store.get(['lastFill']);
@@ -150,6 +163,30 @@ const handlers = {
   async fill() {
     const tab = await activeTab();
     return { ok: true, ...(await fill(tab.id)) };
+  },
+  async plan() {
+    const r = await api('getApplyPlan');
+    return { ok: !isError(r), ...(r.data || {}), message: r.message };
+  },
+  // Paid plan: answer the questions the rules left open (answers are marked amber for checking)
+  async aiFill() {
+    const tab = await activeTab();
+    const { candidateId } = await settings();
+    if (!candidateId) throw new Error('Choose a candidate first.');
+    const frames = await inFrames(tab.id, () => (window.GBTFiller ? window.GBTFiller.status() : null));
+    const pending = frames.flatMap((f) => (f.result.pending || []).map((p) => ({ ...p, frameId: f.frameId })));
+    if (!pending.length) return { ok: true, answered: 0, message: 'No open questions left for AI.' };
+    const ctx = (await inFrames(tab.id, () => (window.GBTFiller ? window.GBTFiller.jobContext() : null))).find((f) => f.frameId === 0)?.result || {};
+    const r = await api('aiAnswerQuestions', { candidate_id: candidateId, job: ctx, questions: pending.map(({ frameId, ...q }) => q) });
+    if (isError(r)) throw new Error(r.message || 'AI answering failed');
+    const byFrame = {};
+    (r.data.answers || []).forEach((a) => { const p = pending.find((x) => x.id === a.id); if (p) (byFrame[p.frameId] = byFrame[p.frameId] || []).push(a); });
+    for (const [fid, answers] of Object.entries(byFrame)) {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [Number(fid)] }, func: (a) => window.GBTFiller && window.GBTFiller.applyAnswers(a, { trust: false }), args: [answers] });
+    }
+    const after = await inFrames(tab.id, () => (window.GBTFiller ? window.GBTFiller.status() : null));
+    const total = after.reduce((t, f) => ({ filled: t.filled + f.result.filled, check: t.check + f.result.check, needs: t.needs + f.result.needs, needsList: [...t.needsList, ...(f.result.needsList || [])] }), { filled: 0, check: 0, needs: 0, needsList: [] });
+    return { ok: true, ...total, answered: (r.data.answers || []).filter((a) => a.answer).length, cost_usd: r.data.cost_usd, message: r.message };
   },
   async log(msg) {
     const tab = await activeTab();
