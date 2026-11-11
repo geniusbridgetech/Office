@@ -3,7 +3,7 @@ import { MessagesSquare, Lock } from 'lucide-react';
 import Backend from '../../Backend/Backend';
 import SocketContext from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
-import { playNotif } from '../../Sound/SoundManager';
+import { playMessage } from '../../Sound/SoundManager';
 import { chatStorage } from './utils/chatStorage';
 import ChatList, { convTitle } from './chat/ChatList';
 import ConversationPane from './chat/ConversationPane';
@@ -218,7 +218,7 @@ export default function GBTConnect() {
       if (!mineMsg && !viewing) {
         const conv = conversations.find((c) => String(c.id) === String(u.conversation_id));
         if (Number(conv?.is_muted) !== 1) {
-          playNotif?.();
+          playMessage();
           if (document.visibilityState !== 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
             try { new Notification(conv ? convTitle(conv) : u.sender_name, { body: `${conv?.type === 'direct' ? '' : `${u.sender_name}: `}${u.last_message}`, tag: `conv-${u.conversation_id}` }); } catch (e) { /* ignore */ }
           }

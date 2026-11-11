@@ -6,6 +6,7 @@ import { useToast } from '../../context/ToastContext';
 import { Button, Card, Badge, Field, EmptyState, inputClass } from '../../Utils/ui';
 import StageBadge from '../Pipeline/StageBadge';
 import { PROFILE_SECTIONS } from './applyConfig';
+import { playSuccess } from '../../Sound/SoundManager';
 
 const Completeness = ({ value }) => (
   <div className="flex items-center gap-2 min-w-[120px]" title={`Profile ${value}% complete`}>
@@ -125,6 +126,7 @@ function ProfileEditor({ id, onClose, onSaved }) {
     const res = await backend.call('saveApplyProfile', { candidate_id: id, profile });
     setSaving(false);
     if (res?.error === 'False') {
+      playSuccess();
       toast.success(`Saved — profile ${res.data?.completeness ?? ''}% complete`);
       setDirty(false);
       onSaved();

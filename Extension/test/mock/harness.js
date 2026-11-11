@@ -33,3 +33,8 @@ window.runTest = async (expect) => {
   window.TEST_RESULT = { summary, results, pass: results.filter((r) => r.ok).length, fail: results.filter((r) => !r.ok).length };
   return window.TEST_RESULT;
 };
+// ?autorun fills the form on load (used for screenshots of the on-page panel); ?min shows it minimized
+if (/autorun/.test(location.search)) window.addEventListener('load', async () => {
+  await window.runTest([]);
+  if (/min/.test(location.search)) document.getElementById('gbt-apply-panel').shadowRoot.getElementById('min').click();
+});

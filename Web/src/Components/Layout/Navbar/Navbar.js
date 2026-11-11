@@ -158,7 +158,7 @@ export default function Navbar() {
   // Handle user logout
   const handleConfirmLogout = () => {
     try {
-      playLogout(0.8, server);
+      playLogout();
     } catch (e) { }
 
     const keysToPreserve = ['accountsList', 'rememberMe', 'savedUsername', 'themeType', 'fontSize'];

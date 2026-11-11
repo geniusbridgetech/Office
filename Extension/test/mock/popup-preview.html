@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Preview of the extension popup with sample data: open via a local server, add ?view=login|main|filled -->
+<html><head><meta charset="utf-8"><title>Popup preview</title>
+<style>html,body{margin:0;background:#d9d5e3}iframe{border:0;display:block;margin:24px auto;box-shadow:0 10px 30px rgba(0,0,0,.25);border-radius:10px;background:#fff}</style></head>
+<body><iframe id="f" width="360" height="760" ></iframe>
+<script>
+const view = new URLSearchParams(location.search).get('view') || 'filled';
+const f = document.getElementById('f');
+const cands = [
+  { id: 1, name: 'Asha Patel', job_role: 'Java Developer', visa: 'H1B', stage: 'MARKETING', has_resume: true, completeness: 92, applications: 47, applications_today: 6 },
+  { id: 2, name: 'Rahul Mehta', job_role: 'Data Engineer', visa: 'GC', stage: 'MARKETING', has_resume: false, completeness: 54, applications: 12, applications_today: 0 },
+];
+const now = Date.now();
+const apps = [
+  { job_title: 'Senior Java Developer', company: 'Acme', portal: 'Greenhouse', status: 'SUBMITTED', date_created: new Date(now - 4 * 60e3), job_url: '#' },
+  { job_title: 'Backend Engineer II', company: 'Northwind', portal: 'Workday', status: 'FILLED', date_created: new Date(now - 50 * 60e3), job_url: '#' },
+  { job_title: 'Java Microservices Engineer', company: 'Contoso', portal: 'Lever', status: 'SUBMITTED', date_created: new Date(now - 3 * 3600e3), job_url: '#' },
+];
+const fill = { filled: 14, check: 2, needs: 3, frames: 1, candidateId: 1, at: now, needsList: ['How would you rate your Linux skills? — No answer in the question bank', 'LinkedIn Profile — Add "linkedin_url" to the candidate profile', 'I certify this application is true — Please read and confirm this yourself'] };
+const stub = (m, cb) => setTimeout(() => cb({
+    status: { ok: true, apiBase: 'https://office.geniusbridgetech.com:2100', session: view === 'login' ? null : { name: 'Priya Shah', username: 'priya' }, candidateId: 1, lastFill: view === 'filled' ? fill : null },
+    candidates: { ok: true, candidates: cands }, recent: { ok: true, applications: apps },
+  }[m.type] || { ok: true }), 10);
+window.__stub = stub;
+// Load the real popup.html, with a stand-in for the Chrome API placed before popup.js
+fetch('../../popup/popup.html').then((r) => r.text()).then((html) => {
+  const shim = '<base href="' + new URL('../../popup/', location.href) + '"><script>window.chrome={runtime:{sendMessage:(m,cb)=>parent.__stub(m,cb)},permissions:{contains:async()=>true,request:async()=>true}};<\/script>';
+  f.srcdoc = html.replace('<head>', '<head>' + shim);
+});
+</script></body></html>

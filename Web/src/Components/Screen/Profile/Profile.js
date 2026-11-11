@@ -45,7 +45,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
-import { playLogout, playNotif } from '../../Sound/SoundManager';
+import { playLogout, playSuccess, playSound } from '../../Sound/SoundManager';
 import Backend from '../../Backend/Backend';
 import ConfirmationModal from '../../Utils/ConfirmationModal/ConfirmationModal';
 
@@ -307,6 +307,7 @@ export default function Profile() {
     const nextVal = !soundEnabled;
     setSoundEnabled(nextVal);
     localStorage.setItem('sound', nextVal ? 'true' : 'false');
+    if (nextVal) playSound('success', { force: true });
     toast.info(nextVal ? 'Sound effects enabled' : 'Sound effects muted');
   };
 
@@ -361,7 +362,7 @@ export default function Profile() {
         localStorage.setItem('mobile', formData.mobile);
         localStorage.setItem('department', formData.department);
         localStorage.setItem('address', formData.address);
-        try { playNotif(); } catch (err) {}
+        playSuccess();
         toast.success('Profile details updated successfully!');
       } else {
         toast.error(res?.message || 'Failed to update profile');
@@ -1077,6 +1078,23 @@ export default function Profile() {
                 >
                   {soundEnabled ? 'Enabled' : 'Muted'}
                 </button>
+              </div>
+
+              {/* Hear each app sound */}
+              <div className="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
+                <span className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Preview sounds</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[['login', 'Sign in'], ['message', 'Chat message'], ['notify', 'Announcement'], ['punch', 'Punch in/out'], ['success', 'Saved'], ['error', 'Error'], ['logout', 'Sign out']].map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => playSound(key, { force: true })}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                    >
+                      <Volume2 size={12} aria-hidden="true" /> {label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
             </div>

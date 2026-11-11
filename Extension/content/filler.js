@@ -335,6 +335,41 @@
   }
 
   // ---------- floating panel (Shadow DOM so the job site's CSS can't break it) ----------
+  const LOGO = '<svg viewBox="0 0 128 128" width="22" height="22" aria-hidden="true"><defs><linearGradient id="gbtbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7240d4"/><stop offset="1" stop-color="#4b2296"/></linearGradient></defs><rect width="128" height="128" rx="28" fill="url(#gbtbg)"/><path d="M38 24h36l18 18v54a8 8 0 0 1-8 8H38a8 8 0 0 1-8-8V32a8 8 0 0 1 8-8z" fill="#fff"/><path d="M74 24v12a6 6 0 0 0 6 6h12z" fill="#d9ccf5"/><rect x="42" y="52" width="34" height="6" rx="3" fill="#c9b8ef"/><rect x="42" y="64" width="26" height="6" rx="3" fill="#c9b8ef"/><circle cx="88" cy="90" r="24" fill="#4b2296"/><circle cx="88" cy="90" r="19" fill="#b04fc6"/><path d="M78.5 90.5l6.5 6.5 13-14" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const PANEL_CSS = `
+    :host { all: initial; }
+    .p { --bg:#fff; --surface:#f7f6fb; --fg:#1c1830; --muted:#6b6681; --line:#e6e3ef; --brand:#5b2fb8; --brand-h:#4b2296;
+         --ok:#157a3b; --ok-s:#e8f6ee; --ok-b:#178343; --warn:#9a5a06; --warn-s:#fdf3e1; --bad:#b42318; --bad-s:#fdecea;
+         font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: var(--fg); }
+    @media (prefers-color-scheme: dark) { .p { --bg:#16131f; --surface:#201c2d; --fg:#ece9f6; --muted:#a39dba; --line:#322d44; --brand:#8b63e8; --brand-h:#7a50dc;
+         --ok:#5dd38b; --ok-s:#17301f; --ok-b:#1f8f4c; --warn:#f0b45a; --warn-s:#382a14; --bad:#ff8a7e; --bad-s:#3a1b19; } }
+    .card { width: 320px; max-height: 64vh; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+            box-shadow: 0 18px 40px -12px rgba(28,24,48,.35), 0 2px 6px rgba(28,24,48,.08); overflow: hidden; }
+    .hd { display: flex; align-items: center; gap: 9px; padding: 10px 10px 10px 12px; border-bottom: 1px solid var(--line); }
+    .hd svg { flex: none; border-radius: 6px; }
+    .ttl { flex: 1; min-width: 0; } .ttl b { display: block; font-size: 13px; font-weight: 650; }
+    .ttl small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ib { width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; }
+    .ib:hover { background: var(--surface); color: var(--fg); }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 12px 6px; }
+    .st { border-radius: 8px; padding: 7px 9px; } .st b { display: block; font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; } .st span { font-size: 11px; font-weight: 600; }
+    .g { background: var(--ok-s); color: var(--ok); } .a { background: var(--warn-s); color: var(--warn); } .r { background: var(--bad-s); color: var(--bad); }
+    .note { padding: 2px 12px 8px; color: var(--muted); font-size: 12px; }
+    ul { margin: 0; padding: 0 12px 8px; list-style: none; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+    li button { width: 100%; text-align: left; display: block; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; font: inherit; font-size: 12px; }
+    li button:hover { border-color: var(--bad); }
+    li small { display: block; color: var(--bad); margin-top: 2px; }
+    .ft { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--surface); }
+    .b { padding: 8px 10px; border-radius: 8px; font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; cursor: pointer; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+    .b:hover { border-color: var(--muted); }
+    .b.s { background: var(--ok-b); border-color: var(--ok-b); color: #fff; } .b.s:hover { filter: brightness(.95); }
+    .b:focus-visible, .ib:focus-visible, li button:focus-visible, .pill:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+    .ok { display: none; padding: 8px 12px 0; font-size: 12px; }
+    .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+            box-shadow: 0 8px 22px -8px rgba(28,24,48,.35); cursor: pointer; font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+    .pill em { font-style: normal; color: var(--bad); }
+  `;
+
   function renderPanel(bundle, report) {
     let host = document.getElementById('gbt-apply-panel');
     if (!host) {
@@ -346,51 +381,43 @@
     }
     const s = summary(report);
     const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    host.shadowRoot.innerHTML = `
-      <style>
-        .card{font:13px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;width:320px;max-height:60vh;display:flex;flex-direction:column;background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 12px 28px -8px rgb(15 23 42/.25)}
-        .hd{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #e2e8f0}
-        .hd b{font-size:13px}.hd small{display:block;color:#64748b;font-size:12px}
-        .x{border:0;background:none;font-size:18px;cursor:pointer;color:#64748b}
-        .stats{display:flex;gap:6px;padding:10px 12px}
-        .st{flex:1;border-radius:8px;padding:6px 8px;font-size:12px}.st b{display:block;font-size:16px}
-        .g{background:#f0fdf4;color:#166534}.a{background:#fffbeb;color:#92400e}.r{background:#fef2f2;color:#991b1b}
-        ul{margin:0;padding:0 12px 8px;list-style:none;overflow:auto}
-        li{padding:6px 8px;margin:4px 0;border-radius:6px;background:#f8fafc;cursor:pointer;font-size:12px}
-        li:hover{background:#f1f5f9}
-        .ft{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #e2e8f0}
-        button.b{flex:1;padding:8px 10px;border-radius:6px;font:600 13px -apple-system,Segoe UI,sans-serif;cursor:pointer;border:1px solid #cbd5e1;background:#fff;color:#334155}
-        button.p{background:#6548c0;border-color:#6548c0;color:#fff}
-        .note{padding:0 12px 8px;color:#64748b;font-size:12px}
-        .ok{padding:8px 12px;color:#166534;font-size:12px;display:none}
-      </style>
-      <div class="card" role="dialog" aria-label="GBT Apply Assistant">
-        <div class="hd"><div><b>GBT Apply Assistant</b><small>${esc(bundle.candidate?.name || '')}</small></div><button class="x" aria-label="Close">×</button></div>
-        <div class="stats">
-          <div class="st g"><b>${s.filled}</b>filled</div>
-          <div class="st a"><b>${s.check}</b>check</div>
-          <div class="st r"><b>${s.needs}</b>need you</div>
-        </div>
-        ${report.needs.length ? `<div class="note">Fix the red fields, check the amber ones, then click the site's Submit button.</div>` : `<div class="note">Check the form, then click the site's Submit button.</div>`}
-        <ul>${report.needs.map((n, i) => `<li data-i="${i}">${esc(n.question || 'Field')}<br><small style="color:#b91c1c">${esc(n.note)}</small></li>`).join('')}</ul>
-        <div class="ok" id="ok"></div>
-        <div class="ft"><button class="b" id="again">Fill again</button><button class="b p" id="log">Log as submitted</button></div>
-      </div>`;
     const root = host.shadowRoot;
-    root.querySelector('.x').onclick = () => host.remove();
+    const minimized = host.dataset.min === '1';
+    if (minimized) {
+      root.innerHTML = `<style>${PANEL_CSS}</style><div class="p"><button class="pill" id="open" aria-label="Open GBT Apply Assistant">${LOGO}<span>${s.filled} filled${s.needs ? ` · <em>${s.needs} need you</em>` : ''}</span></button></div>`;
+      root.getElementById('open').onclick = () => { host.dataset.min = '0'; renderPanel(bundle, report); };
+      return;
+    }
+    root.innerHTML = `<style>${PANEL_CSS}</style>
+      <div class="p"><div class="card" role="dialog" aria-label="GBT Apply Assistant">
+        <div class="hd">${LOGO}<div class="ttl"><b>GBT Apply Assistant</b><small>${esc(bundle.candidate?.name || '')}</small></div>
+          <button class="ib" id="min" title="Minimize" aria-label="Minimize">&#8211;</button><button class="ib" id="x" title="Close" aria-label="Close">&#215;</button></div>
+        <div class="stats">
+          <div class="st g"><b>${s.filled}</b><span>Filled</span></div>
+          <div class="st a"><b>${s.check}</b><span>Check</span></div>
+          <div class="st r"><b>${s.needs}</b><span>Need you</span></div>
+        </div>
+        <div class="note">${report.needs.length ? 'Fix the red fields and check the amber ones, then click the site\'s own Submit button.' : 'All set. Check the form, then click the site\'s own Submit button.'}</div>
+        <ul>${report.needs.map((n, i) => `<li><button data-i="${i}">${esc(n.question || 'Field')}<small>${esc(n.note)}</small></button></li>`).join('')}</ul>
+        <div class="ok" id="ok" role="status"></div>
+        <div class="ft"><button class="b" id="again">Fill again</button><button class="b s" id="log">Log as submitted</button></div>
+      </div></div>`;
+    root.getElementById('x').onclick = () => host.remove();
+    root.getElementById('min').onclick = () => { host.dataset.min = '1'; renderPanel(bundle, report); };
     root.getElementById('again').onclick = () => lastBundle && run(lastBundle);
     root.getElementById('log').onclick = () => {
       const okEl = root.getElementById('ok');
       okEl.style.display = 'block';
+      okEl.style.color = 'var(--muted)';
       okEl.textContent = 'Saving…';
       chrome.runtime.sendMessage({ type: 'gbt_log_from_page' }, (res) => {
-        okEl.style.color = res?.ok ? '#166534' : '#b91c1c';
+        okEl.style.color = res?.ok ? 'var(--ok)' : 'var(--bad)';
         okEl.textContent = res?.message || (res?.ok ? 'Saved in GBT Office' : 'Could not save');
       });
     };
-    root.querySelectorAll('li').forEach((li) => {
-      li.onclick = () => {
-        const marked = [...document.querySelectorAll('[data-gbt-status="needs"]')][Number(li.dataset.i)];
+    root.querySelectorAll('li button').forEach((btn) => {
+      btn.onclick = () => {
+        const marked = [...document.querySelectorAll('[data-gbt-status="needs"]')][Number(btn.dataset.i)];
         if (marked) { marked.scrollIntoView({ behavior: 'smooth', block: 'center' }); marked.focus?.(); }
       };
     });

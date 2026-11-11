@@ -132,23 +132,23 @@ export default function Login() {
       if (r && r.error === 'False') {
         saveLoginData(r);
         toast.success(r.message || 'Login Successful!');
-        playLogin(0.8, activeServer);
+        playLogin();
         window.dispatchEvent(new Event('auth_state_changed'));
         navigate('/');
         return true;
       } else if (r && r.error === 'True') {
         toast.error(r.message || 'Invalid Credentials');
-        playError(0.8, activeServer);
+        playError();
         return false;
       } else {
         // Never log in without a real server response
         toast.error('Cannot reach the server. Please check your connection and try again.');
-        playError(0.8, activeServer);
+        playError();
         return false;
       }
     } catch (err) {
       toast.error('Authentication Error: ' + (err?.message || 'Server Unreachable'));
-      playError(0.8, activeServer);
+      playError();
       return false;
     }
   };

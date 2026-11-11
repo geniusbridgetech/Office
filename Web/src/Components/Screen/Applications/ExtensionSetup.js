@@ -16,8 +16,13 @@ export default function ExtensionSetup() {
   return (
     <div className="grid lg:grid-cols-3 gap-4">
       <Card className="lg:col-span-2 p-4">
-        <h2 className="text-base font-semibold text-slate-900 dark:text-white">Install the GBT Apply Assistant</h2>
-        <p className="text-sm text-slate-500 mt-0.5">Free Chrome extension. Works on Chrome, Edge and Brave on Windows and Mac.</p>
+        <div className="flex items-center gap-3">
+          <img src="./gbt-apply-icon.png" alt="" width="44" height="44" className="rounded-xl shrink-0" />
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Install the GBT Apply Assistant</h2>
+            <p className="text-sm text-slate-500 mt-0.5">Free Chrome extension. Works on Chrome, Edge and Brave on Windows and Mac.</p>
+          </div>
+        </div>
         <ol className="mt-4 space-y-3">
           {STEPS.map(([title, text], i) => (
             <li key={title} className="flex gap-3">

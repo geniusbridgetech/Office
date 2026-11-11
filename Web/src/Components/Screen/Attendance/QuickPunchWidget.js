@@ -14,6 +14,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { playPunch, playError } from '../../Sound/SoundManager';
 import Backend from '../../Backend/Backend';
 import { getCurrentUserType } from '../../Utils/roles';
 
@@ -237,10 +238,12 @@ export default function QuickPunchWidget({
       const backend = await new Backend().init();
       const res = await backend.saveUserAttendance({ records: [updated] });
       if (res && res.error === 'False') {
+        playPunch();
         toast.success(`Quick Punch stamped ${nowTime} for ${currentStep.title}!`);
         await fetchTodayAttendance();
         if (onPunchSuccess) onPunchSuccess(updated);
       } else {
+        playError();
         toast.error(res?.message || 'Failed to record quick punch');
       }
     } catch (e) {

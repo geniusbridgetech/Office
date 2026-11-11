@@ -43,7 +43,7 @@ export default function GlobalSocketListeners() {
             const alertType = data.type || "info";
 
             try {
-                playNotif(0.6);
+                playNotif();
             } catch (e) {}
 
             setActiveAlert({
