@@ -202,6 +202,9 @@ io.on("connection", (socket) => {
 
     const authed = () => socket.data.user;
 
+    // GBTConnect calls, meetings and live location
+    require("./Route/Api/Chat/Calls").register(io, socket);
+
     // Real-time client touch/system log push over socket (identity comes from the session)
     socket.on("system_log_push", async (logData) => {
         const user = authed();

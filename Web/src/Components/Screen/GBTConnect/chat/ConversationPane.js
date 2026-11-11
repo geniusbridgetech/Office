@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useLayoutEffect, useState, useMemo } from 'react';
-import { ArrowLeft, Search, Info, Pin, ChevronDown, X, ChevronUp, Loader2, Upload } from 'lucide-react';
+import { ArrowLeft, Search, Info, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus } from 'lucide-react';
+import { useCalls } from '../../../Calls/CallProvider';
 import Avatar from './Avatar';
 import MessageBubble from './MessageBubble';
 import Composer from './Composer';
@@ -30,6 +31,8 @@ export default function ConversationPane({
   const lastSeen = p?.last_seen_at ?? other?.last_seen_at;
   const pinned = messages.filter((m) => Number(m.is_pinned) === 1 && !Number(m.is_deleted));
   const isBroadcast = c.type === 'broadcast';
+  const calls = useCalls();
+  const inThisCall = calls?.call?.conversation_id && String(calls.call.conversation_id) === String(c.id);
 
   const subtitle = typingNames.length
     ? (c.type === 'direct' ? 'typing…' : `${typingNames.join(', ')} ${typingNames.length > 1 ? 'are' : 'is'} typing…`)
@@ -150,6 +153,13 @@ export default function ConversationPane({
             <span className={`block text-xs truncate ${typingNames.length ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}`}>{subtitle}</span>
           </span>
         </button>
+        {!isBroadcast && calls && (
+          <>
+            <IconButton label={inThisCall ? 'Open the call' : 'Video call'} onClick={() => (inThisCall ? calls.setMinimized(false) : calls.startCall(c, 'video'))}><Video size={20} /></IconButton>
+            <IconButton label={inThisCall ? 'Open the call' : 'Voice call'} onClick={() => (inThisCall ? calls.setMinimized(false) : calls.startCall(c, 'audio'))}><Phone size={18} /></IconButton>
+            {!isMobile && <IconButton label="Start a meeting and send the link here" onClick={() => actions.startMeeting?.()}><CalendarPlus size={18} /></IconButton>}
+          </>
+        )}
         <IconButton label="Search in chat" active={searchOpen} onClick={() => setSearchOpen((v) => !v)}><Search size={19} /></IconButton>
         <IconButton label="Chat info" onClick={onShowInfo}><Info size={19} /></IconButton>
       </header>
@@ -235,6 +245,9 @@ export default function ConversationPane({
               onDelete={actions.remove}
               onJump={(id) => { if (!jumpTo(id)) actions.notLoaded(); }}
               onOpenImage={actions.openImage}
+              onOpenPdf={actions.openPdf}
+              onStopLive={actions.stopLive}
+              conversation={c}
             />
           );
         })}

@@ -1,7 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Check, CheckCheck, ChevronDown, Reply, Copy, Forward, Star, Pin, Pencil, Info, Trash2, Ban, FileText, Download, SmilePlus,
+  MapPin, Radio, Phone, PhoneMissed, Video as VideoIcon, Eye, ExternalLink,
 } from 'lucide-react';
+import { useCalls } from '../../../Calls/CallProvider';
+import LocationMap from './LocationMap';
 import { timeOf, linkParts, nameColor, QUICK_REACTIONS, EMOJI_SET } from './format';
 
 export const fileUrl = (u) => (!u ? '' : /^https?:|^data:|^blob:/.test(u) ? u : `${window.API_BASE_URL || ''}${u}`);
@@ -24,7 +27,9 @@ function Text({ text }) {
 export default function MessageBubble({
   message: m, mine, showName, status, isGroupLike, isPinned, isStarred, highlighted, currentUserId,
   canEdit, canDeleteForAll, canPin, onReply, onReact, onCopy, onForward, onStar, onPin, onEdit, onInfo, onDelete, onJump, onOpenImage,
+  onOpenPdf, onStopLive, conversation,
 }) {
+  const calls = useCalls();
   const [menu, setMenu] = useState(false);
   const [picker, setPicker] = useState(false);
   const [placement, setPlacement] = useState({ pickerDown: false, menuStyle: {} });
@@ -64,6 +69,26 @@ export default function MessageBubble({
     };
   }, [menu, picker]);
 
+  if (m.message_type === 'call') {
+    let info = {};
+    try { info = JSON.parse(m.message || '{}'); } catch (e) { /* ignore */ }
+    const missed = info.status === 'missed';
+    const Icon = missed ? PhoneMissed : info.kind === 'video' ? VideoIcon : Phone;
+    const dur = info.seconds ? `${Math.floor(info.seconds / 60)}:${String(info.seconds % 60).padStart(2, '0')}` : '';
+    return (
+      <div className="flex justify-center my-2">
+        <span className={`inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-lg text-xs shadow-sm bg-white/90 dark:bg-slate-800 ${missed ? 'text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
+          <Icon size={14} aria-hidden="true" />
+          {missed ? `Missed ${info.kind === 'video' ? 'video' : 'voice'} call` : `${info.kind === 'video' ? 'Video' : 'Voice'} call${dur ? ` · ${dur}` : ''}${info.people > 2 ? ` · ${info.people} people` : ''}`}
+          <span className="text-slate-400">{timeOf(m.date_created)}</span>
+          {calls && conversation && conversation.type !== 'broadcast' && (
+            <button type="button" onClick={() => calls.startCall(conversation, info.kind === 'video' ? 'video' : 'audio')} className="ml-1 px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 font-medium cursor-pointer">Call back</button>
+          )}
+        </span>
+      </div>
+    );
+  }
+
   if (m.message_type === 'system') {
     return (
       <div className="flex justify-center my-2">
@@ -77,7 +102,13 @@ export default function MessageBubble({
   const isImage = m.message_type === 'image' && m.attachment_url;
   const isAudio = m.message_type === 'audio' && m.attachment_url;
   const isFile = m.message_type === 'file' && m.attachment_url;
-  const caption = m.message && !/^Sent attachment:/.test(m.message) ? m.message : '';
+  const isVideo = m.message_type === 'video' && m.attachment_url;
+  const isPdf = isFile && /\.pdf$/i.test(m.attachment_name || m.attachment_url || '');
+  const isLoc = m.message_type === 'location' || m.message_type === 'live_location';
+  let loc = null;
+  if (isLoc) { try { loc = JSON.parse(m.message || '{}'); } catch (e) { loc = null; } }
+  const liveActive = m.message_type === 'live_location' && loc && !loc.stopped && new Date(loc.live_until) > new Date();
+  const caption = !isLoc && m.message && !/^Sent attachment:/.test(m.message) ? m.message : '';
 
   const run = (fn) => () => { setMenu(false); fn?.(m); };
   const items = deleted ? [] : [
@@ -160,16 +191,52 @@ export default function MessageBubble({
               {isAudio && (
                 <audio controls preload="metadata" src={fileUrl(m.attachment_url)} className="h-10 w-60 max-w-full my-0.5" aria-label="Voice message" />
               )}
+              {isVideo && (
+                <video controls preload="metadata" playsInline src={fileUrl(m.attachment_url)} className="block -mx-1 mb-1 rounded-md max-h-80 max-w-full sm:max-w-sm bg-black" aria-label={m.attachment_name || 'Video'} />
+              )}
               {isFile && (
-                <a href={fileUrl(m.attachment_url)} target="_blank" rel="noreferrer" download={m.attachment_name || true}
-                  className="flex items-center gap-3 rounded-md bg-black/5 dark:bg-white/5 px-3 py-2 mb-1 min-w-[220px] hover:bg-black/10 dark:hover:bg-white/10">
-                  <FileText size={28} className="text-slate-500 shrink-0" aria-hidden="true" />
+                <div className="flex items-center gap-3 rounded-md bg-black/5 dark:bg-white/5 px-3 py-2 mb-1 min-w-[230px]">
+                  <span className={`shrink-0 w-10 h-10 rounded-md flex items-center justify-center text-[10px] font-bold text-white ${/\.pdf$/i.test(m.attachment_name || '') ? 'bg-red-600' : /\.(xlsx?|csv|ods)$/i.test(m.attachment_name || '') ? 'bg-emerald-600' : /\.(docx?|odt|rtf)$/i.test(m.attachment_name || '') ? 'bg-sky-600' : /\.(pptx?|odp)$/i.test(m.attachment_name || '') ? 'bg-orange-600' : 'bg-slate-500'}`}>
+                    {(String(m.attachment_name || '').split('.').pop() || 'FILE').slice(0, 4).toUpperCase()}
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium truncate">{m.attachment_name || 'File'}</span>
                     <span className="block text-xs text-slate-500">{m.attachment_size || ''}</span>
                   </span>
-                  <Download size={18} className="text-slate-500 shrink-0" aria-hidden="true" />
-                </a>
+                  {isPdf && onOpenPdf && (
+                    <button type="button" onClick={() => onOpenPdf(fileUrl(m.attachment_url), m.attachment_name)} className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer" aria-label="View PDF" title="View">
+                      <Eye size={18} />
+                    </button>
+                  )}
+                  <a href={fileUrl(m.attachment_url)} target="_blank" rel="noreferrer" download={m.attachment_name || true} className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/10" aria-label="Download" title="Download">
+                    <Download size={18} />
+                  </a>
+                </div>
+              )}
+              {isLoc && loc && (
+                <div className="-mx-1 mb-1 w-[260px] max-w-full">
+                  <a href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`} target="_blank" rel="noreferrer noopener" className="relative block rounded-md overflow-hidden" aria-label="Open in Google Maps">
+                    <LocationMap lat={loc.lat} lng={loc.lng} live={liveActive} />
+                    {m.message_type === 'live_location' && (
+                      <span className={`absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${liveActive ? 'bg-emerald-600 text-white' : 'bg-slate-700/80 text-white'}`}>
+                        <Radio size={11} aria-hidden="true" /> {liveActive ? 'Live' : 'Live ended'}
+                      </span>
+                    )}
+                  </a>
+                  <div className="flex items-center gap-2 pt-1.5">
+                    <MapPin size={16} className="text-emerald-600 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium truncate">{m.message_type === 'live_location' ? (liveActive ? `Live until ${new Date(loc.live_until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Live location ended') : (loc.label || 'Location')}</p>
+                      <p className="text-xs text-slate-500">{m.message_type === 'live_location' && loc.updated_at ? `Updated ${timeOf(loc.updated_at)}` : `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`}{loc.accuracy ? ` · ±${loc.accuracy} m` : ''}</p>
+                    </div>
+                    <a href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`} target="_blank" rel="noreferrer noopener" className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/10" aria-label="Open in Google Maps" title="Open in Maps">
+                      <ExternalLink size={16} />
+                    </a>
+                  </div>
+                  {mine && liveActive && onStopLive && (
+                    <button type="button" onClick={() => onStopLive(m)} className="mt-1.5 w-full py-1.5 rounded-md text-sm font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 cursor-pointer">Stop sharing</button>
+                  )}
+                </div>
               )}
               {(m.message_type === 'text' || m.message_type === 'broadcast' || caption) && (
                 <p className="text-sm whitespace-pre-wrap break-words leading-relaxed pr-1">

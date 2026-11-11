@@ -273,8 +273,21 @@ const markRead = async (user, convId, messageId) => {
     }
 };
 
+/** { lat, lng, accuracy, label, minutes } from a location message; null if not valid. */
+const parseLocation = (raw) => {
+    let v = raw;
+    if (typeof v === "string") { try { v = JSON.parse(v); } catch (e) { return null; } }
+    const lat = Number(v?.lat), lng = Number(v?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), accuracy: Number.isFinite(Number(v.accuracy)) ? Math.round(Number(v.accuracy)) : null, label: v.label ? String(v.label).slice(0, 200) : "", minutes: v.minutes };
+};
+
 const previewFor = (type, text, attachmentName) => {
     const caption = String(text || "").trim();
+    if (type === "video") return caption ? `Video · ${caption.slice(0, 200)}` : "Video";
+    if (type === "location") return "Location";
+    if (type === "live_location") return "Live location";
+    if (type === "call") { try { const c = JSON.parse(text); return c.status === "missed" ? `Missed ${c.kind === "video" ? "video" : "voice"} call` : `${c.kind === "video" ? "Video" : "Voice"} call`; } catch (e) { return "Call"; } }
     if (type === "image") return caption ? `Photo · ${caption.slice(0, 200)}` : "Photo";
     if (type === "audio") return "Voice message";
     if (type === "file") return `File: ${attachmentName || "attachment"}${caption ? ` · ${caption.slice(0, 200)}` : ""}`;
@@ -495,8 +508,8 @@ const SendChatMessage = async (req, reply) => {
             temp_id = null,
         } = req.body?.data || req.body || {};
         const convId = parseInt(conversation_id);
-        const text = String(message ?? "").trim();
-        const type = ["text", "image", "file", "audio", "broadcast"].includes(message_type) ? message_type : "text";
+        let text = String(message ?? "").trim();
+        const type = ["text", "image", "file", "audio", "video", "location", "live_location", "broadcast"].includes(message_type) ? message_type : "text";
 
         if (!user.id) {
             return reply.status(200).send({ error: "True", status: 0, message: "Authentication required" });
@@ -508,6 +521,17 @@ const SendChatMessage = async (req, reply) => {
             return reply.status(200).send({ error: "True", status: 0, message: "Message is too long" });
         }
         // Attachments must come from our own upload endpoint (no external or data: URLs)
+        if (type === "location" || type === "live_location") {
+            const loc = parseLocation(text);
+            if (!loc) return reply.status(200).send({ error: "True", status: 0, message: "Invalid location" });
+            if (type === "live_location") {
+                const minutes = [15, 60, 480].includes(Number(loc.minutes)) ? Number(loc.minutes) : 15;
+                loc.live_until = new Date(Date.now() + minutes * 60000).toISOString();
+                loc.updated_at = new Date().toISOString();
+                loc.minutes = minutes;
+            }
+            text = JSON.stringify(loc);
+        }
         if (attachment_url && !/^\/public\/chat_uploads\/[A-Za-z0-9_.-]+$/.test(String(attachment_url))) {
             return reply.status(200).send({ error: "True", status: 0, message: "Invalid attachment" });
         }
@@ -929,7 +953,8 @@ const ATTACHMENT_TYPES = {
     ".jpg": "image", ".jpeg": "image", ".png": "image", ".gif": "image", ".webp": "image", ".heic": "image",
     ".mp3": "audio", ".m4a": "audio", ".ogg": "audio", ".oga": "audio", ".webm": "audio", ".wav": "audio", ".aac": "audio",
     ".pdf": "file", ".doc": "file", ".docx": "file", ".xls": "file", ".xlsx": "file", ".csv": "file",
-    ".ppt": "file", ".pptx": "file", ".txt": "file", ".rtf": "file", ".zip": "file", ".mp4": "file", ".mov": "file",
+    ".ppt": "file", ".pptx": "file", ".txt": "file", ".rtf": "file", ".zip": "file", ".odt": "file", ".ods": "file", ".odp": "file",
+    ".mp4": "video", ".mov": "video", ".m4v": "video",
 };
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
@@ -1375,7 +1400,34 @@ const GetChatPresence = async (req, reply) => {
     }
 };
 
+/** Post a message from code (call summaries). type: "call" | "system" | "text". */
+const postMessage = async ({ convId, user, text, type = "text" }) => {
+    const conv = (await excuteQuery("SELECT * FROM chat_conversations WHERE id = ?", [convId]))?.[0];
+    if (!conv) return null;
+    const res = await excuteQuery(
+        `INSERT INTO chat_messages (conversation_id, sender_id, sender_username, sender_name, sender_type, message, message_type, priority)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'normal')`,
+        [convId, user.id, user.username, user.name || user.username, user.type || 4, text, type]
+    );
+    const preview = previewFor(type, text);
+    await excuteQuery("UPDATE chat_conversations SET last_message = ?, last_message_time = NOW(), last_message_sender = ?, date_updated = NOW() WHERE id = ?",
+        [preview, user.name || user.username, convId]);
+    const msg = {
+        id: res.insertId, conversation_id: convId, sender_id: user.id, sender_username: user.username, sender_name: user.name || user.username,
+        sender_type: user.type || 4, message: text, message_type: type, attachment_url: null, attachment_name: null, attachment_size: null,
+        priority: "normal", reply_to_id: null, reactions: [], is_deleted: 0, is_edited: 0, is_pinned: 0, date_created: new Date().toISOString(),
+    };
+    if (global.io) {
+        global.io.to(`conversation_${convId}`).emit("chat_new_message", msg);
+        await notifyConversationUpdate(conv, { conversation_id: convId, message_id: msg.id, sender_id: user.id, sender_name: msg.sender_name, last_message: preview, last_message_time: msg.date_created, message_type: type });
+    }
+    return msg;
+};
+
 module.exports = {
+    postMessage,
+    parseLocation,
+    canAccessConversation,
     MarkChatRead,
     ReactChatMessage,
     GetChatPresence,

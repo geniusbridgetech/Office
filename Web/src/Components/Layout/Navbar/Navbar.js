@@ -23,6 +23,7 @@ import {
   BadgePercent,
   Megaphone,
   Send,
+  Video,
   FileText,
   ShieldCheck,
   Award,
@@ -97,6 +98,7 @@ export default function Navbar() {
     { label: 'Dashboard', path: '/Home', icon: LayoutDashboard, show: true },
     { label: 'Pipeline', path: '/Pipeline', icon: GitBranch, title: 'Candidate pipeline: Sales → Compliance → Resume → Marketing → Placement', show: true },
     { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'Team chat and announcements', show: true },
+    { label: 'Meet', path: '/Meet', icon: Video, title: 'Video meetings with screen sharing', show: true },
     { label: 'Attendance', path: '/Attendance', icon: UserCheck, title: 'Attendance and punch roster', show: true },
     { label: 'Sales', path: '/Sales', icon: TrendingUp, show: inTeam('SALES') },
     // Staff (type 4): Resumes (view + hiring status) yes, Marketing no

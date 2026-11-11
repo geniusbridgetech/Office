@@ -9,7 +9,10 @@ import ChatList, { convTitle } from './chat/ChatList';
 import ConversationPane from './chat/ConversationPane';
 import InfoPanel from './chat/InfoPanel';
 import { NewChatDialog, AddMembersDialog, ForwardDialog, MessageInfoDialog, DeleteDialog, Lightbox } from './chat/Dialogs';
-import { fileToDataUrl, IMAGE_EXT, AUDIO_EXT } from './chat/format';
+import { fileToDataUrl, IMAGE_EXT, AUDIO_EXT, VIDEO_EXT } from './chat/format';
+import { startLiveLocation, stopLiveLocation, isSharing } from './utils/liveLocation';
+import { useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 
 const useIsMobile = () => {
   const [m, setM] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
@@ -62,6 +65,8 @@ export default function GBTConnect() {
   const [pendingFile, setPendingFile] = useState(null);
   const [dialog, setDialog] = useState(null); // { kind, ... }
   const [lightbox, setLightbox] = useState(null);
+  const [pdf, setPdf] = useState(null); // { url, name }
+  const navigate = useNavigate();
   const [deletedForMe, setDeletedForMe] = useState(() => chatStorage.getDeletedForMeIds());
 
   const activeIdRef = useRef(null);
@@ -179,6 +184,14 @@ export default function GBTConnect() {
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => { });
   }, []);
 
+  // My live locations that are still running (e.g. after a page reload) keep updating
+  useEffect(() => {
+    messages.forEach((m) => {
+      if (m.message_type !== 'live_location' || Number(m.sender_id) !== me.id || !m.id || isSharing(m.id)) return;
+      try { const l = JSON.parse(m.message); if (!l.stopped && new Date(l.live_until) > new Date()) startLiveLocation(socket, m.id, l.live_until); } catch (e) { /* ignore */ }
+    });
+  }, [messages, socket, me.id]);
+
   // ---------- Live events ----------
   useEffect(() => {
     if (!socket) return undefined;
@@ -247,6 +260,7 @@ export default function GBTConnect() {
     const onEdited = (d) => isActive(d.conversation_id) && patch(d.message_id, { message: d.message, is_edited: 1 });
     const onDeleted = (d) => isActive(d.conversation_id) && patch(d.message_id, { is_deleted: 1, message: '', attachment_url: null, reply_to: null, reactions: [] });
     const onPinned = (d) => isActive(d.conversation_id) && patch(d.message_id, { is_pinned: d.is_pinned ? 1 : 0 });
+    const onLive = (d) => isActive(d.conversation_id) && patch(d.message_id, { message: JSON.stringify(d.location) });
 
     const onTyping = (d) => {
       if (Number(d.user_id) === me.id) return;
@@ -263,6 +277,7 @@ export default function GBTConnect() {
       chat_new_message: onNew, chat_conversation_updated: onConvUpdated, chat_read: onRead, chat_message_reaction: onReaction,
       chat_message_edited: onEdited, chat_message_deleted: onDeleted, chat_message_pinned: onPinned, chat_user_typing: onTyping,
       chat_user_stop_typing: onStopTyping, presence_update: onPresence, chat_participants_updated: onMembers, chat_group_invited: onMembers,
+      chat_live_location: onLive,
     };
     Object.entries(events).forEach(([e, fn]) => socket.on(e, fn));
     return () => Object.entries(events).forEach(([e, fn]) => socket.off(e, fn));
@@ -296,10 +311,10 @@ export default function GBTConnect() {
   const send = async ({ text, file, voice }) => {
     if (!active) return false;
     const temp_id = `tmp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const type = file ? (voice || AUDIO_EXT.test(file.name) ? 'audio' : IMAGE_EXT.test(file.name) ? 'image' : 'file') : 'text';
+    const type = file ? (voice || AUDIO_EXT.test(file.name) ? 'audio' : IMAGE_EXT.test(file.name) ? 'image' : VIDEO_EXT.test(file.name) ? 'video' : 'file') : 'text';
     const optimistic = {
       temp_id, id: undefined, conversation_id: active.id, sender_id: me.id, sender_name: me.name, message: text, message_type: type,
-      attachment_url: file && type === 'image' ? URL.createObjectURL(file) : null, attachment_name: file?.name, reactions: [],
+      attachment_url: file && (type === 'image' || type === 'video') ? URL.createObjectURL(file) : null, attachment_name: file?.name, reactions: [],
       reply_to: replyTo ? { id: replyTo.id, sender_id: replyTo.sender_id, sender_name: replyTo.sender_name, message: replyTo.message, message_type: replyTo.message_type, attachment_name: replyTo.attachment_name } : null,
       date_created: new Date().toISOString(), pending: true,
     };
@@ -324,6 +339,28 @@ export default function GBTConnect() {
       toast.error(err.message || 'Message not sent');
       return false;
     }
+  };
+
+  const sendLocation = async ({ lat, lng, accuracy, live, minutes }) => {
+    if (!active) return false;
+    const res = await api('sendChatMessage', {
+      conversation_id: active.id, message_type: live ? 'live_location' : 'location',
+      message: JSON.stringify({ lat, lng, accuracy, minutes }), temp_id: `tmp_${Date.now()}`,
+    });
+    if (res?.error !== 'False') { toast.error(res?.message || 'Location not sent'); return false; }
+    setMessages((prev) => (prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]));
+    if (live) {
+      try { startLiveLocation(socket, res.data.id, JSON.parse(res.data.message).live_until); } catch (e) { /* ignore */ }
+      toast.success('Sharing your live location');
+    }
+    return true;
+  };
+
+  const startMeetingHere = async () => {
+    if (!active) return;
+    const res = await api('createMeeting', { conversation_id: active.id, title: `${convTitle(active)} meeting` });
+    if (res?.error !== 'False') return toast.error(res?.message || 'Could not start a meeting');
+    navigate(`/Meet/${res.data.code}`);
   };
 
   const saveEdit = async (text) => {
@@ -377,6 +414,9 @@ export default function GBTConnect() {
     edit: (m) => { setReplyTo(null); setEditing(m); },
     info: (m) => setDialog({ kind: 'info', message: m }),
     remove: (m) => setDialog({ kind: 'delete', message: m }),
+    openPdf: (url, name) => setPdf({ url, name }),
+    stopLive: (m) => { stopLiveLocation(socket, m.id); toast.info('Stopped sharing your live location'); },
+    startMeeting: () => startMeetingHere(),
     openImage: (url) => setLightbox(url),
     notLoaded: () => toast.info('That message is further back — scroll up to load older messages'),
   };
@@ -534,6 +574,7 @@ export default function GBTConnect() {
               onCancelReply: () => setReplyTo(null),
               onCancelEdit: () => setEditing(null),
               onSend: send,
+              onSendLocation: sendLocation,
               onSaveEdit: saveEdit,
               onTyping: emitTyping,
               onError: (msg) => toast.error(msg),
@@ -587,6 +628,17 @@ export default function GBTConnect() {
         />
       )}
       {lightbox && <Lightbox url={lightbox} onClose={() => setLightbox(null)} />}
+      {pdf && createPortal(
+        <div className="fixed inset-0 z-[70] flex flex-col bg-slate-900/95" role="dialog" aria-modal="true" aria-label={pdf.name || 'PDF'}>
+          <div className="flex items-center gap-3 px-4 h-12 text-white shrink-0">
+            <p className="flex-1 min-w-0 truncate font-medium">{pdf.name || 'Document'}</p>
+            <a href={pdf.url} target="_blank" rel="noreferrer" download={pdf.name || true} className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-sm">Download</a>
+            <button type="button" onClick={() => setPdf(null)} className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/20 text-sm cursor-pointer">Close</button>
+          </div>
+          <iframe title={pdf.name || 'PDF'} src={pdf.url} className="flex-1 w-full bg-white border-0" />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

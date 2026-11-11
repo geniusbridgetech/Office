@@ -25,6 +25,13 @@ function chatRoutes(fastify, options, done) {
     fastify.post("/uploadChatAttachment", ChatController.UploadChatAttachment);
     fastify.post("/updateGroupParticipants", ChatController.UpdateGroupParticipants);
 
+    // Calls and meetings
+    const Calls = require("./Calls");
+    fastify.post("/getCallConfig", Calls.GetCallConfig);
+    fastify.post("/createMeeting", Calls.CreateMeeting);
+    fastify.post("/getMeeting", Calls.GetMeeting);
+    fastify.post("/getMyMeetings", Calls.GetMyMeetings);
+
     done();
 }
 

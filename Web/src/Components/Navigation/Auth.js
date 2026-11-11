@@ -15,6 +15,8 @@ import GBTConnect from '../Screen/GBTConnect/GBTConnect';
 import Profile from '../Screen/Profile/Profile';
 import SystemLogs from '../Screen/Logs/SystemLogs';
 import Applications from '../Screen/Applications/Applications';
+import Meet from '../Screen/Meet/Meet';
+import CallProvider from '../Calls/CallProvider';
 
 export default function Auth() {
   const userType = getCurrentUserType();
@@ -22,6 +24,7 @@ export default function Auth() {
 
   return (
     <AuthLayout>
+      <CallProvider>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/Home" element={<Home />} />
@@ -32,6 +35,8 @@ export default function Auth() {
         <Route path="/Attendies" element={<Navigate to="/Attendance" replace />} />
         <Route path="/Users" element={<Users />} />
         <Route path="/GBTConnect" element={<GBTConnect />} />
+        <Route path="/Meet" element={<Meet />} />
+        <Route path="/Meet/:code" element={<Meet />} />
         <Route path="/Chat" element={<Navigate to="/GBTConnect" replace />} />
         <Route path="/Connect" element={<Navigate to="/GBTConnect" replace />} />
 
@@ -53,6 +58,7 @@ export default function Auth() {
         {userType === 1 && <Route path="/SystemLogs" element={<SystemLogs />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </CallProvider>
     </AuthLayout>
   );
 }

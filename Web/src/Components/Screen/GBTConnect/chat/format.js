@@ -98,7 +98,8 @@ export const fileToDataUrl = (file) => new Promise((resolve, reject) => {
 
 export const IMAGE_EXT = /\.(jpe?g|png|gif|webp|heic)$/i;
 export const AUDIO_EXT = /\.(mp3|m4a|ogg|oga|webm|wav|aac)$/i;
-export const ALLOWED_EXT = /\.(jpe?g|png|gif|webp|heic|mp3|m4a|ogg|oga|webm|wav|aac|pdf|docx?|xlsx?|csv|pptx?|txt|rtf|zip|mp4|mov)$/i;
+export const ALLOWED_EXT = /\.(jpe?g|png|gif|webp|heic|mp3|m4a|ogg|oga|webm|wav|aac|pdf|docx?|xlsx?|csv|pptx?|txt|rtf|zip|odt|ods|odp|mp4|mov|m4v)$/i;
+export const VIDEO_EXT = /\.(mp4|mov|m4v)$/i;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 export const previewText = (m) => {
@@ -107,6 +108,10 @@ export const previewText = (m) => {
   if (m.message_type === 'image') return m.message || 'Photo';
   if (m.message_type === 'audio') return 'Voice message';
   if (m.message_type === 'file') return m.attachment_name || 'File';
+  if (m.message_type === 'video') return m.message || 'Video';
+  if (m.message_type === 'location') return 'Location';
+  if (m.message_type === 'live_location') return 'Live location';
+  if (m.message_type === 'call') { try { const c = JSON.parse(m.message); return c.status === 'missed' ? `Missed ${c.kind === 'video' ? 'video' : 'voice'} call` : `${c.kind === 'video' ? 'Video' : 'Voice'} call`; } catch (e) { return 'Call'; } }
   return m.message || '';
 };
 

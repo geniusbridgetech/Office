@@ -8,6 +8,9 @@ import notifySrc from './GBT/notify.m4a';
 import successSrc from './GBT/success.m4a';
 import errorSrc from './GBT/error.m4a';
 import punchSrc from './GBT/punch.m4a';
+import ringSrc from './GBT/ring.m4a';
+import callingSrc from './GBT/calling.m4a';
+import callEndSrc from './GBT/callend.m4a';
 
 export const SOUNDS = {
     login: loginSrc,     // signed in
@@ -17,10 +20,13 @@ export const SOUNDS = {
     success: successSrc, // saved
     error: errorSrc,     // something failed
     punch: punchSrc,     // attendance punch in / out
+    ring: ringSrc,       // incoming call (loops)
+    calling: callingSrc, // outgoing call ringing (loops)
+    callend: callEndSrc, // call ended
 };
 
 // Default loudness per sound (0–1) so nothing is louder than it needs to be
-const VOLUME = { login: 0.7, logout: 0.6, message: 0.55, notify: 0.7, success: 0.55, error: 0.6, punch: 0.6 };
+const VOLUME = { login: 0.7, logout: 0.6, message: 0.55, notify: 0.7, success: 0.55, error: 0.6, punch: 0.6, ring: 0.8, calling: 0.45, callend: 0.55 };
 
 export const isSoundOn = () => {
     try { return localStorage.getItem('sound') !== 'false'; } catch (e) { return true; }
@@ -59,6 +65,23 @@ export function playSound(type, { volume, force = false } = {}) {
     }
 }
 
+/** Play a sound on repeat (ringing). Returns a function that stops it. Rings even when sounds are muted. */
+export function loopSound(type, { volume } = {}) {
+    try {
+        const src = SOUNDS[type];
+        if (!src || typeof Audio === 'undefined') return () => {};
+        const audio = new Audio(src);
+        audio.loop = true;
+        audio.volume = Math.max(0, Math.min(1, volume ?? VOLUME[type] ?? 0.6));
+        playing.add(audio);
+        const p = audio.play();
+        if (p && p.catch) p.catch(() => {});
+        return () => { try { audio.pause(); audio.currentTime = 0; } catch (e) { /* ignore */ } playing.delete(audio); };
+    } catch (e) {
+        return () => {};
+    }
+}
+
 // ─── Helpers (old names kept so every screen keeps working) ───
 // The first argument used to be a volume; the second (old "server" brand) is ignored now.
 const vol = (v) => (typeof v === 'number' ? v : undefined);
@@ -70,4 +93,4 @@ export const playMessage = (v) => playSound('message', { volume: vol(v) });
 export const playSuccess = (v) => playSound('success', { volume: vol(v) });
 export const playPunch = (v) => playSound('punch', { volume: vol(v) });
 
-export default { SOUNDS, playSound, isSoundOn, playLogin, playLogout, playError, playNotif, playMessage, playSuccess, playPunch };
+export default { SOUNDS, playSound, loopSound, isSoundOn, playLogin, playLogout, playError, playNotif, playMessage, playSuccess, playPunch };

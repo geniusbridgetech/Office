@@ -60,3 +60,9 @@ render('error', [note(A4, 0, .35, .5, 'low'), note(E4, .12, .5, .5, 'low')], 0.7
 # punch: attendance punch in/out, a single clean tick-chime
 render('punch', [note(C6, 0, .3, .5), note(G5, .0, .4, .25, 'bell')], 0.5, 0.7)
 print('ok')
+# ring: incoming call, gentle two-bell phrase (played in a loop)
+render('ring', [note(E5, 0, .9, .5, 'bell'), note(G5, .18, .9, .5, 'bell'), note(E5, .55, .9, .45, 'bell'), note(G5, .73, 1.0, .5, 'bell')], 2.2, 0.8)
+# calling: outgoing ringback, soft repeated tone (played in a loop)
+render('calling', [note(A4, 0, .5, .35, 'bell'), note(A4, .6, .5, .35, 'bell')], 2.4, 0.5)
+# call end: short falling pair
+render('callend', [note(E5, 0, .3, .45), note(C5, .12, .45, .45)], 0.6, 0.6)

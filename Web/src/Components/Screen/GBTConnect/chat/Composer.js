@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Smile, Paperclip, Send, Mic, X, Trash2, Pencil, Reply as ReplyIcon, FileText, Lock } from 'lucide-react';
+import { Smile, Paperclip, Send, Mic, X, Trash2, Pencil, Reply as ReplyIcon, FileText, Lock, Image as ImageIcon, Camera, MapPin, Radio, Film } from 'lucide-react';
+import LocationDialog from './LocationDialog';
 import { EMOJI_SET, ALLOWED_EXT, MAX_FILE_BYTES, IMAGE_EXT, previewText } from './format';
 
 const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -10,8 +11,13 @@ const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}
  */
 export default function Composer({
   disabled, disabledReason, replyTo, editing, onCancelReply, onCancelEdit, onSend, onSaveEdit, onTyping,
-  pendingFile, setPendingFile, onError, currentUserId,
+  pendingFile, setPendingFile, onError, currentUserId, onSendLocation,
 }) {
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+  const mediaRef = useRef(null);
+  const docRef = useRef(null);
+  const camRef = useRef(null);
   const [text, setText] = useState('');
   const [showEmoji, setShowEmoji] = useState(false);
   const [recording, setRecording] = useState(null); // { recorder, chunks, started, secs }
@@ -36,7 +42,8 @@ export default function Composer({
 
   useEffect(() => () => clearInterval(timerRef.current), []);
 
-  const previewUrl = useMemo(() => (pendingFile && IMAGE_EXT.test(pendingFile.name) ? URL.createObjectURL(pendingFile) : null), [pendingFile]);
+  const previewUrl = useMemo(() => (pendingFile && (IMAGE_EXT.test(pendingFile.name) || /\.(mp4|mov|m4v)$/i.test(pendingFile.name)) ? URL.createObjectURL(pendingFile) : null), [pendingFile]);
+  const pendingIsVideo = pendingFile && /\.(mp4|mov|m4v)$/i.test(pendingFile.name);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
   if (disabled) {
@@ -139,9 +146,11 @@ export default function Composer({
 
       {pendingFile && !editing && (
         <div className="flex items-center gap-3 mx-3 mt-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-800">
-          {previewUrl
-            ? <img src={previewUrl} alt="" className="w-12 h-12 rounded object-cover" />
-            : <FileText size={28} className="text-slate-500" aria-hidden="true" />}
+          {previewUrl && pendingIsVideo
+            ? <video src={previewUrl} muted className="w-12 h-12 rounded object-cover bg-black" />
+            : previewUrl
+              ? <img src={previewUrl} alt="" className="w-12 h-12 rounded object-cover" />
+              : <FileText size={28} className="text-slate-500" aria-hidden="true" />}
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">{pendingFile.name}</p>
             <p className="text-xs text-slate-500">{Math.max(1, Math.round(pendingFile.size / 1024))} KB · add a caption below (optional)</p>
@@ -150,6 +159,11 @@ export default function Composer({
             <X size={16} />
           </button>
         </div>
+      )}
+
+      {locationOpen && (
+        <LocationDialog mode={locationOpen} onClose={() => setLocationOpen(false)} onError={onError}
+          onSend={async (loc) => { setLocationOpen(false); await onSendLocation?.(loc); }} />
       )}
 
       {showEmoji && (
@@ -180,13 +194,37 @@ export default function Composer({
               <Smile size={22} />
             </button>
             {!editing && (
-              <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach photo or file"
-                className="p-2.5 rounded-full text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer">
-                <Paperclip size={22} />
-              </button>
+              <div className="relative">
+                <button type="button" onClick={() => setAttachOpen((v) => !v)} aria-label="Attach" aria-expanded={attachOpen}
+                  className={`p-2.5 rounded-full cursor-pointer ${attachOpen ? 'text-brand-600' : 'text-slate-500'} hover:bg-slate-200 dark:hover:bg-slate-800`}>
+                  <Paperclip size={22} />
+                </button>
+                {attachOpen && (
+                  <div className="absolute bottom-12 left-0 z-30 w-56 py-1.5 rounded-xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200 dark:border-slate-700" role="menu">
+                    {[
+                      { label: 'Photos & videos', icon: ImageIcon, color: 'text-sky-600', on: () => mediaRef.current?.click() },
+                      { label: 'Document (PDF, Word, Excel…)', icon: FileText, color: 'text-violet-600', on: () => docRef.current?.click() },
+                      { label: 'Camera', icon: Camera, color: 'text-rose-600', on: () => camRef.current?.click() },
+                      { label: 'Location', icon: MapPin, color: 'text-emerald-600', on: () => setLocationOpen('once') },
+                      { label: 'Live location', icon: Radio, color: 'text-emerald-600', on: () => setLocationOpen('live') },
+                    ].map((it) => (
+                      <button key={it.label} type="button" role="menuitem" onClick={() => { setAttachOpen(false); it.on(); }}
+                        className="w-full flex items-center gap-3 px-3 py-2 text-sm text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+                        <it.icon size={18} className={it.color} aria-hidden="true" /> {it.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
             <input ref={fileRef} type="file" className="hidden"
-              accept="image/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.rtf,.zip,.mp4,.mov"
+              accept="image/*,audio/*,video/mp4,video/quicktime,.pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.rtf,.zip,.odt,.ods,.odp,.mp4,.mov,.m4v"
+              onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
+            <input ref={mediaRef} type="file" className="hidden" accept="image/*,video/mp4,video/quicktime,.mp4,.mov,.m4v"
+              onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
+            <input ref={docRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.rtf,.zip,.odt,.ods,.odp"
+              onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
+            <input ref={camRef} type="file" className="hidden" accept="image/*" capture="environment"
               onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
             <textarea
               ref={inputRef}
