@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GBT Apply Assistant",
   "short_name": "GBT Apply",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Fills job applications from a GBT Office candidate profile and records every application. The recruiter reviews and clicks Submit.",
   "action": {
     "default_popup": "popup/popup.html",

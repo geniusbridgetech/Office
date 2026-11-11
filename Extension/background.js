@@ -29,6 +29,10 @@ async function api(endpoint, data = {}, { auth = true } = {}) {
     throw new Error(`Cannot reach GBT Office at ${apiBase}. Check the server address.`);
   }
   const json = await res.json().catch(() => ({}));
+  // The server does not know this request at all → it runs an older GBT Office without the Apply Assistant
+  if (res.status === 404 && /not found/i.test(json.message || json.error || '')) {
+    throw new Error(`The GBT Office server at ${apiBase.replace(/^https?:\/\//, '')} does not have the Apply Assistant yet. Ask your admin to update the server, or choose another server with ⚙.`);
+  }
   if (json.logout === 1 || json.logout === '1') {
     await store.remove(['session']);
     throw new Error(json.message || 'Session expired. Please sign in again.');
@@ -36,7 +40,7 @@ async function api(endpoint, data = {}, { auth = true } = {}) {
   return json;
 }
 
-const isError = (r) => String(r?.error) === 'True';
+const isError = (r) => String(r?.error) !== 'False';
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -120,6 +124,11 @@ const handlers = {
   async login({ username, password }) {
     const r = await api('login', { server: 'extension', username, password, deviceid: 'gbt-apply-extension', fcm: '' }, { auth: false });
     if (isError(r) || !r.token) throw new Error(r.message || 'Sign in failed');
+    // Make sure this server has the Apply Assistant before keeping the session
+    const probe = await fetch(`${(await settings()).apiBase}/getApplyCandidates`, {
+      method: 'POST', headers: { EntryKey: ENTRY_KEY, 'Content-Type': 'application/json', id: String(r.id), token: r.token, username: r.username }, body: '{"data":{}}',
+    }).catch(() => null);
+    if (probe && probe.status === 404) throw new Error('Signed in, but this GBT Office server does not have the Apply Assistant yet. Ask your admin to update the server, or choose another server with ⚙.');
     // Only the GBT Office session token is kept — never the password.
     const u = r.userdata || {};
     await store.set({ session: { id: r.id, token: r.token, username: r.username, type: r.type, name: u.name || r.username } });
