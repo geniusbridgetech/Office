@@ -9,7 +9,10 @@ import {
 
   Sun, 
   Moon, 
-  ArrowRight
+  ArrowRight,
+  MessagesSquare,
+  GitBranch,
+  Video,
 } from 'lucide-react';
 import { v4 as uuid } from 'uuid';
 import Backend from '../../../Backend/Backend';
@@ -188,210 +191,129 @@ export default function Login() {
 
 
   return (
-    <div className="h-screen max-h-screen w-full flex flex-col justify-between bg-slate-50 dark:bg-[#070a12] text-slate-900 dark:text-white transition-colors duration-300 relative overflow-hidden font-sans select-none">
-      
-      {/* Background Ambient Glows */}
+    <div className="h-screen max-h-screen w-full flex bg-white dark:bg-[#1a1d21] text-slate-900 dark:text-white overflow-hidden font-sans">
 
-      {/* Top Header Bar */}
-      <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between relative z-20 shrink-0">
-        {/* Brand Logo & Name */}
-        <div className="flex items-center gap-2.5">
-          <div className="relative">
-            <img
-              src="/logo.png"
-              alt="GeniusBridgeTech Logo"
-              className="relative w-9 h-9 object-contain rounded-xl bg-white/20 dark:bg-slate-900 p-1 border border-purple-500/30 shadow-md"
-            />
-          </div>
+      {/* Left: aubergine welcome panel (large screens) */}
+      <aside className="hidden lg:flex w-[46%] max-w-[640px] flex-col justify-between bg-aub-side dark:bg-aub-darkSide text-white p-12 relative overflow-hidden">
+        <div className="flex items-center gap-3 relative">
+          <img src="/logo.png" alt="" className="w-10 h-10 rounded-xl bg-white p-1 object-contain" />
           <div>
-            <span className="text-base sm:text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
-              Genius<span className="text-purple-600 dark:text-purple-400">Bridge</span>Tech
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500 dark:text-slate-400">Office workspace</span>
-            </div>
+            <p className="text-xl font-black leading-tight">GBT Office</p>
+            <p className="text-sm text-white/60">GeniusBridgeTech</p>
           </div>
         </div>
-
-        {/* Header Right Actions */}
-        <div className="flex items-center gap-2">
-          {/* Theme Switcher */}
-          <button
-            onClick={toggleTheme}
-            aria-label="Toggle Theme"
-            className="p-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 shadow-sm transition-all active:scale-95 cursor-pointer"
-            title={`Switch to ${isDark ? 'Light' : 'Dark'} Mode`}
-          >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-purple-600" />}
-          </button>
+        <div className="relative">
+          <h2 className="text-[52px] leading-[1.05] font-black tracking-tight">Your whole office,<br />working together.</h2>
+          <p className="mt-5 text-lg text-white/75 max-w-md">Candidates, chat, meetings and attendance, all in one place for the GeniusBridgeTech team.</p>
+          <ul className="mt-10 space-y-4">
+            {[[GitBranch, 'Pipeline', 'Sales to placement, one record per candidate'], [MessagesSquare, 'Chat', 'Direct messages, groups and announcements'], [Video, 'Meet', 'Voice, video and screen sharing']].map(([Icon, t, d]) => (
+              <li key={t} className="flex items-start gap-4">
+                <span className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center shrink-0"><Icon size={20} aria-hidden="true" /></span>
+                <span><span className="block font-bold text-[17px]">{t}</span><span className="block text-white/65 text-[15px]">{d}</span></span>
+              </li>
+            ))}
+          </ul>
         </div>
-      </header>
+        <p className="relative text-sm text-white/50">© {new Date().getFullYear()} GeniusBridgeTech</p>
+        <span className="absolute -right-24 -bottom-24 w-96 h-96 rounded-full bg-white/[0.04]" aria-hidden="true" />
+        <span className="absolute right-24 bottom-40 w-40 h-40 rounded-full bg-white/[0.04]" aria-hidden="true" />
+      </aside>
 
-      {/* Center Main Login Card */}
-      <main className="flex-1 flex items-center justify-center px-4 py-1 relative z-20 overflow-hidden">
-        <div className="w-full max-w-[410px]">
-          
-          {/* Card Frame with Glowing Border */}
-          <div className="relative rounded-xl bg-white dark:bg-slate-900 border border-purple-500/20 shadow-xl p-5 sm:p-6 space-y-3.5">
-            
-            {/* Header / Greeting */}
-            <div className="text-center space-y-1">
-              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-                Sign in
-              </h1>
-              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                Use your GBT Office username and password.
-              </p>
-            </div>
+      {/* Right: the sign-in form */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+        <header className="flex items-center justify-between px-5 sm:px-8 h-16 shrink-0">
+          <div className="flex items-center gap-2.5 lg:invisible">
+            <img src="/logo.png" alt="" className="w-9 h-9 rounded-lg object-contain" />
+            <span className="text-lg font-black">GBT Office</span>
+          </div>
+          <button onClick={toggleTheme} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="w-10 h-10 flex items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+            {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+          </button>
+        </header>
 
+        <main className="flex-1 flex items-center justify-center px-5 py-6">
+          <div className="w-full max-w-[420px]">
+            <h1 className="text-[40px] sm:text-[46px] leading-[1.1] font-black tracking-tight text-center">Sign in to GBT Office</h1>
+            <p className="mt-3 text-center text-[17px] text-slate-600 dark:text-slate-400">Use your office username and password.</p>
 
-            {/* Login Form */}
-            <form onSubmit={handleSubmit} className="space-y-3" autoComplete="off">
-              
-              {/* Username Input Field */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center justify-between">
-                  <span>Username / User ID</span>
-                </label>
-                <div className="relative group">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-purple-600 dark:group-focus-within:text-purple-400 transition-colors">
-                    <User className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="text"
-                    name="gbt_login_user"
-                    required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Enter your username"
-                    autoComplete="off"
-                    data-lpignore="true"
-                    data-form-type="other"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-xs sm:text-sm font-medium transition-all"
-                  />
-                </div>
+            <form onSubmit={handleSubmit} className="mt-9 space-y-4" autoComplete="off">
+              <div>
+                <label htmlFor="gbt-login-user" className="block text-[15px] font-bold mb-1.5">Username</label>
+                <input
+                  id="gbt-login-user"
+                  type="text"
+                  name="gbt_login_user"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="name or user ID"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-form-type="other"
+                  className="w-full h-11 px-3 rounded-lg bg-white dark:bg-slate-900 text-[17px] text-slate-900 dark:text-white placeholder-slate-400 border border-slate-400/70 dark:border-slate-600 focus:outline-none focus:border-[#1264a3] focus:ring-4 focus:ring-[#1d9bd1]/30 transition-shadow"
+                />
               </div>
-
-              {/* Password Input Field */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Password
-                  </label>
-                  {/* Forgot Password option (hidden) */}
-                  {false && (
-                    <button
-                      type="button"
-                      onClick={() => navigate('/CPassword')}
-                      className="hidden text-[11px] font-semibold text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 transition"
-                    >
-                      Forgot Password?
-                    </button>
-                  )}
-                </div>
-                <div className="relative group">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-purple-600 dark:group-focus-within:text-purple-400 transition-colors">
-                    <Lock className="w-4 h-4" />
-                  </div>
+              <div>
+                <label htmlFor="gbt-login-pass" className="block text-[15px] font-bold mb-1.5">Password</label>
+                <div className="relative">
                   <input
+                    id="gbt-login-pass"
                     type="text"
                     name="gbt_login_pass"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
+                    placeholder="Your password"
                     autoComplete="off"
                     data-lpignore="true"
                     data-form-type="other"
                     style={{ WebkitTextSecurity: showPassword ? 'none' : 'disc' }}
-                    className="w-full pl-10 pr-11 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white placeholder-slate-400 border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-xs sm:text-sm font-medium transition-all"
+                    className="w-full h-11 px-3 rounded-lg bg-white dark:bg-slate-900 text-[17px] text-slate-900 dark:text-white placeholder-slate-400 border border-slate-400/70 dark:border-slate-600 focus:outline-none focus:border-[#1264a3] focus:ring-4 focus:ring-[#1d9bd1]/30 transition-shadow pr-12"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    aria-label="Toggle password visibility"
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-0 right-0 w-12 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
                 </div>
               </div>
 
-
-              {/* Submit Sign In Button */}
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-2.5 sm:py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-white bg-purple-600 hover:bg-purple-700 shadow-md hover:shadow-lg hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-150 flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full h-12 rounded-lg font-bold text-[15px] uppercase tracking-wide text-white bg-brand-700 hover:bg-brand-800 disabled:opacity-60 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm"
               >
                 {isLoading ? (
                   <>
-                    <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                    <span>Authenticating...</span>
+                    <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" aria-hidden="true" />
+                    Signing in…
                   </>
                 ) : (
-                  <>
-                    <LogIn className="w-4 h-4" />
-                    <span>Sign in</span>
-                    <ArrowRight className="w-4 h-4 ml-1" />
-                  </>
+                  <>Sign in <ArrowRight className="w-4 h-4" aria-hidden="true" /></>
                 )}
               </button>
-
             </form>
 
-            {/* Sign Up Footer Link */}
-            <div className="text-center pt-0.5">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Don't have an account?{' '}
-                <button
-                  type="button"
-                  onClick={() => navigate('/SignUp')}
-                  className="font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-                >
-                  Register Now
-                </button>
-              </p>
+            <div className="mt-8 rounded-lg bg-slate-100 dark:bg-slate-800/70 px-4 py-3 text-center text-[15px] text-slate-700 dark:text-slate-300">
+              New to GBT Office?{' '}
+              <button type="button" onClick={() => navigate('/SignUp')} className="font-bold text-[#1264a3] dark:text-sky-400 hover:underline cursor-pointer">
+                Create an account
+              </button>
             </div>
-
           </div>
+        </main>
 
-          {/* Footer Sub Links */}
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-400 dark:text-slate-500">
-            <button
-              type="button"
-              onClick={() => navigate('/Terms')}
-              className="hover:text-purple-600 dark:hover:text-purple-400 transition cursor-pointer"
-            >
-              Terms of Use
-            </button>
-            <span>•</span>
-            <button
-              type="button"
-              onClick={() => navigate('/Privacy')}
-              className="hover:text-purple-600 dark:hover:text-purple-400 transition cursor-pointer"
-            >
-              Privacy Policy
-            </button>
-            <span>•</span>
-            <button
-              type="button"
-              onClick={() => navigate('/Download')}
-              className="hover:text-purple-600 dark:hover:text-purple-400 transition cursor-pointer"
-            >
-              Download App
-            </button>
-          </div>
-
-        </div>
-      </main>
-
-      {/* Bottom Copyright */}
-      <footer className="w-full text-center py-2 text-[10.5px] text-slate-400 dark:text-slate-600 relative z-20 shrink-0">
-        © {new Date().getFullYear()} GeniusBridgeTech. All Rights Reserved.
-      </footer>
-
+        <footer className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 px-5 py-5 text-[13px] text-slate-500 shrink-0">
+          <button type="button" onClick={() => navigate('/Terms')} className="hover:text-slate-800 dark:hover:text-slate-300 hover:underline cursor-pointer">Terms of use</button>
+          <button type="button" onClick={() => navigate('/Privacy')} className="hover:text-slate-800 dark:hover:text-slate-300 hover:underline cursor-pointer">Privacy policy</button>
+          <button type="button" onClick={() => navigate('/Download')} className="hover:text-slate-800 dark:hover:text-slate-300 hover:underline cursor-pointer">Download the app</button>
+          <span className="lg:hidden">© {new Date().getFullYear()} GeniusBridgeTech</span>
+        </footer>
+      </div>
     </div>
   );
 }
-

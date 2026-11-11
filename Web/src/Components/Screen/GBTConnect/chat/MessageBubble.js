@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Check, CheckCheck, ChevronDown, Reply, Copy, Forward, Star, Pin, Pencil, Info, Trash2, Ban, FileText, Download, SmilePlus,
-  MapPin, Radio, Phone, PhoneMissed, Video as VideoIcon, Eye, ExternalLink,
+  MapPin, Radio, Phone, PhoneMissed, Video as VideoIcon, Eye, ExternalLink, MoreVertical,
 } from 'lucide-react';
+import Avatar from './Avatar';
 import { useCalls } from '../../../Calls/CallProvider';
 import LocationMap from './LocationMap';
 import { timeOf, linkParts, nameColor, QUICK_REACTIONS, EMOJI_SET } from './format';
@@ -45,7 +46,7 @@ export default function MessageBubble({
     if (!box) return;
     const below = window.innerHeight - box.bottom;
     const top = below >= MENU_H + 8 ? box.bottom + 4 : Math.max(8, Math.min(box.top - MENU_H - 4, window.innerHeight - MENU_H - 8));
-    const left = Math.min(Math.max(8, mine ? box.right - MENU_W : box.left), window.innerWidth - MENU_W - 8);
+    const left = Math.min(Math.max(8, box.right - MENU_W), window.innerWidth - MENU_W - 8);
     setPlacement({ pickerDown: area ? box.top - area.top < 70 : false, menuStyle: { position: 'fixed', top, left, width: MENU_W } });
   };
   const openMenu = () => { measure(); setPicker(false); setMenu(true); };
@@ -76,8 +77,8 @@ export default function MessageBubble({
     const Icon = missed ? PhoneMissed : info.kind === 'video' ? VideoIcon : Phone;
     const dur = info.seconds ? `${Math.floor(info.seconds / 60)}:${String(info.seconds % 60).padStart(2, '0')}` : '';
     return (
-      <div className="flex justify-center my-2">
-        <span className={`inline-flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-lg text-xs shadow-sm bg-white/90 dark:bg-slate-800 ${missed ? 'text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
+      <div className="flex px-5 pl-16 my-1.5">
+        <span className={`inline-flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-lg text-[13px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 ${missed ? 'text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}`}>
           <Icon size={14} aria-hidden="true" />
           {missed ? `Missed ${info.kind === 'video' ? 'video' : 'voice'} call` : `${info.kind === 'video' ? 'Video' : 'Voice'} call${dur ? ` · ${dur}` : ''}${info.people > 2 ? ` · ${info.people} people` : ''}`}
           <span className="text-slate-400">{timeOf(m.date_created)}</span>
@@ -92,7 +93,7 @@ export default function MessageBubble({
   if (m.message_type === 'system') {
     return (
       <div className="flex justify-center my-2">
-        <span className="px-3 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 bg-white/90 dark:bg-slate-800 shadow-sm max-w-[85%] text-center">{m.message}</span>
+        <span className="px-3 py-1 text-[13px] italic text-slate-500 dark:text-slate-400 max-w-[85%] text-center">{m.message}</span>
       </div>
     );
   }
@@ -123,45 +124,43 @@ export default function MessageBubble({
     { label: 'Delete', icon: Trash2, on: run(onDelete), danger: true },
   ].filter(Boolean);
 
+  const when = new Date(m.date_created);
+  const fullTime = Number.isNaN(when.getTime()) ? '' : when.toLocaleString();
+  const meta = (
+    <>
+      {isStarred && <Star size={11} className="fill-current text-amber-500" aria-label="Starred" />}
+      {isPinned && <Pin size={11} className="text-slate-500" aria-label="Pinned" />}
+      {mine && !deleted && <Ticks status={status} />}
+    </>
+  );
+
   return (
     <div
       id={`msg-${m.id}`}
       ref={ref}
-      className={`group flex ${mine ? 'justify-end' : 'justify-start'} ${showName ? 'mt-2' : 'mt-0.5'} px-3 sm:px-[6%]`}
+      className={`group relative flex gap-2 px-5 ${showName ? 'mt-2 pt-1.5' : ''} pb-0.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] ${menu || picker ? 'bg-slate-50 dark:bg-white/[0.04]' : ''} ${highlighted ? 'bg-amber-50 dark:bg-amber-900/20' : ''}`}
       onContextMenu={(e) => { if (!deleted) { e.preventDefault(); openMenu(); } }}
     >
-      <div className={`relative max-w-[85%] sm:max-w-[65%] ${(m.reactions || []).length ? 'mb-3' : ''}`}>
-        <div
-          ref={bubbleRef}
-          className={`relative rounded-lg px-2 pt-1.5 pb-1 shadow-sm transition-colors ${mine
-            ? 'bg-brand-100 dark:bg-brand-900 text-slate-900 dark:text-slate-50'
-            : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50'
-            } ${showName ? (mine ? 'rounded-tr-none' : 'rounded-tl-none') : ''} ${highlighted ? 'ring-2 ring-amber-400' : ''}`}
-        >
-          {/* Menu trigger */}
-          {!deleted && (
-            <button
-              type="button"
-              onClick={() => (menu ? setMenu(false) : openMenu())}
-              aria-label="Message options"
-              className={`absolute top-1 right-1 z-10 p-0.5 rounded-full text-slate-500 dark:text-slate-300 bg-inherit opacity-0 group-hover:opacity-100 focus:opacity-100 ${menu ? 'opacity-100' : ''} cursor-pointer`}
-            >
-              <ChevronDown size={16} />
-            </button>
-          )}
+      {/* Avatar on the first message of a run; the time on hover for the rest */}
+      <div className="w-9 shrink-0 flex justify-center">
+        {showName
+          ? <span className="mt-0.5"><Avatar name={m.sender_name || (mine ? 'You' : '?')} size="sm" square /></span>
+          : <span className="pt-1 text-[11px] text-slate-500 opacity-0 group-hover:opacity-100 select-none" title={fullTime}>{timeOf(m.date_created)}</span>}
+      </div>
 
-          {showName && !mine && isGroupLike && (
-            <div className={`text-xs font-semibold mb-0.5 pr-5 ${nameColor(m.sender_name)}`}>{m.sender_name}</div>
-          )}
-
+      <div ref={bubbleRef} className="relative min-w-0 flex-1">
+        {showName && (
+          <div className="flex items-baseline gap-2 leading-tight">
+            <span className="font-black text-[15px] text-slate-900 dark:text-white truncate">{m.sender_name || (mine ? 'You' : 'Unknown')}</span>
+            <span className="text-xs text-slate-500 shrink-0" title={fullTime}>{timeOf(m.date_created)}</span>
+            <span className="flex items-center gap-1 self-center">{meta}</span>
+          </div>
+        )}
           {m.reply_to && !deleted && (
             <button
               type="button"
               onClick={() => onJump?.(m.reply_to.id)}
-              className={`block w-full text-left mb-1 rounded-md border-l-4 px-2 py-1 text-xs cursor-pointer ${mine
-                ? 'bg-brand-200/60 dark:bg-brand-950/60 border-brand-500'
-                : 'bg-slate-100 dark:bg-slate-900/60 border-sky-500'
-                }`}
+              className="block max-w-lg text-left mb-1 border-l-4 border-slate-300 dark:border-slate-600 pl-3 py-0.5 text-[13px] cursor-pointer hover:border-brand-500"
             >
               <span className={`block font-semibold ${nameColor(m.reply_to.sender_name)}`}>
                 {Number(m.reply_to.sender_id) === Number(currentUserId) ? 'You' : m.reply_to.sender_name}
@@ -177,13 +176,13 @@ export default function MessageBubble({
           )}
 
           {deleted ? (
-            <p className="flex items-center gap-1.5 text-sm italic text-slate-500 dark:text-slate-400 pr-14">
+            <p className="flex items-center gap-1.5 text-[15px] italic text-slate-500 dark:text-slate-400">
               <Ban size={14} aria-hidden="true" /> This message was deleted
             </p>
           ) : (
             <>
               {isImage && (
-                <button type="button" onClick={() => onOpenImage?.(fileUrl(m.attachment_url))} className="block -mx-1 mb-1 cursor-zoom-in">
+                <button type="button" onClick={() => onOpenImage?.(fileUrl(m.attachment_url))} className="block my-1 cursor-zoom-in">
                   <img src={fileUrl(m.attachment_url)} alt={m.attachment_name || 'Photo'} loading="lazy"
                     className="rounded-md max-h-72 max-w-full sm:max-w-sm object-cover bg-slate-200 dark:bg-slate-700" />
                 </button>
@@ -192,10 +191,10 @@ export default function MessageBubble({
                 <audio controls preload="metadata" src={fileUrl(m.attachment_url)} className="h-10 w-60 max-w-full my-0.5" aria-label="Voice message" />
               )}
               {isVideo && (
-                <video controls preload="metadata" playsInline src={fileUrl(m.attachment_url)} className="block -mx-1 mb-1 rounded-md max-h-80 max-w-full sm:max-w-sm bg-black" aria-label={m.attachment_name || 'Video'} />
+                <video controls preload="metadata" playsInline src={fileUrl(m.attachment_url)} className="block my-1 rounded-lg max-h-80 max-w-full sm:max-w-sm bg-black" aria-label={m.attachment_name || 'Video'} />
               )}
               {isFile && (
-                <div className="flex items-center gap-3 rounded-md bg-black/5 dark:bg-white/5 px-3 py-2 mb-1 min-w-[230px]">
+                <div className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 my-1 max-w-sm">
                   <span className={`shrink-0 w-10 h-10 rounded-md flex items-center justify-center text-[10px] font-bold text-white ${/\.pdf$/i.test(m.attachment_name || '') ? 'bg-red-600' : /\.(xlsx?|csv|ods)$/i.test(m.attachment_name || '') ? 'bg-emerald-600' : /\.(docx?|odt|rtf)$/i.test(m.attachment_name || '') ? 'bg-sky-600' : /\.(pptx?|odp)$/i.test(m.attachment_name || '') ? 'bg-orange-600' : 'bg-slate-500'}`}>
                     {(String(m.attachment_name || '').split('.').pop() || 'FILE').slice(0, 4).toUpperCase()}
                   </span>
@@ -214,7 +213,7 @@ export default function MessageBubble({
                 </div>
               )}
               {isLoc && loc && (
-                <div className="-mx-1 mb-1 w-[260px] max-w-full">
+                <div className="my-1 w-[280px] max-w-full rounded-lg border border-slate-200 dark:border-slate-700 p-1.5">
                   <a href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`} target="_blank" rel="noreferrer noopener" className="relative block rounded-md overflow-hidden" aria-label="Open in Google Maps">
                     <LocationMap lat={loc.lat} lng={loc.lng} live={liveActive} />
                     {m.message_type === 'live_location' && (
@@ -239,60 +238,61 @@ export default function MessageBubble({
                 </div>
               )}
               {(m.message_type === 'text' || m.message_type === 'broadcast' || caption) && (
-                <p className="text-sm whitespace-pre-wrap break-words leading-relaxed pr-1">
+                <p className="text-[15px] whitespace-pre-wrap break-words leading-[1.47] text-slate-900 dark:text-slate-100">
                   <Text text={m.message_type === 'text' || m.message_type === 'broadcast' ? m.message : caption} />
-                  {/* spacer so the time never overlaps the last line */}
-                  <span className="inline-block w-16" aria-hidden="true" />
+                  {Number(m.is_edited) === 1 && <span className="text-xs text-slate-500 ml-1">(edited)</span>}
                 </p>
               )}
             </>
           )}
 
-          <span className="float-right -mt-4 ml-2 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 select-none relative top-0.5">
-            {isStarred && <Star size={11} className="fill-current" aria-label="Starred" />}
-            {isPinned && <Pin size={11} aria-label="Pinned" />}
-            {Number(m.is_edited) === 1 && !deleted && <span>edited</span>}
-            <span>{timeOf(m.date_created)}</span>
-            {mine && !deleted && <Ticks status={status} />}
-          </span>
-          <span className="block clear-both" />
-        </div>
+        {!showName && <span className="absolute right-0 top-1 flex items-center gap-1">{meta}</span>}
 
-        {/* Reactions */}
         {(m.reactions || []).length > 0 && (
-          <div className={`absolute -bottom-3.5 ${mine ? 'right-2' : 'left-2'} flex gap-0.5`}>
+          <div className="flex flex-wrap gap-1 mt-1">
             {m.reactions.map((r) => (
-              <button
-                key={r.emoji}
-                type="button"
-                onClick={() => onReact?.(m, r.emoji)}
-                title={(r.users || []).join(', ')}
-                className={`flex items-center gap-0.5 px-1.5 h-6 rounded-full text-xs shadow-sm border cursor-pointer ${r.emoji === myReaction
-                  ? 'bg-brand-50 border-brand-300 dark:bg-brand-950 dark:border-brand-700'
-                  : 'bg-white border-slate-200 dark:bg-slate-800 dark:border-slate-700'
-                  }`}
-              >
+              <button key={r.emoji} type="button" onClick={() => onReact?.(m, r.emoji)} title={(r.users || []).join(', ')}
+                className={`flex items-center gap-1 px-2 h-6 rounded-full text-xs border cursor-pointer ${r.emoji === myReaction
+                  ? 'bg-sky-50 border-sky-500 text-sky-800 dark:bg-sky-950 dark:border-sky-500 dark:text-sky-200'
+                  : 'bg-slate-100 border-transparent hover:border-slate-400 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}`}>
                 <span>{r.emoji}</span>
-                {r.count > 1 && <span className="tabular-nums text-slate-600 dark:text-slate-300">{r.count}</span>}
+                <span className="tabular-nums font-bold">{r.count}</span>
               </button>
             ))}
+            {!deleted && (
+              <button type="button" onClick={openPicker} aria-label="Add reaction"
+                className="flex items-center px-2 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 cursor-pointer">
+                <SmilePlus size={14} />
+              </button>
+            )}
           </div>
         )}
+      </div>
 
-        {/* Quick reaction button (hover) */}
-        {!deleted && (
-          <button
-            type="button"
-            onClick={() => (picker ? setPicker(false) : openPicker())}
-            aria-label="React"
-            className={`absolute top-1/2 -translate-y-1/2 ${mine ? '-left-9' : '-right-9'} p-1.5 rounded-full bg-white/90 dark:bg-slate-800 text-slate-500 shadow-sm opacity-0 group-hover:opacity-100 focus:opacity-100 ${picker ? 'opacity-100' : ''} cursor-pointer hidden sm:block`}
-          >
+      {/* Hover toolbar */}
+      {!deleted && (
+        <div className={`absolute -top-4 right-4 z-20 flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-sm p-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 ${menu || picker ? 'opacity-100' : ''}`}>
+          {QUICK_REACTIONS.slice(0, 3).map((e) => (
+            <button key={e} type="button" onClick={() => onReact?.(m, e)} aria-label={`React ${e}`}
+              className="hidden sm:flex w-8 h-8 items-center justify-center rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">{e}</button>
+          ))}
+          <button type="button" onClick={() => (picker ? setPicker(false) : openPicker())} aria-label="React" title="Add reaction"
+            className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
             <SmilePlus size={16} />
           </button>
-        )}
+          <button type="button" onClick={run(onReply)} aria-label="Reply" title="Reply"
+            className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+            <Reply size={16} />
+          </button>
+          <button type="button" onClick={() => (menu ? setMenu(false) : openMenu())} aria-label="Message options" title="More actions"
+            className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+            <MoreVertical size={16} />
+          </button>
+        </div>
+      )}
 
         {picker && (
-          <div className={`absolute z-30 ${placement.pickerDown ? 'top-full mt-1' : '-top-12'} ${mine ? 'right-0' : 'left-0'} bg-white dark:bg-slate-800 rounded-full shadow-lg border border-slate-200 dark:border-slate-700 px-2 py-1 flex items-center gap-1`}>
+          <div className={`absolute z-30 ${placement.pickerDown ? 'top-8' : '-top-12'} right-4 bg-white dark:bg-slate-800 rounded-full shadow-lg border border-slate-200 dark:border-slate-700 px-2 py-1 flex items-center gap-1`}>
             {QUICK_REACTIONS.map((e) => (
               <button key={e} type="button" onClick={() => { setPicker(false); onReact?.(m, e); }}
                 className={`w-8 h-8 rounded-full text-lg hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer ${e === myReaction ? 'bg-brand-50 dark:bg-brand-950' : ''}`}
@@ -302,7 +302,7 @@ export default function MessageBubble({
             ))}
             <details className="relative">
               <summary className="list-none w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer" aria-label="More emojis">+</summary>
-              <div className={`absolute ${mine ? 'right-0' : 'left-0'} top-10 w-64 grid grid-cols-8 gap-0.5 p-2 bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700`}>
+              <div className={`absolute right-0 top-10 w-64 grid grid-cols-8 gap-0.5 p-2 bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700`}>
                 {EMOJI_SET.map((e) => (
                   <button key={e} type="button" onClick={() => { setPicker(false); onReact?.(m, e); }} className="w-7 h-7 rounded hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">{e}</button>
                 ))}
@@ -321,7 +321,6 @@ export default function MessageBubble({
             ))}
           </div>
         )}
-      </div>
     </div>
   );
 }

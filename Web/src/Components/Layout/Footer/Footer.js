@@ -43,23 +43,10 @@ export default function Footer() {
 
   return (
     <>
-      {/* ─── Desktop / Tablet Status Bar (hidden on mobile) ─────────── */}
-      <footer className="shrink-0 w-full bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800/80 shadow-xs transition-colors duration-200 hidden md:block z-30">
-        <div className="w-full px-4 sm:px-6 lg:px-8 h-8 flex items-center justify-between gap-4 text-[10px] font-medium text-slate-500 dark:text-slate-400">
-          <span>GBT Office</span>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span>Version 1.0.0</span>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
-            <span>© {new Date().getFullYear()} GeniusBridgeTech</span>
-          </div>
-        </div>
-      </footer>
-
       {/* ─── Modern Mobile Native Bottom Navigation Bar ─────────────── */}
       <nav
         aria-label="Mobile Navigation"
-        className="shrink-0 w-full bg-white dark:bg-slate-950 border-t border-slate-200/90 dark:border-slate-800/90 md:hidden z-40 transition-colors duration-200"
+        className="shrink-0 w-full bg-white dark:bg-[#1a1d21] border-t border-slate-200/90 dark:border-slate-800/90 md:hidden z-40 transition-colors duration-200"
         style={{
           paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 4px)',
           paddingTop: '4px',
@@ -77,12 +64,12 @@ export default function Footer() {
                 aria-current={isActive ? 'page' : undefined}
               >
                 <span className={`flex items-center justify-center w-14 h-8 rounded-full transition-colors ${isActive
-                  ? 'bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-brand-200'
+                  ? 'bg-brand-100 text-brand-800 dark:bg-brand-900 dark:text-white'
                   : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
                   }`}>
                   <Icon size={21} strokeWidth={isActive ? 2.25 : 1.9} />
                 </span>
-                <span className={`text-[11px] mt-0.5 leading-none ${isActive ? 'text-brand-700 dark:text-brand-300 font-semibold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>
+                <span className={`text-[11px] mt-0.5 leading-none ${isActive ? 'text-brand-800 dark:text-white font-bold' : 'text-slate-500 dark:text-slate-400 font-medium'}`}>
                   {tab.label}
                 </span>
               </NavLink>

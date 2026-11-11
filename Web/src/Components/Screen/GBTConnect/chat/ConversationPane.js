@@ -190,7 +190,7 @@ export default function ConversationPane({
       {/* Messages */}
       <div ref={scrollRef} onScroll={onScroll}
         onLoadCapture={() => { if (atBottomRef.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }}
-        className="flex-1 min-h-0 overflow-y-auto pt-3 pb-6 bg-slate-100 dark:bg-slate-950" role="log" aria-live="polite">
+        className="flex-1 min-h-0 overflow-y-auto pt-3 pb-6 bg-white dark:bg-[#1a1d21]" role="log" aria-live="polite">
         {hasMore && (
           <div className="flex justify-center py-2">
             <button type="button" onClick={() => { scrollRef.current.dataset.loadingOlder = '1'; prevHeightRef.current = scrollRef.current.scrollHeight; onLoadOlder(); }}
@@ -205,15 +205,17 @@ export default function ConversationPane({
         {rows.map((r) => {
           if (r.kind === 'day') {
             return (
-              <div key={r.key} className="flex justify-center my-3 sticky top-1 z-10">
-                <span className="px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 shadow-sm">{r.label}</span>
+              <div key={r.key} className="relative flex justify-center my-4 sticky top-1 z-10">
+                <span className="absolute left-0 right-0 top-1/2 border-t border-slate-200 dark:border-slate-700" aria-hidden="true" />
+                <span className="relative px-4 h-7 flex items-center rounded-full text-[13px] font-bold text-slate-800 dark:text-slate-200 bg-white dark:bg-[#1a1d21] border border-slate-200 dark:border-slate-700">{r.label}</span>
               </div>
             );
           }
           if (r.kind === 'unread') {
             return (
-              <div key={r.key} id="unread-divider" className="my-3 py-1 text-center bg-white/70 dark:bg-slate-800/70">
-                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{r.label}</span>
+              <div key={r.key} id="unread-divider" className="relative my-3 mx-5 flex justify-end">
+                <span className="absolute left-0 right-0 top-1/2 border-t border-red-500" aria-hidden="true" />
+                <span className="relative pl-2 bg-white dark:bg-[#1a1d21] text-xs font-bold text-red-600 dark:text-red-400">New · {r.label}</span>
               </div>
             );
           }

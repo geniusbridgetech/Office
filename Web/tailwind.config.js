@@ -1,15 +1,42 @@
 const BRAND = {
-  50: '#f6f4fd',
-  100: '#ece8fb',
-  200: '#d9d1f6',
-  300: '#bcaeee',
-  400: '#9a85e2',
-  500: '#7c63d3',
-  600: '#6548c0',
-  700: '#553ba3',
-  800: '#463284',
-  900: '#3a2b6b',
-  950: '#231942',
+  50: '#f9f1f9',
+  100: '#f2e3f2',
+  200: '#e4c5e4',
+  300: '#cf9ccf',
+  400: '#b06bb0',
+  500: '#8f458f',
+  600: '#6f2b70',
+  700: '#5a1e5b',
+  800: '#4a154b',
+  900: '#3f0e40',
+  950: '#2a082b',
+};
+
+// Warm neutral greys (replace Tailwind's blue-ish slate everywhere)
+const NEUTRAL = {
+  50: '#f8f8f8',
+  100: '#f2f2f2',
+  200: '#e3e3e4',
+  300: '#cfcfd1',
+  400: '#9d9da1',
+  500: '#6b6b70',
+  600: '#55565a',
+  700: '#404145',
+  800: '#2c2d31',
+  900: '#1d1c1d',
+  950: '#141316',
+};
+
+// Workspace frame (sidebar / top bar) colours
+const AUB = {
+  rail: '#3f0e40',
+  side: '#4a154b',
+  top: '#350d36',
+  hover: '#5c2a5d',
+  active: '#7e3a80',
+  darkRail: '#19171d',
+  darkSide: '#1a1d21',
+  darkTop: '#121016',
 };
 
 /** @type {import('tailwindcss').Config} */
@@ -25,6 +52,9 @@ export default {
         // One calm brand colour (muted GeniusBridgeTech purple). purple / violet / fuchsia / pink
         // all map to it so older gradient classes render as a single flat colour.
         brand: BRAND,
+        aub: AUB,
+        slate: NEUTRAL,
+        ok: { 500: '#2bac76', 600: '#007a5a' },
         purple: BRAND,
         violet: BRAND,
         fuchsia: BRAND,
@@ -40,7 +70,7 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['Lato', 'Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
       boxShadow: {
         // Subtle, neutral elevation only
