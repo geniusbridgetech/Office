@@ -14,6 +14,7 @@ const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const { isManagement, userTeam, hasTeamAccess } = require("../../../Utils/Security");
 const { ensureMarketingTable } = require("../Marketing/Marketing");
+const Link = require("./Link");
 
 const STAGES = ["SALES", "COMPLIANCE", "RESUME", "MARKETING", "PLACED", "COMPLETED", "DROPPED"];
 const FLOW = ["SALES", "COMPLIANCE", "RESUME", "MARKETING", "PLACED", "COMPLETED"];
@@ -134,6 +135,15 @@ const ensurePipelineTables = once(async () => {
     await ensureMarketingTable();
     await excuteQuery("ALTER TABLE user ADD COLUMN team VARCHAR(30) NULL").catch(() => { });
     await excuteQuery("ALTER TABLE resume_marketing_history ADD COLUMN pipeline_id INT NULL").catch(() => { });
+    // Pipeline is built from the existing screens: every Sales entry and Resumes row has its pipeline row
+    try {
+        await require("../Sales/Sales").ensureSalesTable();
+        await require("../Candidate/Candidate").ensureCandidateTable();
+        const done = await Link.backfill();
+        if (done.orphans || done.leads || done.resumes || done.marketing) console.log("Pipeline linked to existing records:", done);
+    } catch (e) {
+        console.error("Pipeline backfill error:", e.message);
+    }
 });
 
 // ---------- helpers ----------
@@ -353,8 +363,8 @@ const GetPipelineCandidate = async (req, reply) => {
             excuteQuery("SELECT * FROM pipeline_events WHERE candidate_id = ? ORDER BY id DESC LIMIT 200", [c.id]),
             excuteQuery("SELECT * FROM pipeline_payments WHERE candidate_id = ? ORDER BY COALESCE(paid_on, DATE(date_created)) DESC, id DESC", [c.id]),
             excuteQuery(
-                "SELECT id, platform, client_name, job_title, job_url, rate, marketed_by, submission_date, status, feedback, date_created FROM resume_marketing_history WHERE pipeline_id = ? ORDER BY id DESC LIMIT 500",
-                [c.id]
+                "SELECT id, platform, client_name, job_title, job_url, rate, marketed_by, submission_date, status, feedback, date_created FROM resume_marketing_history WHERE pipeline_id = ? OR (candidate_id IS NOT NULL AND candidate_id = ?) ORDER BY id DESC LIMIT 500",
+                [c.id, c.resume_candidate_id || 0]
             ).catch(() => []),
             excuteQuery("SELECT * FROM pipeline_bgc WHERE candidate_id = ? LIMIT 1", [c.id]),
             c.recruiter_id ? excuteQuery("SELECT id, name, username FROM user WHERE id = ? LIMIT 1", [c.recruiter_id]) : [],
@@ -409,16 +419,20 @@ const CreatePipelineCandidate = async (req, reply) => {
         const name = String(src.name || "").trim();
         if (!name) return fail(reply, "Candidate name is required");
 
-        const res = await excuteQuery(
-            `INSERT INTO pipeline_candidates
-             (name, email, phone, job_role, visa, linkedin_url, location, notes, deal_amount, sales_lead_id, stage, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SALES', ?)`,
-            [name.slice(0, 255), src.email || null, src.phone || null, src.job_role || null, src.visa || null,
-                src.linkedin_url || null, src.location || null, src.notes || null, toNumberOrNull(src.deal_amount),
-                d.sales_lead_id ? parseInt(d.sales_lead_id) : null, user.id]
-        );
-        await logEvent(res.insertId, user, "CREATED", { to: "SALES", note: d.sales_lead_id ? `From sales lead #${d.sales_lead_id}` : null });
-        return ok(reply, `${name} added to the pipeline`, { id: res.insertId });
+        // Everyone starts as a Sales entry, so Sales and Pipeline always show the same people
+        let leadId = d.sales_lead_id ? parseInt(d.sales_lead_id) : null;
+        if (!leadId) {
+            await require("../Sales/Sales").ensureSalesTable();
+            const lead = await excuteQuery(
+                `INSERT INTO sales_lead (lead_date, lead_by, call_by, linkedin_id, candidate_name, job_role, visa, contact_number, feedback, linkedin_url, email, amount, month, notes, created_by, date_created)
+                 VALUES (?, ?, ?, 'Pipeline', ?, ?, ?, ?, 'Interested', ?, ?, ?, ?, ?, ?, NOW())`,
+                [new Date().toLocaleDateString("en-US"), actorName(user), actorName(user), name.toUpperCase().slice(0, 255), src.job_role || null, src.visa || null,
+                    src.phone || null, src.linkedin_url || null, src.email || null, src.deal_amount ? `$${src.deal_amount}` : "", new Date().toLocaleString("en-US", { month: "long" }), src.notes || null, user.id]
+            );
+            leadId = lead.insertId;
+        }
+        const id = await Link.createForLead(leadId, user, { location: src.location || null, deal_amount: toNumberOrNull(src.deal_amount) ?? undefined });
+        return ok(reply, `${name} added to Sales and the pipeline`, { id, sales_lead_id: leadId });
     } catch (err) {
         console.error("CreatePipelineCandidate error:", err);
         return fail(reply, "Failed to add candidate. Please try again.");
@@ -467,6 +481,7 @@ const UpdatePipelineCandidate = async (req, reply) => {
 
         params.push(c.id);
         await excuteQuery(`UPDATE pipeline_candidates SET ${sets.join(", ")} WHERE id = ?`, params);
+        await Link.pushToSources(c.id, changed);
 
         const label = changed.filter((f) => f !== "resume_url").join(", ") + (changed.includes("resume_url") ? (changed.length > 1 ? ", resume" : "resume") : "");
         let event = "UPDATED";
@@ -508,6 +523,7 @@ const MovePipelineCandidate = async (req, reply) => {
             "UPDATE pipeline_candidates SET stage = ?, drop_reason = ? WHERE id = ?",
             [to, to === "DROPPED" ? String(note).slice(0, 2000) : null, c.id]
         );
+        if (["RESUME", "MARKETING", "PLACED", "COMPLETED"].includes(to)) await Link.ensureResumeFor(c.id);
         await logEvent(c.id, user, to === "DROPPED" ? "DROPPED" : "MOVED", { from: c.stage, to, note });
 
         if (global.io) {
@@ -627,11 +643,12 @@ const AddPipelineSubmission = async (req, reply) => {
         const platform = String(d.platform || "").trim();
         if (!platform) return fail(reply, "Choose the job portal.");
 
+        const resumeId = await Link.ensureResumeFor(c.id);
         await excuteQuery(
             `INSERT INTO resume_marketing_history
-             (pipeline_id, candidate_name, candidate_role, candidate_email, candidate_phone, platform, client_name, job_title, job_url, rate, marketed_by, submission_date, status, feedback, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [c.id, c.name, c.job_role, c.email, c.phone, platform.slice(0, 100), d.client_name || null, d.job_title || null,
+             (pipeline_id, candidate_id, cand_code, candidate_name, candidate_role, candidate_email, candidate_phone, platform, client_name, job_title, job_url, rate, marketed_by, submission_date, status, feedback, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [c.id, resumeId || null, resumeId ? `CAN-P${c.id}` : null, c.name, c.job_role, c.email, c.phone, platform.slice(0, 100), d.client_name || null, d.job_title || null,
                 d.job_url || null, d.rate || null, actorName(user), toDateOrNull(d.submission_date) || new Date().toISOString().slice(0, 10),
                 String(d.status || "SUBMITTED").toUpperCase().slice(0, 50), d.feedback || null, user.id]
         );

@@ -214,6 +214,9 @@ const GetSales = async (req, reply) => {
         query += " ORDER BY id DESC";
 
         const results = await excuteQuery(query, params);
+        await require("../Pipeline/Pipeline").ensurePipelineTables();
+        const steps = results.length ? await excuteQuery("SELECT id, sales_lead_id, stage FROM pipeline_candidates WHERE sales_lead_id IN (?)", [results.map((r) => r.id)]) : [];
+        const stepByLead = Object.fromEntries((steps || []).map((s) => [s.sales_lead_id, s]));
 
         // Normalize data keys to match frontend naming
         const normalized = results.map(row => ({
@@ -232,7 +235,9 @@ const GetSales = async (req, reply) => {
             amount: row.amount || '$200',
             month: row.month || 'September',
             notes: row.notes || '',
-            createdAt: row.date_created
+            createdAt: row.date_created,
+            pipelineId: stepByLead[row.id]?.id || null,
+            pipelineStage: stepByLead[row.id]?.stage || null,
         }));
 
         return reply.send({
@@ -330,6 +335,9 @@ const CreateSale = async (req, reply) => {
         );
 
         const newId = insertRes.insertId;
+        // Every Sales entry starts in the Pipeline automatically
+        await require("../Pipeline/Pipeline").ensurePipelineTables();
+        const pipelineId = await require("../Pipeline/Link").createForLead(newId, req.userdata).catch((e) => { console.error("pipeline link:", e.message); return null; });
 
         return reply.send({
             error: "False",
@@ -450,6 +458,9 @@ const EditSale = async (req, reply) => {
             `UPDATE sales_lead SET ${updates.join(", ")}, date_updated = NOW() WHERE id = ?`,
             params
         );
+        // Same person in Pipeline, Resumes and Marketing
+        await require("../Pipeline/Pipeline").ensurePipelineTables();
+        await require("../Pipeline/Link").syncFromLead(parseInt(id)).catch((e) => console.error("pipeline sync:", e.message));
 
         return reply.send({
             error: "False",
@@ -485,6 +496,7 @@ const DeleteSale = async (req, reply) => {
             "UPDATE sales_lead SET status = 'DELETED', date_updated = NOW() WHERE id = ?",
             [id]
         );
+        await require("../Pipeline/Link").leadDeleted(parseInt(id), req.userdata).catch(() => { });
 
         return reply.send({
             error: "False",
@@ -500,6 +512,7 @@ const DeleteSale = async (req, reply) => {
 };
 
 module.exports = {
+    ensureSalesTable,
     GetSales,
     CreateSale,
     EditSale,

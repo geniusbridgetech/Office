@@ -2,7 +2,9 @@ import React from 'react';
 import { Phone, MessageSquare, Mail, ExternalLink, Calendar, Copy, Check } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 
-export default function SalesRow({ sale, onStatusChange, canEdit = true, pipelineStage, onSendToPipeline }) {
+const STEP_LABEL = { SALES: 'Sales', COMPLIANCE: 'Compliance', RESUME: 'Resume', MARKETING: 'Marketing', PLACED: 'Placed', COMPLETED: 'Completed', DROPPED: 'Dropped' };
+
+export default function SalesRow({ sale, onStatusChange, canEdit = true, pipelineStage }) {
   const toast = useToast();
 
   const getStatusBadge = (feedback) => {
@@ -215,15 +217,9 @@ export default function SalesRow({ sale, onStatusChange, canEdit = true, pipelin
       {/* 6. Candidate pipeline */}
       <td className="py-2.5 px-3 text-right whitespace-nowrap">
         {pipelineStage ? (
-          <span className="text-[11px] text-slate-600 dark:text-slate-300">In pipeline · {pipelineStage.charAt(0) + pipelineStage.slice(1).toLowerCase()}</span>
-        ) : onSendToPipeline ? (
-          <button
-            type="button"
-            onClick={() => onSendToPipeline(sale)}
-            className="text-[11px] font-medium px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            Send to pipeline
-          </button>
+          <a href="#/Pipeline" title="Open the Pipeline" className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md ${pipelineStage === 'DROPPED' ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400' : pipelineStage === 'SALES' ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' : 'bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300'}`}>
+            Step: {STEP_LABEL[pipelineStage] || pipelineStage}
+          </a>
         ) : (
           <span className="text-[11px] text-slate-400">—</span>
         )}

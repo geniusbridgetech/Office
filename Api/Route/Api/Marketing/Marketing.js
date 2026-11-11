@@ -340,6 +340,9 @@ exports.CreateMarketingEntry = async (req, reply) => {
         ]);
 
         const insertedId = insertRes.insertId;
+        // Linked to the person's pipeline (shows in the Pipeline drawer)
+        await require("../Pipeline/Pipeline").ensurePipelineTables();
+        await require("../Pipeline/Link").linkMarketing(insertedId).catch((e) => console.error("pipeline link:", e.message));
         const [newRow] = await excuteQuery(`SELECT * FROM resume_marketing_history WHERE id = ?`, [insertedId]);
 
         return reply.send({

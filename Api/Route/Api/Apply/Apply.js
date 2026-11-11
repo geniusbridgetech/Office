@@ -87,8 +87,15 @@ const canApplyFor = (user, c) => !!c && (isManagement(user.type) || Number(c.rec
 const parseJSON = (v, fallback) => { try { return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } };
 
 /** Profile = saved credential form, with sensible starting values taken from the pipeline record. */
+// Sales saves names in capitals ("HOULTON O LOSAH"); job applications need "Houlton O Losah"
+const nameCase = (s) => {
+    const t = String(s || "").trim();
+    if (!t || t !== t.toUpperCase()) return t;
+    return t.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase()).replace(/\bMc(\p{L})/gu, (m, ch) => "Mc" + ch.toUpperCase());
+};
+
 const buildProfile = (c, saved) => {
-    const [first, ...rest] = String(c.name || "").trim().split(/\s+/);
+    const [first, ...rest] = nameCase(c.name).split(/\s+/);
     const base = {
         first_name: first || "", last_name: rest.join(" "),
         email: c.marketing_email || c.email || "", phone: c.phone || "",

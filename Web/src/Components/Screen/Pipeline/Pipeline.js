@@ -7,7 +7,7 @@ import StageBadge from './StageBadge';
 import { getCurrentUserType, getCurrentUserTeam, isManagementType, teamLabel } from '../../Utils/roles';
 import { STAGES, ACTIVE_STAGES, stageById, formatMoney, formatDate } from './pipelineConfig';
 import CandidateDrawer from './CandidateDrawer';
-import NewCandidateModal from './NewCandidateModal';
+import { useNavigate } from 'react-router-dom';
 
 
 /**
@@ -16,6 +16,7 @@ import NewCandidateModal from './NewCandidateModal';
  */
 export default function Pipeline({ initialStage, title, subtitle }) {
   const toast = useToast();
+  const navigate = useNavigate();
   const userType = getCurrentUserType();
   const team = getCurrentUserTeam();
   const isManagement = isManagementType(userType);
@@ -32,7 +33,6 @@ export default function Pipeline({ initialStage, title, subtitle }) {
   const [recruiters, setRecruiters] = useState([]);
   const [loading, setLoading] = useState(false);
   const [openId, setOpenId] = useState(null);
-  const [showNew, setShowNew] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -102,8 +102,8 @@ export default function Pipeline({ initialStage, title, subtitle }) {
               {loading ? 'Loading…' : 'Refresh'}
             </Button>
             {canCreate && (
-              <Button variant="primary" icon={Plus} onClick={() => setShowNew(true)}>
-                New candidate
+              <Button variant="primary" icon={Plus} onClick={() => navigate('/Sales')} title="Every Sales entry appears here automatically">
+                Add sales entry
               </Button>
             )}
           </>
@@ -187,7 +187,7 @@ export default function Pipeline({ initialStage, title, subtitle }) {
 
         {candidates.length === 0 ? (
           <EmptyState icon={UsersIcon} title={loading ? 'Loading candidates…' : 'No candidates here'}>
-            {!loading && (canCreate ? 'Add a candidate with “New candidate”, or convert a lead from the Sales screen.' : 'Candidates appear here when they reach your step.')}
+            {!loading && (canCreate ? 'Add a Sales entry (or a candidate in Resumes) and it appears here automatically.' : 'Candidates appear here when they reach your step.')}
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
@@ -243,16 +243,6 @@ export default function Pipeline({ initialStage, title, subtitle }) {
           recruiters={recruiters}
           onClose={() => setOpenId(null)}
           onChanged={load}
-        />
-      )}
-      {showNew && (
-        <NewCandidateModal
-          onClose={() => setShowNew(false)}
-          onCreated={(id) => {
-            setShowNew(false);
-            load();
-            setOpenId(id);
-          }}
         />
       )}
     </div>

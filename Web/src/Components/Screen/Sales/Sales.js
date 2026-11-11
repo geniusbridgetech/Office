@@ -13,30 +13,6 @@ export default function Sales() {
   const currentUserType = parseInt(localStorage.getItem('userType') || '0', 10);
   // Admin, HR, Managers and the Sales department work sales leads
   const canEditSales = isManagementType(currentUserType) || getCurrentUserTeam() === 'SALES';
-  const [pipelineByLead, setPipelineByLead] = useState({});
-
-  // Which leads are already in the candidate pipeline (and at which step)
-  const loadPipelineLinks = useCallback(async () => {
-    const backend = await new Backend().init();
-    const res = await backend.getPipeline();
-    if (res && res.error === 'False') {
-      const map = {};
-      (res.data.candidates || []).forEach((c) => { if (c.sales_lead_id) map[c.sales_lead_id] = c.stage; });
-      setPipelineByLead(map);
-    }
-  }, []);
-
-  const handleSendToPipeline = async (sale) => {
-    const backend = await new Backend().init();
-    const res = await backend.createPipelineCandidate({ sales_lead_id: sale.id });
-    if (res && res.error === 'False') {
-      toast.success(`${sale.candidateName} added to the pipeline — open Pipeline to send them to Compliance`);
-      loadPipelineLinks();
-    } else {
-      toast.error(res?.message || 'Could not add to pipeline');
-    }
-  };
-
   const [activeMonth, setActiveMonth] = useState('September');
   const [searchQuery, setSearchQuery] = useState('');
   const [feedbackFilter, setFeedbackFilter] = useState('ALL');
@@ -86,8 +62,7 @@ export default function Sales() {
   useEffect(() => {
     loadUsersFromApi();
     loadSalesFromApi();
-    loadPipelineLinks();
-  }, [loadUsersFromApi, loadSalesFromApi, loadPipelineLinks]);
+  }, [loadUsersFromApi, loadSalesFromApi]);
 
   // Create New Sale in Database
   const handleAddSale = async (newSale) => {
@@ -390,8 +365,7 @@ export default function Sales() {
                     sale={sale}
                     canEdit={canEditSales}
                     onStatusChange={handleStatusChange}
-                    pipelineStage={pipelineByLead[sale.id]}
-                    onSendToPipeline={canEditSales ? handleSendToPipeline : null}
+                    pipelineStage={sale.pipelineStage}
                   />
                 ))
               ) : (

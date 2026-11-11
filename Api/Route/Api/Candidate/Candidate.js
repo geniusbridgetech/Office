@@ -294,6 +294,9 @@ exports.CreateCandidate = async (req, reply) => {
         ]);
 
         const insertedId = insertRes.insertId;
+        // A person added here appears in the Pipeline at the Resume step
+        await require("../Pipeline/Pipeline").ensurePipelineTables();
+        await require("../Pipeline/Link").createForResume(insertedId, req.userdata).catch((e) => console.error("pipeline link:", e.message));
         const [newRow] = await excuteQuery(`SELECT * FROM candidate_resumes WHERE id = ?`, [insertedId]);
 
         return reply.send({
@@ -400,6 +403,9 @@ exports.EditCandidate = async (req, reply) => {
             id
         ]);
 
+        // Same person in Pipeline, Sales and Marketing
+        await require("../Pipeline/Pipeline").ensurePipelineTables();
+        await require("../Pipeline/Link").syncFromResume(parseInt(id)).catch((e) => console.error("pipeline sync:", e.message));
         const [updatedRow] = await excuteQuery(`SELECT * FROM candidate_resumes WHERE id = ?`, [id]);
 
         return reply.send({
@@ -450,3 +456,5 @@ exports.DeleteCandidate = async (req, reply) => {
         });
     }
 };
+
+exports.ensureCandidateTable = ensureCandidateTable;
