@@ -39,7 +39,8 @@ export default function Auth() {
         <Route path="/Sales" element={<Sales />} />
         <Route path="/Resumes" element={<Resumes />} />
         <Route path="/Resume" element={<Navigate to="/Resumes" replace />} />
-        <Route path="/Marketing" element={<Marketing />} />
+        {/* Marketing: Admin, HR and Managers only — staff (type 4) are sent to the dashboard */}
+        <Route path="/Marketing" element={mgmt ? <Marketing /> : <Navigate to="/" replace />} />
         <Route path="/Applications" element={<Applications />} />
         <Route path="/Placement" element={<Placement />} />
         <Route path="/BGC" element={<BGC />} />

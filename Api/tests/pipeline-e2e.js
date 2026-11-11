@@ -154,7 +154,7 @@ const login = async (username) => {
         check("Same lead cannot be added twice", r.body.error === "True");
     }
 
-    // --- Resumes: staff view + hiring status only; Marketing open to all staff
+    // --- Resumes: staff view + hiring status only; Marketing is management only
     r = await post("/getCandidates", {}, S);
     check("Staff (Sales dept) can view resumes", r.body.error === "False" && Array.isArray(r.body.data), JSON.stringify(r.body).slice(0, 120));
     let cand = (r.body.data || [])[0];
@@ -178,7 +178,9 @@ const login = async (username) => {
     r = await post("/editCandidate", { id: cand.id, notes: "Manager note", status: "SHORTLISTED" }, M);
     check("Manager can edit candidate details", r.body.error === "False", JSON.stringify(r.body));
     r = await post("/getMarketingHistory", {}, S);
-    check("Staff (Sales dept) can open Marketing", r.body.error === "False", JSON.stringify(r.body).slice(0, 120));
+    check("Staff (type 4) cannot open Marketing", r.status === 403, JSON.stringify(r.body).slice(0, 120));
+    r = await post("/getMarketingHistory", {}, M);
+    check("Manager can open Marketing", r.body.error === "False", JSON.stringify(r.body).slice(0, 120));
 
     // --- Departments on users
     r = await post("/getUsers", {}, A);

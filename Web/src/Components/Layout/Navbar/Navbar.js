@@ -99,9 +99,9 @@ export default function Navbar() {
     { label: 'GBTConnect', path: '/GBTConnect', icon: MessagesSquare, title: 'Team chat and announcements', show: true },
     { label: 'Attendance', path: '/Attendance', icon: UserCheck, title: 'Attendance and punch roster', show: true },
     { label: 'Sales', path: '/Sales', icon: TrendingUp, show: inTeam('SALES') },
-    // All staff (type 4) can open Resumes (view + hiring status) and Marketing
+    // Staff (type 4): Resumes (view + hiring status) yes, Marketing no
     { label: 'Resumes', path: '/Resumes', icon: FileText, show: mgmt || staff },
-    { label: 'Marketing', path: '/Marketing', icon: Megaphone, show: mgmt || staff },
+    { label: 'Marketing', path: '/Marketing', icon: Megaphone, show: mgmt },
     { label: 'Applications', path: '/Applications', icon: Send, title: 'Job applications and the Apply Assistant extension', show: mgmt || staff },
     { label: 'Placement', path: '/Placement', icon: Award, show: inTeam('COMPLIANCE') },
     { label: 'BGC', path: '/BGC', icon: ShieldCheck, title: 'Background checks', show: inTeam('COMPLIANCE') },
