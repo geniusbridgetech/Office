@@ -1,3 +1,5 @@
+import appConfig from "../config/appConfig";
+
 // Parse every API response; if the server says the session is invalid/expired, log out locally.
 const handleResponse = async (response) => {
   const data = await response.json();
@@ -13,55 +15,9 @@ const handleResponse = async (response) => {
 
 export default class Backend {
   async init() {
-    try {
-      const res = await fetch("./config.json").catch(() => null);
-      let config = {};
-      if (res && res.ok) {
-        config = await res.json();
-      }
-
-      const host = typeof window !== "undefined" ? window.location.hostname : "localhost";
-      const protocol = typeof window !== "undefined" ? window.location.protocol : "http:";
-
-      // Exact match or subdomain match
-      let domainConfig = config[host];
-      if (!domainConfig) {
-        const matchedKey = Object.keys(config).find(key => host.endsWith(key) || key.endsWith(host));
-        if (matchedKey) {
-          domainConfig = config[matchedKey];
-        }
-      }
-
-      if (!domainConfig) {
-        domainConfig = config["default"] || config["localhost"] || Object.values(config)[0] || {};
-      }
-
-      let targetApiUrl = domainConfig?.API_BASE_URL || "http://localhost:2100";
-
-      // If accessed from another laptop over local network IP and config pointed to localhost, dynamically route to that host on port 2100
-      if (host !== "localhost" && host !== "127.0.0.1") {
-        if (targetApiUrl.includes("localhost") || targetApiUrl.includes("127.0.0.1")) {
-          targetApiUrl = `${protocol}//${host}:2100`;
-        }
-      }
-
-      // VITE_API_BASE_URL (e.g. in .env.local) overrides config.json — used to point a dev copy at the test API
-      this.api_link = import.meta.env?.VITE_API_BASE_URL || targetApiUrl;
-      if (typeof window !== "undefined") {
-        window.API_BASE_URL = this.api_link;
-      }
-      this.EntryKey = domainConfig?.ENTRYKEY || (typeof window !== "undefined" && window.ENTRYKEY) || "bc21e6484530fc9d0313cb816b733396";
-    } catch (e) {
-      console.warn("Backend init config fetch failed, using fallback:", e);
-      const host = typeof window !== "undefined" ? window.location.hostname : "localhost";
-      const protocol = typeof window !== "undefined" ? window.location.protocol : "http:";
-      this.api_link = host !== "localhost" && host !== "127.0.0.1" ? `${protocol}//${host}:2100` : "http://localhost:2100";
-      if (typeof window !== "undefined") {
-        window.API_BASE_URL = this.api_link;
-      }
-      this.EntryKey = "bc21e6484530fc9d0313cb816b733396";
-    }
-
+    this.api_link = appConfig.API_BASE_URL;
+    this.EntryKey = appConfig.ENTRYKEY;
+    if (typeof window !== "undefined") window.API_BASE_URL = this.api_link;
     return this; // allow chaining
   }
 
