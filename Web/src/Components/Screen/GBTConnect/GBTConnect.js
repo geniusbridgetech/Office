@@ -11,7 +11,7 @@ import InfoPanel from './chat/InfoPanel';
 import { NewChatDialog, AddMembersDialog, ForwardDialog, MessageInfoDialog, DeleteDialog, Lightbox } from './chat/Dialogs';
 import { fileToDataUrl, IMAGE_EXT, AUDIO_EXT, VIDEO_EXT } from './chat/format';
 import { startLiveLocation, stopLiveLocation, isSharing } from './utils/liveLocation';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 
 const useIsMobile = () => {
@@ -22,6 +22,17 @@ const useIsMobile = () => {
     return () => window.removeEventListener('resize', on);
   }, []);
   return m;
+};
+
+// Large screens show the chat list in the workspace sidebar instead of inside this page
+const useWideSidebar = () => {
+  const [w, setW] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024);
+  useEffect(() => {
+    const on = () => setW(window.innerWidth >= 1024);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return w;
 };
 
 const currentUser = () => {
@@ -39,6 +50,8 @@ export default function GBTConnect() {
   const socket = useContext(SocketContext);
   const toast = useToast();
   const isMobile = useIsMobile();
+  const sidebarHasList = useWideSidebar();
+  const location = useLocation();
   const me = useMemo(currentUser, []);
   const backendRef = useRef(null);
   const api = useCallback(async (endpoint, data) => {
@@ -61,6 +74,7 @@ export default function GBTConnect() {
   const [directory, setDirectory] = useState([]);
   const [showInfo, setShowInfo] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
+  const replyToState = replyTo;
   const [editing, setEditing] = useState(null);
   const [pendingFile, setPendingFile] = useState(null);
   const [dialog, setDialog] = useState(null); // { kind, ... }
@@ -84,6 +98,7 @@ export default function GBTConnect() {
     if (res?.error !== 'False') return [];
     const list = res.data || [];
     setConversations(list);
+    window.dispatchEvent(new Event('gbt_chat_refresh'));
     setPresence((p) => {
       const next = { ...p };
       list.forEach((c) => {
@@ -107,8 +122,13 @@ export default function GBTConnect() {
   }, [api]);
 
   useEffect(() => {
+    const wanted = location.state?.openChat;
+    const startMode = location.state?.newChat;
+    if (wanted || startMode) navigate('.', { replace: true, state: null });
     loadConversations().then((list) => {
-      if (!isMobile && list.length && !activeIdRef.current) openConversation(list[0].id, list);
+      if (wanted && list.some((c) => String(c.id) === String(wanted))) openConversation(wanted, list);
+      else if (!isMobile && list.length && !activeIdRef.current) openConversation(list[0].id, list);
+      if (startMode) setDialog({ kind: 'new', mode: startMode === 'broadcast' ? 'direct' : startMode });
     });
     loadDirectory();
   }, [loadConversations, loadDirectory]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -138,6 +158,20 @@ export default function GBTConnect() {
     setReadState(res.read_state || []);
     setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
   }, [api, conversations, me.id, toast]);
+
+  // The workspace sidebar highlights the open chat and clears its unread count
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('gbt_chat_active', { detail: { id: activeId } }));
+  }, [activeId]);
+  useEffect(() => () => window.dispatchEvent(new CustomEvent('gbt_chat_active', { detail: { id: null } })), []);
+  const openRef = useRef(null);
+  useEffect(() => {
+    const onOpen = (e) => { setShowInfo(false); openRef.current?.(e.detail?.id); };
+    const onNewChat = (e) => setDialog({ kind: 'new', mode: e.detail?.mode === 'group' ? 'group' : 'direct' });
+    window.addEventListener('gbt_chat_open', onOpen);
+    window.addEventListener('gbt_chat_new', onNewChat);
+    return () => { window.removeEventListener('gbt_chat_open', onOpen); window.removeEventListener('gbt_chat_new', onNewChat); };
+  }, []);
 
   // Join the active conversation's live room (and again after reconnects)
   useEffect(() => {
@@ -308,8 +342,9 @@ export default function GBTConnect() {
     return res.data;
   };
 
-  const send = async ({ text, file, voice }) => {
+  const send = async ({ text, file, voice, replyOverride }) => {
     if (!active) return false;
+    const replyTo = replyOverride || replyToState; // thread replies quote the thread's first message
     const temp_id = `tmp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const type = file ? (voice || AUDIO_EXT.test(file.name) ? 'audio' : IMAGE_EXT.test(file.name) ? 'image' : VIDEO_EXT.test(file.name) ? 'video' : 'file') : 'text';
     const optimistic = {
@@ -320,7 +355,7 @@ export default function GBTConnect() {
     };
     setMessages((prev) => [...prev, optimistic]);
     const replyId = replyTo?.id || null;
-    setReplyTo(null);
+    if (!replyOverride) setReplyTo(null);
     try {
       let att = null;
       if (file) att = await uploadFile(file);
@@ -390,6 +425,8 @@ export default function GBTConnect() {
 
   const actions = {
     reply: (m) => { setEditing(null); setReplyTo(m); },
+    sendThread: (parent, payload) => send({ ...payload, replyOverride: parent }),
+    onError: (msg) => toast.error(msg),
     react: async (m, emoji) => {
       const res = await api('reactChatMessage', { message_id: m.id, emoji });
       if (res?.error === 'False') setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, reactions: res.data.reactions } : x)));
@@ -511,13 +548,15 @@ export default function GBTConnect() {
     return () => { document.title = document.title.replace(/^\(\d+\)\s*/, ''); };
   }, [totalUnread]);
 
+  openRef.current = (id) => { if (id != null && String(id) !== String(activeIdRef.current)) openConversation(id); };
+
   // ---------- Layout ----------
-  const showList = !isMobile || !activeId;
+  const showList = !sidebarHasList && (!isMobile || !activeId);
   const showConversation = !!active && (!isMobile || !showInfo);
   const infoOpen = showInfo && active;
 
   return (
-    <div className="flex flex-1 h-full min-h-0 w-full overflow-hidden md:rounded-lg md:border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+    <div className="flex flex-1 h-full min-h-0 w-full overflow-hidden bg-white dark:bg-[#1a1d21]">
       {showList && (
         <div className={`${isMobile ? 'w-full' : 'w-[340px] lg:w-[380px] shrink-0 border-r border-slate-200 dark:border-slate-800'} h-full min-h-0`}>
           <ChatList
@@ -542,10 +581,10 @@ export default function GBTConnect() {
       )}
 
       {!isMobile && !active && (
-        <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-slate-50 dark:bg-slate-950">
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-white dark:bg-[#1a1d21]">
           <MessagesSquare size={44} className="text-slate-300 dark:text-slate-700" aria-hidden="true" />
           <h2 className="mt-4 text-lg font-semibold text-slate-800 dark:text-slate-100">GBTConnect</h2>
-          <p className="mt-1 text-sm text-slate-500 max-w-sm">Choose a chat on the left, or start a new one with a colleague.</p>
+          <p className="mt-1 text-sm text-slate-500 max-w-sm">Choose a channel or direct message on the left, or start a new one with a colleague.</p>
           <p className="mt-6 flex items-center gap-1.5 text-xs text-slate-400"><Lock size={12} aria-hidden="true" /> Only members of a chat can read its messages</p>
         </div>
       )}
@@ -570,6 +609,7 @@ export default function GBTConnect() {
             onShowInfo={() => setShowInfo((v) => !v)}
             actions={actions}
             composerProps={{
+              placeholder: active.type === 'direct' ? `Message ${convTitle(active)}` : `Message #${convTitle(active).replace(/^[^\p{L}\p{N}]+/u, '')}`,
               replyTo, editing, pendingFile, setPendingFile,
               onCancelReply: () => setReplyTo(null),
               onCancelEdit: () => setEditing(null),

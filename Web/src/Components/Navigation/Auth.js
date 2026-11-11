@@ -16,6 +16,7 @@ import Profile from '../Screen/Profile/Profile';
 import SystemLogs from '../Screen/Logs/SystemLogs';
 import Applications from '../Screen/Applications/Applications';
 import Meet from '../Screen/Meet/Meet';
+import Activity from '../Screen/Activity/Activity';
 import CallProvider from '../Calls/CallProvider';
 
 export default function Auth() {
@@ -35,6 +36,7 @@ export default function Auth() {
         <Route path="/Attendies" element={<Navigate to="/Attendance" replace />} />
         <Route path="/Users" element={<Users />} />
         <Route path="/GBTConnect" element={<GBTConnect />} />
+        <Route path="/Activity" element={<Activity />} />
         <Route path="/Meet" element={<Meet />} />
         <Route path="/Meet/:code" element={<Meet />} />
         <Route path="/Chat" element={<Navigate to="/GBTConnect" replace />} />

@@ -14,6 +14,7 @@ function chatRoutes(fastify, options, done) {
     fastify.post("/reactChatMessage", ChatController.ReactChatMessage);
     fastify.post("/markChatRead", ChatController.MarkChatRead);
     fastify.post("/getChatPresence", ChatController.GetChatPresence);
+    fastify.post("/getChatActivity", ChatController.GetChatActivity);
 
     // Direct / Group / Broadcast creation
     fastify.post("/createDirectChat", ChatController.CreateDirectChat);

@@ -1,11 +1,12 @@
 import React, { useRef, useEffect, useLayoutEffect, useState, useMemo } from 'react';
-import { ArrowLeft, Search, Info, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus } from 'lucide-react';
+import { ArrowLeft, Search, Info, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon } from 'lucide-react';
+import ThreadPanel from './ThreadPanel';
 import { useCalls } from '../../../Calls/CallProvider';
 import Avatar from './Avatar';
 import MessageBubble from './MessageBubble';
 import Composer from './Composer';
 import { IconButton, convTitle } from './ChatList';
-import { dayKey, dayLabel, lastSeenText, previewText } from './format';
+import { dayKey, dayLabel, lastSeenText, previewText, listTime } from './format';
 
 /** Right pane: header, pinned banner, message list and composer for one conversation. */
 export default function ConversationPane({
@@ -23,6 +24,8 @@ export default function ConversationPane({
   const [matchIdx, setMatchIdx] = useState(0);
   const [highlightId, setHighlightId] = useState(null);
   const [dragging, setDragging] = useState(false);
+  const [tab, setTab] = useState('messages');
+  const [threadId, setThreadId] = useState(null);
 
   const isGroupLike = c.type !== 'direct';
   const other = c.other_user;
@@ -116,10 +119,32 @@ export default function ConversationPane({
     if (file && canSend) composerProps.onDropFile(file);
   };
 
+  // Threads: a reply to a message that is loaded here lives in that message's thread, not in the channel
+  const { threads, channelMessages } = useMemo(() => {
+    const loaded = new Set(messages.map((m) => m.id).filter(Boolean));
+    const t = {};
+    const channel = [];
+    messages.forEach((m) => {
+      const pid = m.reply_to?.id;
+      if (pid && loaded.has(pid)) {
+        const e = t[pid] || (t[pid] = { count: 0, names: [], last: null, replies: [] });
+        e.count += 1;
+        e.replies.push(m);
+        e.last = m.date_created;
+        if (m.sender_name && !e.names.includes(m.sender_name)) e.names.push(m.sender_name);
+      } else channel.push(m);
+    });
+    return { threads: t, channelMessages: channel };
+  }, [messages]);
+  const threadParent = threadId ? messages.find((m) => m.id === threadId) : null;
+  useEffect(() => { setThreadId(null); setTab('messages'); }, [c.id]);
+  const mentionNames = useMemo(() => (c.participants || []).flatMap((x) => [x.name, x.username]).concat(c.other_user ? [c.other_user.name, c.other_user.username] : []).filter(Boolean), [c]);
+  const files = useMemo(() => messages.filter((m) => m.attachment_url && !Number(m.is_deleted)).slice().reverse(), [messages]);
+
   // Group rows: date separators, unread divider, sender runs
   const rows = [];
   let lastDay = null;
-  messages.forEach((m, i) => {
+  channelMessages.forEach((m, i) => {
     const day = dayKey(m.date_created);
     if (day !== lastDay) {
       rows.push({ kind: 'day', key: `d-${day}-${m.id}`, label: dayLabel(m.date_created) });
@@ -129,39 +154,98 @@ export default function ConversationPane({
       const count = messages.filter((x) => x.id >= firstUnreadId && Number(x.sender_id) !== Number(currentUserId) && x.message_type !== 'system').length;
       if (count) rows.push({ kind: 'unread', key: 'unread', label: `${count} unread message${count > 1 ? 's' : ''}` });
     }
-    const prev = messages[i - 1];
+    const prev = channelMessages[i - 1];
     const newRun = !prev || prev.sender_id !== m.sender_id || prev.message_type === 'system' || dayKey(prev.date_created) !== day
       || new Date(m.date_created) - new Date(prev.date_created) > 5 * 60000;
     rows.push({ kind: 'msg', key: m.id || m.temp_id, m, showName: newRun });
   });
 
+  const isAdmin = Number(currentUserType) === 1;
+  const bubbleProps = (m) => {
+    const mine = Number(m.sender_id) === Number(currentUserId);
+    return {
+      isGroupLike, currentUserId, conversation: c, mentionNames,
+      canEdit: mine && (m.message_type === 'text' || m.message_type === 'broadcast') && !m.temp_id,
+      canPin: !isBroadcast || isAdmin,
+      onReply: actions.reply, onReact: actions.react, onCopy: actions.copy, onForward: actions.forward, onStar: actions.star,
+      onPin: actions.pin, onEdit: actions.edit, onInfo: actions.info, onDelete: actions.remove,
+      onJump: (id) => { setTab('messages'); if (!jumpTo(id)) actions.notLoaded(); },
+      onOpenImage: actions.openImage, onOpenPdf: actions.openPdf, onStopLive: actions.stopLive,
+    };
+  };
+  const members = c.participants || [];
+  const plainTitle = convTitle(c).replace(/^[^\p{L}\p{N}]+/u, '');
+  const TitleIcon = c.type === 'broadcast' ? Megaphone : Hash;
+  const tabs = [
+    { id: 'messages', label: 'Messages', icon: MessageSquare },
+    { id: 'pinned', label: `Pinned${pinned.length ? ` ${pinned.length}` : ''}`, icon: Pin },
+    { id: 'files', label: 'Files', icon: Paperclip },
+  ];
+
   return (
+    <div className="relative flex h-full min-h-0">
     <section
-      className="relative flex flex-col h-full min-h-0 bg-white dark:bg-slate-900"
+      className="relative flex-1 min-w-0 flex flex-col h-full min-h-0 bg-white dark:bg-[#1a1d21]"
       onDragOver={(e) => { if (canSend && e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
       onDrop={onDrop}
       aria-label={`Conversation with ${convTitle(c)}`}
     >
-      {/* Header */}
-      <header className="flex items-center gap-2 px-2 sm:px-4 h-14 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        {isMobile && <IconButton label="Back to chats" onClick={onBack}><ArrowLeft size={20} /></IconButton>}
-        <button type="button" onClick={onShowInfo} className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer">
-          <Avatar name={convTitle(c)} type={c.type} online={c.type === 'direct' && online} />
-          <span className="min-w-0">
-            <span className="block font-medium text-slate-900 dark:text-white truncate">{convTitle(c)}</span>
-            <span className={`block text-xs truncate ${typingNames.length ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500'}`}>{subtitle}</span>
-          </span>
-        </button>
-        {!isBroadcast && calls && (
-          <>
-            <IconButton label={inThisCall ? 'Open the call' : 'Video call'} onClick={() => (inThisCall ? calls.setMinimized(false) : calls.startCall(c, 'video'))}><Video size={20} /></IconButton>
-            <IconButton label={inThisCall ? 'Open the call' : 'Voice call'} onClick={() => (inThisCall ? calls.setMinimized(false) : calls.startCall(c, 'audio'))}><Phone size={18} /></IconButton>
-            {!isMobile && <IconButton label="Start a meeting and send the link here" onClick={() => actions.startMeeting?.()}><CalendarPlus size={18} /></IconButton>}
-          </>
-        )}
-        <IconButton label="Search in chat" active={searchOpen} onClick={() => setSearchOpen((v) => !v)}><Search size={19} /></IconButton>
-        <IconButton label="Chat info" onClick={onShowInfo}><Info size={19} /></IconButton>
+      {/* Header: name, members, calls, search; tabs underneath */}
+      <header className="shrink-0 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1d21]">
+        <div className="flex items-center gap-2 px-2 sm:px-4 h-[49px]">
+          {isMobile && <IconButton label="Back to chats" onClick={onBack}><ArrowLeft size={20} /></IconButton>}
+          <button type="button" onClick={onShowInfo} className="flex items-center gap-2 min-w-0 px-1.5 -ml-1.5 h-8 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer" title="Details">
+            {c.type === 'direct'
+              ? <Avatar name={convTitle(c)} size="xs" square online={online} />
+              : <TitleIcon size={18} strokeWidth={2.4} className="text-slate-800 dark:text-slate-100 shrink-0" aria-hidden="true" />}
+            <span className="font-black text-[18px] text-slate-900 dark:text-white truncate">{c.type === 'direct' ? convTitle(c) : plainTitle}</span>
+            <ChevronDown size={16} className="text-slate-500 shrink-0" aria-hidden="true" />
+          </button>
+          <span className={`hidden md:block min-w-0 flex-1 truncate text-[13px] ${typingNames.length ? 'text-ok-600 dark:text-ok-500 font-bold' : 'text-slate-500'}`}>{subtitle}</span>
+          <span className="md:hidden flex-1" />
+          {isGroupLike && members.length > 0 && (
+            <button type="button" onClick={onShowInfo} title="Members" aria-label={`${members.length} members`}
+              className="hidden sm:flex items-center gap-1.5 h-8 pl-1 pr-2 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+              <span className="flex -space-x-1.5">
+                {members.slice(0, 3).map((x) => <span key={x.user_id} className="ring-2 ring-white dark:ring-[#1a1d21] rounded-md"><Avatar name={x.name || x.username} size="xs" square /></span>)}
+              </span>
+              <span className="text-[13px] font-bold text-slate-700 dark:text-slate-200 tabular-nums">{members.length}</span>
+            </button>
+          )}
+          {!isBroadcast && calls && (
+            <div className="shrink-0 flex items-center rounded-lg border border-slate-300 dark:border-slate-600 h-8 overflow-hidden">
+              <button type="button" onClick={() => (inThisCall ? calls.setMinimized(false) : calls.startCall(c, 'audio'))} aria-label={inThisCall ? 'Open the call' : 'Voice call'} title={inThisCall ? 'Open the call' : 'Voice call'}
+                className={`h-full px-2.5 flex items-center gap-1.5 text-[13px] font-bold cursor-pointer ${inThisCall ? 'bg-ok-600 text-white' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
+                <Phone size={15} aria-hidden="true" /> <span className="hidden xl:inline">{inThisCall ? 'In call' : 'Call'}</span>
+              </button>
+              <span className="w-px h-full bg-slate-300 dark:bg-slate-600" aria-hidden="true" />
+              <button type="button" onClick={() => (inThisCall ? calls.setMinimized(false) : calls.startCall(c, 'video'))} aria-label={inThisCall ? 'Open the call' : 'Video call'} title="Video call"
+                className="h-full px-2.5 flex items-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                <Video size={16} aria-hidden="true" />
+              </button>
+              {!isMobile && (
+                <>
+                  <span className="w-px h-full bg-slate-300 dark:bg-slate-600" aria-hidden="true" />
+                  <button type="button" onClick={() => actions.startMeeting?.()} aria-label="Start a meeting and send the link here" title="Start a meeting and send the link here"
+                    className="h-full px-2.5 flex items-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                    <CalendarPlus size={15} aria-hidden="true" />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          <IconButton label="Search in chat" active={searchOpen} onClick={() => setSearchOpen((v) => !v)}><Search size={18} /></IconButton>
+          <IconButton label="Details" onClick={onShowInfo}><Info size={18} /></IconButton>
+        </div>
+        <div className="flex items-end gap-1 px-3 sm:px-4 -mb-px" role="tablist" aria-label="Chat views">
+          {tabs.map((t) => (
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+              className={`flex items-center gap-1.5 px-2 h-9 text-[13px] border-b-2 cursor-pointer ${tab === t.id ? 'border-brand-700 text-slate-900 dark:text-white font-bold dark:border-brand-300' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}>
+              <t.icon size={14} aria-hidden="true" /> {t.label}
+            </button>
+          ))}
+        </div>
       </header>
 
       {searchOpen && (
@@ -176,7 +260,7 @@ export default function ConversationPane({
         </div>
       )}
 
-      {pinned.length > 0 && (
+      {tab === 'messages' && pinned.length > 0 && (
         <button type="button" onClick={() => jumpTo(pinned[pinned.length - 1].id)}
           className="flex items-center gap-2 px-4 py-2 text-left border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
           <Pin size={15} className="text-slate-500 shrink-0" aria-hidden="true" />
@@ -187,8 +271,32 @@ export default function ConversationPane({
         </button>
       )}
 
+      {tab !== 'messages' && (
+        <div className="flex-1 min-h-0 overflow-y-auto py-3">
+          {(tab === 'pinned' ? pinned.slice().reverse() : files).length === 0 && (
+            <p className="text-center text-sm text-slate-500 mt-12">{tab === 'pinned' ? 'Nothing pinned yet. Pin important messages from their ⋮ menu.' : 'No files shared in this chat yet.'}</p>
+          )}
+          {(tab === 'pinned' ? pinned.slice().reverse() : files).map((m) => {
+            const Icon = m.message_type === 'image' || m.message_type === 'video' ? ImageIcon : FileText;
+            return (
+              <button key={m.id} type="button" onClick={() => { setTab('messages'); setTimeout(() => jumpTo(m.id), 60); }}
+                className="w-full flex items-center gap-3 px-5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-white/[0.04] cursor-pointer">
+                {tab === 'files'
+                  ? <span className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0"><Icon size={18} className="text-slate-600 dark:text-slate-300" aria-hidden="true" /></span>
+                  : <Avatar name={m.sender_name} size="sm" square />}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-bold text-slate-900 dark:text-white truncate">{tab === 'files' ? (m.attachment_name || 'File') : m.sender_name}</span>
+                  <span className="block text-[13px] text-slate-500 truncate">{tab === 'files' ? `${m.sender_name} · ${m.attachment_size || ''}` : previewText(m)}</span>
+                </span>
+                <span className="text-xs text-slate-500 shrink-0">{listTime(m.date_created)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Messages */}
-      <div ref={scrollRef} onScroll={onScroll}
+      <div ref={scrollRef} onScroll={onScroll} hidden={tab !== 'messages'}
         onLoadCapture={() => { if (atBottomRef.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }}
         className="flex-1 min-h-0 overflow-y-auto pt-3 pb-6 bg-white dark:bg-[#1a1d21]" role="log" aria-live="polite">
         {hasMore && (
@@ -221,41 +329,25 @@ export default function ConversationPane({
           }
           const m = r.m;
           const mine = Number(m.sender_id) === Number(currentUserId);
-          const isAdmin = Number(currentUserType) === 1;
           return (
             <MessageBubble
               key={r.key}
+              {...bubbleProps(m)}
               message={m}
               mine={mine}
               showName={r.showName}
-              isGroupLike={isGroupLike}
               status={mine ? statusOf(m) : null}
               isPinned={Number(m.is_pinned) === 1}
               isStarred={starredIds.has(m.id)}
               highlighted={highlightId === m.id}
-              currentUserId={currentUserId}
-              canEdit={mine && (m.message_type === 'text' || m.message_type === 'broadcast') && !m.temp_id}
-              canPin={!isBroadcast || isAdmin}
-              onReply={actions.reply}
-              onReact={actions.react}
-              onCopy={actions.copy}
-              onForward={actions.forward}
-              onStar={actions.star}
-              onPin={actions.pin}
-              onEdit={actions.edit}
-              onInfo={actions.info}
-              onDelete={actions.remove}
-              onJump={(id) => { if (!jumpTo(id)) actions.notLoaded(); }}
-              onOpenImage={actions.openImage}
-              onOpenPdf={actions.openPdf}
-              onStopLive={actions.stopLive}
-              conversation={c}
+              thread={threads[m.id]}
+              onOpenThread={m.id && !Number(m.is_deleted) && m.message_type !== 'call' ? (x) => setThreadId(x.id) : undefined}
             />
           );
         })}
       </div>
 
-      {(showDown || newBelow > 0) && (
+      {tab === 'messages' && (showDown || newBelow > 0) && (
         <button type="button" onClick={scrollDown} aria-label="Scroll to latest"
           className="absolute right-4 bottom-24 w-10 h-10 rounded-full bg-white dark:bg-slate-800 shadow-md text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer">
           <ChevronDown size={20} />
@@ -279,5 +371,22 @@ export default function ConversationPane({
         disabledReason="Only Admins can send messages in announcements"
       />
     </section>
+    {threadParent && (
+      <ThreadPanel
+        conversation={c}
+        parent={threadParent}
+        replies={threads[threadParent.id]?.replies || []}
+        currentUserId={currentUserId}
+        statusOf={statusOf}
+        starredIds={starredIds}
+        bubbleProps={bubbleProps}
+        canSend={canSend}
+        isMobile={isMobile}
+        onClose={() => setThreadId(null)}
+        onSend={(parent, p) => actions.sendThread(parent, p)}
+        onError={actions.onError}
+      />
+    )}
+    </div>
   );
 }

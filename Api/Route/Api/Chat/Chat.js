@@ -1400,6 +1400,68 @@ const GetChatPresence = async (req, reply) => {
     }
 };
 
+/** Activity feed for the signed-in user: @mentions, replies to their messages, reactions to them, missed calls (last 30 days). */
+const GetChatActivity = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        const user = getAuthUser(req);
+        if (!user.id) return reply.status(200).send({ error: "True", status: 0, message: "Please sign in again.", data: [] });
+        const convRows = await excuteQuery(
+            `SELECT c.id, c.type, c.title, p.last_read_message_id FROM chat_conversations c
+             LEFT JOIN chat_participants p ON p.conversation_id = c.id AND p.user_id = ?
+             WHERE p.user_id IS NOT NULL OR c.type = 'broadcast'`, [user.id]);
+        if (!convRows.length) return reply.status(200).send({ error: "False", status: 1, data: [] });
+        const convIds = convRows.map((c) => c.id);
+        const lastRead = new Map(convRows.map((c) => [c.id, Number(c.last_read_message_id || 0)]));
+        const inConv = `m.conversation_id IN (${convIds.map(() => "?").join(",")})`;
+        const recent = "m.date_created >= DATE_SUB(NOW(), INTERVAL 30 DAY) AND m.is_deleted = 0";
+        const esc = (t) => String(t || "").replace(/[\\%_]/g, (c) => "\\" + c);
+        const handles = [...new Set([user.username, user.name].filter(Boolean))];
+        const cols = "m.id, m.conversation_id, m.sender_id, m.sender_name, m.message, m.message_type, m.attachment_name, m.date_created";
+
+        const mentions = handles.length ? await excuteQuery(
+            `SELECT ${cols} FROM chat_messages m WHERE ${inConv} AND ${recent} AND m.sender_id <> ? AND m.message_type IN ('text','broadcast')
+             AND (${handles.map(() => "m.message LIKE ?").join(" OR ")}) ORDER BY m.id DESC LIMIT 40`,
+            [...convIds, user.id, ...handles.map((h) => `%@${esc(h)}%`)]) : [];
+        const replies = await excuteQuery(
+            `SELECT ${cols} FROM chat_messages m JOIN chat_messages o ON o.id = m.reply_to_id
+             WHERE ${inConv} AND ${recent} AND o.sender_id = ? AND m.sender_id <> ? ORDER BY m.id DESC LIMIT 40`,
+            [...convIds, user.id, user.id]);
+        const reactions = await excuteQuery(
+            `SELECT ${cols}, r.emoji, r.user_name AS reactor_name, r.user_id AS reactor_id, r.date_created AS reacted_at
+             FROM chat_reactions r JOIN chat_messages m ON m.id = r.message_id
+             WHERE ${inConv} AND m.is_deleted = 0 AND m.sender_id = ? AND r.user_id <> ? AND r.date_created >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+             ORDER BY r.date_created DESC LIMIT 40`,
+            [...convIds, user.id, user.id]);
+        const calls = await excuteQuery(
+            `SELECT ${cols} FROM chat_messages m WHERE ${inConv} AND ${recent} AND m.message_type = 'call' AND m.sender_id <> ?
+             ORDER BY m.id DESC LIMIT 40`, [...convIds, user.id]);
+
+        const convTitleOf = (id) => convRows.find((c) => c.id === id)?.title || null;
+        const item = (kind, m, extra = {}) => ({
+            kind, message_id: m.id, conversation_id: m.conversation_id, conversation_title: convTitleOf(m.conversation_id),
+            sender_id: m.sender_id, sender_name: m.sender_name, message_type: m.message_type, attachment_name: m.attachment_name,
+            text: m.message_type === "call" ? "" : String(m.message || "").slice(0, 300),
+            date: m.date_created, unread: m.id > (lastRead.get(m.conversation_id) || 0), ...extra,
+        });
+        const seen = new Set();
+        const out = [];
+        mentions.forEach((m) => { seen.add(m.id); out.push(item("mention", m)); });
+        replies.forEach((m) => { if (!seen.has(m.id)) { seen.add(m.id); out.push(item("reply", m)); } });
+        reactions.forEach((m) => out.push(item("reaction", m, { emoji: m.emoji, actor_name: m.reactor_name, date: m.reacted_at, unread: false })));
+        calls.forEach((m) => {
+            let info = {};
+            try { info = JSON.parse(m.message || "{}"); } catch (e) { /* ignore */ }
+            if (info.status === "missed") out.push(item("missed_call", m, { call_kind: info.kind === "video" ? "video" : "voice" }));
+        });
+        out.sort((a, b) => new Date(b.date) - new Date(a.date));
+        return reply.status(200).send({ error: "False", status: 1, data: out.slice(0, 80) });
+    } catch (err) {
+        console.error("[GBTConnect] Error in GetChatActivity:", err);
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to load activity.", data: [] });
+    }
+};
+
 /** Post a message from code (call summaries). type: "call" | "system" | "text". */
 const postMessage = async ({ convId, user, text, type = "text" }) => {
     const conv = (await excuteQuery("SELECT * FROM chat_conversations WHERE id = ?", [convId]))?.[0];
@@ -1431,6 +1493,7 @@ module.exports = {
     MarkChatRead,
     ReactChatMessage,
     GetChatPresence,
+    GetChatActivity,
     GetChatConversations,
     GetChatMessages,
     SendChatMessage,

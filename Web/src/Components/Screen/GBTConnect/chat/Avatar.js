@@ -2,12 +2,12 @@ import React from 'react';
 import { Users, Megaphone } from 'lucide-react';
 import { initials, avatarColor } from './format';
 
-const SIZES = { sm: 'w-8 h-8 text-xs', md: 'w-10 h-10 text-sm', lg: 'w-12 h-12 text-base', xl: 'w-20 h-20 text-2xl' };
+const SIZES = { xs: 'w-5 h-5 text-[9px]', sm: 'w-8 h-8 text-xs', md: 'w-10 h-10 text-sm', lg: 'w-12 h-12 text-base', xl: 'w-20 h-20 text-2xl' };
 
 /** Initials avatar; groups and announcements get an icon. Optional online dot. */
 export default function Avatar({ name, type = 'direct', online = false, size = 'md', square = false }) {
   const cls = SIZES[size] || SIZES.md;
-  const iconSize = size === 'xl' ? 32 : size === 'sm' ? 14 : 18;
+  const iconSize = size === 'xl' ? 32 : size === 'sm' || size === 'xs' ? 12 : 18;
   return (
     <span className="relative inline-flex shrink-0">
       <span

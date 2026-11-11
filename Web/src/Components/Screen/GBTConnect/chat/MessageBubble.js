@@ -1,12 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Check, CheckCheck, ChevronDown, Reply, Copy, Forward, Star, Pin, Pencil, Info, Trash2, Ban, FileText, Download, SmilePlus,
-  MapPin, Radio, Phone, PhoneMissed, Video as VideoIcon, Eye, ExternalLink, MoreVertical,
+  MapPin, Radio, Phone, PhoneMissed, Video as VideoIcon, Eye, ExternalLink, MoreVertical, MessageSquareText,
 } from 'lucide-react';
 import Avatar from './Avatar';
+import RichText from './RichText';
 import { useCalls } from '../../../Calls/CallProvider';
 import LocationMap from './LocationMap';
-import { timeOf, linkParts, nameColor, QUICK_REACTIONS, EMOJI_SET } from './format';
+import { timeOf, nameColor, QUICK_REACTIONS, EMOJI_SET } from './format';
 
 export const fileUrl = (u) => (!u ? '' : /^https?:|^data:|^blob:/.test(u) ? u : `${window.API_BASE_URL || ''}${u}`);
 
@@ -18,17 +19,12 @@ function Ticks({ status }) {
   return <Check size={15} className="text-slate-400" aria-label="Sent" />;
 }
 
-function Text({ text }) {
-  return linkParts(text).map((p, i) => (p.href
-    ? <a key={i} href={p.href} target="_blank" rel="noreferrer noopener" className="text-sky-700 dark:text-sky-300 underline break-all">{p.text}</a>
-    : <React.Fragment key={i}>{p.text}</React.Fragment>));
-}
 
 /** One message row (bubble + reactions + actions menu). */
 export default function MessageBubble({
   message: m, mine, showName, status, isGroupLike, isPinned, isStarred, highlighted, currentUserId,
   canEdit, canDeleteForAll, canPin, onReply, onReact, onCopy, onForward, onStar, onPin, onEdit, onInfo, onDelete, onJump, onOpenImage,
-  onOpenPdf, onStopLive, conversation,
+  onOpenPdf, onStopLive, conversation, thread, onOpenThread, mentionNames = [], compact = false,
 }) {
   const calls = useCalls();
   const [menu, setMenu] = useState(false);
@@ -113,7 +109,8 @@ export default function MessageBubble({
 
   const run = (fn) => () => { setMenu(false); fn?.(m); };
   const items = deleted ? [] : [
-    { label: 'Reply', icon: Reply, on: run(onReply) },
+    onOpenThread ? { label: 'Reply in thread', icon: MessageSquareText, on: () => { setMenu(false); onOpenThread(m); } } : null,
+    onOpenThread ? null : { label: 'Reply', icon: Reply, on: run(onReply) },
     { label: 'React', icon: SmilePlus, on: openPicker },
     caption || m.message_type === 'text' ? { label: 'Copy', icon: Copy, on: run(onCopy) } : null,
     { label: 'Forward', icon: Forward, on: run(onForward) },
@@ -138,7 +135,7 @@ export default function MessageBubble({
     <div
       id={`msg-${m.id}`}
       ref={ref}
-      className={`group relative flex gap-2 px-5 ${showName ? 'mt-2 pt-1.5' : ''} pb-0.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] ${menu || picker ? 'bg-slate-50 dark:bg-white/[0.04]' : ''} ${highlighted ? 'bg-amber-50 dark:bg-amber-900/20' : ''}`}
+      className={`group relative flex gap-2 ${compact ? 'px-4' : 'px-5'} ${showName ? 'mt-2 pt-1.5' : ''} pb-0.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] ${menu || picker ? 'bg-slate-50 dark:bg-white/[0.04]' : ''} ${highlighted ? 'bg-amber-50 dark:bg-amber-900/20' : ''}`}
       onContextMenu={(e) => { if (!deleted) { e.preventDefault(); openMenu(); } }}
     >
       {/* Avatar on the first message of a run; the time on hover for the rest */}
@@ -156,7 +153,7 @@ export default function MessageBubble({
             <span className="flex items-center gap-1 self-center">{meta}</span>
           </div>
         )}
-          {m.reply_to && !deleted && (
+          {m.reply_to && !deleted && !compact && (
             <button
               type="button"
               onClick={() => onJump?.(m.reply_to.id)}
@@ -239,7 +236,7 @@ export default function MessageBubble({
               )}
               {(m.message_type === 'text' || m.message_type === 'broadcast' || caption) && (
                 <p className="text-[15px] whitespace-pre-wrap break-words leading-[1.47] text-slate-900 dark:text-slate-100">
-                  <Text text={m.message_type === 'text' || m.message_type === 'broadcast' ? m.message : caption} />
+                  <RichText text={m.message_type === 'text' || m.message_type === 'broadcast' ? m.message : caption} mentionNames={mentionNames} />
                   {Number(m.is_edited) === 1 && <span className="text-xs text-slate-500 ml-1">(edited)</span>}
                 </p>
               )}
@@ -247,6 +244,18 @@ export default function MessageBubble({
           )}
 
         {!showName && <span className="absolute right-0 top-1 flex items-center gap-1">{meta}</span>}
+
+        {thread && thread.count > 0 && onOpenThread && (
+          <button type="button" onClick={() => onOpenThread(m)}
+            className="group/thread mt-1 -ml-1 flex items-center gap-2 pl-1 pr-3 py-1 rounded-md border border-transparent hover:border-slate-200 hover:bg-white dark:hover:bg-slate-800 dark:hover:border-slate-700 cursor-pointer max-w-md">
+            <span className="flex -space-x-1">
+              {thread.names.slice(0, 4).map((n) => <span key={n} className="ring-2 ring-white dark:ring-[#1a1d21] rounded-md"><Avatar name={n} size="xs" square /></span>)}
+            </span>
+            <span className="text-[13px] font-bold text-[#1264a3] dark:text-[#1d9bd1] group-hover/thread:underline">{thread.count} {thread.count === 1 ? 'reply' : 'replies'}</span>
+            <span className="text-xs text-slate-500 group-hover/thread:hidden">Last reply {timeOf(thread.last)}</span>
+            <span className="text-xs text-slate-500 hidden group-hover/thread:inline">View thread</span>
+          </button>
+        )}
 
         {(m.reactions || []).length > 0 && (
           <div className="flex flex-wrap gap-1 mt-1">
@@ -280,10 +289,17 @@ export default function MessageBubble({
             className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
             <SmilePlus size={16} />
           </button>
-          <button type="button" onClick={run(onReply)} aria-label="Reply" title="Reply"
-            className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
-            <Reply size={16} />
-          </button>
+          {onOpenThread ? (
+            <button type="button" onClick={() => onOpenThread(m)} aria-label="Reply in thread" title="Reply in thread"
+              className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+              <MessageSquareText size={16} />
+            </button>
+          ) : (
+            <button type="button" onClick={run(onReply)} aria-label="Reply" title="Reply"
+              className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
+              <Reply size={16} />
+            </button>
+          )}
           <button type="button" onClick={() => (menu ? setMenu(false) : openMenu())} aria-label="Message options" title="More actions"
             className="w-8 h-8 flex items-center justify-center rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
             <MoreVertical size={16} />
