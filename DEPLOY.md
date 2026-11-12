@@ -238,3 +238,38 @@ IMAP_PASS=its-app-password
 
 4. Restart the API. GBT checks the catch-all mailbox every minute and puts each message in the right person's inbox.
    Mail → Settings shows whether outside sending and receiving are switched on.
+
+## Sign in with Google / Apple, and company workspaces
+
+Anyone can now continue with Google or Apple. The first time, they choose:
+
+- **Business**: a new workspace with the company name they type (for example "Shareeramtech"). They are its Admin,
+  add their own staff from Users, and everything (users, chat, mail, docs, pipeline) is separate from GBT and from
+  every other company. GBT Office is only the product name.
+- **Personal**: a space just for them with Docs, Sheets and Mail (no chat or company pages).
+
+Each workspace gets its own database named `<main database>_w<number>` (for example `gbt_office_w2`). The database
+user in `Api/Database/constant.json` must be allowed to create those, for example in MariaDB:
+
+```
+GRANT ALL PRIVILEGES ON `gbt_office\_w%`.* TO 'your_db_user'@'localhost';
+GRANT CREATE ON *.* TO 'your_db_user'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+Include the `gbt_office_w*` databases in the daily backup (`mysqldump --all-databases` already does).
+
+Add to `Api/.env`, then restart the API:
+
+```
+GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
+APPLE_SERVICE_ID=com.geniusbridgetech.office.signin
+APPLE_REDIRECT_URI=https://office.geniusbridgetech.com
+```
+
+- Google: Google Cloud console → APIs & Services → Credentials → OAuth client ID (Web application). Add
+  `https://office.geniusbridgetech.com` (and `http://localhost:5173` for testing) to Authorized JavaScript origins.
+- Apple: Apple Developer → Identifiers → Services ID with "Sign in with Apple", domain `office.geniusbridgetech.com`
+  and return URL `https://office.geniusbridgetech.com`.
+
+Until these are set, the buttons explain that sign-in with Google / Apple isn't set up yet; email + password keeps working.

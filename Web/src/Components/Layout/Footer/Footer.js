@@ -6,8 +6,12 @@ import {
   UserCheck,
   MessagesSquare,
   GitBranch,
-  Menu
+  Menu,
+  Mail,
+  FileText,
+  Sheet,
 } from 'lucide-react';
+import { isPersonal } from '../../Utils/workspace';
 
 export default function Footer() {
   const location = useLocation();
@@ -32,7 +36,12 @@ export default function Footer() {
 
   // Phone bottom bar: 4 main screens + Menu (opens the full menu with every page, profile and sign out)
   const isManagement = [1, 2, 3].includes(userType);
-  const navTabs = [
+  const navTabs = isPersonal() ? [
+    { label: 'Home', path: '/Home', icon: LayoutDashboard },
+    { label: 'Mail', path: '/Mail', icon: Mail },
+    { label: 'Docs', path: '/Docs', icon: FileText },
+    { label: 'Sheets', path: '/Sheets', icon: Sheet },
+  ] : [
     { label: 'Home', path: '/Home', icon: LayoutDashboard },
     { label: 'Pipeline', path: '/Pipeline', icon: GitBranch },
     { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare },

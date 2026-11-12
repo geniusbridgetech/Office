@@ -1,0 +1,186 @@
+const { mainQuery, serverQuery, excuteQuery, MAIN_DB } = require("./db");
+const tenant = require("./tenant");
+
+/**
+ * Workspace directory (kept in the main database):
+ *   workspaces          one row per workspace (GBT is id 1, using the main database)
+ *   workspace_accounts  every sign-in for workspaces other than GBT (GBT's own users are read from its user table),
+ *                       plus the Google / Apple ids linked to any account
+ */
+let ready = null;
+const ensure = () => {
+    if (!ready) {
+        ready = (async () => {
+            await mainQuery(`
+                CREATE TABLE IF NOT EXISTS workspaces (
+                    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    kind ENUM('business','personal') NOT NULL DEFAULT 'business',
+                    name VARCHAR(120) NOT NULL,
+                    db_name VARCHAR(64) NULL,
+                    owner_email VARCHAR(320) NULL,
+                    status TINYINT(1) NOT NULL DEFAULT 1,
+                    date_created DATETIME DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+            await mainQuery(`INSERT IGNORE INTO workspaces (id, kind, name, db_name) VALUES (1, 'business', 'GeniusBridgeTech', NULL)`);
+            await mainQuery(`
+                CREATE TABLE IF NOT EXISTS workspace_accounts (
+                    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    workspace_id INT NOT NULL,
+                    user_id INT NOT NULL,
+                    username VARCHAR(100) NOT NULL,
+                    email VARCHAR(320) NULL,
+                    name VARCHAR(150) NULL,
+                    google_sub VARCHAR(255) NULL,
+                    apple_sub VARCHAR(255) NULL,
+                    date_created DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uq_wa_user (workspace_id, user_id),
+                    UNIQUE KEY uq_wa_username (username),
+                    UNIQUE KEY uq_wa_google (google_sub),
+                    UNIQUE KEY uq_wa_apple (apple_sub),
+                    INDEX idx_wa_email (email)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+            // Mail scheduled in any workspace (so the scheduler doesn't have to visit every database)
+            await mainQuery(`
+                CREATE TABLE IF NOT EXISTS workspace_mail_due (
+                    workspace_id INT NOT NULL,
+                    due_at DATETIME NOT NULL,
+                    INDEX idx_wmd (due_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+        })().catch((e) => { ready = null; throw e; });
+    }
+    return ready;
+};
+
+const cache = new Map();
+const toWs = (r) => ({ id: Number(r.id), kind: r.kind, name: r.name, db: Number(r.id) === tenant.MAIN_ID ? MAIN_DB : r.db_name, status: Number(r.status) });
+
+/** Workspace by id (cached), or null. */
+const byId = async (id) => {
+    const n = Number(id) || tenant.MAIN_ID;
+    if (n === tenant.MAIN_ID) return { ...tenant.main(), status: 1 }; // GBT never depends on the directory table
+    if (cache.has(n)) return cache.get(n);
+    await ensure();
+    const [r] = await mainQuery("SELECT * FROM workspaces WHERE id = ?", [n]);
+    if (!r) return null;
+    const ws = toWs(r);
+    cache.set(n, ws);
+    return ws;
+};
+
+/**
+ * Every account that matches an email address or username, across all workspaces:
+ * [{ workspace, user: { id, username, name, email, status, has_password } }]
+ */
+const findAccounts = async (identifier) => {
+    await ensure();
+    const v = String(identifier || "").trim();
+    if (!v) return [];
+    const isEmail = v.includes("@");
+    const out = [];
+    const mainRows = await mainQuery(
+        `SELECT id, username, name, email, status, password FROM user WHERE ${isEmail ? "LOWER(email) = LOWER(?)" : "username = ?"} AND (status IS NULL OR status <> 2)`,
+        [v]
+    );
+    const main = await byId(tenant.MAIN_ID);
+    mainRows.forEach((u) => out.push({ workspace: main, user: { ...u, has_password: !!u.password } }));
+    const others = await mainQuery(
+        `SELECT workspace_id, user_id FROM workspace_accounts WHERE ${isEmail ? "LOWER(email) = LOWER(?)" : "username = ?"} AND workspace_id <> 1`,
+        [v]
+    );
+    for (const a of others) {
+        const ws = await byId(a.workspace_id);
+        if (!ws || ws.status !== 1) continue;
+        const [u] = await tenant.run(ws, () => excuteQuery("SELECT id, username, name, email, status, password FROM user WHERE id = ? AND (status IS NULL OR status <> 2)", [a.user_id]));
+        if (u) out.push({ workspace: ws, user: { ...u, has_password: !!u.password } });
+    }
+    return out;
+};
+
+/** The account a Google / Apple id is linked to, or null. */
+const findBySocial = async (provider, sub) => {
+    await ensure();
+    const col = provider === "apple" ? "apple_sub" : "google_sub";
+    const [a] = await mainQuery(`SELECT workspace_id, user_id FROM workspace_accounts WHERE ${col} = ? LIMIT 1`, [sub]);
+    if (!a) return null;
+    return { workspace: await byId(a.workspace_id), user_id: a.user_id };
+};
+
+/** Records (or updates) an account in the directory; GBT accounts are only stored here when they link Google/Apple. */
+const register = async (ws, user, extra = {}) => {
+    await ensure();
+    await mainQuery(
+        `INSERT INTO workspace_accounts (workspace_id, user_id, username, email, name, google_sub, apple_sub) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE username = VALUES(username), email = VALUES(email), name = VALUES(name),
+           google_sub = COALESCE(VALUES(google_sub), google_sub), apple_sub = COALESCE(VALUES(apple_sub), apple_sub)`,
+        [ws.id, user.id, user.username, user.email ? String(user.email).toLowerCase() : null, user.name || null, extra.google_sub || null, extra.apple_sub || null]
+    );
+};
+const unregister = async (ws, userId) => { await ensure(); await mainQuery("DELETE FROM workspace_accounts WHERE workspace_id = ? AND user_id = ?", [ws.id, userId]); };
+
+/** True when no account in any workspace uses this username (usernames are also mail addresses). */
+const usernameFree = async (username, except = null) => {
+    await ensure();
+    const u = String(username);
+    const m = await mainQuery("SELECT id FROM user WHERE username = ? LIMIT 1", [u]);
+    if (m.length && !(except && except.workspace === tenant.MAIN_ID && Number(m[0].id) === Number(except.user_id))) return false;
+    const o = await mainQuery("SELECT workspace_id, user_id FROM workspace_accounts WHERE username = ? AND workspace_id <> 1 LIMIT 1", [u]);
+    if (o.length && !(except && Number(o[0].workspace_id) === Number(except.workspace) && Number(o[0].user_id) === Number(except.user_id))) return false;
+    return true;
+};
+/** A free username based on an email or name: asha.r → ASHA_R, ASHA_R2… */
+const makeUsername = async (seed) => {
+    const base = String(seed || "user").split("@")[0].replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase().slice(0, 24) || "USER";
+    for (let i = 0; i < 500; i++) {
+        const u = i ? `${base}${i + 1}` : base;
+        if (await usernameFree(u)) return u;
+    }
+    return `${base}_${Date.now().toString(36).toUpperCase()}`;
+};
+
+/** Workspace that owns a username (for mail between workspaces), or null. */
+const workspaceOfUsername = async (username) => {
+    await ensure();
+    const m = await mainQuery("SELECT id FROM user WHERE username = ? AND (status IS NULL OR status <> 2) LIMIT 1", [username]);
+    if (m.length) return byId(tenant.MAIN_ID);
+    const [o] = await mainQuery("SELECT workspace_id FROM workspace_accounts WHERE username = ? LIMIT 1", [username]);
+    return o ? byId(o.workspace_id) : null;
+};
+
+/**
+ * Creates a workspace with its own database (same tables as GBT's, no data) and its first user (an Admin).
+ * Returns { workspace, user }.
+ */
+const create = async ({ kind, name, owner }) => {
+    await ensure();
+    const r = await mainQuery("INSERT INTO workspaces (kind, name, owner_email) VALUES (?, ?, ?)", [kind, String(name).slice(0, 120), owner.email || null]);
+    const id = r.insertId;
+    const db = `${MAIN_DB}_w${id}`;
+    try {
+        await serverQuery(`CREATE DATABASE \`${db}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+        const tables = await mainQuery("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = ? AND table_type = 'BASE TABLE'", [MAIN_DB]);
+        const skip = new Set(["workspaces", "workspace_accounts", "workspace_mail_due"]);
+        for (const { t } of tables) {
+            if (skip.has(t)) continue;
+            await serverQuery(`CREATE TABLE \`${db}\`.\`${t}\` LIKE \`${MAIN_DB}\`.\`${t}\``);
+        }
+        await mainQuery("UPDATE workspaces SET db_name = ? WHERE id = ?", [db, id]);
+    } catch (e) {
+        await mainQuery("DELETE FROM workspaces WHERE id = ?", [id]).catch(() => { });
+        await serverQuery(`DROP DATABASE IF EXISTS \`${db}\``).catch(() => { });
+        throw e;
+    }
+    const ws = await byId(id);
+    const username = await makeUsername(owner.email || owner.name);
+    const ins = await tenant.run(ws, () => excuteQuery(
+        `INSERT INTO user (name, username, password, email, mobile, type, status, department, date_created) VALUES (?, ?, '', ?, '', 1, 1, ?, NOW())`,
+        [String(owner.name || username).slice(0, 100), username, owner.email || "", kind === "personal" ? "Personal" : "Management"]
+    ));
+    const user = { id: ins.insertId, username, name: owner.name || username, email: owner.email || "" };
+    await register(ws, user, owner.link || {});
+    return { workspace: ws, user };
+};
+
+/** Every active workspace (for background jobs). */
+const all = async () => { await ensure(); return (await mainQuery("SELECT * FROM workspaces WHERE status = 1")).map(toWs); };
+
+module.exports = { ensure, byId, findAccounts, findBySocial, register, unregister, usernameFree, makeUsername, workspaceOfUsername, create, all };

@@ -21,10 +21,33 @@ import Mail from '../Screen/Office/Mail/Mail';
 import Docs from '../Screen/Office/Docs/Docs';
 import Sheets from '../Screen/Office/Sheets/Sheets';
 import CallProvider from '../Calls/CallProvider';
+import PersonalHome from '../Screen/Home/PersonalHome';
+import { isPersonal } from '../Utils/workspace';
 
 export default function Auth() {
   const userType = getCurrentUserType();
   const mgmt = isManagementType(userType);
+
+  // Personal spaces: just Docs, Sheets, Mail and the profile (no chat, calls or company pages)
+  if (isPersonal()) {
+    return (
+      <AuthLayout>
+        <Routes>
+          <Route path="/" element={<PersonalHome />} />
+          <Route path="/Home" element={<PersonalHome />} />
+          <Route path="/Profile" element={<Profile />} />
+          <Route path="/Mail" element={<Mail />} />
+          <Route path="/Mail/:folder" element={<Mail />} />
+          <Route path="/Mail/:folder/:thread" element={<Mail />} />
+          <Route path="/Docs" element={<Docs />} />
+          <Route path="/Docs/:id" element={<Docs />} />
+          <Route path="/Sheets" element={<Sheets />} />
+          <Route path="/Sheets/:id" element={<Sheets />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout>

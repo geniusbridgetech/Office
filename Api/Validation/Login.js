@@ -12,7 +12,11 @@ module.exports = fp(function (fastify, options, next) {
                 url.includes('/cpassword_send_otp') ||
                 url.includes('/cpassword_verify_otp') ||
                 url.includes('/cpassword_update') ||
-                url.includes('/public_system_log_store')
+                url.includes('/public_system_log_store') ||
+                url.includes('/authconfig') ||
+                url.includes('/lookupaccount') ||
+                url.includes('/sociallogin') ||
+                url.includes('/socialsetup')
             ) {
                 return done();
             }

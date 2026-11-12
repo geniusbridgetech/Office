@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api as officeApi } from '../../Screen/Office/officeCommon';
+import { isPersonal, workspaceName } from '../../Utils/workspace';
 import { useChatNav } from '../../context/ChatNavContext';
 import { convTitle } from '../../Screen/GBTConnect/chat/ChatList';
 import { listTime, initials as chatInitials, avatarColor } from '../../Screen/GBTConnect/chat/format';
@@ -82,7 +83,18 @@ function useWorkspace() {
   const staff = type === 4;
   const inTeam = (t) => mgmt || team === t;
 
-  const sections = useMemo(() => [
+  const personal = isPersonal();
+  const sections = useMemo(() => (personal ? [
+    {
+      title: 'Workspace',
+      items: [
+        { label: 'Home', path: '/Home', icon: LayoutDashboard, show: true },
+        { label: 'Mail', path: '/Mail', icon: MailIcon, title: 'Email: inbox, sent, drafts and labels', show: true, badge: 'mail' },
+        { label: 'Docs', path: '/Docs', icon: NotebookText, title: 'Documents (opens and saves Word files)', show: true },
+        { label: 'Sheets', path: '/Sheets', icon: SheetIcon, title: 'Spreadsheets (opens and saves Excel files)', show: true },
+      ],
+    },
+  ] : [
     {
       title: 'Workspace',
       items: [
@@ -115,7 +127,7 @@ function useWorkspace() {
         { label: 'System logs', path: '/Logs', icon: FileCode2, show: type === 1 },
       ],
     },
-  ].map((s) => ({ ...s, items: s.items.filter((i) => i.show) })).filter((s) => s.items.length), [type, team]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]).map((s) => ({ ...s, items: s.items.filter((i) => i.show) })).filter((s) => s.items.length), [type, team, personal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderAvatar = (cls, rounded = 'rounded-md') => (avatar
     ? <img src={avatar} alt="" className={`${cls} ${rounded} object-cover shrink-0`} />
@@ -143,6 +155,7 @@ function useRailMode() {
   if (pathname.startsWith('/Activity')) return 'activity';
   if (pathname.startsWith('/Meet')) return 'meet';
   if (pathname.startsWith('/Mail')) return 'mail';
+  if (isPersonal()) return pathname.startsWith('/Docs') ? 'docs' : pathname.startsWith('/Sheets') ? 'sheets' : 'home';
   if (mode === 'dms' && !pathname.toLowerCase().startsWith('/gbtconnect')) return 'home';
   return mode;
 }
@@ -194,7 +207,13 @@ export function Rail({ onProfile }) {
     return () => window.removeEventListener('gbt_activity_unread', on);
   }, []);
 
-  const items = [
+  const personal = isPersonal();
+  const items = personal ? [
+    { id: 'home', label: 'Home', icon: HomeIcon, go: () => { saveMode('home'); navigate('/Home'); } },
+    { id: 'mail', label: 'Mail', icon: MailIcon, badge: mailUnread, go: () => navigate('/Mail') },
+    { id: 'docs', label: 'Docs', icon: NotebookText, go: () => navigate('/Docs') },
+    { id: 'sheets', label: 'Sheets', icon: SheetIcon, go: () => navigate('/Sheets') },
+  ] : [
     { id: 'home', label: 'Home', icon: HomeIcon, badge: chat ? chat.unreadTotal - chat.unreadDirect : 0, go: () => { saveMode('home'); if (pathname.startsWith('/Activity') || pathname.startsWith('/Meet')) navigate('/Home'); } },
     { id: 'dms', label: 'DMs', icon: MessageCircle, badge: chat?.unreadDirect || 0, go: () => { saveMode('dms'); if (!pathname.toLowerCase().startsWith('/gbtconnect')) navigate('/GBTConnect'); } },
     { id: 'activity', label: 'Activity', icon: Bell, badge: activityUnread, go: () => navigate('/Activity') },
@@ -224,10 +243,10 @@ export function Rail({ onProfile }) {
         })}
       </ul>
       <div className="mt-auto flex flex-col items-center gap-3">
-        <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
+        {!personal && <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
           className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer">
           <Plus size={20} aria-hidden="true" />
-        </button>
+        </button>}
         <button type="button" id="rail-profile" onClick={(e) => { e.stopPropagation(); onProfile(); }} aria-label="Your profile and sign out"
           className="relative rounded-lg hover:ring-2 hover:ring-white/40 cursor-pointer">
           {renderAvatar('w-9 h-9 text-xs', 'rounded-lg')}
@@ -284,10 +303,10 @@ export function Sidebar() {
         <p className="text-[18px] font-black text-white leading-tight truncate">{title}</p>
         {sub && <p className="text-[11px] text-white/55 leading-tight truncate">{sub}</p>}
       </div>
-      <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
+      {!isPersonal() && <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
         className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer">
         <SquarePen size={16} aria-hidden="true" />
-      </button>
+      </button>}
     </div>
   );
 
@@ -353,7 +372,7 @@ export function Sidebar() {
 
   return (
     <aside className="hidden lg:flex w-[260px] shrink-0 flex-col min-h-0 text-white/80 bg-aub-side/60 dark:bg-white/[0.03] rounded-l-lg mb-1.5" aria-label="Workspace">
-      {header('GBT Office', 'GeniusBridgeTech')}
+      {header(isPersonal() ? 'My space' : workspaceName(), isPersonal() ? 'Personal' : 'GBT Office')}
       <nav className="flex-1 overflow-y-auto px-2 pb-4 sidebar-scroll">
         {topSection && <ul className="space-y-px mt-1">{topSection.items.map(pageItem)}</ul>}
         {restSections.map((s) => (
@@ -363,7 +382,7 @@ export function Sidebar() {
           </div>
         ))}
 
-        {chat && (
+        {chat && !isPersonal() && (
           <>
             <div className="mt-4">
               <SectionHeader title="Channels" open={isOpen('Channels')} onToggle={() => toggle('Channels')}
@@ -543,7 +562,7 @@ export default function Navbar() {
 
   const handleConfirmLogout = () => {
     try { playLogout(); } catch (e) { /* ignore */ }
-    const keysToPreserve = ['accountsList', 'rememberMe', 'savedUsername', 'themeType', 'fontSize', 'sidebarClosedSections', 'railMode'];
+    const keysToPreserve = ['accountsList', 'recentAccounts', 'themeType', 'fontSize', 'sidebarClosedSections', 'railMode'];
     const preserved = {};
     keysToPreserve.forEach((k) => { preserved[k] = localStorage.getItem(k); });
     localStorage.clear();

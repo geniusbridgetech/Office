@@ -29,9 +29,9 @@ const canAccessConversation = async (user, conversationId) => {
 };
 
 // Ensure chat tables and seed default channels
-let isInitialized = false;
+const initializedDbs = new Set();
 const ensureChatTablesRaw = async () => {
-    if (isInitialized) return;
+    if (initializedDbs.has(require("../../../Database/tenant").current().db)) return;
     try {
         // 1. Conversations Table
         await excuteQuery(`
@@ -193,7 +193,7 @@ const ensureChatTablesRaw = async () => {
             }
         }
 
-        isInitialized = true;
+        initializedDbs.add(require("../../../Database/tenant").current().db);
     } catch (err) {
         console.error("[GBTConnect] Error initializing chat tables:", err);
     }
@@ -1311,7 +1311,7 @@ const StarChatMessage = async (req, reply) => {
 };
 
 /** Online presence is tracked by the Socket.io server in index.js (global.chatPresence). */
-const isOnline = (userId) => !!global.chatPresence?.online?.get(Number(userId));
+const isOnline = (userId) => !!global.chatPresence?.online?.get(require("../../../Database/tenant").key(Number(userId)));
 
 /**
  * Mark a conversation read up to a message (called while the chat is open and new messages arrive).

@@ -32,6 +32,8 @@ const fakeDb = {
         const byName = (n) => users.filter((u) => u.username === String(n));
         if (s.startsWith("SELECT * FROM user WHERE username = ? LIMIT 1")) return byName(p[0]).map((u) => ({ ...u }));
         if (s.startsWith("SELECT id, username, mobile, server, status FROM user WHERE username = ?")) return byName(p[0]).map((u) => ({ ...u }));
+        if (s.startsWith("SELECT id FROM user WHERE username = ?")) return byName(p[0]).map((u) => ({ id: u.id }));
+        if (s.startsWith("SELECT id, username, name, email, status, password FROM user WHERE username = ?")) return byName(p[0]).map((u) => ({ ...u }));
         if (s.startsWith("SELECT id, username, mobile, server, status FROM user WHERE mobile = ?")) return users.filter((u) => u.mobile === p[0]);
         if (s.startsWith("SELECT * FROM user WHERE id = ? AND token = ?")) {
             return users.filter((u) => String(u.id) === String(p[0]) && u.token && u.token === p[1] && (p[2] === undefined || u.username === p[2])).map((u) => ({ ...u }));
@@ -72,8 +74,11 @@ const fakeAxios = {
 fakeAxios.default = fakeAxios;
 
 const origLoad = Module._load;
+fakeDb.mainQuery = (...a) => fakeDb.excuteQuery(...a);
+fakeDb.serverQuery = async () => [];
+fakeDb.MAIN_DB = "fake_db";
 Module._load = function (request, parent, isMain) {
-    if (/Database\/db$/.test(request)) return fakeDb;
+    if (/Database\/db$/.test(request) || (request === "./db" && /Database/.test(parent?.filename || ""))) return fakeDb;
     if (request === "axios") return fakeAxios;
     return origLoad.apply(this, arguments);
 };
@@ -165,13 +170,13 @@ const lastOtp = () => { const m = sentMessages.join(" ").match(/(\d{6})\. Valid/
     check("password reset succeeds with token", r.body.error === "False", JSON.stringify(r.body));
     check("reset stores bcrypt + logs out sessions", users[0].password.startsWith("$2") && users[0].token === "");
     r = await post("/login", { server: "GBT", username: "ADMIN", password: "newpass1" });
-    check("login with new password", r.body.error === "False");
+    check("login with new password", r.body.error === "False", JSON.stringify(r.body));
 
-    // --- Sign-up master OTP
+    // --- Open sign-up was removed (new people use Google/Apple, or an Admin adds them)
     r = await post("/signup_register", { name: "X", username: "EVIL", password: "secret12", mobile: "9777777777", otp: "123456" });
-    check("master OTP 123456 no longer works", r.body.error === "True", JSON.stringify(r.body));
+    check("open sign-up route is gone", r.status === 404, JSON.stringify(r.body));
     r = await post("/signup_send_otp", { username: "NEWGUY", mobile: "9666666666" });
-    check("sign-up OTP not in response", r.body.error === "False" && r.body.otp === undefined, JSON.stringify(r.body));
+    check("sign-up OTP route is gone", r.status === 404, JSON.stringify(r.body));
 
     // --- Logs scrub OTP
     // (system_logs inserts go to fake DB; check the sanitizer via a request body)

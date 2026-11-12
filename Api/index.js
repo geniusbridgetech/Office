@@ -30,6 +30,9 @@ fastify.register(require("@fastify/static"), {
     prefix: "/public/",
 });
 
+// Every request runs inside the workspace its login token belongs to (see Database/tenant.js)
+fastify.addHook("onRequest", require("./Middleware/Workspace").hook);
+
 fastify.register(require("./Route/Login/Route"));
 fastify.register(require("./Route/Api/Route"));
 
@@ -145,24 +148,29 @@ const io = new Server(fastify.server, {
     transports: ["websocket", "polling"]
 });
 
+const tenant = require("./Database/tenant");
+const tio = tenant.wrapIo(io); // rooms of the current workspace
+
 const ROLE_ROOMS = { 1: "admin", 2: "super", 3: "master", 5: "broker", 6: "subbroker" };
 
 // Chat presence: userId → number of connected sockets (several tabs / devices count once)
 global.chatPresence = { online: new Map() };
 const setOnline = (userId) => {
     const m = global.chatPresence.online;
-    const n = (m.get(userId) || 0) + 1;
-    m.set(userId, n);
-    if (n === 1) io.to("broadcast_channel").emit("presence_update", { user_id: userId, online: true });
+    const k = tenant.key(userId);
+    const n = (m.get(k) || 0) + 1;
+    m.set(k, n);
+    if (n === 1) tio.to("broadcast_channel").emit("presence_update", { user_id: userId, online: true });
 };
 const setOffline = (userId) => {
     const m = global.chatPresence.online;
-    const n = (m.get(userId) || 1) - 1;
-    if (n > 0) return m.set(userId, n);
-    m.delete(userId);
+    const k = tenant.key(userId);
+    const n = (m.get(k) || 1) - 1;
+    if (n > 0) return m.set(k, n);
+    m.delete(k);
     const at = new Date();
     excuteQuery("UPDATE user SET last_seen_at = ? WHERE id = ?", [at, userId]).catch(() => { });
-    io.to("broadcast_channel").emit("presence_update", { user_id: userId, online: false, last_seen_at: at.toISOString() });
+    tio.to("broadcast_channel").emit("presence_update", { user_id: userId, online: false, last_seen_at: at.toISOString() });
 };
 
 const canJoinConversation = async (userId, conversationId) => {
@@ -175,7 +183,9 @@ const canJoinConversation = async (userId, conversationId) => {
     return !!rows?.length && (rows[0].type === "broadcast" || rows[0].user_id != null);
 };
 
-io.on("connection", (socket) => {
+io.on("connection", (rawSocket) => {
+    // Handlers run in the socket's workspace; join/leave/to use that workspace's rooms
+    const socket = tenant.wrapSocket(rawSocket);
     // Sockets do nothing until they authenticate with a valid login token via "active"
     socket.on("active", async (data) => {
         if (!data) return;
@@ -185,9 +195,11 @@ io.on("connection", (socket) => {
                 socket.emit("auth_error", { message: "Invalid session", logout: 1 });
                 return;
             }
+            if (socket.data.workspace && socket.data.workspace.id !== user.workspace.id) return; // one workspace per connection
             const firstAuth = !socket.data.user;
+            socket.data.workspace = user.workspace;
             socket.data.user = { id: user.id, username: user.username, name: user.name, type: Number(user.type) };
-            if (firstAuth) setOnline(user.id);
+            if (firstAuth) tenant.run(user.workspace, () => setOnline(user.id));
 
             // Rooms are based on the role stored in the DB, not what the client claims
             const room = ROLE_ROOMS[socket.data.user.type];
@@ -203,7 +215,7 @@ io.on("connection", (socket) => {
     const authed = () => socket.data.user;
 
     // GBTConnect calls, meetings and live location
-    require("./Route/Api/Chat/Calls").register(io, socket);
+    require("./Route/Api/Chat/Calls").register(tio, socket);
 
     // Real-time client touch/system log push over socket (identity comes from the session)
     socket.on("system_log_push", async (logData) => {
@@ -231,7 +243,7 @@ io.on("connection", (socket) => {
                 ]
             );
 
-            io.to("admin").emit("system_log_live", {
+            tio.to("admin").emit("system_log_live", {
                 ...logData,
                 user_id: user.id,
                 username: user.username,
@@ -262,7 +274,7 @@ io.on("connection", (socket) => {
         const user = authed();
         if (!user || !data || !data.conversation_id) return;
         const room = `conversation_${data.conversation_id}`;
-        if (!socket.rooms.has(room)) return;
+        if (!socket.inRoom(room)) return;
         socket.to(room).emit("chat_user_typing", {
             conversation_id: data.conversation_id,
             user_id: user.id,
@@ -275,7 +287,7 @@ io.on("connection", (socket) => {
         const user = authed();
         if (!user || !data || !data.conversation_id) return;
         const room = `conversation_${data.conversation_id}`;
-        if (!socket.rooms.has(room)) return;
+        if (!socket.inRoom(room)) return;
         socket.to(room).emit("chat_user_stop_typing", {
             conversation_id: data.conversation_id,
             user_id: user.id,
@@ -286,10 +298,10 @@ io.on("connection", (socket) => {
     // --- Sheets / Docs: who has a file open, and where their cursor is ---
     const officeRoom = (id) => `office_file_${parseInt(id, 10)}`;
     const officeViewers = async (id) => {
-        const list = await io.in(officeRoom(id)).fetchSockets();
+        const list = await tio.in(officeRoom(id)).fetchSockets();
         const seen = new Map();
         list.forEach((s) => { const u = s.data.user; if (u && !seen.has(u.id)) seen.set(u.id, { id: u.id, name: u.name, username: u.username }); });
-        io.to(officeRoom(id)).emit("office_viewers", { id: parseInt(id, 10), viewers: [...seen.values()] });
+        tio.to(officeRoom(id)).emit("office_viewers", { id: parseInt(id, 10), viewers: [...seen.values()] });
     };
     socket.on("office_join", async (data) => {
         const user = authed();
@@ -308,7 +320,7 @@ io.on("connection", (socket) => {
         const user = authed();
         if (!user || !data?.file_id) return;
         const room = officeRoom(data.file_id);
-        if (!socket.rooms.has(room)) return;
+        if (!socket.inRoom(room)) return;
         socket.to(room).emit("office_cursor", {
             id: parseInt(data.file_id, 10), user_id: user.id, name: user.name,
             sheet: String(data.sheet || "").slice(0, 40), cell: String(data.cell || "").slice(0, 20), range: String(data.range || "").slice(0, 40),
@@ -316,7 +328,7 @@ io.on("connection", (socket) => {
     });
     socket.on("disconnecting", () => {
         for (const room of socket.rooms) {
-            const m = /^office_file_(\d+)$/.exec(room);
+            const m = /^(?:w\d+:)?office_file_(\d+)$/.exec(room);
             if (m) setTimeout(() => officeViewers(m[1]).catch(() => { }), 200);
         }
     });
@@ -326,8 +338,8 @@ io.on("connection", (socket) => {
     });
 });
 
-// Export io globally so other routes / controllers can emit socket events
-global.io = io;
+// Export io globally so other routes / controllers can emit socket events (to their own workspace)
+global.io = tio;
 
 // HOST=127.0.0.1 on a server behind Nginx keeps the API off the public internet
 fastify.listen({ port: Number(process.env.PORT) || 2100, host: process.env.HOST || "0.0.0.0" }, (err, address) => {

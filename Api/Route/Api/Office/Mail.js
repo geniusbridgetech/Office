@@ -4,6 +4,9 @@ const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const { getAuthUser, body, ok, fail, emitUser, parseJSON, publicFilePath } = require("./common");
 const transport = require("./MailTransport");
+const tenant = require("../../../Database/tenant");
+const workspaces = require("../../../Database/workspaces");
+const { mainQuery } = require("../../../Database/db");
 
 /**
  * GBT Mail. Every active user has the address <username>@MAIL_DOMAIN.
@@ -139,6 +142,18 @@ const usersByAddress = async (addresses) => {
     return new Map((rows || []).map((u) => [addressOf(u.username), u]));
 };
 
+/** GBT-domain addresses that belong to another workspace: Map(workspaceId → { ws, addresses }). */
+const otherWorkspaces = async (addresses) => {
+    const out = new Map();
+    for (const a of addresses.filter(isInternal)) {
+        const ws = await workspaces.workspaceOfUsername(a.slice(0, -(DOMAIN().length + 1))).catch(() => null);
+        if (!ws || ws.id === tenant.current().id) continue;
+        if (!out.has(ws.id)) out.set(ws.id, { ws, addresses: [] });
+        out.get(ws.id).addresses.push(a);
+    }
+    return out;
+};
+
 const cleanAttachments = (list) => (Array.isArray(list) ? list : [])
     .filter((a) => a && publicFilePath(a.url))
     .slice(0, 30)
@@ -180,6 +195,17 @@ const deliver = async (messageId) => {
         notify(u.id, "mail_new", { thread_key: m.thread_key, subject: m.subject, from_name: m.from_name || m.from_address });
         autoReply(u, m).catch(() => { });
     }
+    // Colleagues' addresses that live in another workspace: hand the message to that workspace
+    const elsewhere = await otherWorkspaces(all.map((a) => a.address).filter((a) => !internal.has(a)));
+    for (const { ws, addresses } of elsewhere.values()) {
+        const copy = {
+            from: { address: m.from_address, name: m.from_name || "" }, to, cc, deliveredTo: addresses.filter((a) => bcc.some((b) => b.address === a)),
+            subject: m.subject, html: m.body_html, text: m.body_text, attachments: parseJSON(m.attachments, []),
+            messageId: m.message_id, inReplyTo: m.in_reply_to, references: m.refs, date: new Date(), spam: false,
+        };
+        await tenant.run(ws, () => receiveExternal(copy)).catch((e) => console.error("[Mail] cross-workspace delivery", e.message));
+    }
+
     let error = null;
     if (external.length) {
         try {
@@ -259,21 +285,34 @@ const receiveExternal = async (p) => {
     return users.size;
 };
 
-// Scheduled send: every 30 seconds send what is due
-const startScheduler = once(async () => {
+// Scheduled send: every 30 seconds send what is due (GBT, plus workspaces that have mail due)
+const sendDue = async () => {
+    await ensureTables();
+    const due = await excuteQuery("SELECT id FROM mail_messages WHERE status = 'scheduled' AND scheduled_at <= NOW() LIMIT 50");
+    for (const d of due) {
+        const r = await excuteQuery("UPDATE mail_messages SET status = 'sending' WHERE id = ? AND status = 'scheduled'", [d.id]);
+        if (r.affectedRows) await deliver(d.id);
+    }
+};
+let schedulerStarted = false;
+const startScheduler = () => {
+    if (schedulerStarted) return;
+    schedulerStarted = true;
     const tick = async () => {
         try {
-            await ensureTables();
-            const due = await excuteQuery("SELECT id FROM mail_messages WHERE status = 'scheduled' AND scheduled_at <= NOW() LIMIT 50");
-            for (const d of due) {
-                const r = await excuteQuery("UPDATE mail_messages SET status = 'sending' WHERE id = ? AND status = 'scheduled'", [d.id]);
-                if (r.affectedRows) await deliver(d.id);
+            await tenant.run(tenant.main(), sendDue);
+            await workspaces.ensure();
+            const rows = await mainQuery("SELECT DISTINCT workspace_id FROM workspace_mail_due WHERE due_at <= NOW() AND workspace_id <> 1");
+            for (const { workspace_id } of rows) {
+                const ws = await workspaces.byId(workspace_id);
+                if (ws?.status === 1) await tenant.run(ws, sendDue).catch(() => { });
+                await mainQuery("DELETE FROM workspace_mail_due WHERE workspace_id = ? AND due_at <= NOW()", [workspace_id]);
             }
         } catch (e) { /* the database may be restarting; try again next tick */ }
     };
     const t = setInterval(tick, 30000);
     t.unref?.();
-});
+};
 
 // ---------- folders and search ----------
 const FOLDERS = {
@@ -439,7 +478,9 @@ const upsertOutgoing = async (user, d, status) => {
     if (status !== "draft") {
         const all = [...to.list, ...cc.list, ...bcc.list].map((a) => a.address);
         const found = await usersByAddress(all);
-        const missing = all.filter((a) => isInternal(a) && !found.has(a));
+        const elsewhere = await otherWorkspaces(all.filter((a) => isInternal(a) && !found.has(a)));
+        const elsewhereSet = new Set([...elsewhere.values()].flatMap((x) => x.addresses));
+        const missing = all.filter((a) => isInternal(a) && !found.has(a) && !elsewhereSet.has(a));
         if (missing.length) throw Object.assign(new Error(`No one at GBT has the address ${missing[0]}`), { user: true });
         if (all.some((a) => !isInternal(a)) && !transport.canSend()) {
             throw Object.assign(new Error("Sending to outside addresses isn't set up on the server yet. Ask your admin to add the SMTP settings, or send to GBT addresses only."), { user: true });
@@ -507,6 +548,7 @@ const SendMail = async (req, reply) => {
         }
         const row = await upsertOutgoing(user, { ...d, scheduled_at: when }, when ? "scheduled" : "sending");
         if (when) {
+            if (!tenant.isMain()) await workspaces.ensure().then(() => mainQuery("INSERT INTO workspace_mail_due (workspace_id, due_at) VALUES (?, ?)", [tenant.current().id, when]));
             notify(user.id, "mail_changed", { thread_key: row.thread_key });
             return ok(reply, { ...row, scheduled_at: when }, "Send scheduled");
         }
@@ -766,12 +808,24 @@ const GetMailContacts = async (req, reply) => {
     }
 };
 
-transport.onIncoming(receiveExternal);
+/** Outside mail from the catch-all mailbox: each workspace with a recipient gets its copy. */
+const routeIncoming = async (p) => {
+    const addrs = [...(p.to || []), ...(p.cc || []), ...(p.deliveredTo || [])].map(parseAddress).filter(Boolean).map((a) => a.address).filter(isInternal);
+    const seen = new Map();
+    for (const a of addrs) {
+        const ws = await workspaces.workspaceOfUsername(a.slice(0, -(DOMAIN().length + 1))).catch(() => null);
+        if (ws && !seen.has(ws.id)) seen.set(ws.id, ws);
+    }
+    let n = 0;
+    for (const ws of seen.values()) n += await tenant.run(ws, () => receiveExternal(p));
+    return n;
+};
+transport.onIncoming(routeIncoming);
 transport.startReceiving();
 startScheduler();
 
 module.exports = {
-    ensureTables, receiveExternal, parseSearch, parseList,
+    ensureTables, receiveExternal, routeIncoming, parseSearch, parseList,
     GetMailbox, GetMailThread, SendMail, SaveMailDraft, GetMailDraft, DeleteMailDraft, UpdateMailThreads, GetMailCounts,
     SaveMailLabel, DeleteMailLabel, GetMailSettings, SaveMailSettings, GetMailContacts,
 };

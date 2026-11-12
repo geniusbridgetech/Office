@@ -1,5 +1,5 @@
 const { Login } = require("./Login/Login");
-const { SendOTP, Register } = require("./SignUp/SignUp");
+const Auth = require("./Auth/Auth");
 const { SendOTP: CPasswordSendOTP, VerifyOTP: CPasswordVerifyOTP, UpdatePassword: CPasswordUpdate } = require("./CPassword/CPassword");
 
 // Rate-limit key: client IP + the account being targeted, so a shared office IP isn't locked out
@@ -28,9 +28,13 @@ function itemRoutes(fastify, options, done) {
     // Login route
     fastify.post("/login", withLimit(10, "5 minutes", Login));
 
-    // Sign Up & OTP routes
-    fastify.post("/signup_send_otp", withLimit(5, "15 minutes", SendOTP));
-    fastify.post("/signup_register", withLimit(10, "15 minutes", Register));
+    // Sign-in: email lookup (Slack-style), Google / Apple, and first-time Personal / Business setup.
+    // There is no open sign-up form any more: new people use Google or Apple, or an Admin adds them.
+    const ipKey = { keyGenerator: (req) => req.ip, hook: "preHandler", errorResponseBuilder: limitError };
+    fastify.post("/authConfig", Auth.AuthConfig);
+    fastify.post("/lookupAccount", { config: { rateLimit: { max: 30, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.LookupAccount });
+    fastify.post("/socialLogin", { config: { rateLimit: { max: 30, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.SocialLogin });
+    fastify.post("/socialSetup", { config: { rateLimit: { max: 10, timeWindow: "15 minutes", ...ipKey } }, handler: Auth.SocialSetup });
 
     // CPassword / Forgot Password routes
     fastify.post("/cpassword_send_otp", withLimit(5, "15 minutes", CPasswordSendOTP));

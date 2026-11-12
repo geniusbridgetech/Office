@@ -1,6 +1,8 @@
 const axios = require('axios');
 const crypto = require('crypto');
 const { excuteQuery } = require('../../../Database/db');
+const tenant = require('../../../Database/tenant');
+const workspaces = require('../../../Database/workspaces');
 const { hashPassword, generateOtp } = require('../../../Utils/Security');
 const { sendWhatsAppOTP } = require('../../../Utils/WhatsApp/WhatsAppService');
 
@@ -23,8 +25,11 @@ const findAccount = async (username, phone) => {
     const mobile = cleanPhone(phone);
 
     let users = [];
+    // Usernames are unique across workspaces; a phone number alone only finds GBT accounts
+    const ws = userVal ? await workspaces.workspaceOfUsername(userVal) : tenant.main();
+    if (!ws) return null;
     if (userVal) {
-        users = await excuteQuery("SELECT id, username, mobile, server, status FROM user WHERE username = ? LIMIT 1", [userVal]);
+        users = await tenant.run(ws, () => excuteQuery("SELECT id, username, mobile, server, status FROM user WHERE username = ? LIMIT 1", [userVal]));
     } else if (mobile.length === 10) {
         users = await excuteQuery("SELECT id, username, mobile, server, status FROM user WHERE mobile = ? LIMIT 1", [mobile]);
     }
@@ -33,7 +38,7 @@ const findAccount = async (username, phone) => {
 
     const dbMobile = cleanPhone(user.mobile);
     if (userVal && mobile && mobile !== dbMobile) return null;
-    return { ...user, dbMobile };
+    return { ...user, dbMobile, ws, key: `${ws.id}:${user.id}` };
 };
 
 const safeEqual = (a, b) => {
@@ -72,7 +77,7 @@ const SendOTP = async (req, reply) => {
         }
 
         const otp = generateOtp();
-        resetSessions[user.id] = {
+        resetSessions[user.key] = {
             otp,
             username: user.username,
             mobile: user.dbMobile,
@@ -143,7 +148,7 @@ const VerifyOTP = async (req, reply) => {
         }
 
         const user = await findAccount(username, phone || mobile);
-        const session = user ? resetSessions[user.id] : null;
+        const session = user ? resetSessions[user.key] : null;
 
         if (!session) {
             return reply.send({
@@ -153,7 +158,7 @@ const VerifyOTP = async (req, reply) => {
         }
 
         if (Date.now() > session.expiresAt || session.attempts >= MAX_ATTEMPTS) {
-            delete resetSessions[user.id];
+            delete resetSessions[user.key];
             return reply.send({
                 error: "True",
                 message: "OTP has expired or too many failed attempts. Please request a new OTP.",
@@ -214,7 +219,7 @@ const UpdatePassword = async (req, reply) => {
         }
 
         const user = await findAccount(username, phone || mobile);
-        const session = user ? resetSessions[user.id] : null;
+        const session = user ? resetSessions[user.key] : null;
 
         if (!session || !session.verified || !safeEqual(session.resetToken, resetToken)) {
             return reply.send({
@@ -224,7 +229,7 @@ const UpdatePassword = async (req, reply) => {
         }
 
         if (Date.now() > session.expiresAt) {
-            delete resetSessions[user.id];
+            delete resetSessions[user.key];
             return reply.send({
                 error: "True",
                 message: "Verification session expired. Please request a new OTP.",
@@ -232,14 +237,14 @@ const UpdatePassword = async (req, reply) => {
         }
 
         // One-time use
-        delete resetSessions[user.id];
+        delete resetSessions[user.key];
 
         const hashed = await hashPassword(newPass);
         // Clearing the token logs out every existing session for this account
-        await excuteQuery(
+        await tenant.run(user.ws, () => excuteQuery(
             "UPDATE user SET password = ?, cpassword = '', token = '' WHERE id = ?",
             [hashed, user.id]
-        );
+        ));
 
         return reply.send({
             error: "False",

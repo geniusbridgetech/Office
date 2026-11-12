@@ -1,6 +1,8 @@
 const { excuteQuery } = require('../../../Database/db'); // Note: double check spelling of 'excuteQuery' vs 'executeQuery'
 const jwt = require('jsonwebtoken');
 const { verifyPassword, hashPassword, publicUser } = require('../../../Utils/Security');
+const tenant = require('../../../Database/tenant');
+const workspaces = require('../../../Database/workspaces');
 require('dotenv').config();
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '30d';
@@ -19,11 +21,27 @@ const reusableToken = (token) => {
 // ---------------- LOGIN ----------------
 const Login = async (req, reply) => {
     try {
-        const { username, password } = req.body?.data || {};
+        const { username, password, workspace_id } = req.body?.data || {};
         if (!username || !password) {
             return reply.code(400).send({ error: "True", message: "Username and password are required" });
         }
 
+        // Username or email; the directory says which workspace (database) the account is in
+        const matches = await workspaces.findAccounts(username);
+        const picked = workspace_id ? matches.filter((m) => m.workspace.id === Number(workspace_id)) : matches;
+        if (picked.length > 1) {
+            return reply.code(409).send({ error: "True", code: "choose_workspace", message: "This email is used in more than one workspace. Choose one." });
+        }
+        const ws = picked[0]?.workspace || tenant.main();
+        return tenant.run(ws, () => passwordLogin(req, reply, ws, picked[0]?.user?.username || username, password));
+    } catch (err) {
+        console.error("Login Controller Error:", err);
+        return reply.code(500).send({ error: "True", message: "Server Error" });
+    }
+};
+
+const passwordLogin = async (req, reply, ws, username, password) => {
+    try {
         const users = await excuteQuery(
             'SELECT * FROM user WHERE username = ? LIMIT 1',
             [username]
@@ -59,15 +77,7 @@ const Login = async (req, reply) => {
             await excuteQuery("UPDATE user SET password = ?, cpassword = '' WHERE id = ?", [newHash, user.id]);
         }
 
-        // ✅ Generate token (expiring)
-        const token = reusableToken(user.token) || jwt.sign(
-            { userId: user.id, role: user.type, id: user.id },
-            process.env.JWT_KEY,
-            { expiresIn: JWT_EXPIRES_IN }
-        );
-
-        // 🔥 Reuse existing finalizeLogin
-        return await finalizeLogin(req, reply, token, user);
+        return await issueSession(req, reply, ws, user);
 
     } catch (err) {
         console.error("Login Controller Error:", err);
@@ -78,10 +88,22 @@ const Login = async (req, reply) => {
     }
 };
 
+/** Signs the person in (must run inside their workspace). Tokens name the workspace they belong to. */
+const issueSession = async (req, reply, ws, user, extra = {}) => {
+    const reuse = reusableToken(user.token);
+    const sameWs = reuse && (jwt.decode(reuse)?.ws || tenant.MAIN_ID) === ws.id;
+    const token = (sameWs && reuse) || jwt.sign(
+        { userId: user.id, role: user.type, id: user.id, ws: ws.id },
+        process.env.JWT_KEY,
+        { expiresIn: JWT_EXPIRES_IN }
+    );
+    return finalizeLogin(req, reply, token, user, { workspace: { id: ws.id, name: ws.name, kind: ws.kind }, ...extra });
+};
+
 // ---------------- FINALIZE LOGIN ----------------
-const finalizeLogin = async (req, reply, token, user) => {
+const finalizeLogin = async (req, reply, token, user, extra = {}) => {
     const { id } = user;
-    const { fcm, deviceid } = req.body.data;
+    const { fcm = null, deviceid = null } = req.body?.data || {};
     const deviceip = req.ip;
 
     try {
@@ -106,6 +128,7 @@ const finalizeLogin = async (req, reply, token, user) => {
             type: user.type,
             deviceid: deviceid,
             userdata: publicUser(user),
+            ...extra,
         });
 
     } catch (err) {
@@ -152,4 +175,4 @@ const logLoginActivity = async (req, user, ip) => {
     }
 };
 
-module.exports = { Login };
+module.exports = { Login, issueSession };

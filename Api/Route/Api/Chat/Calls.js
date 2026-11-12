@@ -37,8 +37,9 @@ const iceServers = () => {
 };
 
 // ---------- live state (in memory) ----------
-const calls = new Map(); // callId -> call
-const userCall = new Map(); // userId -> callId (one call at a time)
+const { WorkspaceMap } = require("../../../Database/tenant");
+const calls = new WorkspaceMap(); // callId -> call (separate per workspace)
+const userCall = new WorkspaceMap(); // userId -> callId (one call at a time)
 let io = null;
 
 const publicP = (p) => ({ id: p.id, name: p.name, muted: !!p.muted, camera: !!p.camera, screen: !!p.screen, hand: !!p.hand, joined_at: p.joined_at });

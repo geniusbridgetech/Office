@@ -706,7 +706,7 @@ function MessageCard({ m, me, expanded, toggle, onReply, onStar }) {
           <div className="flex flex-wrap items-baseline gap-x-1.5">
             <span className="text-[14px] font-black text-slate-900 dark:text-white">{m.from.name || m.from.address}</span>
             <span className="text-[12px] text-slate-500">&lt;{m.from.address}&gt;</span>
-            {m.is_external && <span className="text-[11px] px-1 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200">outside GBT</span>}
+            {m.is_external && <span className="text-[11px] px-1 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200">external</span>}
           </div>
           <button type="button" onClick={() => setDetails((d) => !d)} className="text-[12px] text-slate-500 inline-flex items-center gap-0.5 cursor-pointer hover:text-slate-800 dark:hover:text-slate-200">
             to {toLine || '(no recipients)'}{m.bcc?.length ? `, bcc: ${m.bcc.map((a) => a.name || a.address).join(', ')}` : ''} <ChevronDown size={12} />

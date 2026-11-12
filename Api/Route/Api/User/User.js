@@ -6,6 +6,8 @@ const cleanTeam = (team, userType) => {
     return Number(userType) === 4 && TEAMS.includes(t) ? t : null;
 };
 const { excuteQuery } = require("../../../Database/db");
+const tenant = require("../../../Database/tenant");
+const workspaces = require("../../../Database/workspaces");
 const once = require("../../../Utils/once");
 const SalaryApi = require("../Salary/Salary");
 const AttendanceApi = require("../Attendance/Attendance");
@@ -219,6 +221,11 @@ const CreateUser = async (req, reply) => {
             });
         }
 
+        // Usernames are shared by every workspace (they are also mail addresses)
+        if (!(await workspaces.usernameFree(cleanUsername))) {
+            return reply.send({ error: "True", message: `Username @${cleanUsername} is already taken. Please choose another username.` });
+        }
+
         const encryptedPass = await hashPassword(password);
 
         // Map department based on role type
@@ -258,6 +265,8 @@ const CreateUser = async (req, reply) => {
         ];
 
         const result = await excuteQuery(insertQuery, queryParams);
+        // Accounts outside GBT are found at sign-in through the workspace directory
+        if (!tenant.isMain()) await workspaces.register(tenant.current(), { id: result.insertId, username: cleanUsername, email: cleanEmail, name: cleanName });
 
         return reply.status(200).send({
             error: "False",
@@ -422,6 +431,10 @@ const EditUser = async (req, reply) => {
 
         const updateQuery = `UPDATE user SET ${updateFields.join(", ")} WHERE id = ?`;
         await excuteQuery(updateQuery, params);
+        if (!tenant.isMain()) {
+            const [u] = await excuteQuery("SELECT id, username, email, name FROM user WHERE id = ?", [id]);
+            if (u) await workspaces.register(tenant.current(), u);
+        }
 
         return reply.status(200).send({
             error: "False",
@@ -521,6 +534,7 @@ const DeleteUser = async (req, reply) => {
             "UPDATE user SET status = 2, date_updated = NOW() WHERE id = ?",
             [id]
         );
+        await workspaces.unregister(tenant.current(), id).catch(() => { });
 
         return reply.status(200).send({
             error: "False",

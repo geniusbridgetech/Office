@@ -1,6 +1,8 @@
 const fp = require("fastify-plugin");
 const jwt = require("jsonwebtoken");
 const { excuteQuery } = require("../Database/db");
+const tenant = require("../Database/tenant");
+const workspaces = require("../Database/workspaces");
 
 const unauthorized = (reply, message) =>
     reply.code(401).send({ error: "True", message, logout: 1 });
@@ -22,14 +24,21 @@ const authenticate = async ({ id, token, username }) => {
     // Tokens issued before expiry was introduced have no `exp` – force a fresh login
     if (!decoded?.exp || String(decoded.id ?? decoded.userId) !== String(id)) return null;
 
+    // The token says which workspace (database) the account lives in
+    const ws = await workspaces.byId(decoded.ws || tenant.MAIN_ID).catch(() => null);
+    if (!ws || ws.status !== 1) return null;
+
     const params = [id, token];
     let query = "SELECT * FROM user WHERE id = ? AND token = ?";
     if (username) {
         query += " AND username = ?";
         params.push(username);
     }
-    const rows = await excuteQuery(query + " LIMIT 1", params);
-    return rows?.[0] || null;
+    const rows = await tenant.run(ws, () => excuteQuery(query + " LIMIT 1", params));
+    const user = rows?.[0];
+    if (!user) return null;
+    Object.defineProperty(user, "workspace", { value: ws, enumerable: false });
+    return user;
 };
 
 module.exports = fp(function (fastify, options, next) {
@@ -38,7 +47,7 @@ module.exports = fp(function (fastify, options, next) {
             const { id, token, username } = request.headers;
             const user = await authenticate({ id, token, username });
 
-            if (!user) {
+            if (!user || user.workspace.id !== tenant.current().id) {
                 return unauthorized(reply, "Session expired or invalid. Please log in again.");
             }
             if (Number(user.status) === 2) {

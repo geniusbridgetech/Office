@@ -4,9 +4,10 @@ import appConfig from "../config/appConfig";
 const handleResponse = async (response) => {
   const data = await response.json();
   if (data && (data.logout === 1 || data.logout === "1") && localStorage.getItem("IsLoggedIn") === "1") {
-    const keep = { server: localStorage.getItem("server") };
+    const keep = { server: localStorage.getItem("server"), recent: localStorage.getItem("recentAccounts") };
     localStorage.clear();
     if (keep.server) localStorage.setItem("server", keep.server);
+    if (keep.recent) localStorage.setItem("recentAccounts", keep.recent);
     localStorage.setItem("IsLoggedIn", "0");
     window.dispatchEvent(new Event("auth_state_changed"));
   }
