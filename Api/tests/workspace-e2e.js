@@ -138,6 +138,22 @@ const setupToken = (sub, email, name) => jwt.sign({ purpose: "setup", provider: 
     check("Personal space sees only its owner", (await post("/getChatUsers", {}, solo.H)).data?.length === 1);
     check("Personal space can't see Acme's files", !((await post("/listOfficeFiles", { kind: "doc" }, solo.H)).data || []).some((f) => f.title === `Acme secret ${tag}`));
 
+    // ---------- "Create a new workspace" with email + password ----------
+    const shEmail = `admin_${tag}@shareeram-test.com`;
+    check("Weak password refused", (await post("/createWorkspace", { kind: "business", name: "Sh Admin", email: shEmail, password: "short", workspace_name: "Sh" })).error === "True");
+    check("Bad email refused", (await post("/createWorkspace", { kind: "business", name: "Sh Admin", email: "not-an-email", password: "Strong-123", workspace_name: "Shareeram" })).error === "True");
+    const sh = await post("/createWorkspace", { kind: "business", name: "Sh Admin", email: shEmail, password: "Strong-123", workspace_name: `Shareeram ${tag}` });
+    check("Create a business workspace with email + password", sh.error === "False" && sh.workspace?.kind === "business" && Number(sh.type) === 1, JSON.stringify(sh).slice(0, 200));
+    const shLogin = await login(shEmail, "Strong-123");
+    check("Its Admin signs in with email + password", shLogin.error === "False" && shLogin.workspace?.id === sh.workspace?.id);
+    check("…and sees only their own workspace's people", (await post("/getChatUsers", {}, session(shLogin).H)).data?.length === 1);
+    // Someone registers a workspace with another person's email; that person's Google sign-in must not land in it
+    const victim = `victim_${tag}@gmail-test.com`;
+    await post("/createWorkspace", { kind: "business", name: "Attacker", email: victim, password: "Strong-123", workspace_name: `Trap ${tag}` });
+    const vSetup = jwt.sign({ purpose: "pick", provider: "google", sub: `v-${tag}`, email: victim }, process.env.JWT_KEY, { expiresIn: "15m" });
+    const vLogin = await post("/socialLogin", { pick_token: vSetup });
+    check("Google sign-in is not linked to an account with an unproven email", vLogin.code === "needs_setup", JSON.stringify(vLogin).slice(0, 200));
+
     console.log(`\n${pass} passed, ${fail} failed`);
     process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

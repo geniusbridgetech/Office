@@ -24,7 +24,7 @@ const Home = async (req, reply) => {
         // Fetch recent login / audit logs
         const recentLogs = Number(currentUser?.type) === 1
             ? await excuteQuery(
-                "SELECT id, user_id, username, deviceip, datetime FROM login_logs ORDER BY id DESC LIMIT 10"
+                "SELECT id, user_id, username, ip AS deviceip, login_date AS datetime FROM login_logs ORDER BY id DESC LIMIT 10"
             ).catch(() => [])
             : [];
 

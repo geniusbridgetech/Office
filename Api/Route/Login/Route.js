@@ -34,6 +34,7 @@ function itemRoutes(fastify, options, done) {
     fastify.post("/authConfig", Auth.AuthConfig);
     fastify.post("/lookupAccount", { config: { rateLimit: { max: 30, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.LookupAccount });
     fastify.post("/socialLogin", { config: { rateLimit: { max: 30, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.SocialLogin });
+    fastify.post("/createWorkspace", { config: { rateLimit: { max: 5, timeWindow: "1 hour", ...ipKey } }, handler: Auth.CreateWorkspace });
     fastify.post("/socialSetup", { config: { rateLimit: { max: 10, timeWindow: "15 minutes", ...ipKey } }, handler: Auth.SocialSetup });
 
     // CPassword / Forgot Password routes

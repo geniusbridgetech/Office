@@ -39,6 +39,9 @@ const ensure = () => {
                     UNIQUE KEY uq_wa_apple (apple_sub),
                     INDEX idx_wa_email (email)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+            // Emails typed into a form are not proven; Google / Apple only link to verified ones
+            await mainQuery("ALTER TABLE workspace_accounts ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0").catch(() => { });
+            await mainQuery("UPDATE workspace_accounts SET email_verified = 1 WHERE email_verified = 0 AND (google_sub IS NOT NULL OR apple_sub IS NOT NULL)");
             // Mail scheduled in any workspace (so the scheduler doesn't have to visit every database)
             await mainQuery(`
                 CREATE TABLE IF NOT EXISTS workspace_mail_due (
@@ -82,16 +85,17 @@ const findAccounts = async (identifier) => {
         [v]
     );
     const main = await byId(tenant.MAIN_ID);
-    mainRows.forEach((u) => out.push({ workspace: main, user: { ...u, has_password: !!u.password } }));
+    // GBT's own accounts were added by its Admins and HR, so their emails count as verified
+    mainRows.forEach((u) => out.push({ workspace: main, user: { ...u, has_password: !!u.password }, email_verified: true }));
     const others = await mainQuery(
-        `SELECT workspace_id, user_id FROM workspace_accounts WHERE ${isEmail ? "LOWER(email) = LOWER(?)" : "username = ?"} AND workspace_id <> 1`,
+        `SELECT workspace_id, user_id, email_verified FROM workspace_accounts WHERE ${isEmail ? "LOWER(email) = LOWER(?)" : "username = ?"} AND workspace_id <> 1`,
         [v]
     );
     for (const a of others) {
         const ws = await byId(a.workspace_id);
         if (!ws || ws.status !== 1) continue;
         const [u] = await tenant.run(ws, () => excuteQuery("SELECT id, username, name, email, status, password FROM user WHERE id = ? AND (status IS NULL OR status <> 2)", [a.user_id]));
-        if (u) out.push({ workspace: ws, user: { ...u, has_password: !!u.password } });
+        if (u) out.push({ workspace: ws, user: { ...u, has_password: !!u.password }, email_verified: !!a.email_verified });
     }
     return out;
 };
@@ -109,10 +113,13 @@ const findBySocial = async (provider, sub) => {
 const register = async (ws, user, extra = {}) => {
     await ensure();
     await mainQuery(
-        `INSERT INTO workspace_accounts (workspace_id, user_id, username, email, name, google_sub, apple_sub) VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE username = VALUES(username), email = VALUES(email), name = VALUES(name),
+        `INSERT INTO workspace_accounts (workspace_id, user_id, username, email, name, google_sub, apple_sub, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE username = VALUES(username), name = VALUES(name),
+           email_verified = IF(VALUES(email_verified) = 1, 1, IF(LOWER(email) <=> LOWER(VALUES(email)), email_verified, 0)),
+           email = VALUES(email),
            google_sub = COALESCE(VALUES(google_sub), google_sub), apple_sub = COALESCE(VALUES(apple_sub), apple_sub)`,
-        [ws.id, user.id, user.username, user.email ? String(user.email).toLowerCase() : null, user.name || null, extra.google_sub || null, extra.apple_sub || null]
+        [ws.id, user.id, user.username, user.email ? String(user.email).toLowerCase() : null, user.name || null, extra.google_sub || null, extra.apple_sub || null,
+            extra.google_sub || extra.apple_sub || extra.verified ? 1 : 0]
     );
 };
 const unregister = async (ws, userId) => { await ensure(); await mainQuery("DELETE FROM workspace_accounts WHERE workspace_id = ? AND user_id = ?", [ws.id, userId]); };
@@ -172,8 +179,8 @@ const create = async ({ kind, name, owner }) => {
     const ws = await byId(id);
     const username = await makeUsername(owner.email || owner.name);
     const ins = await tenant.run(ws, () => excuteQuery(
-        `INSERT INTO user (name, username, password, email, mobile, type, status, department, date_created) VALUES (?, ?, '', ?, '', 1, 1, ?, NOW())`,
-        [String(owner.name || username).slice(0, 100), username, owner.email || "", kind === "personal" ? "Personal" : "Management"]
+        `INSERT INTO user (name, username, password, email, mobile, type, status, department, date_created) VALUES (?, ?, ?, ?, '', 1, 1, ?, NOW())`,
+        [String(owner.name || username).slice(0, 100), username, owner.passwordHash || "", owner.email || "", kind === "personal" ? "Personal" : "Management"]
     ));
     const user = { id: ins.insertId, username, name: owner.name || username, email: owner.email || "" };
     await register(ws, user, owner.link || {});

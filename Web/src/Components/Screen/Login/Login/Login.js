@@ -67,6 +67,7 @@ export default function Login() {
   const [pick, setPick] = useState(null); // { pick_token, accounts }
   const [kind, setKind] = useState(null);
   const [company, setCompany] = useState('');
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [recent, setRecent] = useState(readRecent);
   const [ip, setIp] = useState('');
   const [location, setLocation] = useState({ latitude: '', longitude: '', city: '', country: '' });
@@ -221,6 +222,25 @@ export default function Login() {
     finish(r);
   };
 
+  const startCreate = () => {
+    setKind('business'); setCompany('');
+    setForm((f) => ({ ...f, email: identifier.includes('@') ? identifier.trim() : f.email }));
+    setStep('create');
+  };
+  const createWorkspace = async (e) => {
+    e?.preventDefault();
+    if (!kind) { failed('Choose Personal or Business'); return; }
+    if (form.name.trim().length < 2) { failed('Enter your full name'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { failed('Enter a valid email address'); return; }
+    if (kind === 'business' && company.trim().length < 2) { failed('Enter your company or team name'); return; }
+    if (form.password.length < 8 || !/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) { failed('Use at least 8 characters with letters and numbers'); return; }
+    setBusy(true);
+    const r = await backend?.call('createWorkspace', { ...device(), kind, name: form.name.trim(), email: form.email.trim(), password: form.password, workspace_name: company.trim() });
+    setBusy(false);
+    if (r?.error !== 'False') { failed(r?.message); return; }
+    finish(r);
+  };
+
   const forgetRecent = (a) => {
     const next = recent.filter((x) => !(x.username === a.username && x.workspace_id === a.workspace_id));
     setRecent(next);
@@ -246,6 +266,26 @@ export default function Login() {
         Continue with Apple
       </button>
     </div>
+  );
+  const kindCards = (
+    <div className="grid gap-3" role="radiogroup" aria-label="Account type">
+                  {[
+                    ['personal', User, 'Personal', 'Just for me', [[FileText, 'Docs'], [Sheet, 'Sheets'], [Mail, 'Mail']]],
+                    ['business', Building2, 'Business', 'For my company or team', [[MessagesSquare, 'Chat'], [Video, 'Meet'], [GitBranch, 'Pipeline & CRM'], [FileText, 'Docs, Sheets, Mail']]],
+                  ].map(([k, Icon, title, sub, feats]) => (
+                    <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                      className={`w-full text-left p-4 rounded-xl border-2 transition-colors cursor-pointer ${kind === k ? 'border-[#1264a3] bg-[#1264a3]/[0.06]' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'}`}>
+                      <span className="flex items-center gap-3">
+                        <span className={`w-11 h-11 rounded-lg flex items-center justify-center text-white shrink-0 ${k === 'personal' ? 'bg-[#1264a3]' : 'bg-aub-side'}`}><Icon size={22} /></span>
+                        <span className="flex-1"><span className="block text-[17px] font-black">{title}</span><span className="block text-[14px] text-slate-500">{sub}</span></span>
+                        <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${kind === k ? 'border-[#1264a3] bg-[#1264a3]' : 'border-slate-300'}`}>{kind === k && <Check size={12} className="text-white" />}</span>
+                      </span>
+                      <span className="mt-3 flex flex-wrap gap-1.5">
+                        {feats.map(([I, l]) => <span key={l} className="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"><I size={12} /> {l}</span>)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
   );
   const Heading = ({ title, sub }) => (
     <>
@@ -328,9 +368,12 @@ export default function Login() {
                     {busy ? <><Loader2 size={18} className="animate-spin" /> Checking…</> : <>Continue <ArrowRight size={16} /></>}
                   </button>
                 </form>
-                <p className="mt-6 text-center text-[14px] text-slate-600 dark:text-slate-400">
-                  New here? <b>Continue with Google</b> or <b>Apple</b> to create your company’s own workspace (you’ll be its Admin) or a personal space. Already part of a company workspace? Ask its Admin to add you.
-                </p>
+                <div className="mt-8 rounded-xl border border-slate-200 dark:border-slate-700 p-4 text-center">
+                  <p className="text-[15px] font-bold">New to GBT Office?</p>
+                  <p className="mt-0.5 text-[14px] text-slate-600 dark:text-slate-400">Create a workspace for your company and invite your team.</p>
+                  <button type="button" onClick={startCreate} className="mt-3 h-10 px-5 rounded-lg border-2 border-brand-700 dark:border-brand-300 text-brand-700 dark:text-brand-200 font-bold text-[15px] hover:bg-brand-50 dark:hover:bg-brand-950 cursor-pointer">Create a new workspace</button>
+                  <p className="mt-3 text-[13px] text-slate-500">Joining your company’s workspace? Ask its Admin to add you.</p>
+                </div>
               </>
             )}
 
@@ -380,9 +423,11 @@ export default function Login() {
                 <Heading title="We couldn’t find your account" sub={<>No account uses <b>{identifier.trim()}</b>.</>} />
                 <div className="mt-8 rounded-xl bg-slate-100 dark:bg-slate-800/70 p-4 text-[15px] text-slate-700 dark:text-slate-300">
                   <p className="font-bold mb-1">New to GBT Office?</p>
-                  <p>Continue with Google or Apple and choose a personal space or a workspace for your business.</p>
+                  <p>Create a workspace for your company (you’ll be its Admin), or a personal space just for you.</p>
+                  <button type="button" onClick={startCreate} className={`${primary} mt-3 h-11`}>Create a new workspace <ArrowRight size={16} /></button>
                 </div>
-                <div className="mt-5">{socialButtons}</div>
+                <p className="mt-5 mb-3 text-center text-[13px] text-slate-500">or continue with</p>
+                {socialButtons}
                 <p className="mt-5 text-center text-[14px] text-slate-500">Joining your company’s workspace? Ask its Admin to add you, then sign in here.</p>
                 <BackLink label="Try another email" />
               </>
@@ -398,28 +443,47 @@ export default function Login() {
               </>
             )}
 
+            {step === 'create' && (
+              <form onSubmit={createWorkspace}>
+                <Heading title="Create a new workspace" sub="Set up your company in GBT Office. You’ll be its Admin and can add your team." />
+                <div className="mt-6">{kindCards}</div>
+                <div className="mt-5 space-y-3">
+                  {kind === 'business' && (
+                    <div>
+                      <label htmlFor="gbt-new-company" className="block text-[15px] font-bold mb-1.5">Company or team name</label>
+                      <input id="gbt-new-company" value={company} onChange={(e) => setCompany(e.target.value)} maxLength={80} placeholder="e.g. Shareeramtech" className={field} />
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="gbt-new-name" className="block text-[15px] font-bold mb-1.5">Your full name</label>
+                    <input id="gbt-new-name" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={100} className={field} />
+                  </div>
+                  <div>
+                    <label htmlFor="gbt-new-email" className="block text-[15px] font-bold mb-1.5">Work email</label>
+                    <input id="gbt-new-email" type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@company.com" className={field} />
+                  </div>
+                  <div className="relative">
+                    <label htmlFor="gbt-new-pass" className="block text-[15px] font-bold mb-1.5">Password</label>
+                    <input id="gbt-new-pass" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="At least 8 characters, letters and numbers" className={`${field} pr-12`} />
+                    <button type="button" onClick={() => setShowPassword((x) => !x)} aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-0 bottom-0 w-12 h-11 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer">
+                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+                </div>
+                <button type="submit" disabled={busy || !kind} className={`${primary} mt-6`}>
+                  {busy ? <><Loader2 size={18} className="animate-spin" /> Setting up…</> : <>{kind === 'personal' ? 'Create my space' : 'Create workspace'} <ArrowRight size={16} /></>}
+                </button>
+                <p className="mt-3 text-center text-[13px] text-slate-500">Prefer not to make a password? Go back and use Continue with Google or Apple.</p>
+                <BackLink label="Back to sign in" />
+              </form>
+            )}
+
             {step === 'setup' && setup && (
               <form onSubmit={createSpace}>
                 <Heading title={`Welcome${setup.name ? `, ${setup.name.split(' ')[0]}` : ''}!`} sub="How will you use GBT Office? You can’t change this later." />
                 {setup.email && <p className="mt-2 text-center text-[13px] text-slate-500">{setup.email}</p>}
-                <div className="mt-8 grid gap-3" role="radiogroup" aria-label="Account type">
-                  {[
-                    ['personal', User, 'Personal', 'Just for me', [[FileText, 'Docs'], [Sheet, 'Sheets'], [Mail, 'Mail']]],
-                    ['business', Building2, 'Business', 'For my company or team', [[MessagesSquare, 'Chat'], [Video, 'Meet'], [GitBranch, 'Pipeline & CRM'], [FileText, 'Docs, Sheets, Mail']]],
-                  ].map(([k, Icon, title, sub, feats]) => (
-                    <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-                      className={`w-full text-left p-4 rounded-xl border-2 transition-colors cursor-pointer ${kind === k ? 'border-[#1264a3] bg-[#1264a3]/[0.06]' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'}`}>
-                      <span className="flex items-center gap-3">
-                        <span className={`w-11 h-11 rounded-lg flex items-center justify-center text-white shrink-0 ${k === 'personal' ? 'bg-[#1264a3]' : 'bg-aub-side'}`}><Icon size={22} /></span>
-                        <span className="flex-1"><span className="block text-[17px] font-black">{title}</span><span className="block text-[14px] text-slate-500">{sub}</span></span>
-                        <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${kind === k ? 'border-[#1264a3] bg-[#1264a3]' : 'border-slate-300'}`}>{kind === k && <Check size={12} className="text-white" />}</span>
-                      </span>
-                      <span className="mt-3 flex flex-wrap gap-1.5">
-                        {feats.map(([I, l]) => <span key={l} className="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"><I size={12} /> {l}</span>)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                <div className="mt-8">{kindCards}</div>
                 {kind === 'business' && (
                   <div className="mt-5">
                     <label htmlFor="gbt-company" className="block text-[15px] font-bold mb-1.5">Company or team name</label>

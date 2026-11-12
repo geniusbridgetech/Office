@@ -30,6 +30,23 @@ fastify.register(require("@fastify/static"), {
     prefix: "/public/",
 });
 
+// Request data must be an object ({ data: { … } }); anything else is refused before any handler runs
+fastify.addHook("preValidation", async (request, reply) => {
+    if (request.method !== "POST" || request.body === undefined || request.body === null) return;
+    const b = request.body;
+    const bad = typeof b !== "object" || Array.isArray(b) || ("data" in b && (b.data === null || typeof b.data !== "object" || Array.isArray(b.data)));
+    if (bad && !String(request.url).startsWith("/public/")) {
+        return reply.code(400).send({ error: "True", message: "Invalid request" });
+    }
+});
+// Wrong-type values that reach the database (see Database/db.js) are a bad request, not a server error
+fastify.setErrorHandler((err, request, reply) => {
+    if (err.code === "BAD_PARAM") return reply.code(400).send({ error: "True", message: err.message });
+    if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: "True", message: err.message });
+    request.log.error(err);
+    return reply.code(500).send({ error: "True", message: "Something went wrong, please try again" });
+});
+
 // Every request runs inside the workspace its login token belongs to (see Database/tenant.js)
 fastify.addHook("onRequest", require("./Middleware/Workspace").hook);
 
@@ -113,7 +130,7 @@ fastify.addHook("onResponse", async (request, reply) => {
             ]
         ).then((res) => {
             if (global.io && res?.insertId) {
-                global.io.to("admin").emit("system_log_live", {
+                global.io.to("admin_logs").emit("system_log_live", {
                     id: res.insertId,
                     user_id: userId,
                     username: username,
@@ -243,7 +260,7 @@ io.on("connection", (rawSocket) => {
                 ]
             );
 
-            tio.to("admin").emit("system_log_live", {
+            tio.to("admin_logs").emit("system_log_live", {
                 ...logData,
                 user_id: user.id,
                 username: user.username,
@@ -255,6 +272,10 @@ io.on("connection", (rawSocket) => {
             console.error("system_log_push socket error:", e);
         }
     });
+
+    // Live system logs go only to Admins who have the System logs page open (not to every Admin tab)
+    socket.on("logs_watch", () => { if (authed()?.type === 1) socket.join("admin_logs"); });
+    socket.on("logs_unwatch", () => socket.leave("admin_logs"));
 
     // --- GBTConnect Real-time Socket Event Handlers ---
     socket.on("chat_join_room", async (data) => {

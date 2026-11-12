@@ -3,6 +3,7 @@ const { excuteQuery } = require("../../../Database/db");
 const tenant = require("../../../Database/tenant");
 const workspaces = require("../../../Database/workspaces");
 const { issueSession } = require("../Login/Login");
+const { hashPassword } = require("../../../Utils/Security");
 
 /**
  * Sign-in like Slack:
@@ -100,8 +101,9 @@ const SocialLogin = async (req, reply) => {
         const linked = await workspaces.findBySocial(who.provider, who.sub);
         if (linked?.workspace && !workspace_id) return signInAs(req, reply, linked.workspace, linked.user_id);
 
-        // Same (verified) email as existing accounts
-        const matches = who.email ? (await workspaces.findAccounts(who.email)).filter((m) => Number(m.user.status) !== 2) : [];
+        // Same email as existing accounts — only ones whose email is proven (GBT accounts, or made with Google / Apple),
+        // so nobody can pre-register someone else's email and catch their Google sign-in
+        const matches = who.email ? (await workspaces.findAccounts(who.email)).filter((m) => Number(m.user.status) !== 2 && m.email_verified) : [];
         const pick = workspace_id ? matches.filter((m) => m.workspace.id === Number(workspace_id)) : matches;
         if (workspace_id && !pick.length && linked?.workspace?.id === Number(workspace_id)) return signInAs(req, reply, linked.workspace, linked.user_id);
         if (pick.length === 1) return signInAs(req, reply, pick[0].workspace, pick[0].user.id, link);
@@ -146,4 +148,30 @@ const SocialSetup = async (req, reply) => {
     }
 };
 
-module.exports = { AuthConfig, LookupAccount, SocialLogin, SocialSetup, verifyIdToken };
+const EMAIL_RE = /^[^\s@<>(),;:"\\[\]]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+
+/** "Create a new workspace" with an email and password (no Google / Apple needed). */
+const CreateWorkspace = async (req, reply) => {
+    try {
+        const { kind = "business", name, email, password, workspace_name } = body(req);
+        if (!["personal", "business"].includes(kind)) return fail(reply, "Choose Personal or Business");
+        const person = String(name || "").trim().slice(0, 100);
+        const mail = String(email || "").trim().toLowerCase();
+        const wsName = kind === "personal" ? `${person}'s space` : String(workspace_name || "").trim().slice(0, 80);
+        if (person.length < 2) return fail(reply, "Enter your full name");
+        if (!EMAIL_RE.test(mail) || mail.length > 254) return fail(reply, "Enter a valid email address");
+        if (kind === "business" && wsName.length < 2) return fail(reply, "Enter your company or team name");
+        const pw = String(password || "");
+        if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return fail(reply, "Use at least 8 characters with letters and numbers");
+        if (pw.length > 200) return fail(reply, "That password is too long");
+        const { workspace, user } = await workspaces.create({ kind, name: wsName, owner: { name: person, email: mail, passwordHash: await hashPassword(pw) } });
+        return signInAs(req, reply, workspace, user.id);
+    } catch (e) {
+        console.error("[Auth] CreateWorkspace", e);
+        return fail(reply, e.code === "ER_DBACCESS_DENIED_ERROR" || e.code === "ER_SPECIFIC_ACCESS_DENIED_ERROR"
+            ? "The server's database user isn't allowed to create workspaces yet. Ask your admin (see DEPLOY.md)."
+            : "Could not create your workspace. Please try again.");
+    }
+};
+
+module.exports = { AuthConfig, LookupAccount, SocialLogin, SocialSetup, CreateWorkspace, verifyIdToken };

@@ -200,6 +200,8 @@ const lastOtp = () => { const m = sentMessages.join(" ").match(/(\d{6})\. Valid/
     staffLive.on("system_log_live", () => { gotLog = true; });
     const ok = await new Promise((res) => { staffLive.on("connect", () => staffLive.emit("active", { id: 2, token: staffToken, type: 1 })); staffLive.on("auth_error", () => res(false)); setTimeout(() => res(true), 1000); });
     check("socket with valid token authenticates", ok);
+    staffLive.emit("logs_watch"); // asking for the live log stream must not work for staff
+    await new Promise((r) => setTimeout(r, 200));
     await post("/home", {}, staffH);
     await new Promise((r) => setTimeout(r, 500));
     check("staff socket (claiming type 1) gets no admin log stream", !gotLog);

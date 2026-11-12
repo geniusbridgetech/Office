@@ -26,20 +26,55 @@ pool.getConnection((err, connection) => {
   console.log("Connected to db...");
 });
 
-// One small pool per workspace database (created on first use)
-const pools = new Map([[MAIN_DB, pool]]);
+// One small pool per workspace database, created on first use and closed after 5 idle minutes,
+// so many workspaces don't use up the database server's connection limit
+const WS_CONNECTIONS = Number(process.env.DB_WORKSPACE_CONNECTIONS || 3);
+const IDLE_MS = 5 * 60 * 1000;
+const pools = new Map(); // db → { pool, used }
 const poolFor = (db) => {
   if (!db || db === MAIN_DB) return pool;
   if (!/^[A-Za-z0-9_]+$/.test(db)) throw new Error("Bad workspace database name");
   let p = pools.get(db);
-  if (!p) { p = mysql.createPool({ ...base, database: db, connectionLimit: 10 }); pools.set(db, p); }
-  return p;
+  if (!p) { p = { pool: mysql.createPool({ ...base, database: db, connectionLimit: WS_CONNECTIONS }) }; pools.set(db, p); }
+  p.used = Date.now();
+  return p.pool;
+};
+const sweep = setInterval(() => {
+  const now = Date.now();
+  for (const [db, p] of pools) if (now - p.used > IDLE_MS) { pools.delete(db); p.pool.end(() => { }); }
+}, 60 * 1000);
+sweep.unref?.();
+
+/**
+ * The mysql library turns an object value into `key` = value pairs (so `WHERE id = ?` with {id: 1} would match
+ * every row). Query values may only be plain values, dates, buffers, or flat lists of them (for IN (?)).
+ */
+const plain = (v) => v === null || v === undefined || ["string", "number", "boolean", "bigint"].includes(typeof v) || v instanceof Date || Buffer.isBuffer(v);
+// NaN / Infinity (a missing or non-numeric id after parseInt) would become broken SQL: treat them as "no value"
+const fix = (v) => (typeof v === "number" && !Number.isFinite(v) ? null : v);
+const checkParams = (params) => {
+  if (params === undefined || params === null) return params;
+  const list = Array.isArray(params) ? params : [params];
+  const out = list.map((v) => {
+    if (plain(v)) return fix(v);
+    if (Array.isArray(v) && v.every(plain)) return v.map(fix);
+    const e = new Error("A value in the request has the wrong type");
+    e.code = "BAD_PARAM";
+    e.statusCode = 400;
+    throw e;
+  });
+  return Array.isArray(params) ? out : out[0];
 };
 
 const run = (p, query, arrayParams) => new Promise((resolve, reject) => {
   try {
-    p.query(query, arrayParams, (err, data) => {
+    const params = checkParams(arrayParams);
+    p.query(query, params, (err, data) => {
       if (err) {
+        // Keep logs small: a huge value in a request must not end up megabytes deep in the server log
+        if (err.sql) err.sql = String(err.sql).slice(0, 300);
+        if (err.sqlMessage) err.sqlMessage = String(err.sqlMessage).slice(0, 300);
+        if (err.message) err.message = String(err.message).slice(0, 400);
         console.error("DB query error:", err.code, err.sqlMessage || err.message);
         return reject(err);
       }

@@ -159,10 +159,16 @@ export default function SystemLogs() {
       toast.info('Telemetry log database was cleared');
     };
 
+    // Ask the server for the live stream only while this page is open
+    const watch = () => socket.emit('logs_watch');
+    watch();
+    socket.on('connect', watch);
     socket.on('system_log_live', handleLiveLog);
     socket.on('system_logs_cleared', handleLogsCleared);
 
     return () => {
+      socket.emit('logs_unwatch');
+      socket.off('connect', watch);
       socket.off('system_log_live', handleLiveLog);
       socket.off('system_logs_cleared', handleLogsCleared);
     };

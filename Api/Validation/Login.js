@@ -16,7 +16,8 @@ module.exports = fp(function (fastify, options, next) {
                 url.includes('/authconfig') ||
                 url.includes('/lookupaccount') ||
                 url.includes('/sociallogin') ||
-                url.includes('/socialsetup')
+                url.includes('/socialsetup') ||
+                url.includes('/createworkspace')
             ) {
                 return done();
             }
