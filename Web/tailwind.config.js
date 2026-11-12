@@ -54,7 +54,7 @@ export default {
         brand: BRAND,
         aub: AUB,
         slate: NEUTRAL,
-        ok: { 500: '#2bac76', 600: '#007a5a' },
+        ok: { 50: '#e8f5ee', 500: '#2bac76', 600: '#007a5a', 700: '#006a4e' },
         purple: BRAND,
         violet: BRAND,
         fuchsia: BRAND,

@@ -211,3 +211,30 @@ TURN_PASSWORD=CHOOSE_A_PASSWORD
 ```
 
 Calls need HTTPS (already the case for office.geniusbridgetech.com). Up to about 8 people per call works well.
+
+## GBT Mail: email to and from outside addresses (optional)
+
+Mail between colleagues works as soon as the update is live. Every active user's address is
+`<username>@geniusbridgetech.com`. To also send to and receive from outside addresses (clients, Gmail…):
+
+1. Pick a mail provider for the domain that lets one account send as every address on it
+   (Google Workspace, Zoho Mail, Microsoft 365, Amazon SES, Brevo…). Follow its steps to add the
+   **MX, SPF, DKIM and DMARC** DNS records for `geniusbridgetech.com`. Without SPF/DKIM, outside mail lands in spam.
+2. In that provider, create **one catch-all mailbox** that receives mail for any address on the domain.
+3. Add these lines to `Api/.env` on the server (they stay on the server; they are never stored in the database or shown in the app):
+
+```
+MAIL_DOMAIN=geniusbridgetech.com
+SMTP_HOST=smtp.your-provider.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=the-sending-account
+SMTP_PASS=its-app-password
+IMAP_HOST=imap.your-provider.com
+IMAP_PORT=993
+IMAP_USER=the-catch-all-mailbox
+IMAP_PASS=its-app-password
+```
+
+4. Restart the API. GBT checks the catch-all mailbox every minute and puts each message in the right person's inbox.
+   Mail → Settings shows whether outside sending and receiving are switched on.

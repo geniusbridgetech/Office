@@ -283,6 +283,44 @@ io.on("connection", (socket) => {
         });
     });
 
+    // --- Sheets / Docs: who has a file open, and where their cursor is ---
+    const officeRoom = (id) => `office_file_${parseInt(id, 10)}`;
+    const officeViewers = async (id) => {
+        const list = await io.in(officeRoom(id)).fetchSockets();
+        const seen = new Map();
+        list.forEach((s) => { const u = s.data.user; if (u && !seen.has(u.id)) seen.set(u.id, { id: u.id, name: u.name, username: u.username }); });
+        io.to(officeRoom(id)).emit("office_viewers", { id: parseInt(id, 10), viewers: [...seen.values()] });
+    };
+    socket.on("office_join", async (data) => {
+        const user = authed();
+        if (!user || !data?.file_id) return;
+        const role = await require("./Route/Api/Office/Files").roleOf(user.id, data.file_id).catch(() => null);
+        if (!role) return;
+        socket.join(officeRoom(data.file_id));
+        officeViewers(data.file_id).catch(() => { });
+    });
+    socket.on("office_leave", (data) => {
+        if (!data?.file_id) return;
+        socket.leave(officeRoom(data.file_id));
+        officeViewers(data.file_id).catch(() => { });
+    });
+    socket.on("office_cursor", (data) => {
+        const user = authed();
+        if (!user || !data?.file_id) return;
+        const room = officeRoom(data.file_id);
+        if (!socket.rooms.has(room)) return;
+        socket.to(room).emit("office_cursor", {
+            id: parseInt(data.file_id, 10), user_id: user.id, name: user.name,
+            sheet: String(data.sheet || "").slice(0, 40), cell: String(data.cell || "").slice(0, 20), range: String(data.range || "").slice(0, 40),
+        });
+    });
+    socket.on("disconnecting", () => {
+        for (const room of socket.rooms) {
+            const m = /^office_file_(\d+)$/.exec(room);
+            if (m) setTimeout(() => officeViewers(m[1]).catch(() => { }), 200);
+        }
+    });
+
     socket.on("disconnect", () => {
         if (socket.data.user) setOffline(socket.data.user.id);
     });

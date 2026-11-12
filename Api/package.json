@@ -26,10 +26,14 @@
     "dotenv": "^17.4.1",
     "fastify": "^5.8.4",
     "fastify-plugin": "^5.1.0",
+    "imapflow": "^1.0.171",
     "jsonwebtoken": "^9.0.3",
+    "mailparser": "^3.7.2",
     "md5": "^2.3.0",
     "mysql": "^2.18.1",
+    "nodemailer": "^6.9.16",
     "pdf-parse": "^2.4.5",
+    "sanitize-html": "^2.14.0",
     "socket.io": "^4.8.3"
   },
   "devDependencies": {

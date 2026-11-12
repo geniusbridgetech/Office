@@ -11,7 +11,7 @@ import MobileTableLabels from '../Utils/MobileTableLabels';
  */
 export default function AuthLayout({ children }) {
   const location = useLocation();
-  const isFullScreenApp = ['/gbtconnect', '/chat', '/connect'].some((path) => location.pathname.toLowerCase().startsWith(path));
+  const isFullScreenApp = ['/gbtconnect', '/chat', '/connect', '/mail', '/docs', '/sheets'].some((path) => location.pathname.toLowerCase().startsWith(path));
 
   return (
     <ChatNavProvider>

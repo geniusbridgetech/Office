@@ -17,6 +17,9 @@ import SystemLogs from '../Screen/Logs/SystemLogs';
 import Applications from '../Screen/Applications/Applications';
 import Meet from '../Screen/Meet/Meet';
 import Activity from '../Screen/Activity/Activity';
+import Mail from '../Screen/Office/Mail/Mail';
+import Docs from '../Screen/Office/Docs/Docs';
+import Sheets from '../Screen/Office/Sheets/Sheets';
 import CallProvider from '../Calls/CallProvider';
 
 export default function Auth() {
@@ -37,6 +40,13 @@ export default function Auth() {
         <Route path="/Users" element={<Users />} />
         <Route path="/GBTConnect" element={<GBTConnect />} />
         <Route path="/Activity" element={<Activity />} />
+        <Route path="/Mail" element={<Mail />} />
+        <Route path="/Mail/:folder" element={<Mail />} />
+        <Route path="/Mail/:folder/:thread" element={<Mail />} />
+        <Route path="/Docs" element={<Docs />} />
+        <Route path="/Docs/:id" element={<Docs />} />
+        <Route path="/Sheets" element={<Sheets />} />
+        <Route path="/Sheets/:id" element={<Sheets />} />
         <Route path="/Meet" element={<Meet />} />
         <Route path="/Meet/:code" element={<Meet />} />
         <Route path="/Chat" element={<Navigate to="/GBTConnect" replace />} />

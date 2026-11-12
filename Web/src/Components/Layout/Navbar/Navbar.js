@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useContext } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -31,7 +31,12 @@ import {
   SquarePen,
   ArrowLeft,
   ArrowRight,
+  Mail as MailIcon,
+  Sheet as SheetIcon,
+  NotebookText,
 } from 'lucide-react';
+import SocketContext from '../../context/SocketContext';
+import { api as officeApi } from '../../Screen/Office/officeCommon';
 import { useChatNav } from '../../context/ChatNavContext';
 import { convTitle } from '../../Screen/GBTConnect/chat/ChatList';
 import { listTime, initials as chatInitials, avatarColor } from '../../Screen/GBTConnect/chat/format';
@@ -84,6 +89,9 @@ function useWorkspace() {
         { label: 'Dashboard', path: '/Home', icon: LayoutDashboard, show: true },
         { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare, title: 'GBTConnect: team chat and calls', show: true },
         { label: 'Meet', path: '/Meet', icon: Video, title: 'Video meetings with screen sharing', show: true },
+        { label: 'Mail', path: '/Mail', icon: MailIcon, title: 'Email: inbox, sent, drafts and labels', show: true, badge: 'mail' },
+        { label: 'Docs', path: '/Docs', icon: NotebookText, title: 'Documents (opens and saves Word files)', show: true },
+        { label: 'Sheets', path: '/Sheets', icon: SheetIcon, title: 'Spreadsheets (opens and saves Excel files)', show: true },
         { label: 'Attendance', path: '/Attendance', icon: UserCheck, show: true },
       ],
     },
@@ -134,8 +142,26 @@ function useRailMode() {
   }, []);
   if (pathname.startsWith('/Activity')) return 'activity';
   if (pathname.startsWith('/Meet')) return 'meet';
+  if (pathname.startsWith('/Mail')) return 'mail';
   if (mode === 'dms' && !pathname.toLowerCase().startsWith('/gbtconnect')) return 'home';
   return mode;
+}
+
+/** Unread conversations in the Mail inbox (kept fresh by socket events). */
+export function useMailUnread() {
+  const socket = useContext(SocketContext);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let t;
+    const load = () => { clearTimeout(t); t = setTimeout(async () => { const r = await officeApi('getMailCounts', {}); if (r?.error === 'False') setN(r.data.inbox || 0); }, 300); };
+    load();
+    const on = (e) => setN(Number(e.detail) || 0);
+    window.addEventListener('gbt_mail_unread', on);
+    socket?.on('mail_new', load);
+    socket?.on('mail_changed', load);
+    return () => { clearTimeout(t); window.removeEventListener('gbt_mail_unread', on); socket?.off('mail_new', load); socket?.off('mail_changed', load); };
+  }, [socket]);
+  return n;
 }
 
 const Badge = ({ n, className = '' }) => (n > 0
@@ -160,6 +186,7 @@ export function Rail({ onProfile }) {
   const mode = useRailMode();
   const chat = useChatNav();
   const { renderAvatar } = useWorkspace();
+  const mailUnread = useMailUnread();
   const [activityUnread, setActivityUnread] = useState(0);
   useEffect(() => {
     const on = (e) => setActivityUnread(Number(e.detail) || 0);
@@ -172,6 +199,7 @@ export function Rail({ onProfile }) {
     { id: 'dms', label: 'DMs', icon: MessageCircle, badge: chat?.unreadDirect || 0, go: () => { saveMode('dms'); if (!pathname.toLowerCase().startsWith('/gbtconnect')) navigate('/GBTConnect'); } },
     { id: 'activity', label: 'Activity', icon: Bell, badge: activityUnread, go: () => navigate('/Activity') },
     { id: 'meet', label: 'Meet', icon: Video, go: () => navigate('/Meet') },
+    { id: 'mail', label: 'Mail', icon: MailIcon, badge: mailUnread, go: () => navigate('/Mail') },
   ];
   return (
     <nav className="hidden lg:flex w-[70px] shrink-0 flex-col items-center pt-1 pb-3 gap-3 text-white" aria-label="Main">
@@ -238,6 +266,7 @@ export function Sidebar() {
   const mode = useRailMode();
   const chat = useChatNav();
   const { sections } = useWorkspace();
+  const mailUnread = useMailUnread();
   const canCreateGroup = [1, 2, 3].includes(getCurrentUserType());
   const [closed, setClosed] = useState(() => {
     try { return JSON.parse(localStorage.getItem('sidebarClosedSections') || '[]'); } catch { return []; }
@@ -312,7 +341,8 @@ export function Sidebar() {
       <li key={item.path}>
         <NavLink to={item.path} title={item.title || item.label} aria-current={active ? 'page' : undefined} className={rowCls(active, false)}>
           <Icon size={16} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
-          <span className="truncate">{item.label}</span>
+          <span className="truncate flex-1">{item.label}</span>
+          {item.badge === 'mail' && <Badge n={mailUnread} />}
         </NavLink>
       </li>
     );
