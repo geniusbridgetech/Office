@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <title>GBT Office</title>
+  <style>
+    :root { --bg: #0f172a; --card: #111a2e; --text: #e2e8f0; --muted: #94a3b8; --brand: #8b2cf5; --brand2: #c084fc; --track: #1e293b; }
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; }
+    body {
+      background: radial-gradient(120% 90% at 50% 0%, #1b1440 0%, var(--bg) 60%);
+      color: var(--text);
+      font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px; padding: 28px; user-select: none; -webkit-app-region: drag;
+    }
+    img { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 8px 30px rgba(139,44,245,.35); }
+    h1 { font-size: 17px; font-weight: 600; letter-spacing: .2px; }
+    #status { color: var(--muted); font-size: 13px; min-height: 18px; text-align: center; }
+    .bar { width: 100%; height: 6px; border-radius: 99px; background: var(--track); overflow: hidden; }
+    .fill { height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--brand), var(--brand2)); transition: width .25s ease; }
+    .bar.busy .fill { width: 35%; animation: slide 1.1s ease-in-out infinite; }
+    @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(310%); } }
+    #skip {
+      -webkit-app-region: no-drag; visibility: hidden; background: none; border: 0;
+      color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer;
+    }
+    #skip:hover { color: var(--text); }
+    #ver { position: fixed; bottom: 10px; right: 14px; font-size: 11px; color: #475569; }
+  </style>
+</head>
+<body>
+  <img src="../public/icon.png" alt="" />
+  <h1>GBT Office</h1>
+  <div class="bar busy" id="bar"><div class="fill" id="fill"></div></div>
+  <div id="status">Checking for updates…</div>
+  <button id="skip" type="button">Continue without updating</button>
+  <div id="ver"></div>
+
+  <script>
+    const bar = document.getElementById('bar');
+    const fill = document.getElementById('fill');
+    const statusEl = document.getElementById('status');
+    const skip = document.getElementById('skip');
+    const version = new URLSearchParams(location.search).get('version');
+    if (version) document.getElementById('ver').textContent = 'v' + version;
+
+    const mb = (b) => (b / 1048576).toFixed(1) + ' MB';
+    let newVersion = '';
+
+    skip.addEventListener('click', () => window.updateLoader.skip());
+
+    window.updateLoader.onStatus((d) => {
+      switch (d.status) {
+        case 'checking':
+          bar.classList.add('busy'); fill.style.width = '';
+          statusEl.textContent = 'Checking for updates…';
+          break;
+        case 'up-to-date':
+          bar.classList.remove('busy'); fill.style.width = '100%';
+          statusEl.textContent = 'You have the latest version';
+          break;
+        case 'downloading': {
+          if (d.version) newVersion = d.version;
+          bar.classList.remove('busy');
+          fill.style.width = (d.percent || 0) + '%';
+          let text = 'Downloading update' + (newVersion ? ' ' + newVersion : '') + '… ' + (d.percent || 0) + '%';
+          if (d.total) text += '  (' + mb(d.transferred || 0) + ' of ' + mb(d.total) + ')';
+          statusEl.textContent = text;
+          skip.style.visibility = 'visible';
+          break;
+        }
+        case 'installing':
+          bar.classList.remove('busy'); fill.style.width = '100%';
+          statusEl.textContent = 'Installing update' + (d.version ? ' ' + d.version : '') + ' — restarting…';
+          skip.style.visibility = 'hidden';
+          break;
+        case 'error':
+          bar.classList.remove('busy'); fill.style.width = '100%';
+          statusEl.textContent = 'Could not check for updates — opening GBT Office…';
+          break;
+      }
+    });
+  </script>
+</body>
+</html>

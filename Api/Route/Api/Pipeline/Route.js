@@ -9,6 +9,9 @@ function pipelineRoutes(fastify, options, done) {
     fastify.post("/updatePipelineCandidate", P.UpdatePipelineCandidate);
     fastify.post("/movePipelineCandidate", P.MovePipelineCandidate);
     fastify.post("/assignRecruiter", P.AssignRecruiter);
+    fastify.post("/assignCandidates", P.AssignCandidates);
+    fastify.post("/getCandidateAssignment", P.GetCandidateAssignment);
+    fastify.post("/setCandidateAssignees", P.SetCandidateAssignees);
     fastify.post("/getRecruiters", P.GetRecruiters);
     fastify.post("/addPipelinePayment", P.AddPipelinePayment);
     fastify.post("/deletePipelinePayment", P.DeletePipelinePayment);

@@ -1,0 +1,4 @@
+# Used only when testing auto-update in development (GBT_TEST_UPDATES=1).
+provider: generic
+url: http://127.0.0.1:8765/
+updaterCacheDirName: gbt-office-updater

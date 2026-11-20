@@ -56,7 +56,7 @@ const fakeDb = {
             return msgs.filter((m) => m.conversation_id === Number(p[1]) && !m.is_deleted)
                 .map((m) => ({ ...m, is_starred: stars.has(`${p[0]}:${m.id}`) ? 1 : 0 }));
         }
-        if (s.startsWith("UPDATE chat_messages SET message = ?, is_edited = 1")) { const m = msgs.find((x) => x.id === p[1]); m.message = p[0]; m.is_edited = 1; return {}; }
+        if (s.startsWith("UPDATE chat_messages SET message = ?, is_edited = 1")) { const m = msgs.find((x) => x.id === p[p.length - 1]); m.message = p[0]; m.is_edited = 1; return {}; }
         if (s.startsWith("UPDATE chat_messages SET is_pinned = ?")) { msgs.find((x) => x.id === p[1]).is_pinned = p[0]; return {}; }
         if (s.startsWith("INSERT IGNORE INTO chat_starred")) { stars.add(`${p[0]}:${p[1]}`); return {}; }
         if (s.startsWith("DELETE FROM chat_starred")) { stars.delete(`${p[0]}:${p[1]}`); return {}; }

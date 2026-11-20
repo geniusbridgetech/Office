@@ -2,6 +2,8 @@ const fs = require("fs");
 const path = require("path");
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
+const Portal = require("../Portal/Portal");
+const isCand = (u) => Number(u?.type) === 5;
 
 // Helper to determine authenticated user
 const getAuthUser = (req) => {
@@ -25,6 +27,8 @@ const canAccessConversation = async (user, conversationId) => {
         [user.id, parseInt(conversationId)]
     );
     if (!rows || !rows.length) return false;
+    // Candidates only take part in their own direct chats (no announcements or channels)
+    if (isCand(user)) return rows[0].type === 'direct' && rows[0].user_id != null;
     return rows[0].type === 'broadcast' || rows[0].user_id != null;
 };
 
@@ -115,6 +119,9 @@ const ensureChatTablesRaw = async () => {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
 
+        // Who edited a message when it was not its sender (an Admin)
+        await excuteQuery("ALTER TABLE chat_messages ADD COLUMN edited_by_name VARCHAR(100) NULL").catch(() => { });
+
         // Replies, reactions and presence (added later; ignore "duplicate column" on existing installs)
         await excuteQuery("ALTER TABLE chat_messages ADD COLUMN reply_to_id INT NULL").catch(() => { });
         await excuteQuery(`
@@ -176,6 +183,7 @@ const ensureChatTablesRaw = async () => {
             const allUsers = await excuteQuery("SELECT id, username, name, type FROM user WHERE status != 2 OR status IS NULL");
             if (allUsers && allUsers.length > 0) {
                 for (const u of allUsers) {
+                    if (Number(u.type) === 5) continue; // candidates are not in staff channels
                     // Add to Broadcast
                     await excuteQuery("INSERT IGNORE INTO chat_participants (conversation_id, user_id, username, name, role) VALUES (?, ?, ?, ?, ?)",
                         [broadcastId, u.id, u.username, u.name || u.username, u.type === 1 ? 'admin' : 'member']).catch(() => { });
@@ -207,8 +215,11 @@ const publicMessage = (m) => {
     return { ...m, message: "", attachment_url: null, attachment_name: null, attachment_size: null, reply_to_id: null };
 };
 
-/** Adds `reply_to: { id, sender_name, message, message_type, attachment_name }` to messages that quote another. */
-const attachReplies = async (messages) => {
+/**
+ * Adds `reply_to: { id, sender_name, message, message_type, attachment_name }` to messages that quote another.
+ * `withDeleted` (Admins): keep the quoted text even when the quoted message was deleted.
+ */
+const attachReplies = async (messages, withDeleted = false) => {
     const ids = [...new Set(messages.map((m) => m.reply_to_id).filter(Boolean))];
     if (!ids.length) return;
     const rows = await excuteQuery(
@@ -221,8 +232,8 @@ const attachReplies = async (messages) => {
         if (r) {
             m.reply_to = {
                 id: r.id, sender_id: r.sender_id, sender_name: r.sender_name, message_type: r.message_type,
-                message: Number(r.is_deleted) ? "" : String(r.message || "").slice(0, 300),
-                attachment_name: Number(r.is_deleted) ? null : r.attachment_name,
+                message: Number(r.is_deleted) && !withDeleted ? "" : String(r.message || "").slice(0, 300),
+                attachment_name: Number(r.is_deleted) && !withDeleted ? null : r.attachment_name,
                 is_deleted: Number(r.is_deleted) ? 1 : 0,
             };
         }
@@ -316,8 +327,8 @@ const GetChatConversations = async (req, reply) => {
             return reply.status(200).send({ error: "False", status: 1, message: "User authentication required", data: [] });
         }
 
-        // Auto-enroll user into broadcast and general group if not already participant
-        const defaultConvs = await excuteQuery("SELECT id, type, title FROM chat_conversations WHERE type IN ('broadcast', 'group') LIMIT 5");
+        // Auto-enroll user into broadcast and general group if not already participant (not candidates)
+        const defaultConvs = isCand(user) ? [] : await excuteQuery("SELECT id, type, title FROM chat_conversations WHERE type IN ('broadcast', 'group') LIMIT 5");
         for (const dc of defaultConvs) {
             if (dc.type === 'broadcast' || (dc.title && dc.title.includes('General'))) {
                 await excuteQuery("INSERT IGNORE INTO chat_participants (conversation_id, user_id, username, name, role) VALUES (?, ?, ?, ?, 'member')",
@@ -346,8 +357,8 @@ const GetChatConversations = async (req, reply) => {
                 cp.last_read_message_id,
                 cp.last_read_at,
                 cp.is_muted,
-                (SELECT lm.id FROM chat_messages lm WHERE lm.conversation_id = c.id ORDER BY lm.id DESC LIMIT 1) AS last_message_id,
-                (SELECT lm.sender_id FROM chat_messages lm WHERE lm.conversation_id = c.id ORDER BY lm.id DESC LIMIT 1) AS last_message_sender_id,
+                (SELECT lm.id FROM chat_messages lm WHERE lm.conversation_id = c.id AND lm.is_deleted = 0 ORDER BY lm.id DESC LIMIT 1) AS last_message_id,
+                (SELECT lm.sender_id FROM chat_messages lm WHERE lm.conversation_id = c.id AND lm.is_deleted = 0 ORDER BY lm.id DESC LIMIT 1) AS last_message_sender_id,
                 (
                     SELECT COUNT(*) 
                     FROM chat_messages m 
@@ -364,7 +375,7 @@ const GetChatConversations = async (req, reply) => {
                 ) AS participant_count
             FROM chat_conversations c
             LEFT JOIN chat_participants cp ON cp.conversation_id = c.id AND cp.user_id = ?
-            WHERE c.type = 'broadcast' OR cp.user_id = ?
+            WHERE ${isCand(user) ? "c.type = 'direct' AND cp.user_id = ?" : "(c.type = 'broadcast' OR cp.user_id = ?)"}
             ORDER BY c.is_pinned DESC, IFNULL(c.last_message_time, c.date_created) DESC
         `;
 
@@ -438,6 +449,11 @@ const GetChatMessages = async (req, reply) => {
             return reply.status(403).send({ error: "True", status: 0, message: "You are not a member of this conversation", data: [] });
         }
 
+        // Deleted messages: members never receive them (they simply disappear from the chat).
+        // Admins receive them with their original content; the app hides them until the Admin turns on the eye.
+        const isAdmin = Number(user.type) === 1;
+        const hideDeleted = isAdmin ? "" : " AND m.is_deleted = 0";
+
         // Newest page first (optionally older than before_id), returned oldest → newest
         const params = [user.id, convId];
         let olderThan = "";
@@ -449,19 +465,19 @@ const GetChatMessages = async (req, reply) => {
         const rows = await excuteQuery(`
             SELECT m.id, m.conversation_id, m.sender_id, m.sender_username, m.sender_name, m.sender_type,
                    m.message, m.message_type, m.attachment_url, m.attachment_name, m.attachment_size,
-                   m.priority, m.is_pinned, m.is_deleted, m.is_edited, m.date_edited, m.date_created, m.reply_to_id,
+                   m.priority, m.is_pinned, m.is_deleted, m.is_edited, m.edited_by_name, m.date_edited, m.date_created, m.reply_to_id,
                    IF(st.id IS NULL, 0, 1) AS is_starred, u.department AS sender_department
             FROM chat_messages m
             LEFT JOIN user u ON u.id = m.sender_id
             LEFT JOIN chat_starred st ON st.message_id = m.id AND st.user_id = ?
-            WHERE m.conversation_id = ?${olderThan}
+            WHERE m.conversation_id = ?${hideDeleted}${olderThan}
             ORDER BY m.id DESC
             LIMIT ?
         `, params);
         const hasMore = rows.length > pageSize;
-        const messages = rows.slice(0, pageSize).reverse().map(publicMessage);
+        const messages = rows.slice(0, pageSize).reverse().map(isAdmin ? (m) => m : publicMessage);
 
-        await attachReplies(messages);
+        await attachReplies(messages, isAdmin);
         await attachReactions(messages);
 
         // Mark everything up to the newest message as read (first page only)
@@ -657,6 +673,9 @@ const CreateDirectChat = async (req, reply) => {
         if (targetUser.id === user.id) {
             return reply.status(200).send({ error: "True", status: 0, message: "Cannot initiate direct chat with yourself" });
         }
+        if (!(await Portal.canDirectChat(user, targetUser))) {
+            return reply.status(200).send({ error: "True", status: 0, message: isCand(user) ? "You can message the people working on your application." : "You can only message candidates assigned to you." });
+        }
 
         // Check if direct conversation already exists between these 2 users
         const existingConv = await excuteQuery(`
@@ -767,7 +786,7 @@ const CreateGroupChat = async (req, reply) => {
         // Add selected participants
         const uniqueIds = Array.from(new Set(participant_ids)).filter(id => parseInt(id) !== user.id);
         if (uniqueIds.length > 0) {
-            const users = await excuteQuery(`SELECT id, username, name, type, department FROM user WHERE id IN (${uniqueIds.map(() => '?').join(',')})`, uniqueIds);
+            const users = await excuteQuery(`SELECT id, username, name, type, department FROM user WHERE id IN (${uniqueIds.map(() => '?').join(',')}) AND type <> 5`, uniqueIds); // candidates are never added to groups
             for (const u of users) {
                 await excuteQuery(`
                     INSERT INTO chat_participants (conversation_id, user_id, username, name, role)
@@ -933,11 +952,21 @@ const GetChatUsers = async (req, reply) => {
                 name ASC
         `);
 
+        // Candidates see only the staff assigned to them; staff see only the candidates assigned to them (management sees all)
+        const me = getAuthUser(req);
+        let list = users || [];
+        if (isCand(me)) {
+            const allowed = new Set(await Portal.contactIdsOf(me.id));
+            list = list.filter((u) => allowed.has(Number(u.id))).map(({ email, mobile, last_login_date, ...rest }) => rest);
+        } else {
+            const mine = await Portal.candidateIdsFor(me);
+            if (mine) { const set = new Set(mine); list = list.filter((u) => !isCand(u) || set.has(Number(u.id))); }
+        }
         return reply.status(200).send({
             error: "False",
             status: 1,
             message: "Users directory loaded",
-            data: (users || []).map((u) => ({ ...u, online: isOnline(u.id) }))
+            data: list.map((u) => ({ ...u, online: isOnline(u.id) }))
         });
     } catch (err) {
         console.error("[GBTConnect] Error in GetChatUsers:", err);
@@ -1035,7 +1064,7 @@ const UpdateGroupParticipants = async (req, reply) => {
 
         // Add users
         if (add_user_ids.length > 0) {
-            const usersToAdd = await excuteQuery(`SELECT id, username, name FROM user WHERE id IN (${add_user_ids.map(() => '?').join(',')})`, add_user_ids);
+            const usersToAdd = await excuteQuery(`SELECT id, username, name FROM user WHERE id IN (${add_user_ids.map(() => '?').join(',')}) AND type <> 5`, add_user_ids); // candidates are never added to groups
             for (const u of usersToAdd) {
                 await excuteQuery(`
                     INSERT IGNORE INTO chat_participants (conversation_id, user_id, username, name, role)
@@ -1138,17 +1167,40 @@ const DeleteChatMessage = async (req, reply) => {
         await excuteQuery("UPDATE chat_messages SET is_deleted = 1 WHERE id = ?", [parseInt(message_id)]);
         await excuteQuery("DELETE FROM chat_reactions WHERE message_id = ?", [parseInt(message_id)]).catch(() => { });
 
+        // If it was the newest message, the chat list preview falls back to the newest one still visible
+        const preview = {};
+        const newer = await excuteQuery(
+            "SELECT id FROM chat_messages WHERE conversation_id = ? AND id > ? AND is_deleted = 0 LIMIT 1",
+            [msg.conversation_id, msg.id]
+        ).catch(() => [{}]);
+        if (!newer.length) {
+            const prev = await excuteQuery(
+                "SELECT message, message_type, attachment_name, sender_name, date_created FROM chat_messages WHERE conversation_id = ? AND is_deleted = 0 ORDER BY id DESC LIMIT 1",
+                [msg.conversation_id]
+            ).catch(() => []);
+            const p = prev[0];
+            preview.last_message = p ? previewFor(p.message_type, p.message, p.attachment_name) : "";
+            preview.last_message_sender = p ? p.sender_name : null;
+            preview.last_message_time = p ? p.date_created : null;
+            await excuteQuery(
+                "UPDATE chat_conversations SET last_message = ?, last_message_sender = ?, last_message_time = IFNULL(?, last_message_time) WHERE id = ?",
+                [preview.last_message, preview.last_message_sender, preview.last_message_time, msg.conversation_id]
+            ).catch(() => { });
+        }
+
         if (global.io) {
             global.io.to(`conversation_${msg.conversation_id}`).emit("chat_message_deleted", {
                 message_id: parseInt(message_id),
-                conversation_id: msg.conversation_id
+                conversation_id: msg.conversation_id,
+                ...preview,
             });
         }
 
         return reply.status(200).send({
             error: "False",
             status: 1,
-            message: "Message deleted successfully"
+            message: "Message deleted successfully",
+            data: preview,
         });
     } catch (err) {
         console.error("[GBTConnect] Error in DeleteChatMessage:", err);
@@ -1174,6 +1226,26 @@ const getAccessibleMessage = async (user, messageId) => {
     return msg;
 };
 
+/** Admin only: the original content of a deleted message (it is kept in the database). */
+const GetDeletedChatMessage = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        const user = getAuthUser(req);
+        if (user.type !== 1) return reply.status(403).send({ error: "True", status: 0, message: "Only Admins can view deleted messages" });
+        const { message_id } = req.body?.data || req.body || {};
+        const rows = await excuteQuery(
+            "SELECT id, conversation_id, sender_name, message, message_type, attachment_url, attachment_name, attachment_size, date_created FROM chat_messages WHERE id = ? AND is_deleted = 1 LIMIT 1",
+            [parseInt(message_id)]
+        );
+        const m = rows?.[0];
+        if (!m || !(await canAccessConversation(user, m.conversation_id))) return reply.status(200).send({ error: "True", status: 0, message: "Message not found" });
+        return reply.status(200).send({ error: "False", status: 1, data: m });
+    } catch (err) {
+        console.error("[GBTConnect] GetDeletedChatMessage:", err.message);
+        return reply.status(200).send({ error: "True", status: 0, message: "Could not load the message" });
+    }
+};
+
 const MAX_MESSAGE_LENGTH = 10000;
 
 /**
@@ -1197,23 +1269,30 @@ const EditChatMessage = async (req, reply) => {
         if (!msg) {
             return reply.status(200).send({ error: "True", status: 0, message: "Message not found" });
         }
-        if (msg.sender_id !== user.id) {
+        // Senders edit their own messages; an Admin may edit any message (shown as "edited by <Admin>")
+        const byAdmin = msg.sender_id !== user.id;
+        if (byAdmin && user.type !== 1) {
             return reply.status(403).send({ error: "True", status: 0, message: "You can only edit your own messages" });
+        }
+        if (msg.message_type && !["text", "broadcast"].includes(msg.message_type)) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Only text messages can be edited" });
         }
         if (msg.attachment_url && !msg.message) {
             return reply.status(200).send({ error: "True", status: 0, message: "Attachments cannot be edited" });
         }
 
+        const editedBy = byAdmin ? user.name : null;
         await excuteQuery(
-            "UPDATE chat_messages SET message = ?, is_edited = 1, date_edited = NOW() WHERE id = ?",
-            [text, msg.id]
+            "UPDATE chat_messages SET message = ?, is_edited = 1, date_edited = NOW(), edited_by_name = ? WHERE id = ?",
+            [text, editedBy, msg.id]
         );
 
         if (global.io) {
             global.io.to(`conversation_${msg.conversation_id}`).emit("chat_message_edited", {
                 message_id: msg.id,
                 conversation_id: msg.conversation_id,
-                message: text
+                message: text,
+                edited_by_name: editedBy,
             });
         }
 
@@ -1221,7 +1300,7 @@ const EditChatMessage = async (req, reply) => {
             error: "False",
             status: 1,
             message: "Message updated",
-            data: { id: msg.id, message: text, is_edited: 1 }
+            data: { id: msg.id, message: text, is_edited: 1, edited_by_name: editedBy }
         });
     } catch (err) {
         console.error("[GBTConnect] Error in EditChatMessage:", err);
@@ -1409,7 +1488,7 @@ const GetChatActivity = async (req, reply) => {
         const convRows = await excuteQuery(
             `SELECT c.id, c.type, c.title, p.last_read_message_id FROM chat_conversations c
              LEFT JOIN chat_participants p ON p.conversation_id = c.id AND p.user_id = ?
-             WHERE p.user_id IS NOT NULL OR c.type = 'broadcast'`, [user.id]);
+             WHERE ${isCand(user) ? "p.user_id IS NOT NULL AND c.type = 'direct'" : "p.user_id IS NOT NULL OR c.type = 'broadcast'"}`, [user.id]);
         if (!convRows.length) return reply.status(200).send({ error: "False", status: 1, data: [] });
         const convIds = convRows.map((c) => c.id);
         const lastRead = new Map(convRows.map((c) => [c.id, Number(c.last_read_message_id || 0)]));
@@ -1505,6 +1584,7 @@ module.exports = {
     UpdateGroupParticipants,
     DeleteChatMessage,
     EditChatMessage,
+    GetDeletedChatMessage,
     PinChatMessage,
     StarChatMessage,
     ensureChatTables

@@ -388,6 +388,8 @@ export default function Profile() {
       themeType: localStorage.getItem('themeType'),
       fontSize: localStorage.getItem('fontSize'),
       accountsList: localStorage.getItem('accountsList'),
+      helpTourSeen: localStorage.getItem('helpTourSeen'),
+      attendanceHelpSeen: localStorage.getItem('attendanceHelpSeen'),
     };
 
     localStorage.clear();

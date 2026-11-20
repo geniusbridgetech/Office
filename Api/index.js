@@ -1,6 +1,11 @@
+const fs = require("fs");
 require('dotenv').config();
 const fastify = require("fastify")({
     logger: true,
+    // https: {
+    //     key: fs.readFileSync("./Https/key.pem"),
+    //     cert: fs.readFileSync("./Https/cert.pem"),
+    // },
     bodyLimit: 30 * 1024 * 1024, // 30MB limit
     // Behind Nginx set TRUST_PROXY=true so request.ip is the visitor's real IP (rate limits, login logs).
     // Leave it off when the API is reached directly, otherwise clients could fake their IP.
@@ -168,7 +173,7 @@ const io = new Server(fastify.server, {
 const tenant = require("./Database/tenant");
 const tio = tenant.wrapIo(io); // rooms of the current workspace
 
-const ROLE_ROOMS = { 1: "admin", 2: "super", 3: "master", 5: "broker", 6: "subbroker" };
+const ROLE_ROOMS = { 1: "admin", 2: "super", 3: "master" };
 
 // Chat presence: userId → number of connected sockets (several tabs / devices count once)
 global.chatPresence = { online: new Map() };
@@ -190,14 +195,16 @@ const setOffline = (userId) => {
     tio.to("broadcast_channel").emit("presence_update", { user_id: userId, online: false, last_seen_at: at.toISOString() });
 };
 
-const canJoinConversation = async (userId, conversationId) => {
+const canJoinConversation = async (userId, conversationId, userType) => {
     const rows = await excuteQuery(
         `SELECT c.type, p.user_id FROM chat_conversations c
          LEFT JOIN chat_participants p ON p.conversation_id = c.id AND p.user_id = ?
          WHERE c.id = ? LIMIT 1`,
         [userId, parseInt(conversationId)]
     ).catch(() => []);
-    return !!rows?.length && (rows[0].type === "broadcast" || rows[0].user_id != null);
+    if (!rows?.length) return false;
+    if (Number(userType) === 5) return rows[0].type === "direct" && rows[0].user_id != null; // candidates: own direct chats only
+    return rows[0].type === "broadcast" || rows[0].user_id != null;
 };
 
 io.on("connection", (rawSocket) => {
@@ -216,6 +223,14 @@ io.on("connection", (rawSocket) => {
             const firstAuth = !socket.data.user;
             socket.data.workspace = user.workspace;
             socket.data.user = { id: user.id, username: user.username, name: user.name, type: Number(user.type) };
+            if (user.guest) {
+                // Meeting guest: only meeting events, no presence, no company rooms
+                socket.data.user.guest = true;
+                socket.data.user.guest_code = user.guest_code;
+                socket.data.onlyEvents = new Set(["active", "meeting_join", "call_signal", "call_media", "call_chat", "call_reaction", "call_leave", "disconnect", "disconnecting"]);
+                socket.join(`user_id_${user.id}`);
+                return;
+            }
             if (firstAuth) tenant.run(user.workspace, () => setOnline(user.id));
 
             // Rooms are based on the role stored in the DB, not what the client claims
@@ -223,7 +238,7 @@ io.on("connection", (rawSocket) => {
             if (room) socket.join(room);
             socket.join(`user_${user.username}`);
             socket.join(`user_id_${user.id}`);
-            socket.join("broadcast_channel");
+            if (socket.data.user.type !== 5) socket.join("broadcast_channel"); // candidates: no company-wide events
         } catch (e) {
             console.error("[Socket.io] active auth error:", e.message);
         }
@@ -281,7 +296,7 @@ io.on("connection", (rawSocket) => {
     socket.on("chat_join_room", async (data) => {
         const user = authed();
         if (!user || !data || !data.conversation_id) return;
-        if (await canJoinConversation(user.id, data.conversation_id)) {
+        if (await canJoinConversation(user.id, data.conversation_id, user.type)) {
             socket.join(`conversation_${data.conversation_id}`);
         }
     });
@@ -355,7 +370,7 @@ io.on("connection", (rawSocket) => {
     });
 
     socket.on("disconnect", () => {
-        if (socket.data.user) setOffline(socket.data.user.id);
+        if (socket.data.user && !socket.data.user.guest) setOffline(socket.data.user.id);
     });
 });
 

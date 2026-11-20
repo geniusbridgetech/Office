@@ -6,93 +6,56 @@ import { CheckCircle2, XCircle, AlertTriangle, Info, Loader2, X } from "lucide-r
 const ToastContext = createContext(null);
 
 /* ─────────────────────────── Config ───────────────────────────── */
+// One compact dark "snackbar" look for every variant; only the status colour changes.
 const TOAST_CONFIG = {
-  success: {
-    icon: CheckCircle2,
-    title: "Success",
-    accentBorder: "border-emerald-500/30 dark:border-emerald-500/40",
-    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
-    iconBg: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-    barBg: "bg-emerald-500",
-  },
-  error: {
-    icon: XCircle,
-    title: "Error",
-    accentBorder: "border-rose-500/30 dark:border-rose-500/40",
-    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
-    iconBg: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
-    barBg: "bg-rose-500",
-  },
-  warning: {
-    icon: AlertTriangle,
-    title: "Warning",
-    accentBorder: "border-amber-500/30 dark:border-amber-500/40",
-    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
-    iconBg: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-    barBg: "bg-amber-500",
-  },
-  info: {
-    icon: Info,
-    title: "Notice",
-    accentBorder: "border-indigo-500/30 dark:border-indigo-500/40",
-    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
-    iconBg: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
-    barBg: "bg-indigo-500",
-  },
-  loading: {
-    icon: Loader2,
-    title: "Processing",
-    accentBorder: "border-purple-500/30 dark:border-purple-500/40",
-    bgClass: "bg-white dark:bg-slate-900 text-slate-900 dark:text-white",
-    iconBg: "bg-purple-500/15 text-purple-600 dark:text-purple-400",
-    barBg: "bg-purple-500",
-  }
+  success: { icon: CheckCircle2, label: "Success", tint: "text-emerald-400", dot: "bg-emerald-400" },
+  error: { icon: XCircle, label: "Error", tint: "text-rose-400", dot: "bg-rose-400" },
+  warning: { icon: AlertTriangle, label: "Warning", tint: "text-amber-300", dot: "bg-amber-300" },
+  info: { icon: Info, label: "Notice", tint: "text-sky-300", dot: "bg-sky-300" },
+  loading: { icon: Loader2, label: "Working", tint: "text-brand-300", dot: "bg-brand-300" },
 };
 
 /* ─────────────────────────── Single Toast Component ─────────────────────── */
 function ToastItem({ id, message, type = "info", onDismiss, duration }) {
   const config = TOAST_CONFIG[type] ?? TOAST_CONFIG.info;
   const IconComponent = config.icon;
+  const urgent = type === "error" || type === "warning";
 
   return (
     <div
-      role="alert"
-      className={`relative overflow-hidden rounded-lg border shadow-xl transition-all duration-200 pointer-events-auto select-none min-w-[280px] max-w-sm animate-in slide-in-from-top-2 fade-in ${config.accentBorder} ${config.bgClass}`}
+      role={urgent ? "alert" : "status"}
+      className="gbt-anim relative overflow-hidden pointer-events-auto select-none w-full sm:w-auto sm:min-w-[300px] sm:max-w-[380px] rounded-xl bg-neutral-900/95 dark:bg-neutral-800/95 text-white shadow-[0_12px_32px_-8px_rgba(0,0,0,0.45)] ring-1 ring-black/10 dark:ring-white/10 backdrop-blur"
+      style={{ animation: "gbtToastIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1)" }}
     >
-      <div className="p-3 flex items-start gap-3">
-        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${config.iconBg}`}>
-          <IconComponent size={18} className={type === "loading" ? "animate-spin" : ""} />
-        </div>
-
-        <div className="flex-1 min-w-0 pr-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-            {config.title}
-          </div>
-          <div className="text-xs font-semibold leading-snug mt-0.5 break-words">
-            {message}
-          </div>
-        </div>
-
+      <div className="flex items-center gap-3 pl-3.5 pr-1.5 py-2.5">
+        <IconComponent
+          size={18}
+          strokeWidth={2.25}
+          aria-hidden="true"
+          className={`shrink-0 ${config.tint} ${type === "loading" ? "animate-spin" : ""}`}
+        />
+        <p className="flex-1 min-w-0 text-[13.5px] font-medium leading-snug break-words">
+          <span className="sr-only">{config.label}: </span>
+          {message}
+        </p>
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             onDismiss(id);
           }}
-          className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer shrink-0"
+          className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           aria-label="Dismiss"
         >
-          <X size={14} />
+          <X size={15} />
         </button>
       </div>
 
       {duration !== Infinity && (
-        <div className="h-0.5 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+        <div className="absolute inset-x-0 bottom-0 h-[2px] bg-white/5">
           <div
-            className={`h-full ${config.barBg}`}
-            style={{
-              animation: `shrinkWidth ${duration}ms linear forwards`,
-            }}
+            className={`h-full ${config.dot} opacity-70`}
+            style={{ animation: `shrinkWidth ${duration}ms linear forwards` }}
           />
         </div>
       )}

@@ -42,7 +42,7 @@ const calls = new WorkspaceMap(); // callId -> call (separate per workspace)
 const userCall = new WorkspaceMap(); // userId -> callId (one call at a time)
 let io = null;
 
-const publicP = (p) => ({ id: p.id, name: p.name, muted: !!p.muted, camera: !!p.camera, screen: !!p.screen, hand: !!p.hand, joined_at: p.joined_at });
+const publicP = (p) => ({ id: p.id, name: p.name, guest: !!p.guest, muted: !!p.muted, camera: !!p.camera, screen: !!p.screen, hand: !!p.hand, joined_at: p.joined_at });
 const publicCall = (c) => ({
     id: c.id, kind: c.kind, conversation_id: c.conversation_id, meeting_code: c.meeting_code, title: c.title, is_group: c.is_group,
     host_id: c.host_id, started_by: c.started_by, started_at: c.started_at, participants: [...c.participants.values()].map(publicP),
@@ -98,7 +98,7 @@ const join = async (socket, c, user) => {
     if (prevCall && prevCall !== c.id && calls.get(prevCall)) await leave(calls.get(prevCall), user.id, "joined another call");
     const old = c.participants.get(user.id);
     if (old && old.socketId !== socket.id) io?.to(old.socketId).emit("call_replaced", { call_id: c.id }); // same person, another tab
-    const p = { id: user.id, name: user.name || user.username, socketId: socket.id, muted: false, camera: c.kind === "video", screen: false, hand: false, joined_at: new Date().toISOString() };
+    const p = { id: user.id, name: user.name || user.username, guest: !!user.guest, socketId: socket.id, muted: false, camera: c.kind === "video", screen: false, hand: false, joined_at: new Date().toISOString() };
     c.participants.set(user.id, p);
     c.everJoined.set(user.id, p.name);
     userCall.set(user.id, c.id);
@@ -184,6 +184,11 @@ const register = (ioServer, socket) => {
         const m = (await excuteQuery("SELECT * FROM chat_meetings WHERE code = ?", [String(code || "").toLowerCase().trim()]))?.[0];
         if (!m) return reply(ack, { ok: false, message: "Meeting not found. Check the link or code." });
         let c = [...calls.values()].find((x) => x.meeting_code === m.code);
+        if (user.guest) {
+            // A guest's pass is for one meeting, and someone from the team has to be in it first
+            if (user.guest_code !== m.code) return reply(ack, { ok: false, message: "This link is for a different meeting." });
+            if (!c) return reply(ack, { ok: false, code: "not_started", message: "The meeting hasn't started yet. Please wait for the host to join, then try again." });
+        }
         if (!c) {
             c = await newCall({ kind: "video", user, meeting_code: m.code, title: m.title || "Meeting", is_group: true });
             c.host_id = m.host_id;
@@ -327,6 +332,52 @@ const GetMeeting = async (req, reply) => {
     return ok(reply, "Meeting", { ...m, in_call: live ? [...live.participants.values()].map((p) => p.name) : [] });
 };
 
+/* ---------- guests (no account): public endpoints, see Route/Login/Route.js ---------- */
+const guestWorkspace = async (w) => {
+    const ws = await require("../../../Database/workspaces").byId(parseInt(w, 10) || 1).catch(() => null);
+    return ws && ws.status === 1 ? ws : null;
+};
+const findMeeting = (code) => excuteQuery("SELECT code, title, host_name, scheduled_for FROM chat_meetings WHERE code = ?", [String(code || "").toLowerCase().trim()]).then((r) => r?.[0] || null);
+
+/** What a visitor sees before joining: the meeting's title, host and whether it has started. */
+const GuestMeetingInfo = async (req, reply) => {
+    try {
+        const d = body(req);
+        const ws = await guestWorkspace(d.w);
+        if (!ws) return fail(reply, "Meeting not found. Check the link.");
+        return await require("../../../Database/tenant").run(ws, async () => {
+            await ensureCallTables();
+            const m = await findMeeting(d.code);
+            if (!m) return fail(reply, "Meeting not found. Check the link.");
+            const live = [...calls.values()].find((x) => x.meeting_code === m.code);
+            return ok(reply, "Meeting", { code: m.code, title: m.title, host_name: m.host_name, scheduled_for: m.scheduled_for, started: !!live, people: live ? live.participants.size : 0, workspace_name: ws.name });
+        });
+    } catch (e) {
+        return fail(reply, "Could not load the meeting.");
+    }
+};
+
+/** Gives a visitor a 12-hour pass for this one meeting. */
+const GuestJoin = async (req, reply) => {
+    try {
+        const d = body(req);
+        const name = String(d.name || "").replace(/[<>]/g, "").trim().slice(0, 40);
+        if (name.length < 2) return fail(reply, "Enter your name so people know who you are.");
+        const ws = await guestWorkspace(d.w);
+        if (!ws) return fail(reply, "Meeting not found. Check the link.");
+        return await require("../../../Database/tenant").run(ws, async () => {
+            await ensureCallTables();
+            const m = await findMeeting(d.code);
+            if (!m) return fail(reply, "Meeting not found. Check the link.");
+            const gid = -(1000000 + crypto.randomInt(0, 2000000000)); // negative: can never match a real user id
+            const token = require("jsonwebtoken").sign({ guest: 1, gid, id: gid, userId: gid, name, ws: ws.id, code: m.code }, process.env.JWT_KEY, { expiresIn: "12h" });
+            return ok(reply, "Welcome", { id: gid, token, name: `${name} (Guest)`, code: m.code, title: m.title, workspace: { id: ws.id, name: ws.name } });
+        });
+    } catch (e) {
+        return fail(reply, "Could not join the meeting.");
+    }
+};
+
 const GetMyMeetings = async (req, reply) => {
     await ensureCallTables();
     const uid = req.userdata.id;
@@ -336,4 +387,6 @@ const GetMyMeetings = async (req, reply) => {
     return ok(reply, "Meetings", (rows || []).map((m) => ({ ...m, live: [...calls.values()].some((x) => x.meeting_code === m.code) })));
 };
 
-module.exports = { register, ensureCallTables, GetCallConfig, CreateMeeting, GetMeeting, GetMyMeetings, _state: { calls, userCall } };
+module.exports = {
+    GuestMeetingInfo,
+    GuestJoin, register, ensureCallTables, GetCallConfig, CreateMeeting, GetMeeting, GetMyMeetings, _state: { calls, userCall } };

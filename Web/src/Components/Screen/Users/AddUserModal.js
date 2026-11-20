@@ -23,6 +23,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
     userType: defaultType,
     status: 1,
     team: '',
+    google_email: '',
   });
 
   // When modal opens or role changes, set appropriate default role
@@ -61,6 +62,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
       mobile: formData.mobile.trim(),
       type: parseInt(formData.userType),
       team: String(formData.userType) === '4' ? (formData.team || null) : null,
+      google_email: formData.google_email.trim() || undefined,
       status: parseInt(formData.status),
       password: formData.password.trim(),
       linked_accounts: []
@@ -229,6 +231,25 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none"
               />
             </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Google sign-in email <span className="font-normal text-slate-500">(optional)</span>
+              </label>
+              <input
+                type="email"
+                placeholder="their.name@gmail.com"
+                value={formData.google_email}
+                onChange={(e) => setFormData({ ...formData, google_email: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">Lets them use “Continue with Google” with this Gmail or Google account.</p>
+            </div>
+            {String(formData.userType) === '5' && (
+              <p className="sm:col-span-2 text-[12px] text-slate-600 dark:text-slate-400 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2">
+                A Candidate only sees their own application, documents, and chat with the staff working on it. Use the same email as their Pipeline record to link them.
+              </p>
+            )}
           </div>
 
           {/* Form Actions */}

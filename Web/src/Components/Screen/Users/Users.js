@@ -9,7 +9,9 @@ import UserSalaryModal from './UserSalaryModal';
 import UserLinkedAccountsModal from './UserLinkedAccountsModal';
 import UserStatsCards from './UserStatsCards';
 import UserRow from './UserRow';
-import { ROLES, manageableTypes, roleLabel, getCurrentUserType } from '../../Utils/roles';
+import AssignCandidatesModal from './AssignCandidatesModal';
+import CandidateAssignModal from './CandidateAssignModal';
+import { ROLES, manageableTypes, roleLabel, getCurrentUserType, isManagementType } from '../../Utils/roles';
 
 export default function Users({ initialRoleFilter }) {
   const toast = useToast();
@@ -32,6 +34,8 @@ export default function Users({ initialRoleFilter }) {
   const [verifyingUser, setVerifyingUser] = useState(null);
   const [salaryUser, setSalaryUser] = useState(null);
   const [linkedAccountsUser, setLinkedAccountsUser] = useState(null);
+  const [assignUser, setAssignUser] = useState(null); // staff member to assign pipeline candidates to
+  const [assignCandidate, setAssignCandidate] = useState(null); // candidate login to assign staff to
   const [isLoading, setIsLoading] = useState(false);
 
   // Pure Server-Loaded Users Dataset (Zero Static/Mock Data)
@@ -328,6 +332,7 @@ export default function Users({ initialRoleFilter }) {
                 <th className="py-2.5 px-3">Role Type</th>
                 <th className="py-2.5 px-3">Contact Details</th>
                 <th className="py-2.5 px-3">Department</th>
+                <th className="py-2.5 px-3">Shift</th>
                 <th className="py-2.5 px-3">Status</th>
                 <th className="py-2.5 px-3">Direct Contact</th>
                 <th className="py-2.5 px-3 text-right">Actions</th>
@@ -336,7 +341,7 @@ export default function Users({ initialRoleFilter }) {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-[11px]">
               {isLoading && usersList.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan="8" className="py-12 text-center text-slate-400 font-medium">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Loader2 size={24} className="animate-spin text-purple-600" />
                       <span>Loading user records from database...</span>
@@ -345,7 +350,7 @@ export default function Users({ initialRoleFilter }) {
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan="8" className="py-12 text-center text-slate-400 font-medium">
                     <div className="flex flex-col items-center justify-center gap-1.5">
                       <UsersIcon size={24} className="text-slate-300 dark:text-slate-600" />
                       <p>No user records found in database matching your filter.</p>
@@ -372,6 +377,8 @@ export default function Users({ initialRoleFilter }) {
                       setIsSalaryModalOpen(true);
                     }}
                     onOpenLinkedAccounts={handleOpenLinkedAccounts}
+                    onAssignCandidates={isManagementType(currentUserType) ? setAssignUser : undefined}
+                    onAssignStaff={isManagementType(currentUserType) ? setAssignCandidate : undefined}
                   />
                 ))
               )}
@@ -379,6 +386,12 @@ export default function Users({ initialRoleFilter }) {
           </table>
         </div>
       </div>
+
+      {/* ─── Assign pipeline candidates to a staff member ───────────── */}
+      {assignUser && <AssignCandidatesModal user={assignUser} onClose={() => setAssignUser(null)} onSaved={loadUsersFromApi} />}
+      {assignCandidate && (
+        <CandidateAssignModal candidate={assignCandidate} staff={usersList} onClose={() => setAssignCandidate(null)} onSaved={loadUsersFromApi} />
+      )}
 
       {/* ─── Create User Modal ──────────────────────────────────────── */}
       <AddUserModal

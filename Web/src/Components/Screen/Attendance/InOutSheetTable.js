@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 export default function InOutSheetTable({
+  emptyHint,
   records = [],
   isLoading = false,
   selectedMonth,
@@ -215,8 +216,8 @@ export default function InOutSheetTable({
         <div className="py-20 text-center text-slate-400">
           <div className="flex flex-col items-center justify-center gap-2">
             <UserX size={32} className="text-slate-300 dark:text-slate-600" />
-            <span className="text-xs font-semibold">No attendance entries found for the selected period.</span>
-            <span className="text-[11px] text-slate-400">Use "Mark Punch" or "Import Google Sheet" to add data.</span>
+            <span className="text-[14px] font-semibold text-slate-600 dark:text-slate-300">No attendance entries for this month yet.</span>
+            <span className="text-[13px] text-slate-500 dark:text-slate-400">{emptyHint || 'Press “Start my day” above to record today. Missed a day? Use “Add or fix an entry”.'}</span>
           </div>
         </div>
       ) : (

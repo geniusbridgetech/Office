@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Phone, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2 } from 'lucide-react';
+import { Phone, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { teamLabel } from '../../Utils/roles';
 
-export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, canEdit = true }) {
+export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true }) {
   const toast = useToast();
 
   const getRoleBadge = (type) => {
@@ -128,7 +128,23 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
 
       {/* Department (pipeline step this user works) */}
       <td className="py-2.5 px-3 text-[11px] text-slate-600 dark:text-slate-300">
-        {Number(user.type) === 4 ? teamLabel(user.team) : '—'}
+        {Number(user.type) === 5 ? (
+          (user.assignees || []).length ? (
+            <div className="max-w-[180px]" title={user.assignees.map((a) => a.name).join(', ')}>
+              <div className="text-[10px] text-slate-400">Assigned to</div>
+              <div className="font-semibold text-slate-700 dark:text-slate-200 truncate">{user.assignees.map((a) => a.name).join(', ')}</div>
+            </div>
+          ) : <span className="text-slate-400">Not assigned</span>
+        ) : Number(user.type) === 4 ? teamLabel(user.team) : '—'}
+      </td>
+      <td className="py-2.5 px-3 text-[11px]">
+        {Number(user.type) === 5 ? <span className="text-slate-400">—</span>
+          : user.shift_name ? (
+            <div>
+              <div className="font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">{user.shift_name}</div>
+              {user.shift_time && <div className="text-slate-400 font-mono whitespace-nowrap">{user.shift_time}</div>}
+            </div>
+          ) : <span className="text-slate-400">Default</span>}
       </td>
 
       {/* Status Toggle */}
@@ -192,6 +208,26 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
       <td className="py-2.5 px-3 text-right">
         {canEdit ? (
           <div className="flex items-center justify-end gap-1">
+            {/* Assign pipeline candidates to this staff member (HR, Manager, User; active only) */}
+            {onAssignCandidates && [2, 3, 4].includes(Number(user.type)) && Number(user.status) === 1 && (
+              <button
+                onClick={() => onAssignCandidates(user)}
+                className="flex items-center gap-1 px-1.5 py-1 rounded text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors cursor-pointer whitespace-nowrap"
+                title={`Assign candidates to ${user.name || user.username}`}
+              >
+                <UserCheck size={12} /> Assign
+              </button>
+            )}
+            {/* Candidate login: choose the staff (one or many) who work with them */}
+            {onAssignStaff && Number(user.type) === 5 && (
+              <button
+                onClick={() => onAssignStaff(user)}
+                className="flex items-center gap-1 px-1.5 py-1 rounded text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors cursor-pointer whitespace-nowrap"
+                title={`Assign ${user.name || user.username} to staff`}
+              >
+                <UserCheck size={12} /> Assign{(user.assignees || []).length ? ` (${user.assignees.length})` : ''}
+              </button>
+            )}
             {/* Linked Outreach & Social Accounts Dedicated Button */}
             <button
               onClick={() => onOpenLinkedAccounts && onOpenLinkedAccounts(user)}

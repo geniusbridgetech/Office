@@ -51,6 +51,13 @@ const ensureAttendanceTableRaw = async () => {
             "ADD COLUMN IF NOT EXISTS break3_out VARCHAR(20) NULL",
             "ADD COLUMN IF NOT EXISTS break3_in VARCHAR(20) NULL",
             "ADD COLUMN IF NOT EXISTS break3_mins DECIMAL(6,2) DEFAULT 0",
+            // Shifts can plan up to 5 breaks
+            "ADD COLUMN IF NOT EXISTS break4_out VARCHAR(20) NULL",
+            "ADD COLUMN IF NOT EXISTS break4_in VARCHAR(20) NULL",
+            "ADD COLUMN IF NOT EXISTS break4_mins DECIMAL(6,2) DEFAULT 0",
+            "ADD COLUMN IF NOT EXISTS break5_out VARCHAR(20) NULL",
+            "ADD COLUMN IF NOT EXISTS break5_in VARCHAR(20) NULL",
+            "ADD COLUMN IF NOT EXISTS break5_mins DECIMAL(6,2) DEFAULT 0",
             "ADD COLUMN IF NOT EXISTS total_break_mins DECIMAL(6,2) DEFAULT 0",
             "ADD COLUMN IF NOT EXISTS shift_hours_mins DECIMAL(6,2) DEFAULT 465",
             "ADD COLUMN IF NOT EXISTS total_work_mins DECIMAL(6,2) DEFAULT 540",
@@ -133,7 +140,33 @@ const diffTimeMins = (timeStartStr, timeEndStr, isStartAfternoon = false, isEndA
 /**
  * Standardize and calculate complete row metrics (breaks, gross time, net time, due time, status)
  */
-const calculateAttendanceRowMetrics = (item) => {
+/**
+ * Is a start time late? The office runs a night shift from 18:30 with 5 minutes' grace,
+ * and morning starts are treated as a day shift from 09:00 with 15 minutes' grace.
+ *   06:00 – 11:59  day shift:   late after 09:15
+ *   12:00 – 18:35  on time (an early arrival for the night shift is not late)
+ *   18:36 – 05:59  night shift: late (includes starts after midnight)
+ */
+const isLateStart = (tIn, shift = null) => {
+    if (!tIn) return false;
+    // With an assigned shift: late when more than `grace_mins` after its start. Arriving early
+    // (up to 12 hours before, wrapping past midnight) is not late.
+    const sStart = shift ? parseTimeStrToMins(shift.start_time) : null;
+    if (sStart) {
+        const after = (tIn.minutes - sStart.minutes + 1440) % 1440;
+        return after > (Number(shift.grace_mins) || 0) && after < 12 * 60;
+    }
+    const m = tIn.minutes;
+    if (m >= 6 * 60 && m < 12 * 60) return m > 9 * 60 + 15;
+    if (m >= 12 * 60 && m <= 18 * 60 + 35) return false;
+    return true;
+};
+
+/**
+ * `shift` (optional) is the user's assigned shift ({ start_time, end_time, grace_mins, breaks }).
+ * When given, it sets the targets and the late rule; otherwise the default night shift applies.
+ */
+const calculateAttendanceRowMetrics = (item, shift = null) => {
     const rawIn = item.punch_in || item.in_time || item.login || item.log_in;
     const rawOut = item.punch_out || item.out_time || item.logout || item.log_out;
     const rawB1Out = item.break1_out || item['1st_break_out'] || item['1st break out'];
@@ -142,6 +175,10 @@ const calculateAttendanceRowMetrics = (item) => {
     const rawB2In = item.break2_in || item['2nd_break_in'] || item['2nd break in'];
     const rawB3Out = item.break3_out || item['3rd_break_out'] || item['3rd break out'];
     const rawB3In = item.break3_in || item['3rd_break_in'] || item['3rd Break in'] || item['3rd break in'];
+    const rawB4Out = item.break4_out || item['4th_break_out'];
+    const rawB4In = item.break4_in || item['4th_break_in'];
+    const rawB5Out = item.break5_out || item['5th_break_out'];
+    const rawB5In = item.break5_in || item['5th_break_in'];
 
     const isAb = /^(ab|absent)$/i.test(String(rawIn).trim()) ||
                  /^(ab|absent)$/i.test(String(item.status).trim()) ||
@@ -165,6 +202,12 @@ const calculateAttendanceRowMetrics = (item) => {
             break3_out: null,
             break3_in: null,
             break3_mins: 0,
+            break4_out: null,
+            break4_in: null,
+            break4_mins: 0,
+            break5_out: null,
+            break5_in: null,
+            break5_mins: 0,
             total_break_mins: 0,
             total_hours: '00:00',
             shift_hours_mins: 0,
@@ -179,18 +222,35 @@ const calculateAttendanceRowMetrics = (item) => {
     }
 
     const tIn = parseTimeStrToMins(rawIn, false);
-    const tOut = parseTimeStrToMins(rawOut, true);
+    // A day that starts at noon or later is a night shift: a later time such as 3:30 is 3:30 AM,
+    // not 3:30 PM. Only day shifts read 1:00 – 7:59 (no AM/PM) as afternoon.
+    const pm = !(tIn && tIn.minutes >= 12 * 60);
+    // Repairs night-shift records saved before this fix, where 03:30 was stored as 15:30:
+    // on a night shift a time from 13:00 to 19:59 that is earlier than the start is really AM.
+    const night = (t) => {
+        if (pm || !t || t.minutes < 13 * 60 || t.minutes >= 20 * 60 || t.minutes >= tIn.minutes) return t;
+        const h = t.hours - 12;
+        return { minutes: t.minutes - 720, formatted: `${String(h).padStart(2, '0')}:${String(t.mins).padStart(2, '0')}`, hours: h, mins: t.mins };
+    };
+    const tOut = night(parseTimeStrToMins(rawOut, pm));
     const tB1Out = parseTimeStrToMins(rawB1Out, false);
     const tB1In = parseTimeStrToMins(rawB1In, false);
-    const tB2Out = parseTimeStrToMins(rawB2Out, true);
-    const tB2In = parseTimeStrToMins(rawB2In, true);
-    const tB3Out = parseTimeStrToMins(rawB3Out, true);
-    const tB3In = parseTimeStrToMins(rawB3In, true);
+    const tB2Out = night(parseTimeStrToMins(rawB2Out, pm));
+    const tB2In = night(parseTimeStrToMins(rawB2In, pm));
+    const tB3Out = night(parseTimeStrToMins(rawB3Out, pm));
+    const tB3In = night(parseTimeStrToMins(rawB3In, pm));
+    const tB4Out = night(parseTimeStrToMins(rawB4Out, pm));
+    const tB4In = night(parseTimeStrToMins(rawB4In, pm));
+    const tB5Out = night(parseTimeStrToMins(rawB5Out, pm));
+    const tB5In = night(parseTimeStrToMins(rawB5In, pm));
 
-    const b1Mins = diffTimeMins(rawB1Out, rawB1In, false, false);
-    const b2Mins = diffTimeMins(rawB2Out, rawB2In, true, true);
-    const b3Mins = diffTimeMins(rawB3Out, rawB3In, true, true);
-    const totalBreakMins = b1Mins + b2Mins + b3Mins;
+    const gap = (a, b) => (a && b ? (b.minutes - a.minutes + 1440) % 1440 : 0);
+    const b1Mins = gap(tB1Out, tB1In);
+    const b2Mins = gap(tB2Out, tB2In);
+    const b3Mins = gap(tB3Out, tB3In);
+    const b4Mins = gap(tB4Out, tB4In);
+    const b5Mins = gap(tB5Out, tB5In);
+    const totalBreakMins = b1Mins + b2Mins + b3Mins + b4Mins + b5Mins;
 
     let grossMins = 0;
     if (tIn && tOut) {
@@ -203,6 +263,17 @@ const calculateAttendanceRowMetrics = (item) => {
     // Standard Shift Target: Night shift 18:30 - 03:30 (Gross 540m / 9h, Net Target 465m / 7h 45m with 75m break)
     let shiftTargetMins = parseFloat(item.shift_hours_mins || item.working_hours) || 465;
     let totalWorkMins = parseFloat(item.total_work_mins || item.total_work_time) || 540;
+    // An assigned shift decides the targets: gross = start → end, net = gross minus planned breaks
+    const sIn = shift ? parseTimeStrToMins(shift.start_time) : null;
+    const sOut = shift ? parseTimeStrToMins(shift.end_time) : null;
+    if (sIn && sOut) {
+        totalWorkMins = ((sOut.minutes - sIn.minutes) % 1440 + 1440) % 1440;
+        const planned = (Array.isArray(shift.breaks) ? shift.breaks : []).reduce((sum, b) => {
+            const a = parseTimeStrToMins(b.start); const z = parseTimeStrToMins(b.end);
+            return sum + (a && z ? (z.minutes - a.minutes + 1440) % 1440 : 0);
+        }, 0);
+        shiftTargetMins = Math.max(0, totalWorkMins - planned);
+    }
 
     // Due / Deficit time: shiftTarget - actualWorkMins (e.g. 465 - 465 = 0.00, 465 - 455 = +10.00 due, 465 - 475 = -10.00 overtime)
     let dueMins = 0;
@@ -214,16 +285,15 @@ const calculateAttendanceRowMetrics = (item) => {
     const mins = actualWorkMins % 60;
     const totalHoursFormatted = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
 
-    // Determine status: Standard Night shift start is 18:30 (1110m) with 5m grace (18:35 / 1115m)
+    // Determine status
     let derivedStatus = item.status || 'Present';
-    const isNightShiftLate = tIn && tIn.minutes > (18 * 60 + 35) && tIn.minutes <= (22 * 60);
-    const isDayShiftLate = tIn && tIn.minutes > (9 * 60 + 15) && tIn.minutes < (18 * 60);
+    const isLate = isLateStart(tIn, shift);
 
     if (isHalfDay || (tOut && actualWorkMins > 0 && actualWorkMins < 300)) {
         derivedStatus = 'Half Day';
     } else if (item.status && !['Present', 'Late', 'Half Day', 'Absent'].includes(item.status)) {
         derivedStatus = item.status;
-    } else if (isNightShiftLate || isDayShiftLate) {
+    } else if (isLate) {
         derivedStatus = 'Late';
     } else if (tIn || actualWorkMins >= 420) {
         derivedStatus = 'Present';
@@ -243,6 +313,12 @@ const calculateAttendanceRowMetrics = (item) => {
         break3_out: tB3Out ? tB3Out.formatted : (rawB3Out || null),
         break3_in: tB3In ? tB3In.formatted : (rawB3In || null),
         break3_mins: b3Mins,
+        break4_out: tB4Out ? tB4Out.formatted : (rawB4Out || null),
+        break4_in: tB4In ? tB4In.formatted : (rawB4In || null),
+        break4_mins: b4Mins,
+        break5_out: tB5Out ? tB5Out.formatted : (rawB5Out || null),
+        break5_in: tB5In ? tB5In.formatted : (rawB5In || null),
+        break5_mins: b5Mins,
         total_break_mins: totalBreakMins,
         total_hours: totalHoursFormatted,
         shift_hours_mins: shiftTargetMins,
@@ -260,5 +336,6 @@ module.exports = {
     ensureAttendanceTable,
     parseTimeStrToMins,
     diffTimeMins,
-    calculateAttendanceRowMetrics
+    calculateAttendanceRowMetrics,
+    isLateStart
 };

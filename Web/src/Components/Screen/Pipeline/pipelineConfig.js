@@ -19,7 +19,7 @@ export const prevStage = (id) => (FLOW.indexOf(id) > 0 ? FLOW[FLOW.indexOf(id) -
 
 // Which fields each stage's department may edit (management may edit all)
 export const FIELD_GROUPS = {
-  SALES: ['name', 'email', 'phone', 'job_role', 'visa', 'linkedin_url', 'location', 'notes'],
+  SALES: ['name', 'email', 'phone', 'job_role', 'visa', 'linkedin_url', 'location', 'skills', 'notes'],
   COMPLIANCE: ['deal_amount', 'currency', 'agreement_signed', 'agreement_signed_on', 'notes'],
   RESUME: ['resume_url', 'resume_name', 'notes'],
   MARKETING: ['marketing_email', 'portals', 'linkedin_url', 'placement_client', 'placement_job_title',

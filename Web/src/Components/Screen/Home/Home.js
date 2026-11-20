@@ -60,6 +60,7 @@ export default function Home() {
   useEffect(() => { load(); }, [load]);
 
   const active = candidates.filter((c) => ACTIVE_STAGES.includes(c.stage));
+  const assignedToMe = candidates.filter((c) => c.assigned_to_me);
   const feesCollected = candidates.reduce((n, c) => n + Number(c.upfront_paid || 0) + Number(c.placement_paid || 0), 0);
   const currency = candidates.find((c) => c.currency)?.currency || 'USD';
   const activeTotal = ACTIVE_STAGES.reduce((n, s) => n + (counts[s] || 0), 0);
@@ -203,12 +204,15 @@ export default function Home() {
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-            <Stat label={team ? `Waiting at ${teamLabel(team)}` : 'Assigned to you'} value={active.length} />
-            {team === 'MARKETING' && <Stat label="Assigned to you" value={active.filter((c) => String(c.recruiter_id) === localStorage.getItem('id')).length} />}
+            <Stat label="Assigned to you" value={assignedToMe.length} />
+            {team && <Stat label={`Waiting at ${teamLabel(team)}`} value={active.filter((c) => stageById(c.stage)?.team === team).length} />}
             <Stat label="Completed" value={counts.COMPLETED || 0} />
           </div>
-          <RecentList title="Your queue" candidates={active} onOpen={setOpenId} onAll={() => navigate('/Pipeline')}
-            empty={team ? 'No candidates are waiting at your step right now.' : 'No candidates are assigned to you. Ask your manager to set your department.'} />
+          <AssignedList candidates={assignedToMe} onOpen={setOpenId} onAll={() => navigate('/Pipeline')} />
+          {team && (
+            <RecentList title="Your department's queue" candidates={active.filter((c) => stageById(c.stage)?.team === team)} onOpen={setOpenId} onAll={() => navigate('/Pipeline')}
+              empty="No candidates are waiting at your step right now." />
+          )}
         </>
       )}
 
@@ -237,6 +241,44 @@ function RecentList({ title = 'Recently updated', candidates, onOpen, onAll, emp
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-slate-900 dark:text-white truncate">{c.name}</span>
                   <span className="block text-xs text-slate-500">{[c.job_role, c.recruiter_name].filter(Boolean).join(' · ') || '—'} · {formatDate(c.date_updated)}</span>
+                </span>
+                <StageBadge stage={c.stage} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Every candidate a manager assigned to the signed-in user, with their contact and LinkedIn at a glance. */
+function AssignedList({ candidates, onOpen, onAll }) {
+  return (
+    <Card>
+      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Assigned to me <span className="ml-1 tabular-nums text-slate-500 font-normal">{candidates.length}</span></h2>
+        <button type="button" onClick={onAll} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-300 hover:underline cursor-pointer">
+          Open pipeline <ArrowRight size={12} aria-hidden="true" />
+        </button>
+      </div>
+      {candidates.length === 0 ? (
+        <EmptyState title="No candidates assigned yet">When your manager assigns candidates to you, they show up here.</EmptyState>
+      ) : (
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          {candidates.map((c) => (
+            <li key={c.id}>
+              <button type="button" onClick={() => onOpen(c.id)} className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer">
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-slate-900 dark:text-white truncate">{c.name}</span>
+                  <span className="block text-xs text-slate-500 truncate">
+                    {[c.job_role, c.phone, c.email].filter(Boolean).join(' · ') || '—'}
+                  </span>
+                  {(c.skills || c.linkedin_url) && (
+                    <span className="block text-xs text-slate-500 truncate">
+                      {[c.skills, c.linkedin_url && 'LinkedIn ✓'].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
                 </span>
                 <StageBadge stage={c.stage} />
               </button>

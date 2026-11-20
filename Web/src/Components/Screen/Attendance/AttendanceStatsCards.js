@@ -1,7 +1,7 @@
 import React from 'react';
 import { Users, UserCheck, Clock, AlertTriangle, UserX, Calendar } from 'lucide-react';
 
-export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMode }) {
+export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMode, personal = false }) {
   const {
     totalEmployees = 0,
     presentCount = 0,
@@ -14,7 +14,51 @@ export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMod
     totalLoggedHours = '00:00'
   } = stats;
 
-  const cards = [
+  const dayView = viewMode === 'daily';
+  const personalCards = [
+    {
+      label: 'Hours worked',
+      value: totalLoggedHours,
+      subtext: 'This month, breaks excluded',
+      icon: Calendar,
+      color: 'text-purple-600 dark:text-purple-400',
+      bg: 'bg-purple-500/10 dark:bg-purple-500/15 border-purple-500/20'
+    },
+    {
+      label: 'Days present',
+      value: presentCount,
+      subtext: 'On time this month',
+      icon: UserCheck,
+      color: 'text-emerald-600 dark:text-emerald-400',
+      bg: 'bg-emerald-500/10 dark:bg-emerald-500/15 border-emerald-500/20'
+    },
+    {
+      label: 'Late days',
+      value: lateCount,
+      subtext: 'Started after 6:35 PM',
+      icon: Clock,
+      color: 'text-amber-600 dark:text-amber-400',
+      bg: 'bg-amber-500/10 dark:bg-amber-500/15 border-amber-500/20'
+    },
+    {
+      label: 'Half days',
+      value: halfDayCount,
+      subtext: 'Worked 4 – 6 hours',
+      icon: AlertTriangle,
+      color: 'text-indigo-600 dark:text-indigo-400',
+      bg: 'bg-indigo-500/10 dark:bg-indigo-500/15 border-indigo-500/20'
+    },
+    {
+      label: 'Absent / leave',
+      value: absentCount + onLeaveCount,
+      subtext: `${absentCount} absent · ${onLeaveCount} on leave`,
+      icon: UserX,
+      color: 'text-rose-600 dark:text-rose-400',
+      bg: 'bg-rose-500/10 dark:bg-rose-500/15 border-rose-500/20'
+    }
+  ];
+
+  const teamCards = [
     {
       label: 'Total Workforce',
       value: totalEmployees,
@@ -25,7 +69,7 @@ export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMod
       badge: 'All Staff'
     },
     {
-      label: 'Present Today',
+      label: dayView ? 'Present' : 'Present days',
       value: presentCount,
       subtext: `${attendanceRate}% Attendance Rate`,
       icon: UserCheck,
@@ -66,6 +110,8 @@ export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMod
     }
   ];
 
+  const cards = personal ? personalCards : teamCards;
+
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
       {cards.map((card, idx) => {
@@ -76,7 +122,7 @@ export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMod
             className={`p-3 sm:p-3.5 rounded-xl sm:rounded-lg border ${card.bg} transition-all duration-200 hover:scale-[1.01] shadow-xs flex flex-col justify-between`}
           >
             <div className="flex items-center justify-between gap-1 mb-1.5">
-              <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
                 {card.label}
               </span>
               <div className={`p-1.5 rounded-lg ${card.bg} ${card.color} shrink-0`}>
@@ -95,7 +141,7 @@ export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMod
               )}
             </div>
 
-            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 truncate">
+            <p className="text-[10.5px] text-slate-400 dark:text-slate-500 mt-1 leading-snug">
               {card.subtext}
             </p>
           </div>

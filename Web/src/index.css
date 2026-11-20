@@ -75,6 +75,13 @@
 /* Custom smooth scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
+  /* No horizontal scrollbars anywhere (tab rows, tables): they still scroll by trackpad, swipe or Shift+wheel */
+  height: 0;
+}
+/* Firefox: hide the bar on sideways-scrolling rows too (the Sheets grid keeps its scrollbars) */
+.overflow-x-auto:not(.sheet-scroll),
+.overflow-x-scroll:not(.sheet-scroll) {
+  scrollbar-width: none;
 }
 
 ::-webkit-scrollbar-track {

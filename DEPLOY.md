@@ -239,6 +239,35 @@ IMAP_PASS=its-app-password
 4. Restart the API. GBT checks the catch-all mailbox every minute and puts each message in the right person's inbox.
    Mail → Settings shows whether outside sending and receiving are switched on.
 
+### Hostinger (the domain's current mail host)
+
+`geniusbridgetech.com` has its MX records on Hostinger (`mx1/mx2.hostinger.com`), so mail from Gmail goes to Hostinger,
+not to the GBT server. GBT only sees it once it can log in to a Hostinger mailbox:
+
+1. hPanel → **Emails** → create one mailbox, e.g. `inbox@geniusbridgetech.com`.
+2. hPanel → Emails → **Catch-all** (or Forwarders → catch-all): send all unknown addresses to `inbox@geniusbridgetech.com`.
+   If a separate Hostinger mailbox already exists for a person (e.g. `devang@`), mail for them stays in that mailbox and never
+   reaches the catch-all. Delete it, or add a forwarder `devang@ → inbox@`.
+3. In `Api/.env` on the server:
+
+```
+MAIL_DOMAIN=geniusbridgetech.com
+SMTP_HOST=smtp.hostinger.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=inbox@geniusbridgetech.com
+SMTP_PASS=the-mailbox-password
+IMAP_HOST=imap.hostinger.com
+IMAP_PORT=993
+IMAP_USER=inbox@geniusbridgetech.com
+IMAP_PASS=the-mailbox-password
+```
+
+4. Check it: `cd Api && node tests/mail-check.js` (all three lines must say OK), then `pm2 restart all`.
+5. Send a test from Gmail to `devang@geniusbridgetech.com`; it shows in GBT Mail within a minute.
+
+Don't open the catch-all mailbox in Hostinger webmail: GBT imports **unread** messages, so mail you read there first is skipped.
+
 ## Sign in with Google / Apple, and company workspaces
 
 Anyone can now continue with Google or Apple. The first time, they choose:
@@ -262,7 +291,7 @@ Include the `gbt_office_w*` databases in the daily backup (`mysqldump --all-data
 Add to `Api/.env`, then restart the API:
 
 ```
-GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
+GOOGLE_CLIENT_ID=324126498163-hop6fp0at7lficbvli1d1ebtkmik61th.apps.googleusercontent.com
 APPLE_SERVICE_ID=com.geniusbridgetech.office.signin
 APPLE_REDIRECT_URI=https://office.geniusbridgetech.com
 ```
@@ -273,3 +302,30 @@ APPLE_REDIRECT_URI=https://office.geniusbridgetech.com
   and return URL `https://office.geniusbridgetech.com`.
 
 Until these are set, the buttons explain that sign-in with Google / Apple isn't set up yet; email + password keeps working.
+
+## One-app addresses (mail., meet., docs., excel., attendance., chat.)
+
+The same web build runs at every address. The first part of the address decides what it shows
+(`Web/src/Components/Utils/appMode.js`); every address talks to the same Office API.
+
+| Address | Shows |
+|---|---|
+| office.geniusbridgetech.com | everything |
+| mail.geniusbridgetech.com | Mail |
+| meet.geniusbridgetech.com | Meet (meeting invite links point here; outside guests join here) |
+| docs.geniusbridgetech.com | Docs |
+| excel.geniusbridgetech.com | Sheets |
+| attendance.geniusbridgetech.com | Attendance |
+| chat.geniusbridgetech.com | Chat |
+
+Setup:
+1. Create each subdomain with HTTPS (camera and microphone on Meet need HTTPS).
+2. Upload the contents of `gbt-office-web-build.zip` to each subdomain's folder — the same files everywhere
+   (or point all the subdomains at the office folder).
+3. Google sign-in: in Google Cloud → Credentials → the OAuth client → Authorized JavaScript origins, add each
+   address (`https://mail.geniusbridgetech.com`, …).
+4. The API already accepts every `*.geniusbridgetech.com` address (`Api/Utils/Origins.js`); nothing to change.
+
+People sign in once per address (browsers keep sign-ins separate for each address).
+Build for the live server without editing the config file:
+`VITE_API_BASE_URL=https://office.geniusbridgetech.com:2100 npx vite build`

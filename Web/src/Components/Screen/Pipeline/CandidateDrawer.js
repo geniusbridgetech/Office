@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, Check, Circle, ArrowRight, ArrowLeft, Ban, RotateCcw, Upload, Download, Trash2, Plus, ExternalLink, Loader2,
+  Search, History, UserPlus, UserMinus, Pencil,
 } from 'lucide-react';
 import Backend from '../../Backend/Backend';
 import { useToast } from '../../context/ToastContext';
@@ -11,6 +12,7 @@ import {
   SUBMISSION_STATUSES, BGC_STATUSES, formatMoney, formatDate, formatDateTime, toInputDate,
 } from './pipelineConfig';
 import StageBadge from './StageBadge';
+import CandidateDocs from './CandidateDocs';
 
 const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 
@@ -30,6 +32,115 @@ function Section({ title, step, active, locked, children, right }) {
       </header>
       <div className="p-4 space-y-3">{children}</div>
     </section>
+  );
+}
+
+/**
+ * "Assigned to": everyone working with this candidate (several staff can share one). Management can
+ * tick / untick staff and see every assign / remove with who did it; everyone else just sees the names.
+ */
+function AssigneesPicker({ assignees = [], history = [], staff = [], canManage, onSave }) {
+  const [open, setOpen] = useState(null); // null | 'EDIT' | 'HISTORY'
+  const [checked, setChecked] = useState(new Set());
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const current = new Set(assignees.map((a) => Number(a.id)));
+  // Staff to choose from, plus anyone already assigned who is not in that list (e.g. HR)
+  const people = [...staff, ...assignees.filter((a) => !staff.some((r) => Number(r.id) === Number(a.id)))];
+  const shown = people.filter((r) => !q.trim() || `${r.name} ${r.username}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const added = [...checked].filter((id) => !current.has(id));
+  const removed = [...current].filter((id) => !checked.has(id));
+  const toggle = (id) => setChecked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const edit = () => { setChecked(new Set(current)); setQ(''); setOpen(open === 'EDIT' ? null : 'EDIT'); };
+
+  const save = async () => {
+    setBusy(true);
+    const ok = await onSave([...checked]);
+    setBusy(false);
+    if (ok) setOpen('HISTORY');
+  };
+
+  return (
+    <div className="w-full">
+      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+        <span className="text-slate-500 mr-0.5">Assigned to</span>
+        {assignees.length === 0 && <span className="text-slate-400">Nobody</span>}
+        {assignees.map((a) => (
+          <span key={a.id} title={a.assigned_on ? `Since ${formatDateTime(a.assigned_on)}${a.assigned_by_name ? ` · by ${a.assigned_by_name}` : ''}` : undefined}
+            className="inline-flex items-center px-2 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950/40 text-brand-800 dark:text-brand-200 text-xs font-medium">
+            {a.name || a.username}
+          </span>
+        ))}
+        {canManage && (
+          <>
+            <button type="button" onClick={edit}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-950/40 cursor-pointer">
+              <Pencil size={12} /> {assignees.length ? 'Change' : 'Assign'}
+            </button>
+            <button type="button" onClick={() => setOpen(open === 'HISTORY' ? null : 'HISTORY')}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+              <History size={12} /> History ({history.length})
+            </button>
+          </>
+        )}
+      </div>
+
+      {open === 'EDIT' && (
+        <div className="mt-2 p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-950/40">
+          <div className="relative mb-2">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search staff"
+              className={`${inputClass} pl-8`} aria-label="Search staff" />
+          </div>
+          <ul className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+            {shown.map((r) => {
+              const id = Number(r.id); const on = checked.has(id); const was = current.has(id);
+              return (
+                <li key={id}>
+                  <label className="flex items-center gap-2.5 py-1.5 cursor-pointer text-sm">
+                    <input type="checkbox" className="accent-brand-600" checked={on} onChange={() => toggle(id)} />
+                    <span className="flex-1 min-w-0 truncate text-slate-800 dark:text-slate-100">{r.name || r.username}
+                      <span className="text-xs text-slate-400"> @{r.username}{r.team ? ` · ${String(r.team).toLowerCase()}` : ''}</span>
+                    </span>
+                    {on && !was && <span className="text-[11px] font-semibold text-emerald-600">+ add</span>}
+                    {!on && was && <span className="text-[11px] font-semibold text-rose-600">remove</span>}
+                  </label>
+                </li>
+              );
+            })}
+            {shown.length === 0 && <li className="py-4 text-center text-xs text-slate-400">No staff match.</li>}
+          </ul>
+          <div className="flex items-center justify-end gap-2 mt-2">
+            <span className="mr-auto text-xs text-slate-500">{checked.size} selected{added.length || removed.length ? ` · ${added.length} to add, ${removed.length} to remove` : ''}</span>
+            <Button variant="secondary" size="sm" onClick={() => setOpen(null)}>Cancel</Button>
+            <Button variant="primary" size="sm" disabled={busy || (!added.length && !removed.length)} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button>
+          </div>
+        </div>
+      )}
+
+      {open === 'HISTORY' && (
+        <div className="mt-2 p-3 rounded-lg border border-slate-200 dark:border-slate-700 max-h-64 overflow-y-auto">
+          {history.length === 0 ? <p className="text-xs text-slate-400">No assignments yet.</p> : (
+            <ol className="space-y-2">
+              {history.map((h) => {
+                const add = h.action === 'ASSIGNED';
+                return (
+                  <li key={h.id} className="flex items-start gap-2 text-xs">
+                    <span className={`mt-0.5 shrink-0 flex items-center justify-center w-5 h-5 rounded-full ${add ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
+                      {add ? <UserPlus size={11} /> : <UserMinus size={11} />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="text-slate-800 dark:text-slate-100"><b>{h.user_name}</b> {add ? 'assigned' : 'removed'}{h.by_name ? <span className="text-slate-500"> by {h.by_name}</span> : null}</span>
+                      <span className="block text-slate-400">{formatDateTime(h.created_at)}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -272,11 +383,19 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
               <p className="text-sm text-slate-500 mt-0.5">
                 {[c.job_role, c.visa, c.recruiter_name && `Recruiter: ${c.recruiter_name}`].filter(Boolean).join(' · ') || 'No role entered'}
               </p>
+              {c.assigned_to_me && <Badge tone="brand" className="mt-1.5">Assigned to you</Badge>}
             </div>
             <button type="button" onClick={onClose} className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer" aria-label="Close">
               <X size={18} />
             </button>
           </div>
+          <AssigneesPicker
+            assignees={data.assignees || []}
+            history={data.assign_history || []}
+            staff={recruiters}
+            canManage={canManage}
+            onSave={(ids) => call('setCandidateAssignees', { pipeline_id: c.id, user_ids: ids })}
+          />
           <Stepper stage={c.stage} />
           {c.stage === 'DROPPED' && c.drop_reason && (
             <p className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/40 rounded-md px-3 py-2">Dropped: {c.drop_reason}</p>
@@ -300,7 +419,17 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
               </Field>
               <Field label="Location"><input className={inputClass} value={form.location || ''} onChange={set('location')} disabled={!editable('location')} placeholder="City, State" /></Field>
               <Field label="LinkedIn profile" className="sm:col-span-2">
-                <input className={inputClass} value={form.linkedin_url || ''} onChange={set('linkedin_url')} disabled={!editable('linkedin_url')} placeholder="https://linkedin.com/in/…" />
+                <div className="flex items-center gap-2">
+                  <input className={inputClass} value={form.linkedin_url || ''} onChange={set('linkedin_url')} disabled={!editable('linkedin_url')} placeholder="https://linkedin.com/in/…" />
+                  {/^https?:\/\//i.test(c.linkedin_url || '') && (
+                    <a className="shrink-0 inline-flex items-center gap-1 text-sm text-brand-700 dark:text-brand-300 hover:underline" href={c.linkedin_url} target="_blank" rel="noreferrer noopener">
+                      Open <ExternalLink size={14} />
+                    </a>
+                  )}
+                </div>
+              </Field>
+              <Field label="Skills" className="sm:col-span-2">
+                <input className={inputClass} value={form.skills || ''} onChange={set('skills')} disabled={!editable('skills')} placeholder="e.g. Java, Spring Boot, AWS" />
               </Field>
               <Field label="Notes" className="sm:col-span-2">
                 <textarea className={inputClass} rows={2} value={form.notes || ''} onChange={set('notes')} disabled={!editable('notes')} />
@@ -308,9 +437,32 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
             </div>
             {(editable('name') || editable('notes')) && (
               <div className="flex justify-end">
-                <Button variant="secondary" disabled={saving} onClick={() => save(['name', 'job_role', 'phone', 'email', 'visa', 'location', 'linkedin_url', 'notes'])}>Save details</Button>
+                <Button variant="secondary" disabled={saving} onClick={() => save(['name', 'job_role', 'phone', 'email', 'visa', 'location', 'linkedin_url', 'skills', 'notes'])}>Save details</Button>
               </div>
             )}
+            {data.sales_lead && (
+              <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 pt-3 border-t border-slate-200 dark:border-slate-800 text-sm">
+                {[
+                  ['Lead date', data.sales_lead.lead_date],
+                  ['Month', data.sales_lead.month],
+                  ['Lead by', data.sales_lead.lead_by],
+                  ['Call by', data.sales_lead.call_by],
+                  ['LinkedIn account used', data.sales_lead.linkedin_id],
+                  ['Feedback', data.sales_lead.feedback],
+                  ['Amount quoted', data.sales_lead.amount],
+                  ['Added on', formatDate(c.date_created)],
+                ].filter(([, v]) => v).map(([k, v]) => (
+                  <div key={k} className="min-w-0">
+                    <dt className="text-xs text-slate-500">{k}</dt>
+                    <dd className="text-slate-900 dark:text-white truncate" title={String(v)}>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </Section>
+
+          <Section title="Documents from the candidate">
+            <CandidateDocs pipelineId={c.id} />
           </Section>
 
           {/* 2. Compliance */}
@@ -353,7 +505,7 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
           )}
 
           {/* 3. Resume */}
-          {reached('RESUME') && (
+          {(reached('RESUME') || form.resume_url) && (
             <Section title="Resume" step={3} active={c.stage === 'RESUME'} locked={!editable('resume_url')}>
               {form.resume_url ? (
                 <div className="flex items-center justify-between gap-3 rounded-md border border-slate-200 dark:border-slate-800 px-3 py-2">

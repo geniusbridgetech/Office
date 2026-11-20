@@ -82,6 +82,17 @@ export default function GBTConnect() {
   const [pdf, setPdf] = useState(null); // { url, name }
   const navigate = useNavigate();
   const [deletedForMe, setDeletedForMe] = useState(() => chatStorage.getDeletedForMeIds());
+  // Deleted messages disappear for everyone. Admins can show them again with the eye button (remembered per device).
+  const isAdmin = Number(me.type) === 1;
+  const [showDeleted, setShowDeleted] = useState(() => {
+    try { return isAdmin && localStorage.getItem('gbt_chat_show_deleted') === '1'; } catch (e) { return false; }
+  });
+  const toggleShowDeleted = useCallback(() => {
+    setShowDeleted((v) => {
+      try { localStorage.setItem('gbt_chat_show_deleted', v ? '0' : '1'); } catch (e) { /* storage unavailable */ }
+      return !v;
+    });
+  }, []);
 
   const activeIdRef = useRef(null);
   activeIdRef.current = activeId;
@@ -291,8 +302,17 @@ export default function GBTConnect() {
 
     const patch = (id, fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m)));
     const onReaction = (d) => isActive(d.conversation_id) && patch(d.message_id, { reactions: d.reactions });
-    const onEdited = (d) => isActive(d.conversation_id) && patch(d.message_id, { message: d.message, is_edited: 1 });
-    const onDeleted = (d) => isActive(d.conversation_id) && patch(d.message_id, { is_deleted: 1, message: '', attachment_url: null, reply_to: null, reactions: [] });
+    const onEdited = (d) => isActive(d.conversation_id) && patch(d.message_id, { message: d.message, is_edited: 1, edited_by_name: d.edited_by_name || null });
+    const onDeleted = (d) => {
+      // The chat list preview moves back to the newest message that is still there
+      if (d.last_message !== undefined) {
+        setConversations((prev) => prev.map((c) => (String(c.id) === String(d.conversation_id)
+          ? { ...c, last_message: d.last_message, last_message_sender: d.last_message_sender ?? c.last_message_sender, last_message_time: d.last_message_time || c.last_message_time } : c)));
+      }
+      if (!isActive(d.conversation_id)) return;
+      // Admins keep the content (shown only with the eye on); everyone else loses it
+      patch(d.message_id, isAdmin ? { is_deleted: 1, reactions: [] } : { is_deleted: 1, message: '', attachment_url: null, reply_to: null, reactions: [] });
+    };
     const onPinned = (d) => isActive(d.conversation_id) && patch(d.message_id, { is_pinned: d.is_pinned ? 1 : 0 });
     const onLive = (d) => isActive(d.conversation_id) && patch(d.message_id, { message: JSON.stringify(d.location) });
 
@@ -402,7 +422,8 @@ export default function GBTConnect() {
     const m = editing;
     setEditing(null);
     if (!m || text === m.message) return;
-    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, message: text, is_edited: 1 } : x)));
+    const byOther = Number(m.sender_id) !== Number(me.id);
+    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, message: text, is_edited: 1, edited_by_name: byOther ? me.name : null } : x)));
     const res = await api('editChatMessage', { message_id: m.id, message: text });
     if (res?.error !== 'False') {
       setMessages((prev) => prev.map((x) => (x.id === m.id ? m : x)));
@@ -481,7 +502,15 @@ export default function GBTConnect() {
       return;
     }
     const res = await api('deleteChatMessage', { message_id: m.id });
-    if (res?.error === 'False') setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, is_deleted: 1, message: '', attachment_url: null, reply_to: null, reactions: [] } : x)));
+    if (res?.error === 'False') {
+      setMessages((prev) => prev.map((x) => (x.id !== m.id ? x
+        : isAdmin ? { ...x, is_deleted: 1, reactions: [] }
+          : { ...x, is_deleted: 1, message: '', attachment_url: null, reply_to: null, reactions: [] })));
+      if (res.data && res.data.last_message !== undefined) {
+        setConversations((prev) => prev.map((c) => (String(c.id) === String(m.conversation_id || activeId)
+          ? { ...c, last_message: res.data.last_message, last_message_sender: res.data.last_message_sender ?? c.last_message_sender, last_message_time: res.data.last_message_time || c.last_message_time } : c)));
+      }
+    }
     else toast.error(res?.message || 'Could not delete');
   };
 
@@ -538,7 +567,7 @@ export default function GBTConnect() {
     return out;
   }, [typing]);
 
-  const shownMessages = useMemo(() => messages.filter((m) => !m.id || !deletedForMe.has(m.id)), [messages, deletedForMe]);
+  const shownMessages = useMemo(() => messages.filter((m) => (!m.id || !deletedForMe.has(m.id)) && (!Number(m.is_deleted) || (isAdmin && showDeleted))), [messages, deletedForMe, isAdmin, showDeleted]);
   const canManageMembers = active?.type === 'group' && ([1, 2, 3].includes(me.type) || Number(active.created_by) === me.id);
   const totalUnread = conversations.reduce((n, c) => n + (Number(c.unread_count) || 0), 0);
 
@@ -599,6 +628,8 @@ export default function GBTConnect() {
             onLoadOlder={loadOlder}
             currentUserId={me.id}
             currentUserType={me.type}
+            showDeleted={showDeleted}
+            onToggleDeleted={isAdmin ? toggleShowDeleted : undefined}
             presence={presence}
             typingNames={Object.values(typing[active.id] || {})}
             firstUnreadId={firstUnreadId}

@@ -63,7 +63,12 @@ const wrapIo = (io) => {
 const wrapSocket = (socket) => {
     const ws = () => socket.data.workspace || main();
     const on = socket.on.bind(socket);
-    socket.on = (ev, fn) => on(ev, (...args) => run(ws(), () => fn(...args)));
+    // socket.data.onlyEvents (a Set) limits what a restricted connection (a meeting guest) may send
+    socket.on = (ev, fn) => on(ev, (...args) => {
+        const only = socket.data.onlyEvents;
+        if (only && !only.has(ev)) return undefined;
+        return run(ws(), () => fn(...args));
+    });
     const join = socket.join.bind(socket);
     const leave = socket.leave.bind(socket);
     const to = socket.to.bind(socket);

@@ -482,6 +482,12 @@ const upsertOutgoing = async (user, d, status) => {
         const elsewhereSet = new Set([...elsewhere.values()].flatMap((x) => x.addresses));
         const missing = all.filter((a) => isInternal(a) && !found.has(a) && !elsewhereSet.has(a));
         if (missing.length) throw Object.assign(new Error(`No one at GBT has the address ${missing[0]}`), { user: true });
+        // Candidates write to the staff on their application (and to outside addresses), not to everyone at GBT
+        if (Number(user.type) === 5) {
+            const okIds = new Set(await require("../Portal/Portal").contactIdsOf(user.id));
+            const blocked = [...found.values()].find((u) => !okIds.has(Number(u.id)) && Number(u.id) !== Number(user.id));
+            if (blocked || elsewhereSet.size) throw Object.assign(new Error("You can email the people working on your application."), { user: true });
+        }
         if (all.some((a) => !isInternal(a)) && !transport.canSend()) {
             throw Object.assign(new Error("Sending to outside addresses isn't set up on the server yet. Ask your admin to add the SMTP settings, or send to GBT addresses only."), { user: true });
         }
@@ -789,7 +795,11 @@ const GetMailContacts = async (req, reply) => {
     try {
         await ensureTables();
         const user = getAuthUser(req);
-        const staff = await excuteQuery("SELECT id, username, name, department FROM user WHERE status = 1 ORDER BY name");
+        let staff = await excuteQuery("SELECT id, username, name, department, type FROM user WHERE status = 1 ORDER BY name");
+        // Candidates: only the staff on their application. Staff: candidates only when assigned to them (management: all)
+        const Portal = require("../Portal/Portal");
+        if (Number(user.type) === 5) { const ok2 = new Set(await Portal.contactIdsOf(user.id)); staff = staff.filter((u) => ok2.has(Number(u.id))); }
+        else { const mine = await Portal.candidateIdsFor(user); if (mine) { const set = new Set(mine); staff = staff.filter((u) => Number(u.type) !== 5 || set.has(Number(u.id))); } }
         const out = (staff || []).map((u) => ({ address: addressOf(u.username), name: u.name || u.username, internal: true, user_id: u.id, department: u.department || "" }));
         const seen = new Set(out.map((c) => c.address));
         const recent = await excuteQuery(

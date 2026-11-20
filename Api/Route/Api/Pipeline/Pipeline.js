@@ -32,7 +32,7 @@ const PORTALS = ["LinkedIn", "Indeed", "Dice", "Monster", "CareerBuilder", "ZipR
 
 // Fields each stage's department may edit (management may edit all of them)
 const FIELD_GROUPS = {
-    SALES: ["name", "email", "phone", "job_role", "visa", "linkedin_url", "location", "notes"],
+    SALES: ["name", "email", "phone", "job_role", "visa", "linkedin_url", "location", "skills", "notes"],
     COMPLIANCE: ["deal_amount", "currency", "agreement_signed", "agreement_signed_on", "notes"],
     RESUME: ["resume_url", "resume_name", "notes"],
     // The recruiter enters the job they placed the candidate in (needed before moving to PLACED)
@@ -135,13 +135,44 @@ const ensurePipelineTables = once(async () => {
     await ensureMarketingTable();
     await excuteQuery("ALTER TABLE user ADD COLUMN team VARCHAR(30) NULL").catch(() => { });
     await excuteQuery("ALTER TABLE resume_marketing_history ADD COLUMN pipeline_id INT NULL").catch(() => { });
+    // Staff member a candidate is assigned to (any step) + skills entered with the candidate
+    await excuteQuery("ALTER TABLE pipeline_candidates ADD COLUMN assigned_to INT NULL").catch(() => { });
+    await excuteQuery("ALTER TABLE pipeline_candidates ADD COLUMN assigned_on DATETIME NULL").catch(() => { });
+    await excuteQuery("ALTER TABLE pipeline_candidates ADD COLUMN skills TEXT NULL").catch(() => { });
+    await excuteQuery("ALTER TABLE pipeline_candidates ADD INDEX idx_pc_assigned (assigned_to)").catch(() => { });
+    // A candidate can be assigned to several staff members; every assign / remove is kept as history.
+    // pipeline_candidates.assigned_to stays as the first (longest-assigned) one for older screens.
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS pipeline_assignees (
+            candidate_id INT NOT NULL,
+            user_id INT NOT NULL,
+            assigned_by INT NULL,
+            assigned_on DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (candidate_id, user_id),
+            INDEX idx_pa_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS pipeline_assign_history (
+            id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            candidate_id INT NOT NULL,
+            user_id INT NOT NULL,
+            user_name VARCHAR(255) NULL,
+            action VARCHAR(10) NOT NULL,
+            by_id INT NULL,
+            by_name VARCHAR(255) NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_pah_candidate (candidate_id),
+            INDEX idx_pah_user (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    // Single assignments made before multi-assign existed
+    await excuteQuery(
+        `INSERT IGNORE INTO pipeline_assignees (candidate_id, user_id, assigned_on)
+         SELECT id, assigned_to, COALESCE(assigned_on, NOW()) FROM pipeline_candidates WHERE assigned_to IS NOT NULL`
+    ).catch((e) => console.warn("pipeline_assignees backfill notice:", e.message));
     // Pipeline is built from the existing screens: every Sales entry and Resumes row has its pipeline row
     try {
         await require("../Sales/Sales").ensureSalesTable();
         await require("../Candidate/Candidate").ensureCandidateTable();
-        // The original code's sample people (Aditya Sharma, Ananya Verma, …) are removed first
-        const samples = await require("./Samples").removeSampleData();
-        if (samples.people || samples.marketing) console.log("Removed sample data:", samples);
         const done = await Link.backfill();
         if (done.orphans || done.leads || done.resumes || done.marketing) console.log("Pipeline linked to existing records:", done);
     } catch (e) {
@@ -184,7 +215,7 @@ const fixDates = (row) => {
 
 const toDateOrNull = (v) => (v && /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? String(v).slice(0, 10) : null);
 
-const formatCandidate = (row, { includeResume = false } = {}) => {
+const formatCandidate = (row, { includeResume = false, viewer = null } = {}) => {
     const out = {
         ...fixDates(row),
         deal_amount: row.deal_amount !== null && row.deal_amount !== undefined ? Number(row.deal_amount) : null,
@@ -201,27 +232,38 @@ const formatCandidate = (row, { includeResume = false } = {}) => {
         out.placement_fee_expected = Math.round(out.placement_salary * out.placement_percent) / 100;
     }
     if (!includeResume) delete out.resume_url;
+    // Everyone the candidate is assigned to (several staff members can share one candidate)
+    const ids = Array.isArray(row.assignee_ids) ? row.assignee_ids
+        : String(row.assignee_ids_csv || "").split(",").map(Number).filter((n) => n > 0);
+    out.assignee_ids = ids.length ? ids : row.assigned_to ? [Number(row.assigned_to)] : [];
+    delete out.assignee_ids_csv;
+    if (viewer) out.assigned_to_me = out.assignee_ids.includes(Number(viewer.id));
     return out;
 };
 
 /**
  * Who may see a candidate: management sees all; a department member sees candidates at their
- * department's stage; a recruiter always sees candidates assigned to them.
+ * department's stage; a recruiter and the assigned staff member always see their candidates.
  */
+// "Assigned to this user" as SQL (any of the candidate's assignees)
+const ASSIGNED_SQL = "EXISTS (SELECT 1 FROM pipeline_assignees pa WHERE pa.candidate_id = c.id AND pa.user_id = ?)";
+
 const visibilitySql = (user) => {
     if (isManagement(user.type)) return { sql: "1=1", params: [] };
     const team = userTeam(user);
     const stages = Object.entries(STAGE_TEAM).filter(([, t]) => t === team).map(([s]) => s);
-    if (!stages.length) return { sql: "c.recruiter_id = ?", params: [user.id] };
+    if (!stages.length) return { sql: `(c.recruiter_id = ? OR ${ASSIGNED_SQL})`, params: [user.id, user.id] };
     return {
-        sql: `(c.stage IN (${stages.map(() => "?").join(",")}) OR c.recruiter_id = ?)`,
-        params: [...stages, user.id],
+        sql: `(c.stage IN (${stages.map(() => "?").join(",")}) OR c.recruiter_id = ? OR ${ASSIGNED_SQL})`,
+        params: [...stages, user.id, user.id],
     };
 };
 
 const canView = (user, c) => {
     if (isManagement(user.type)) return true;
     if (Number(c.recruiter_id) === Number(user.id)) return true;
+    if (c.assigned_to && Number(c.assigned_to) === Number(user.id)) return true;
+    if (Array.isArray(c.assignee_ids) && c.assignee_ids.map(Number).includes(Number(user.id))) return true;
     return STAGE_TEAM[c.stage] && STAGE_TEAM[c.stage] === userTeam(user);
 };
 
@@ -240,7 +282,12 @@ const logEvent = (candidateId, user, event, { from = null, to = null, note = nul
 
 const loadCandidate = async (id) => {
     const rows = await excuteQuery("SELECT * FROM pipeline_candidates WHERE id = ? LIMIT 1", [parseInt(id)]);
-    return rows?.[0] || null;
+    const c = rows?.[0] || null;
+    if (c) {
+        const a = await excuteQuery("SELECT user_id FROM pipeline_assignees WHERE candidate_id = ? ORDER BY assigned_on, user_id", [c.id]).catch(() => []);
+        c.assignee_ids = (a || []).map((r) => Number(r.user_id));
+    }
+    return c;
 };
 
 const paymentTotals = async (id) => {
@@ -289,23 +336,36 @@ const GetPipeline = async (req, reply) => {
     try {
         await ensurePipelineTables();
         const user = req.userdata;
-        const { stage, search, recruiter_id, mine } = body(req);
+        const { stage, search, recruiter_id, mine, assigned, assigned_to } = body(req);
         const vis = visibilitySql(user);
 
         let where = `WHERE ${vis.sql}`;
         const params = [...vis.params];
         if (search && String(search).trim()) {
             const t = `%${String(search).trim()}%`;
-            where += " AND (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.job_role LIKE ? OR c.placement_client LIKE ?)";
-            params.push(t, t, t, t, t);
+            where += " AND (c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ? OR c.job_role LIKE ? OR c.placement_client LIKE ? OR c.skills LIKE ?)";
+            params.push(t, t, t, t, t, t);
         }
         if (recruiter_id) {
             where += " AND c.recruiter_id = ?";
             params.push(parseInt(recruiter_id));
         }
         if (mine) {
-            where += " AND c.recruiter_id = ?";
+            where += ` AND (c.recruiter_id = ? OR ${ASSIGNED_SQL})`;
+            params.push(user.id, user.id);
+        }
+        // "Assigned to me" — candidates a manager assigned to the signed-in user
+        if (assigned) {
+            where += ` AND ${ASSIGNED_SQL}`;
             params.push(user.id);
+        }
+        // Management filter: a staff member's assigned candidates, or "none" for unassigned
+        if (assigned_to && isManagement(user.type)) {
+            if (String(assigned_to) === "none") where += " AND NOT EXISTS (SELECT 1 FROM pipeline_assignees pa WHERE pa.candidate_id = c.id)";
+            else {
+                where += ` AND ${ASSIGNED_SQL}`;
+                params.push(parseInt(assigned_to) || 0);
+            }
         }
 
         const counts = await excuteQuery(
@@ -327,6 +387,10 @@ const GetPipeline = async (req, reply) => {
                    c.placement_client, c.placement_job_title, c.placement_start_date, c.placement_salary,
                    c.placement_salary_basis, c.placement_percent, c.placement_agreement_signed,
                    c.placement_agreement_signed_on, c.drop_reason, c.date_created, c.date_updated,
+                   c.skills, c.assigned_to, c.assigned_on,
+                   (SELECT GROUP_CONCAT(COALESCE(NULLIF(au.name, ''), au.username) ORDER BY pa.assigned_on, pa.user_id SEPARATOR ', ')
+                      FROM pipeline_assignees pa JOIN user au ON au.id = pa.user_id WHERE pa.candidate_id = c.id) AS assigned_name,
+                   (SELECT GROUP_CONCAT(pa.user_id ORDER BY pa.assigned_on, pa.user_id) FROM pipeline_assignees pa WHERE pa.candidate_id = c.id) AS assignee_ids_csv,
                    COALESCE(pu.total, 0) AS upfront_paid, COALESCE(pp.total, 0) AS placement_paid,
                    b.status AS bgc_status
             FROM pipeline_candidates c
@@ -341,10 +405,12 @@ const GetPipeline = async (req, reply) => {
 
         const stageCounts = Object.fromEntries(STAGES.map((s) => [s, 0]));
         (counts || []).forEach((r) => { stageCounts[r.stage] = Number(r.n); });
+        const assignedCount = await excuteQuery("SELECT COUNT(*) AS n FROM pipeline_assignees WHERE user_id = ?", [user.id]);
 
         return ok(reply, "Pipeline loaded", {
-            candidates: (rows || []).map((r) => formatCandidate(r)),
+            candidates: (rows || []).map((r) => formatCandidate(r, { viewer: user })),
             counts: stageCounts,
+            assigned_count: Number(assignedCount?.[0]?.n || 0),
             stages: STAGES,
             portals: PORTALS,
         });
@@ -362,7 +428,7 @@ const GetPipelineCandidate = async (req, reply) => {
         const c = await loadCandidate(body(req).id);
         if (!c || !canView(user, c)) return fail(reply, "Candidate not found", 404);
 
-        const [events, payments, submissions, bgcRows, recruiter] = await Promise.all([
+        const [events, payments, submissions, bgcRows, recruiter, assignee, leadRows] = await Promise.all([
             excuteQuery("SELECT * FROM pipeline_events WHERE candidate_id = ? ORDER BY id DESC LIMIT 200", [c.id]),
             excuteQuery("SELECT * FROM pipeline_payments WHERE candidate_id = ? ORDER BY COALESCE(paid_on, DATE(date_created)) DESC, id DESC", [c.id]),
             excuteQuery(
@@ -371,6 +437,12 @@ const GetPipelineCandidate = async (req, reply) => {
             ).catch(() => []),
             excuteQuery("SELECT * FROM pipeline_bgc WHERE candidate_id = ? LIMIT 1", [c.id]),
             c.recruiter_id ? excuteQuery("SELECT id, name, username FROM user WHERE id = ? LIMIT 1", [c.recruiter_id]) : [],
+            loadAssignees(c.id),
+            // What was entered on the Sales form when the candidate was added
+            c.sales_lead_id ? excuteQuery(
+                "SELECT id, lead_date, lead_by, call_by, linkedin_id, linkedin_url, feedback, amount, month, notes FROM sales_lead WHERE id = ? LIMIT 1",
+                [c.sales_lead_id]
+            ).catch(() => []) : [],
         ]);
         const totals = await paymentTotals(c.id);
 
@@ -378,9 +450,13 @@ const GetPipelineCandidate = async (req, reply) => {
             candidate: formatCandidate({
                 ...c,
                 recruiter_name: recruiter?.[0]?.name || recruiter?.[0]?.username || null,
+                assigned_name: assignee.length ? assignee.map((a) => a.name || a.username).join(", ") : null,
                 upfront_paid: totals.UPFRONT,
                 placement_paid: totals.PLACEMENT,
-            }, { includeResume: true }),
+            }, { includeResume: true, viewer: user }),
+            sales_lead: leadRows?.[0] || null,
+            assignees: assignee,
+            assign_history: isManagement(user.type) ? await loadAssignHistory(c.id) : [],
             events: events || [],
             payments: (payments || []).map((p) => ({ ...fixDates(p), amount: Number(p.amount) })),
             submissions: (submissions || []).map(fixDates),
@@ -435,6 +511,14 @@ const CreatePipelineCandidate = async (req, reply) => {
             leadId = lead.insertId;
         }
         const id = await Link.createForLead(leadId, user, { location: src.location || null, deal_amount: toNumberOrNull(src.deal_amount) ?? undefined });
+        if (id && src.skills) {
+            await excuteQuery("UPDATE pipeline_candidates SET skills = ? WHERE id = ?", [String(src.skills).slice(0, 2000), id]);
+        }
+        // Management can assign the new candidate to a staff member straight away
+        if (id && d.assigned_to && isManagement(user.type)) {
+            const assignee = await findAssignee(d.assigned_to);
+            if (assignee) await setAssignee([id], assignee, user);
+        }
         return ok(reply, `${name} added to Sales and the pipeline`, { id, sales_lead_id: leadId });
     } catch (err) {
         console.error("CreatePipelineCandidate error:", err);
@@ -467,7 +551,7 @@ const UpdatePipelineCandidate = async (req, reply) => {
             else if (f === "resume_url") {
                 v = v ? String(v) : null;
                 if (v && v.length > 15 * 1024 * 1024) return fail(reply, "Resume file is too large (max ~10 MB).");
-            } else v = v === null || v === undefined ? null : String(v).slice(0, f === "notes" ? 5000 : 500);
+            } else v = v === null || v === undefined ? null : String(v).slice(0, f === "notes" ? 5000 : f === "skills" ? 2000 : 500);
             if (f === "placement_percent" && v !== null && (v < 0 || v > 100)) return fail(reply, "Percentage must be between 0 and 100.");
             sets.push(`${f} = ?`);
             params.push(v);
@@ -568,6 +652,244 @@ const AssignRecruiter = async (req, reply) => {
     } catch (err) {
         console.error("AssignRecruiter error:", err);
         return fail(reply, "Failed to assign recruiter. Please try again.");
+    }
+};
+
+/** Active staff a candidate can be assigned to (HR, Managers and Users — never Candidate logins). */
+const findAssignee = async (userId) => {
+    const r = await excuteQuery("SELECT id, name, username, type, status FROM user WHERE id = ? LIMIT 1", [parseInt(userId) || 0]);
+    const u = r?.[0];
+    if (!u || Number(u.status) !== 1 || ![2, 3, 4].includes(Number(u.type))) return null;
+    return u;
+};
+
+/** Staff assigned to a candidate, oldest first: [{ id, name, username, type, team, assigned_on, assigned_by_name }] */
+const loadAssignees = async (candidateId) => {
+    const rows = await excuteQuery(
+        `SELECT u.id, u.name, u.username, u.type, u.team, pa.assigned_on, b.name AS assigned_by_name
+         FROM pipeline_assignees pa JOIN user u ON u.id = pa.user_id LEFT JOIN user b ON b.id = pa.assigned_by
+         WHERE pa.candidate_id = ? ORDER BY pa.assigned_on, pa.user_id`, [candidateId]
+    ).catch(() => []);
+    return (rows || []).map(fixDates);
+};
+
+/** Every assign / remove for a candidate, newest first. */
+const loadAssignHistory = async (candidateId) => {
+    const rows = await excuteQuery(
+        "SELECT id, user_id, user_name, action, by_id, by_name, created_at FROM pipeline_assign_history WHERE candidate_id = ? ORDER BY id DESC LIMIT 500",
+        [candidateId]
+    ).catch(() => []);
+    return (rows || []).map(fixDates);
+};
+
+/**
+ * Add and remove staff on candidates: records history, notes it on the timeline, tells the people
+ * who were added, and keeps pipeline_candidates.assigned_to on the longest-assigned person.
+ *   changes: [{ id, name, add: [user rows], remove: [user rows] }]
+ */
+const applyAssignChanges = async (changes, actor) => {
+    const by = actorName(actor);
+    const notify = new Map(); // user id → candidate names
+    for (const ch of changes) {
+        for (const u of ch.remove) {
+            await excuteQuery("DELETE FROM pipeline_assignees WHERE candidate_id = ? AND user_id = ?", [ch.id, u.id]);
+            await excuteQuery("INSERT INTO pipeline_assign_history (candidate_id, user_id, user_name, action, by_id, by_name) VALUES (?, ?, ?, 'REMOVED', ?, ?)",
+                [ch.id, u.id, u.name || u.username, actor.id, by]);
+        }
+        for (const u of ch.add) {
+            await excuteQuery("INSERT IGNORE INTO pipeline_assignees (candidate_id, user_id, assigned_by, assigned_on) VALUES (?, ?, ?, NOW())", [ch.id, u.id, actor.id]);
+            await excuteQuery("INSERT INTO pipeline_assign_history (candidate_id, user_id, user_name, action, by_id, by_name) VALUES (?, ?, ?, 'ASSIGNED', ?, ?)",
+                [ch.id, u.id, u.name || u.username, actor.id, by]);
+            if (!notify.has(u.id)) notify.set(u.id, []);
+            notify.get(u.id).push(ch.name);
+        }
+        const [first] = await excuteQuery("SELECT user_id, assigned_on FROM pipeline_assignees WHERE candidate_id = ? ORDER BY assigned_on, user_id LIMIT 1", [ch.id]);
+        await excuteQuery("UPDATE pipeline_candidates SET assigned_to = ?, assigned_on = ? WHERE id = ?", [first ? first.user_id : null, first ? first.assigned_on : null, ch.id]);
+        const names = (list) => list.map((u) => u.name || u.username).join(", ");
+        const note = [ch.add.length ? `Assigned to ${names(ch.add)}` : "", ch.remove.length ? `Removed ${names(ch.remove)}` : ""].filter(Boolean).join(" · ");
+        await logEvent(ch.id, actor, "ASSIGNED", { note: note || "Assignment removed" });
+    }
+    if (global.io) {
+        for (const [uid, list] of notify) {
+            global.io.to(`user_id_${uid}`).emit("office_notification", {
+                title: list.length === 1 ? "New candidate assigned" : `${list.length} candidates assigned`,
+                message: list.length === 1 ? `${list[0]} has been assigned to you.` : `${list.slice(0, 5).join(", ")}${list.length > 5 ? "…" : ""} have been assigned to you.`,
+            });
+        }
+    }
+};
+
+/** Current assignees of each candidate: Map id → [user rows]. */
+const assigneesOf = async (ids) => {
+    const map = new Map(ids.map((id) => [Number(id), []]));
+    if (!ids.length) return map;
+    const rows = await excuteQuery(
+        `SELECT pa.candidate_id, u.id, u.name, u.username FROM pipeline_assignees pa JOIN user u ON u.id = pa.user_id
+         WHERE pa.candidate_id IN (${ids.map(() => "?").join(",")})`, ids
+    );
+    for (const r of rows || []) map.get(Number(r.candidate_id))?.push({ id: Number(r.id), name: r.name, username: r.username });
+    return map;
+};
+
+/**
+ * Make `assignee` the only person on each candidate (or nobody). Used by the Pipeline "Assign"
+ * picker and bulk bar. Returns the ids that changed.
+ */
+const setAssignee = async (ids, assignee, actor) => {
+    if (!ids.length) return [];
+    const marks = ids.map(() => "?").join(",");
+    const rows = await excuteQuery(`SELECT id, name FROM pipeline_candidates WHERE id IN (${marks})`, ids);
+    const current = await assigneesOf(ids);
+    const changes = [];
+    for (const c of rows || []) {
+        const now = current.get(Number(c.id)) || [];
+        const same = assignee ? now.length === 1 && now[0].id === Number(assignee.id) : now.length === 0;
+        if (same) continue;
+        changes.push({
+            id: c.id, name: c.name,
+            add: assignee && !now.some((u) => u.id === Number(assignee.id)) ? [assignee] : [],
+            remove: now.filter((u) => !assignee || u.id !== Number(assignee.id)),
+        });
+    }
+    await applyAssignChanges(changes, actor);
+    return changes.map((ch) => ch.id);
+};
+
+/** Assign one or more candidates to a staff member, or remove the assignment (user_id empty) — management only. */
+const AssignCandidates = async (req, reply) => {
+    try {
+        await ensurePipelineTables();
+        const user = req.userdata;
+        if (!isManagement(user.type)) return fail(reply, "Only Managers, HR and Admin can assign candidates.", 403);
+        const d = body(req);
+        const raw = Array.isArray(d.ids) ? d.ids : d.id !== undefined ? [d.id] : [];
+        const ids = [...new Set(raw.map((v) => parseInt(v)).filter((v) => Number.isInteger(v) && v > 0))];
+        if (!ids.length) return fail(reply, "Choose at least one candidate.");
+        if (ids.length > 500) return fail(reply, "You can assign up to 500 candidates at a time.");
+
+        let assignee = null;
+        if (d.user_id) {
+            assignee = await findAssignee(d.user_id);
+            if (!assignee) return fail(reply, "That staff member was not found or is inactive.");
+        }
+        const found = await excuteQuery(`SELECT COUNT(*) AS n FROM pipeline_candidates WHERE id IN (${ids.map(() => "?").join(",")})`, ids);
+        if (Number(found?.[0]?.n || 0) !== ids.length) return fail(reply, "Some of those candidates were not found.", 404);
+
+        const who = assignee ? assignee.name || assignee.username : null;
+        const n = ids.length;
+        // mode "add" / "remove": add or take off this one person and keep everyone else on the candidates
+        if (d.mode === "add" || d.mode === "remove") {
+            if (!assignee) return fail(reply, "Choose the staff member.");
+            const rows = await excuteQuery(`SELECT id, name FROM pipeline_candidates WHERE id IN (${ids.map(() => "?").join(",")})`, ids);
+            const current = await assigneesOf(ids);
+            const me = { ...assignee, id: Number(assignee.id) };
+            const changes = (rows || []).map((c) => {
+                const has = (current.get(Number(c.id)) || []).some((u) => u.id === me.id);
+                return d.mode === "add" ? (has ? null : { id: c.id, name: c.name, add: [me], remove: [] })
+                    : (has ? { id: c.id, name: c.name, add: [], remove: [me] } : null);
+            }).filter(Boolean);
+            await applyAssignChanges(changes, user);
+            return ok(reply, d.mode === "add" ? `${changes.length} candidate${changes.length === 1 ? "" : "s"} assigned to ${who}` : `${who} removed from ${changes.length} candidate${changes.length === 1 ? "" : "s"}`,
+                { ids, changed: changes.length, assigned_to: me.id });
+        }
+        const changed = await setAssignee(ids, assignee, user);
+        return ok(reply, who ? `${n} candidate${n === 1 ? "" : "s"} assigned to ${who}` : `Assignment removed from ${n} candidate${n === 1 ? "" : "s"}`,
+            { ids, changed: changed.length, assigned_to: assignee ? assignee.id : null });
+    } catch (err) {
+        console.error("AssignCandidates error:", err);
+        return fail(reply, "Failed to assign candidates. Please try again.");
+    }
+};
+
+/**
+ * The pipeline record behind a request: { pipeline_id } directly, or { candidate_user_id } (a Candidate
+ * login from the Users screen) through candidate_portal. With `create`, a login that has no pipeline
+ * record yet gets one (a Sales entry, like any new candidate) and is linked to it.
+ */
+const resolveCandidate = async (d, actor, { create = false } = {}) => {
+    if (d.pipeline_id) return loadCandidate(d.pipeline_id);
+    const uid = parseInt(d.candidate_user_id);
+    if (!Number.isInteger(uid) || uid <= 0) return null;
+    const [login] = await excuteQuery("SELECT id, name, username, email, mobile, type FROM user WHERE id = ? AND (status != 2 OR status IS NULL) LIMIT 1", [uid]);
+    if (!login || Number(login.type) !== 5) return null;
+    const Portal = require("../Portal/Portal");
+    const pid = await Portal.linkedPipelineId(uid);
+    if (pid) return loadCandidate(pid);
+    if (!create) return { id: null, login, name: login.name || login.username };
+    // No application yet: add them to Sales / Pipeline so the assigned staff can work with them
+    await require("../Sales/Sales").ensureSalesTable();
+    const name = String(login.name || login.username).trim();
+    const lead = await excuteQuery(
+        `INSERT INTO sales_lead (lead_date, lead_by, call_by, linkedin_id, candidate_name, contact_number, feedback, email, amount, month, notes, created_by, date_created)
+         VALUES (?, ?, ?, 'Users screen', ?, ?, 'Interested', ?, '', ?, 'Added when assigning staff from the Users screen', ?, NOW())`,
+        [new Date().toLocaleDateString("en-US"), actorName(actor), actorName(actor), name.toUpperCase().slice(0, 255),
+            login.mobile || null, login.email || null, new Date().toLocaleString("en-US", { month: "long" }), actor.id]
+    );
+    const newId = await Link.createForLead(lead.insertId, actor, {});
+    if (!newId) return null;
+    await Portal.linkLogin({ userId: uid, pipelineId: newId, createdBy: actor.id });
+    await logEvent(newId, actor, "CREATED", { note: `Added from the Users screen for ${login.username}` });
+    return loadCandidate(newId);
+};
+
+/** A candidate's assigned staff and the full assign / remove history — management only. */
+const GetCandidateAssignment = async (req, reply) => {
+    try {
+        await ensurePipelineTables();
+        const user = req.userdata;
+        if (!isManagement(user.type)) return fail(reply, "Only Managers, HR and Admin can assign candidates.", 403);
+        const c = await resolveCandidate(body(req), user);
+        if (!c) return fail(reply, "Candidate not found", 404);
+        if (!c.id) {
+            return ok(reply, "No application yet", { candidate: { id: null, name: c.name, stage: null }, linked: false, assignees: [], history: [] });
+        }
+        const [assignees, history] = await Promise.all([loadAssignees(c.id), loadAssignHistory(c.id)]);
+        return ok(reply, "Assignment loaded", {
+            candidate: { id: c.id, name: c.name, email: c.email, phone: c.phone, job_role: c.job_role, stage: c.stage },
+            linked: true, assignees, history,
+        });
+    } catch (err) {
+        console.error("GetCandidateAssignment error:", err);
+        return fail(reply, "Failed to load the assignment. Please try again.");
+    }
+};
+
+/**
+ * Set exactly who works on a candidate: { pipeline_id | candidate_user_id, user_ids: [] }.
+ * Adds the new people and removes the rest (an empty list removes everyone) — management only.
+ */
+const SetCandidateAssignees = async (req, reply) => {
+    try {
+        await ensurePipelineTables();
+        const user = req.userdata;
+        if (!isManagement(user.type)) return fail(reply, "Only Managers, HR and Admin can assign candidates.", 403);
+        const d = body(req);
+        if (!Array.isArray(d.user_ids)) return fail(reply, "Choose the staff members (a list).");
+        const ids = [...new Set(d.user_ids.map((v) => parseInt(v)))];
+        if (ids.some((v) => !Number.isInteger(v) || v <= 0)) return fail(reply, "Some of those staff members are not valid.");
+        if (ids.length > 50) return fail(reply, "You can assign up to 50 staff members to one candidate.");
+        const people = [];
+        for (const id of ids) {
+            const a = await findAssignee(id);
+            if (!a) return fail(reply, "One of those staff members was not found or is inactive.");
+            people.push({ ...a, id: Number(a.id) });
+        }
+        const c = await resolveCandidate(d, user, { create: ids.length > 0 });
+        if (!c) return fail(reply, "Candidate not found", 404);
+        if (!c.id) return ok(reply, "Nothing to change", { pipeline_id: null, added: 0, removed: 0, assignees: [] });
+
+        const now = (await assigneesOf([c.id])).get(Number(c.id)) || [];
+        const add = people.filter((p) => !now.some((u) => u.id === p.id));
+        const remove = now.filter((u) => !ids.includes(u.id));
+        if (add.length || remove.length) await applyAssignChanges([{ id: c.id, name: c.name, add, remove }], user);
+        const assignees = await loadAssignees(c.id);
+        const msg = add.length || remove.length
+            ? `${c.name}: ${add.length} added, ${remove.length} removed`
+            : "No changes";
+        return ok(reply, msg, { pipeline_id: c.id, added: add.length, removed: remove.length, assignees, history: await loadAssignHistory(c.id) });
+    } catch (err) {
+        console.error("SetCandidateAssignees error:", err);
+        return fail(reply, "Failed to save the assignment. Please try again.");
     }
 };
 
@@ -716,6 +1038,8 @@ const GetPipelineBgc = async (req, reply) => {
 };
 
 module.exports = {
+    canView,
+    loadCandidate,
     STAGES,
     FLOW,
     gateError,
@@ -726,6 +1050,9 @@ module.exports = {
     UpdatePipelineCandidate,
     MovePipelineCandidate,
     AssignRecruiter,
+    AssignCandidates,
+    GetCandidateAssignment,
+    SetCandidateAssignees,
     GetRecruiters,
     AddPipelinePayment,
     DeletePipelinePayment,

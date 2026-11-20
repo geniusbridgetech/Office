@@ -97,24 +97,31 @@ const SocialLogin = async (req, reply) => {
         }
         const link = who.provider === "apple" ? { apple_sub: who.sub } : { google_sub: who.sub };
 
-        // Already linked to an account
+        // Every workspace this Google / Apple account may open: the one it is linked to, plus accounts with the same
+        // proven email (GBT accounts, or made with Google / Apple) — so nobody can pre-register someone else's email
         const linked = await workspaces.findBySocial(who.provider, who.sub);
-        if (linked?.workspace && !workspace_id) return signInAs(req, reply, linked.workspace, linked.user_id);
-
-        // Same email as existing accounts — only ones whose email is proven (GBT accounts, or made with Google / Apple),
-        // so nobody can pre-register someone else's email and catch their Google sign-in
         const matches = who.email ? (await workspaces.findAccounts(who.email)).filter((m) => Number(m.user.status) !== 2 && m.email_verified) : [];
-        const pick = workspace_id ? matches.filter((m) => m.workspace.id === Number(workspace_id)) : matches;
-        if (workspace_id && !pick.length && linked?.workspace?.id === Number(workspace_id)) return signInAs(req, reply, linked.workspace, linked.user_id);
-        if (pick.length === 1) return signInAs(req, reply, pick[0].workspace, pick[0].user.id, link);
-        if (pick.length > 1) {
+        if (linked?.workspace && !matches.some((m) => m.workspace.id === linked.workspace.id && Number(m.user.id) === Number(linked.user_id))) {
+            const [u] = await tenant.run(linked.workspace, () => excuteQuery("SELECT id, username, name, email, status, password FROM user WHERE id = ? AND (status IS NULL OR status <> 2)", [linked.user_id]));
+            if (u) matches.unshift({ workspace: linked.workspace, user: { ...u, has_password: !!u.password }, email_verified: true });
+        }
+        const setupToken = () => jwt.sign({ purpose: "setup", provider: who.provider, sub: who.sub, email: who.email, name: who.name }, process.env.JWT_KEY, { expiresIn: SETUP_TTL });
+
+        // They chose one from the list
+        if (workspace_id) {
+            const m = matches.find((x) => x.workspace.id === Number(workspace_id));
+            if (!m) return fail(reply, "You don't have access to that workspace");
+            const isLinked = linked?.workspace?.id === m.workspace.id && Number(linked.user_id) === Number(m.user.id);
+            return signInAs(req, reply, m.workspace, m.user.id, isLinked ? null : link);
+        }
+        // Their workspaces: always show the list (like Slack), with the option to create another one
+        if (matches.length) {
             const token = jwt.sign({ purpose: "pick", provider: who.provider, sub: who.sub, email: who.email, name: who.name }, process.env.JWT_KEY, { expiresIn: SETUP_TTL });
-            return reply.send({ error: "False", code: "choose_workspace", data: { pick_token: token, accounts: pick.map(card) } });
+            return reply.send({ error: "False", code: "choose_workspace", data: { pick_token: token, setup_token: setupToken(), email: who.email, name: who.name, accounts: matches.map(card) } });
         }
 
-        // New here: Personal or Business?
-        const setup = jwt.sign({ purpose: "setup", provider: who.provider, sub: who.sub, email: who.email, name: who.name }, process.env.JWT_KEY, { expiresIn: SETUP_TTL });
-        return reply.send({ error: "False", code: "needs_setup", data: { setup_token: setup, email: who.email, name: who.name } });
+        // Not registered anywhere yet: create a workspace (Personal or Business)
+        return reply.send({ error: "False", code: "needs_setup", data: { setup_token: setupToken(), email: who.email, name: who.name } });
     } catch (e) {
         console.error("[Auth] SocialLogin", e);
         return fail(reply, "Could not sign you in. Please try again.");
@@ -129,15 +136,14 @@ const SocialSetup = async (req, reply) => {
         try { who = jwt.verify(String(setup_token || ""), process.env.JWT_KEY); } catch { return fail(reply, "That sign-in took too long. Please start again."); }
         if (who.purpose !== "setup") return fail(reply, "Please sign in again");
         if (!["personal", "business"].includes(kind)) return fail(reply, "Choose Personal or Business");
-        // Signed in meanwhile (double click, second tab)?
-        const linked = await workspaces.findBySocial(who.provider, who.sub);
-        if (linked?.workspace) return signInAs(req, reply, linked.workspace, linked.user_id);
 
         const person = String(name || who.name || (who.email || "").split("@")[0] || "New user").trim().slice(0, 100);
         let wsName = String(workspace_name || "").trim().slice(0, 80);
         if (kind === "business" && wsName.length < 2) return fail(reply, "Enter your company or team name");
         if (kind === "personal") wsName = `${person}'s space`;
-        const link = who.provider === "apple" ? { apple_sub: who.sub } : { google_sub: who.sub };
+        // The Google / Apple id stays linked to the account it was first linked to; a further workspace is found by its (proven) email
+        const already = await workspaces.findBySocial(who.provider, who.sub);
+        const link = already ? { verified: true } : who.provider === "apple" ? { apple_sub: who.sub } : { google_sub: who.sub };
         const { workspace, user } = await workspaces.create({ kind, name: wsName, owner: { name: person, email: who.email, link } });
         return signInAs(req, reply, workspace, user.id);
     } catch (e) {
@@ -146,6 +152,68 @@ const SocialSetup = async (req, reply) => {
             ? "The server's database user isn't allowed to create workspaces yet. Ask your admin (see DEPLOY.md)."
             : "Could not create your workspace. Please try again.");
     }
+};
+
+/* ---------- Desktop app: Google sign-in happens in the real browser, then is handed to the app ----------
+ * Google refuses to show its sign-in window inside desktop apps, so:
+ *   1. the app asks for a pairing (desktopAuthStart) and opens the browser at …/#/DesktopSignIn?pair=<id>
+ *   2. the person signs in with Google there; the page sends Google's proof here (desktopAuthComplete)
+ *   3. the app, which alone holds the pairing's secret, picks the result up (desktopAuthPoll) and signs in
+ * Both screens show the same short code, so nobody can be tricked into finishing a sign-in for someone else's app.
+ */
+const crypto = require("crypto");
+const pairs = new Map(); // pair_id → { secret, code, at, who }
+const PAIR_TTL = 10 * 60 * 1000;
+const sweepPairs = () => { const now = Date.now(); for (const [k, v] of pairs) if (now - v.at > PAIR_TTL) pairs.delete(k); };
+
+const DesktopAuthStart = async (req, reply) => {
+    sweepPairs();
+    if (pairs.size > 5000) return fail(reply, "Too many sign-ins in progress. Try again in a minute.");
+    const id = crypto.randomBytes(16).toString("hex");
+    const secret = crypto.randomBytes(24).toString("hex");
+    const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const code = `${Array.from(crypto.randomBytes(3), (b) => letters[b % letters.length]).join("")}-${String(crypto.randomInt(0, 1000)).padStart(3, "0")}`;
+    pairs.set(id, { secret, code, at: Date.now(), who: null });
+    return reply.send({ error: "False", data: { pair_id: id, secret, code, expires_in: PAIR_TTL / 1000 } });
+};
+
+/** The browser page asks which code to show. */
+const DesktopAuthInfo = async (req, reply) => {
+    sweepPairs();
+    const p = pairs.get(String(body(req).pair_id || ""));
+    if (!p) return fail(reply, "This sign-in link has expired. Go back to the app and try again.");
+    return reply.send({ error: "False", data: { code: p.code, done: !!p.who } });
+};
+
+const DesktopAuthComplete = async (req, reply) => {
+    try {
+        sweepPairs();
+        const { pair_id, provider, id_token, name } = body(req);
+        const p = pairs.get(String(pair_id || ""));
+        if (!p) return fail(reply, "This sign-in link has expired. Go back to the app and try again.");
+        if (p.who) return fail(reply, "This sign-in was already used.");
+        if (!["google", "apple"].includes(provider) || !id_token) return fail(reply, "Sign-in details are missing");
+        let who;
+        try { who = { provider, ...(await verifyIdToken(provider, String(id_token))) }; } catch (e) { return fail(reply, e.message || "Could not verify your sign-in"); }
+        if (provider === "apple" && name) who.name = String(name).slice(0, 100);
+        p.who = who;
+        return reply.send({ error: "False", data: { email: who.email, name: who.name } });
+    } catch (e) {
+        return fail(reply, "Could not finish the sign-in. Please try again.");
+    }
+};
+
+/** The desktop app waits here. Once the browser step is done it gets a short-lived token to finish with /socialLogin. */
+const DesktopAuthPoll = async (req, reply) => {
+    sweepPairs();
+    const { pair_id, secret } = body(req);
+    const p = pairs.get(String(pair_id || ""));
+    const a = Buffer.from(String(secret || "")); const b = Buffer.from(p?.secret || "");
+    if (!p || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return fail(reply, "This sign-in has expired. Please try again.", { code: "expired" });
+    if (!p.who) return reply.send({ error: "False", data: { pending: true } });
+    pairs.delete(String(pair_id)); // one use
+    const token = jwt.sign({ purpose: "pick", provider: p.who.provider, sub: p.who.sub, email: p.who.email, name: p.who.name }, process.env.JWT_KEY, { expiresIn: SETUP_TTL });
+    return reply.send({ error: "False", data: { pick_token: token } });
 };
 
 const EMAIL_RE = /^[^\s@<>(),;:"\\[\]]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
@@ -174,4 +242,4 @@ const CreateWorkspace = async (req, reply) => {
     }
 };
 
-module.exports = { AuthConfig, LookupAccount, SocialLogin, SocialSetup, CreateWorkspace, verifyIdToken };
+module.exports = { AuthConfig, LookupAccount, SocialLogin, SocialSetup, CreateWorkspace, verifyIdToken, DesktopAuthStart, DesktopAuthInfo, DesktopAuthComplete, DesktopAuthPoll };

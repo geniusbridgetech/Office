@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, Notification, nativeImage } = require('electron');
 const path = require('path');
+const { startWithUpdateCheck } = require('./updater.cjs');
 
 let mainWindow = null;
 
@@ -12,11 +13,12 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     show: false,
-    frame: process.platform === 'darwin' ? true : false,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    frame: false,
+    titleBarStyle: 'hidden',
+    trafficLightPosition: { x: -1000, y: -1000 },
     backgroundColor: '#0f172a',
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: false,
@@ -29,7 +31,6 @@ function createWindow() {
   if (isDev) {
     const devUrl = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
     mainWindow.loadURL(devUrl);
-    // mainWindow.webContents.openDevTools({ mode: 'detach' });
   } else {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
@@ -113,7 +114,8 @@ app.whenReady().then(() => {
     }
   }
 
-  createWindow();
+  // Shows the update loader first; opens the main window when there is nothing to install.
+  startWithUpdateCheck({ openApp: createWindow, mainWindow: () => mainWindow });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

@@ -23,7 +23,7 @@ function Ticks({ status }) {
 /** One message row (bubble + reactions + actions menu). */
 export default function MessageBubble({
   message: m, mine, showName, status, isGroupLike, isPinned, isStarred, highlighted, currentUserId,
-  canEdit, canDeleteForAll, canPin, onReply, onReact, onCopy, onForward, onStar, onPin, onEdit, onInfo, onDelete, onJump, onOpenImage,
+  canEdit, canSeeDeleted, canDeleteForAll, canPin, onReply, onReact, onCopy, onForward, onStar, onPin, onEdit, onInfo, onDelete, onJump, onOpenImage,
   onOpenPdf, onStopLive, conversation, thread, onOpenThread, mentionNames = [], compact = false,
 }) {
   const calls = useCalls();
@@ -153,7 +153,7 @@ export default function MessageBubble({
             <span className="flex items-center gap-1 self-center">{meta}</span>
           </div>
         )}
-          {m.reply_to && !deleted && !compact && (
+          {m.reply_to && !deleted && !compact && (!m.reply_to.is_deleted || canSeeDeleted) && (
             <button
               type="button"
               onClick={() => onJump?.(m.reply_to.id)}
@@ -163,7 +163,7 @@ export default function MessageBubble({
                 {Number(m.reply_to.sender_id) === Number(currentUserId) ? 'You' : m.reply_to.sender_name}
               </span>
               <span className="block text-slate-600 dark:text-slate-300 truncate">
-                {m.reply_to.is_deleted ? 'This message was deleted'
+                {m.reply_to.is_deleted && !m.reply_to.message && !m.reply_to.attachment_name ? 'Deleted message'
                   : m.reply_to.message_type === 'image' ? 'Photo'
                     : m.reply_to.message_type === 'audio' ? 'Voice message'
                       : m.reply_to.message_type === 'file' ? (m.reply_to.attachment_name || 'File')
@@ -173,9 +173,15 @@ export default function MessageBubble({
           )}
 
           {deleted ? (
-            <p className="flex items-center gap-1.5 text-[15px] italic text-slate-500 dark:text-slate-400">
-              <Ban size={14} aria-hidden="true" /> This message was deleted
-            </p>
+            // Only Admins with the eye turned on ever see a deleted message
+            <div className="mt-0.5 max-w-xl px-3 py-2 rounded-lg border border-dashed border-red-300 dark:border-red-900 bg-red-50/60 dark:bg-red-950/30">
+              <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-red-700 dark:text-red-400 mb-0.5">
+                <Ban size={12} aria-hidden="true" /> Deleted message · only Admins can see this
+              </p>
+              {m.message && m.message_type !== 'call' && <p className="text-[15px] whitespace-pre-wrap break-words text-slate-900 dark:text-slate-100">{m.message}</p>}
+              {m.attachment_url && <a href={fileUrl(m.attachment_url)} target="_blank" rel="noreferrer" className="text-[14px] text-[#1264a3] dark:text-[#1d9bd1] hover:underline break-all">{m.attachment_name || 'Attachment'}</a>}
+              {!m.message && !m.attachment_url && <p className="text-[14px] text-slate-500">(empty)</p>}
+            </div>
           ) : (
             <>
               {isImage && (
@@ -237,7 +243,7 @@ export default function MessageBubble({
               {(m.message_type === 'text' || m.message_type === 'broadcast' || caption) && (
                 <p className="text-[15px] whitespace-pre-wrap break-words leading-[1.47] text-slate-900 dark:text-slate-100">
                   <RichText text={m.message_type === 'text' || m.message_type === 'broadcast' ? m.message : caption} mentionNames={mentionNames} />
-                  {Number(m.is_edited) === 1 && <span className="text-xs text-slate-500 ml-1">(edited)</span>}
+                  {Number(m.is_edited) === 1 && <span className="text-xs text-slate-500 ml-1">{m.edited_by_name ? `(edited by ${m.edited_by_name})` : '(edited)'}</span>}
                 </p>
               )}
             </>

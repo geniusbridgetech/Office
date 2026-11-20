@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useLayoutEffect, useState, useMemo } from 'react';
-import { ArrowLeft, Search, Info, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon } from 'lucide-react';
+import { ArrowLeft, Search, Info, Eye, EyeOff, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon } from 'lucide-react';
 import ThreadPanel from './ThreadPanel';
 import { useCalls } from '../../../Calls/CallProvider';
 import Avatar from './Avatar';
@@ -10,7 +10,7 @@ import { dayKey, dayLabel, lastSeenText, previewText, listTime } from './format'
 
 /** Right pane: header, pinned banner, message list and composer for one conversation. */
 export default function ConversationPane({
-  conversation: c, messages, hasMore, loadingOlder, onLoadOlder, currentUserId, currentUserType, presence, typingNames,
+  conversation: c, messages, hasMore, loadingOlder, onLoadOlder, currentUserId, currentUserType, showDeleted, onToggleDeleted, presence, typingNames,
   firstUnreadId, statusOf, starredIds, onBack, onShowInfo, actions, composerProps, isMobile,
 }) {
   const scrollRef = useRef(null);
@@ -138,6 +138,13 @@ export default function ConversationPane({
   }, [messages]);
   const threadParent = threadId ? messages.find((m) => m.id === threadId) : null;
   useEffect(() => { setThreadId(null); setTab('messages'); }, [c.id]);
+  // People who can be @mentioned here (everyone in the chat except you), plus @channel / @here in channels
+  const mentionPeople = useMemo(() => {
+    const list = (c.participants || []).map((x) => ({ id: x.user_id ?? x.id, name: x.name || x.username, username: x.username }));
+    if (c.other_user && !list.some((x) => Number(x.id) === Number(c.other_user.id))) list.push({ id: c.other_user.id, name: c.other_user.name || c.other_user.username, username: c.other_user.username });
+    const people = list.filter((x) => x.name && Number(x.id) !== Number(currentUserId));
+    return c.type === 'direct' ? people : [...people, { id: 'channel', name: 'channel', hint: 'Notify everyone in this channel' }, { id: 'here', name: 'here', hint: 'Notify everyone who is online' }];
+  }, [c, currentUserId]);
   const mentionNames = useMemo(() => (c.participants || []).flatMap((x) => [x.name, x.username]).concat(c.other_user ? [c.other_user.name, c.other_user.username] : []).filter(Boolean), [c]);
   const files = useMemo(() => messages.filter((m) => m.attachment_url && !Number(m.is_deleted)).slice().reverse(), [messages]);
 
@@ -165,7 +172,9 @@ export default function ConversationPane({
     const mine = Number(m.sender_id) === Number(currentUserId);
     return {
       isGroupLike, currentUserId, conversation: c, mentionNames,
-      canEdit: mine && (m.message_type === 'text' || m.message_type === 'broadcast') && !m.temp_id,
+      // Senders edit their own text messages; Admins can edit anyone's (it is then marked "edited by …")
+      canEdit: (mine || isAdmin) && (m.message_type === 'text' || m.message_type === 'broadcast') && !m.temp_id,
+      canSeeDeleted: isAdmin && !!showDeleted,
       canPin: !isBroadcast || isAdmin,
       onReply: actions.reply, onReact: actions.react, onCopy: actions.copy, onForward: actions.forward, onStar: actions.star,
       onPin: actions.pin, onEdit: actions.edit, onInfo: actions.info, onDelete: actions.remove,
@@ -234,6 +243,11 @@ export default function ConversationPane({
                 </>
               )}
             </div>
+          )}
+          {onToggleDeleted && (
+            <IconButton label={showDeleted ? 'Hide deleted messages' : 'Show deleted messages (Admins only)'} active={showDeleted} onClick={onToggleDeleted}>
+              {showDeleted ? <EyeOff size={18} /> : <Eye size={18} />}
+            </IconButton>
           )}
           <IconButton label="Search in chat" active={searchOpen} onClick={() => setSearchOpen((v) => !v)}><Search size={18} /></IconButton>
           <IconButton label="Details" onClick={onShowInfo}><Info size={18} /></IconButton>
@@ -365,7 +379,9 @@ export default function ConversationPane({
       )}
 
       <Composer
+        key={c.id}
         {...composerProps}
+        mentionPeople={mentionPeople}
         currentUserId={currentUserId}
         disabled={!canSend}
         disabledReason="Only Admins can send messages in announcements"

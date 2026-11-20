@@ -1,3 +1,4 @@
+import Avatar from './Avatar';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Smile, Send, Mic, X, Trash2, Pencil, Reply as ReplyIcon, FileText, Lock, Image as ImageIcon, Camera, MapPin, Radio, Plus, Bold, Italic, Strikethrough, Link2, List, ListOrdered, Code, SquareCode, AtSign } from 'lucide-react';
 import LocationDialog from './LocationDialog';
@@ -11,8 +12,9 @@ const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}
  */
 export default function Composer({
   disabled, disabledReason, replyTo, editing, onCancelReply, onCancelEdit, onSend, onSaveEdit, onTyping,
-  pendingFile, setPendingFile, onError, currentUserId, onSendLocation, placeholder = 'Message',
+  pendingFile, setPendingFile, onError, currentUserId, onSendLocation, placeholder = 'Message', mentionPeople = [],
 }) {
+  const [mention, setMention] = useState(null); // { start, query, index } while typing @name
   const [attachOpen, setAttachOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const mediaRef = useRef(null);
@@ -82,7 +84,78 @@ export default function Composer({
     }
   };
 
+  // Shift+Enter inside a list continues it: "2." after "1.", a new "•" after a bullet; on an empty item it ends the list
+  const continueList = (e) => {
+    const el = inputRef.current;
+    if (!el || el.selectionStart !== el.selectionEnd) return false;
+    const a = el.selectionStart;
+    const start = text.lastIndexOf('\n', a - 1) + 1;
+    const line = text.slice(start, a);
+    const m = /^(\s*)(?:(\d+)\. |(• |- ))(.*)$/.exec(line);
+    if (!m) return false;
+    e.preventDefault();
+    let next; let caret;
+    if (!m[4].trim()) { // empty item: remove the marker instead of adding another
+      next = text.slice(0, start) + text.slice(a);
+      caret = start;
+    } else {
+      const marker = `\n${m[1]}${m[2] ? `${Number(m[2]) + 1}. ` : m[3]}`;
+      next = text.slice(0, a) + marker + text.slice(a);
+      caret = a + marker.length;
+    }
+    setText(next);
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(caret, caret); });
+    return true;
+  };
+
+  // @mentions: typing "@" (at the start of a word) opens a list of people in this chat
+  const mentionMatches = mention
+    ? mentionPeople.filter((p) => `${p.name} ${p.username || ''}`.toLowerCase().includes(mention.query.toLowerCase())).slice(0, 8)
+    : [];
+  const updateMention = (value, caret) => {
+    const before = value.slice(0, caret);
+    const m = /(^|[\s(])@([\p{L}\p{N}_. ]{0,30})$/u.exec(before);
+    // stop once the text after @ no longer matches anyone (so "@ asha said…" doesn't keep the list open)
+    if (m && (!m[2] || mentionPeople.some((p) => `${p.name} ${p.username || ''}`.toLowerCase().includes(m[2].toLowerCase())))) {
+      setMention((cur) => ({ start: caret - m[2].length - 1, query: m[2], index: cur && cur.query === m[2] ? cur.index : 0 }));
+    } else setMention(null);
+  };
+  const pickMention = (p) => {
+    const el = inputRef.current;
+    if (!mention || !p) return;
+    const caret = el ? el.selectionStart : text.length;
+    const insertText = `@${p.name} `;
+    const next = text.slice(0, mention.start) + insertText + text.slice(caret);
+    setText(next);
+    setMention(null);
+    const pos = mention.start + insertText.length;
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(pos, pos); });
+  };
+  const onMentionKey = (e) => {
+    if (!mention || !mentionMatches.length) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setMention((m) => ({ ...m, index: (m.index + (e.key === 'ArrowDown' ? 1 : -1) + mentionMatches.length) % mentionMatches.length }));
+      return true;
+    }
+    if ((e.key === 'Enter' && !e.nativeEvent.isComposing) || e.key === 'Tab') { e.preventDefault(); pickMention(mentionMatches[Math.min(mention.index, mentionMatches.length - 1)]); return true; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMention(null); return true; }
+    return false;
+  };
+
+  // The @ button types an "@" and opens the list
+  const mentionButton = () => {
+    const el = inputRef.current;
+    const a = el ? el.selectionStart : text.length;
+    const add = (a > 0 && !/[\s(]/.test(text[a - 1]) ? ' @' : '@');
+    const next = text.slice(0, a) + add + text.slice(a);
+    setText(next);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a + add.length, a + add.length); updateMention(next, a + add.length); });
+  };
+
   const onKeyDown = (e) => {
+    if (onMentionKey(e)) return;
+    if (e.key === 'Enter' && e.shiftKey && !e.nativeEvent.isComposing && continueList(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       submit();
@@ -145,10 +218,25 @@ export default function Composer({
     if (!el) return;
     const { selectionStart: a, selectionEnd: b } = el;
     const start = text.lastIndexOf('\n', a - 1) + 1;
-    const block = text.slice(start, b) || '';
-    const lines = (block || '').split('\n').map((l, i) => `${typeof mk === 'function' ? mk(i) : mk}${l}`).join('\n');
-    setText(text.slice(0, start) + lines + text.slice(b));
-    requestAnimationFrame(() => el.focus());
+    const endNl = text.indexOf('\n', b);
+    const end = endNl < 0 ? text.length : endNl; // whole lines, so markers are never added mid-line
+    const block = text.slice(start, end);
+    const MARK = /^(\s*)(?:\d+\. |• |- )/;
+    const numbered = typeof mk === 'function';
+    const rows = block.split('\n');
+    // Clicking the same list button again removes the markers
+    const same = rows.every((l) => (numbered ? /^\s*\d+\. /.test(l) : /^\s*(• |- )/.test(l)));
+    // A numbered list carries on from the line above ("1." → "2.")
+    const prev = /^\s*(\d+)\. /.exec(text.slice(text.lastIndexOf('\n', start - 2) + 1, Math.max(0, start - 1)));
+    const from = numbered && prev && start > 0 ? Number(prev[1]) : 0;
+    const lines = rows.map((l, i) => {
+      const bare = l.replace(MARK, '$1');
+      return same ? bare : `${numbered ? mk(from + i) : mk}${bare}`;
+    }).join('\n');
+    const next = text.slice(0, start) + lines + text.slice(end);
+    setText(next);
+    const caret = start + lines.length;
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(caret, caret); });
   };
   const insert = (str) => {
     const el = inputRef.current;
@@ -245,17 +333,36 @@ export default function Composer({
             <span className="text-sm text-slate-500">Recording a voice message…</span>
           </div>
         ) : (
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={text}
-            onChange={(e) => { setText(e.target.value); onTyping?.(); }}
-            onKeyDown={(e) => { if (!onFormatKey(e)) onKeyDown(e); }}
-            onPaste={onPaste}
-            placeholder={pendingFile ? 'Add a message about this file (optional)' : placeholder}
-            aria-label="Message"
-            className="block w-full resize-none overflow-hidden px-3 py-2 text-[15px] leading-[22px] bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-500 outline-none border-0"
-          />
+          <div className="relative">
+            {mention && mentionMatches.length > 0 && (
+              <ul role="listbox" aria-label="People to mention"
+                className="absolute z-30 left-2 bottom-full mb-1 w-72 max-w-[calc(100vw-48px)] max-h-64 overflow-y-auto py-1 rounded-lg bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700">
+                {mentionMatches.map((p, i) => (
+                  <li key={p.id} role="option" aria-selected={i === mention.index}>
+                    <button type="button" onMouseDown={(e) => { e.preventDefault(); pickMention(p); }} onMouseEnter={() => setMention((m) => (m ? { ...m, index: i } : m))}
+                      className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left cursor-pointer ${i === mention.index ? 'bg-[#1264a3] text-white' : 'text-slate-800 dark:text-slate-100'}`}>
+                      {p.hint ? <span className="w-6 h-6 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[13px] font-black flex items-center justify-center shrink-0">@</span> : <Avatar name={p.name} size="xs" square />}
+                      <span className="min-w-0 flex-1 truncate text-[14px]"><b>{p.hint ? `@${p.name}` : p.name}</b>{p.hint ? <span className="ml-2 opacity-70">{p.hint}</span> : p.username ? <span className="ml-2 opacity-70">{p.username}</span> : null}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={text}
+              onChange={(e) => { setText(e.target.value); onTyping?.(); updateMention(e.target.value, e.target.selectionStart); }}
+              onClick={(e) => updateMention(e.currentTarget.value, e.currentTarget.selectionStart)}
+              onBlur={() => setTimeout(() => setMention(null), 150)}
+              aria-autocomplete="list" aria-expanded={!!mention && mentionMatches.length > 0}
+              onKeyDown={(e) => { if (!onFormatKey(e)) onKeyDown(e); }}
+              onPaste={onPaste}
+              placeholder={pendingFile ? 'Add a message about this file (optional)' : placeholder}
+              aria-label="Message"
+              className="block w-full resize-none overflow-hidden px-3 py-2 text-[15px] leading-[22px] bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-500 outline-none border-0"
+            />
+          </div>
         )}
 
         {/* Bottom bar: attach, emoji, mention, voice | send */}
@@ -289,7 +396,7 @@ export default function Composer({
               <button type="button" onClick={() => setShowEmoji((v) => !v)} aria-label="Emoji" aria-pressed={showEmoji} title="Emoji" className={`${tool} ml-1 ${showEmoji ? 'text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-700' : ''}`}>
                 <Smile size={17} />
               </button>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => insert('@')} aria-label="Mention someone" title="Mention someone" className={tool}>
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={mentionButton} aria-label="Mention someone" title="Mention someone" className={tool}>
                 <AtSign size={17} />
               </button>
               {!editing && (

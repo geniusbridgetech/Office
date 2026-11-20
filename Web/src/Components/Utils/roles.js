@@ -11,19 +11,25 @@ export const ROLES = {
   2: { label: 'HR', desc: 'Human Resources' },
   3: { label: 'Manager', desc: 'Operations Manager' },
   4: { label: 'User', desc: 'Staff' },
+  5: { label: 'Candidate', desc: 'Signs in to see their own application' },
 };
 
 export const MANAGES = {
-  1: [2, 3, 4],
-  2: [3, 4],
-  3: [4],
+  1: [2, 3, 4, 5],
+  2: [3, 4, 5],
+  3: [4, 5],
 };
 
 export const getCurrentUserType = () =>
   parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '0', 10) || 0;
 
 /** Roles the given user type can create, view and edit. */
-export const manageableTypes = (actorType) => MANAGES[Number(actorType)] || [];
+export const manageableTypes = (actorType) => {
+  // Sales staff bring candidates in, so they can create Candidate logins
+  if (Number(actorType) === 4 && Number(actorType) === getCurrentUserType() && getCurrentUserTeam() === 'SALES') return [5];
+  return MANAGES[Number(actorType)] || [];
+};
+export const isCandidateUser = () => getCurrentUserType() === 5;
 
 export const canManageType = (actorType, targetType) =>
   manageableTypes(actorType).includes(Number(targetType));

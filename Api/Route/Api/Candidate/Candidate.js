@@ -7,7 +7,7 @@ const EDITABLE_FIELDS = ["name", "role", "dept", "email", "phone", "experience",
 const denied = (reply, message) => reply.code(403).send({ error: "True", message });
 
 /**
- * Ensure `candidate_resumes` table exists in database and is seeded if empty
+ * Ensure `candidate_resumes` table exists in database
  */
 const ensureCandidateTableRaw = async () => {
     try {
@@ -39,106 +39,6 @@ const ensureCandidateTableRaw = async () => {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
 
-        // Check if table has data; if empty, seed with initial candidate records
-        const countRes = await excuteQuery("SELECT COUNT(*) AS total FROM candidate_resumes").catch(() => [{ total: 0 }]);
-        // Demo records only when SEED_DEMO_DATA=true (never on a real office database)
-        if (process.env.SEED_DEMO_DATA === "true" && countRes && countRes[0] && countRes[0].total === 0) {
-            console.log("Seeding candidate_resumes table with initial candidate records...");
-            const initialSeeds = [
-                {
-                    cand_code: 'CAN-3011',
-                    name: 'Aditya Sharma',
-                    role: 'Full Stack React & Node Engineer',
-                    dept: 'Engineering & Tech',
-                    email: 'aditya.sharma.dev@gmail.com',
-                    phone: '+91 98450 11223',
-                    experience: '4.5 Years',
-                    skills: 'React, Node.js, Fastify, MySQL, AWS',
-                    education: 'B.Tech CSE (NIT)',
-                    status: 'INTERVIEW',
-                    rating: 5,
-                    applied_date: '2026-09-02',
-                    resume_url: '',
-                    notes: 'Strong backend & database fundamentals.'
-                },
-                {
-                    cand_code: 'CAN-3012',
-                    name: 'Ananya Verma',
-                    role: 'UI/UX & Product Designer',
-                    dept: 'Design & UI/UX',
-                    email: 'ananya.v.design@outlook.com',
-                    phone: '+91 97123 99881',
-                    experience: '3 Years',
-                    skills: 'Figma, Design Systems, Tailwind, Prototyping',
-                    education: 'B.Des (NID)',
-                    status: 'SHORTLISTED',
-                    rating: 4,
-                    applied_date: '2026-09-03',
-                    resume_url: '',
-                    notes: 'Exceptional visual design portfolio.'
-                },
-                {
-                    cand_code: 'CAN-3013',
-                    name: 'Rohit Deshmukh',
-                    role: 'Performance Marketing Lead',
-                    dept: 'Marketing',
-                    email: 'rohit.deshmukh@gmail.com',
-                    phone: '+91 94280 55443',
-                    experience: '5 Years',
-                    skills: 'Meta Ads, Google Ads, SEO, Analytics',
-                    education: 'MBA Marketing',
-                    status: 'HIRED',
-                    rating: 5,
-                    applied_date: '2026-08-25',
-                    resume_url: '',
-                    notes: 'Joined office this month.'
-                },
-                {
-                    cand_code: 'CAN-3014',
-                    name: 'Pooja Nair',
-                    role: 'HR & Talent Acquisition Specialist',
-                    dept: 'Human Resources',
-                    email: 'pooja.nair.hr@gmail.com',
-                    phone: '+91 88490 12345',
-                    experience: '2.5 Years',
-                    skills: 'Tech Hiring, Payroll, Talent Sourcing',
-                    education: 'MBA HR',
-                    status: 'OFFERED',
-                    rating: 4,
-                    applied_date: '2026-08-28',
-                    resume_url: '',
-                    notes: 'Offer letter extended, joining next week.'
-                },
-                {
-                    cand_code: 'CAN-3015',
-                    name: 'Manish Joshi',
-                    role: 'Enterprise Sales Executive',
-                    dept: 'Sales & Growth',
-                    email: 'manish.joshi.sales@gmail.com',
-                    phone: '+91 98250 77665',
-                    experience: '3 Years',
-                    skills: 'B2B Sales, CRM, Cold Outreach, Lead Conversion',
-                    education: 'B.Com / MBA',
-                    status: 'NEW',
-                    rating: 4,
-                    applied_date: '2026-09-05',
-                    resume_url: '',
-                    notes: 'New application received via website.'
-                }
-            ];
-
-            for (const s of initialSeeds) {
-                await excuteQuery(`
-                    INSERT INTO candidate_resumes 
-                    (cand_code, name, role, dept, email, phone, experience, skills, education, status, rating, applied_date, resume_url, notes)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                `, [
-                    s.cand_code, s.name, s.role, s.dept, s.email, s.phone,
-                    s.experience, s.skills, s.education, s.status, s.rating,
-                    s.applied_date, s.resume_url, s.notes
-                ]);
-            }
-        }
     } catch (err) {
         console.error("ensureCandidateTable error:", err);
     }
@@ -180,7 +80,7 @@ const formatCandidateRow = (row) => {
 exports.GetCandidates = async (req, reply) => {
     try {
         await ensureCandidateTable();
-        await require("../Pipeline/Pipeline").ensurePipelineTables(); // links records and removes the old sample data
+        await require("../Pipeline/Pipeline").ensurePipelineTables(); // links records to the pipeline
         const payload = req.body?.data || req.body || {};
         const { search = '', dept = '', status = '' } = payload;
 

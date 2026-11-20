@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Plus, RefreshCw, Search, Users as UsersIcon, ChevronRight } from 'lucide-react';
+import { Plus, RefreshCw, Search, Users as UsersIcon, ChevronRight, UserCheck, X } from 'lucide-react';
 import Backend from '../../Backend/Backend';
 import { useToast } from '../../context/ToastContext';
 import { Button, Card, PageHeader, EmptyState, inputClass } from '../../Utils/ui';
@@ -22,12 +22,17 @@ export default function Pipeline({ initialStage, title, subtitle }) {
   const isManagement = isManagementType(userType);
   const canCreate = isManagement || team === 'SALES';
 
-  // Default view: management sees all active; staff see their department's step; recruiters their candidates
-  const defaultTab = initialStage || (isManagement ? 'ACTIVE' : team === 'MARKETING' ? 'MINE' : STAGES.find((s) => s.team === team)?.id || 'MINE');
+  // Default view: management sees all active; staff start on the candidates assigned to them
+  const defaultTab = initialStage || (isManagement ? 'ACTIVE' : 'ASSIGNED');
 
   const [tab, setTab] = useState(defaultTab);
   const [search, setSearch] = useState('');
   const [recruiterFilter, setRecruiterFilter] = useState('');
+  const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [assignedCount, setAssignedCount] = useState(0);
+  const [selected, setSelected] = useState([]);
+  const [bulkUser, setBulkUser] = useState('');
+  const [assigning, setAssigning] = useState(false);
   const [candidates, setCandidates] = useState([]);
   const [counts, setCounts] = useState({});
   const [recruiters, setRecruiters] = useState([]);
@@ -41,21 +46,25 @@ export default function Pipeline({ initialStage, title, subtitle }) {
       const res = await backend.getPipeline({
         stage: STAGES.some((s) => s.id === tab) ? tab : undefined,
         mine: tab === 'MINE' || undefined,
+        assigned: tab === 'ASSIGNED' || undefined,
         search: search.trim() || undefined,
         recruiter_id: recruiterFilter || undefined,
+        assigned_to: assigneeFilter || undefined,
       });
       if (res?.error === 'False') {
         let list = res.data.candidates || [];
         if (tab === 'ACTIVE') list = list.filter((c) => ACTIVE_STAGES.includes(c.stage));
         setCandidates(list);
         setCounts(res.data.counts || {});
+        setAssignedCount(res.data.assigned_count || 0);
+        setSelected((sel) => sel.filter((id) => list.some((c) => c.id === id)));
       } else {
         toast.error(res?.message || 'Could not load the pipeline');
       }
     } finally {
       setLoading(false);
     }
-  }, [tab, search, recruiterFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, search, recruiterFilter, assigneeFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const t = setTimeout(load, search ? 300 : 0);
@@ -81,15 +90,37 @@ export default function Pipeline({ initialStage, title, subtitle }) {
       ];
     }
     const list = STAGES.filter((s) => s.team && s.team === team).map((s) => ({ id: s.id, label: s.label, count: counts[s.id] || 0 }));
-    if (team === 'MARKETING' || !team) list.unshift({ id: 'MINE', label: 'My candidates' });
+    if (team === 'MARKETING') list.unshift({ id: 'MINE', label: 'My candidates' });
+    list.unshift({ id: 'ASSIGNED', label: 'Assigned to me', count: assignedCount });
     return list;
-  }, [counts, isManagement, team]);
+  }, [counts, isManagement, team, assignedCount]);
+
+  const toggle = (id) => setSelected((sel) => (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]));
+  const allSelected = candidates.length > 0 && candidates.every((c) => selected.includes(c.id));
+  const assign = async (userId) => {
+    if (!selected.length) return;
+    setAssigning(true);
+    try {
+      const backend = await new Backend().init();
+      const res = await backend.assignCandidates({ ids: selected, user_id: userId || null });
+      if (res?.error === 'False') {
+        toast.success(res.message || 'Assigned');
+        setSelected([]);
+        setBulkUser('');
+        load();
+      } else {
+        toast.error(res?.message || 'Could not assign the candidates');
+      }
+    } finally {
+      setAssigning(false);
+    }
+  };
 
   const headerSubtitle = subtitle || (isManagement
     ? 'Every candidate from first sales call to placement. Click a candidate to see and work their file.'
     : team
-      ? `${teamLabel(team)} department — candidates waiting at your step${team === 'MARKETING' ? ' and those assigned to you' : ''}.`
-      : 'Candidates assigned to you. Ask your manager to set your department to see your team queue.');
+      ? `${teamLabel(team)} department — candidates assigned to you and those waiting at your step.`
+      : 'Candidates assigned to you. Click one to see all their details.');
 
   return (
     <div className="w-full min-w-0 space-y-4">
@@ -171,6 +202,20 @@ export default function Pipeline({ initialStage, title, subtitle }) {
                 ))}
               </select>
             )}
+            {isManagement && recruiters.length > 0 && (
+              <select
+                className={`${inputClass} w-44`}
+                value={assigneeFilter}
+                onChange={(e) => setAssigneeFilter(e.target.value)}
+                aria-label="Filter by assigned staff member"
+              >
+                <option value="">Assigned to anyone</option>
+                <option value="none">Not assigned</option>
+                {recruiters.map((r) => (
+                  <option key={r.id} value={r.id}>{r.name || r.username}</option>
+                ))}
+              </select>
+            )}
             <div className="relative w-full lg:w-64">
               <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
               <input
@@ -185,18 +230,47 @@ export default function Pipeline({ initialStage, title, subtitle }) {
           </div>
         </div>
 
+        {isManagement && selected.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-brand-50 dark:bg-brand-950/40 text-sm">
+            <span className="font-medium text-slate-900 dark:text-white">{selected.length} selected</span>
+            <div className="w-56 max-w-full">
+              <select
+                className={inputClass}
+                value={bulkUser}
+                onChange={(e) => setBulkUser(e.target.value)}
+                aria-label="Staff member to assign the selected candidates to"
+              >
+                <option value="">Choose staff member…</option>
+                {recruiters.map((r) => <option key={r.id} value={r.id}>{r.name || r.username}</option>)}
+              </select>
+            </div>
+            <Button variant="primary" size="sm" icon={UserCheck} disabled={!bulkUser || assigning} onClick={() => assign(bulkUser)}>Assign</Button>
+            <Button variant="secondary" size="sm" disabled={assigning} onClick={() => assign(null)}>Remove assignment</Button>
+            <button type="button" className="ml-auto inline-flex items-center gap-1 text-slate-500 hover:text-slate-700 cursor-pointer" onClick={() => setSelected([])}>
+              <X size={14} aria-hidden="true" /> Clear
+            </button>
+          </div>
+        )}
+
         {candidates.length === 0 ? (
           <EmptyState icon={UsersIcon} title={loading ? 'Loading candidates…' : 'No candidates here'}>
-            {!loading && (canCreate ? 'Add a Sales entry (or a candidate in Resumes) and it appears here automatically.' : 'Candidates appear here when they reach your step.')}
+            {!loading && (tab === 'ASSIGNED' ? 'No candidates are assigned to you yet. Your manager assigns them from the Pipeline.' : canCreate ? 'Add a Sales entry (or a candidate in Resumes) and it appears here automatically.' : 'Candidates appear here when they reach your step.')}
           </EmptyState>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs font-medium text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  {isManagement && (
+                    <th className="pl-4 py-2.5 w-8">
+                      <input type="checkbox" className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer" aria-label="Select all candidates"
+                        checked={allSelected} onChange={() => setSelected(allSelected ? [] : candidates.map((c) => c.id))} />
+                    </th>
+                  )}
                   <th className="px-4 py-2.5 font-medium">Candidate</th>
                   <th className="px-4 py-2.5 font-medium">Step</th>
                   <th className="px-4 py-2.5 font-medium hidden md:table-cell">Contact</th>
+                  <th className="px-4 py-2.5 font-medium hidden sm:table-cell">Assigned to</th>
                   <th className="px-4 py-2.5 font-medium hidden lg:table-cell">Recruiter</th>
                   <th className="px-4 py-2.5 font-medium hidden md:table-cell text-right">Fee paid</th>
                   <th className="px-4 py-2.5 font-medium hidden sm:table-cell">Updated</th>
@@ -211,6 +285,12 @@ export default function Pipeline({ initialStage, title, subtitle }) {
                     tabIndex={0}
                     className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 focus:outline-none focus:bg-slate-50 dark:focus:bg-slate-800/50"
                   >
+                    {isManagement && (
+                      <td className="pl-4 py-3" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 cursor-pointer" aria-label={`Select ${c.name}`}
+                          checked={selected.includes(c.id)} onChange={() => toggle(c.id)} />
+                      </td>
+                    )}
                     <td className="px-4 py-3">
                       <div className="font-medium text-slate-900 dark:text-white">{c.name}</div>
                       <div className="text-xs text-slate-500">
@@ -222,6 +302,9 @@ export default function Pipeline({ initialStage, title, subtitle }) {
                     <td className="px-4 py-3 hidden md:table-cell text-slate-600 dark:text-slate-300">
                       <div>{c.phone || '—'}</div>
                       <div className="text-xs text-slate-500 truncate max-w-[220px]">{c.email || ''}</div>
+                    </td>
+                    <td className="px-4 py-3 hidden sm:table-cell text-slate-600 dark:text-slate-300">
+                      {c.assigned_to_me ? <span className="font-medium text-brand-700 dark:text-brand-300">You</span> : c.assigned_name || '—'}
                     </td>
                     <td className="px-4 py-3 hidden lg:table-cell text-slate-600 dark:text-slate-300">{c.recruiter_name || '—'}</td>
                     <td className="px-4 py-3 hidden md:table-cell text-right tabular-nums text-slate-700 dark:text-slate-200">

@@ -10,8 +10,11 @@ import {
   Mail,
   FileText,
   Sheet,
+  Video,
+  Bell,
 } from 'lucide-react';
 import { isPersonal } from '../../Utils/workspace';
+import { appMode } from '../../Utils/appMode';
 
 export default function Footer() {
   const location = useLocation();
@@ -36,7 +39,16 @@ export default function Footer() {
 
   // Phone bottom bar: 4 main screens + Menu (opens the full menu with every page, profile and sign out)
   const isManagement = [1, 2, 3].includes(userType);
-  const navTabs = isPersonal() ? [
+  const one = appMode();
+  const oneIcon = { mail: Mail, meet: Video, docs: FileText, excel: Sheet, attendance: UserCheck };
+  const navTabs = one ? (one.id === 'chat'
+    ? [{ label: 'Chat', path: '/GBTConnect', icon: MessagesSquare }, ...(userType === 5 ? [] : [{ label: 'Activity', path: '/Activity', icon: Bell }])]
+    : [{ label: one.label, path: one.home, icon: oneIcon[one.id] }]) : userType === 5 ? [
+    { label: 'Home', path: '/Home', icon: LayoutDashboard },
+    { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare },
+    { label: 'Mail', path: '/Mail', icon: Mail },
+    { label: 'Docs', path: '/Docs', icon: FileText },
+  ] : isPersonal() ? [
     { label: 'Home', path: '/Home', icon: LayoutDashboard },
     { label: 'Mail', path: '/Mail', icon: Mail },
     { label: 'Docs', path: '/Docs', icon: FileText },

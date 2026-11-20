@@ -50,7 +50,7 @@ const requireRole = (...allowed) => async (req, reply) => {
     }
 };
 
-const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "User" };
+const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "User", 5: "Candidate" };
 
 /**
  * Company hierarchy — which user types each role can create, view, edit, activate and delete.
@@ -60,13 +60,22 @@ const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "User" };
  * To add a new role later: add it to ROLE_NAMES and list it here (and in Web/src/Components/Utils/roles.js).
  */
 const MANAGES = {
-    [ROLES.ADMIN]: [ROLES.SUPER, ROLES.MANAGER, ROLES.USER],
-    [ROLES.SUPER]: [ROLES.MANAGER, ROLES.USER],
-    [ROLES.MANAGER]: [ROLES.USER],
+    [ROLES.ADMIN]: [ROLES.SUPER, ROLES.MANAGER, ROLES.USER, ROLES.CANDIDATE],
+    [ROLES.SUPER]: [ROLES.MANAGER, ROLES.USER, ROLES.CANDIDATE],
+    [ROLES.MANAGER]: [ROLES.USER, ROLES.CANDIDATE],
 };
 
-const manageableTypes = (actorType) => MANAGES[Number(actorType)] || [];
-const canManageUserType = (actorType, targetType) => manageableTypes(actorType).includes(Number(targetType));
+/**
+ * Types the actor can create / manage. Pass the signed-in user (or just their type).
+ * Staff in the Sales department (type 4, team SALES) bring candidates in, so they can create Candidate logins.
+ */
+const manageableTypes = (actor) => {
+    const type = Number(typeof actor === "object" && actor ? actor.type : actor);
+    if (type === ROLES.USER && typeof actor === "object" && String(actor?.team || "").toUpperCase() === "SALES") return [ROLES.CANDIDATE];
+    return MANAGES[type] || [];
+};
+const canManageUserType = (actor, targetType) => manageableTypes(actor).includes(Number(targetType));
+const isCandidate = (user) => Number(user?.type) === ROLES.CANDIDATE;
 const roleName = (type) => ROLE_NAMES[Number(type)] || `Type ${type}`;
 
 /**
@@ -113,6 +122,7 @@ module.exports = {
     MANAGES,
     manageableTypes,
     canManageUserType,
+    isCandidate,
     roleName,
     hashPassword,
     verifyPassword,

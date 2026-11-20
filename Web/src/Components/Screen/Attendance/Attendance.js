@@ -14,7 +14,6 @@ import {
   ChevronRight,
   Layers,
   FileSpreadsheet,
-  CheckCircle2,
   AlertTriangle,
   UserX,
   FileText,
@@ -65,6 +64,7 @@ export default function Attendance() {
   const [isBiometricModalOpen, setIsBiometricModalOpen] = useState(false);
   const [isSheetImportModalOpen, setIsSheetImportModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState(null);
+  const [punchRefreshKey, setPunchRefreshKey] = useState(0);
 
   // 1. Load Users from Server (Type 4 users only see their own profile)
   const loadUsers = useCallback(async () => {
@@ -295,29 +295,6 @@ export default function Attendance() {
     return map;
   }, [attendanceRecords]);
 
-  // Today's Date String
-  const todayDateStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-
-  // Today's attendance record for the logged in user
-  const loggedInUserTodayRecord = useMemo(() => {
-    return attendanceRecords.find(r => 
-      (String(r.user_id) === String(currentUserId) || (currentUsername && r.username === currentUsername)) &&
-      (r.attendance_date === todayDateStr || r.attendance_date === selectedDate)
-    );
-  }, [attendanceRecords, currentUserId, currentUsername, todayDateStr, selectedDate]);
-
-  // Check if today's punch is fully completed (both punch_in and punch_out exist)
-  const isTodayPunchFullyCompleted = useMemo(() => {
-    if (!loggedInUserTodayRecord) return false;
-    return !!(loggedInUserTodayRecord.punch_in && loggedInUserTodayRecord.punch_out && loggedInUserTodayRecord.punch_out !== '--:--' && loggedInUserTodayRecord.punch_out !== '-');
-  }, [loggedInUserTodayRecord]);
-
-  // Check if today's punch has started (punch_in exists)
-  const isTodayPunchStarted = useMemo(() => {
-    if (!loggedInUserTodayRecord) return false;
-    return !!(loggedInUserTodayRecord.punch_in && loggedInUserTodayRecord.punch_in !== '--:--');
-  }, [loggedInUserTodayRecord]);
-
   // Quick Open Edit Modal
   const handleOpenEdit = (record) => {
     setEditingRecord(record);
@@ -473,7 +450,7 @@ export default function Attendance() {
     <div className="space-y-4">
 
       {/* ─── Top Header Section ──────────────────────────────────────── */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
             <UserCheck size={24} />
@@ -481,36 +458,29 @@ export default function Attendance() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-white tracking-tight">
-                In - Out Attendance & Shift Management
+                {isStaffUser ? 'My Attendance' : 'Attendance'}
               </h1>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                LIVE SHEET
-              </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Multi-break tracking (Morning, Lunch, Tea), due time calculations & Google Sheets importer
+              {isStaffUser
+                ? 'Record your start, breaks and end of day, and see your monthly record.'
+                : 'Team start and end times, breaks and monthly reports.'}
             </p>
           </div>
         </div>
 
         {/* Action Buttons Toolbar */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-          {(!isStaffUser || !isTodayPunchFullyCompleted) && (
+          {!isStaffUser && (
             <button
               onClick={handleOpenAdd}
               className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold shadow-xs hover:scale-[1.02] active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
             >
               <Plus size={13} strokeWidth={2.5} />
-              <span>{isStaffUser && isTodayPunchStarted ? 'Next / Update Punch' : 'Mark Punch'}</span>
+              <span>Add / edit attendance</span>
             </button>
           )}
 
-          {isStaffUser && isTodayPunchFullyCompleted && (
-            <div className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-xs font-bold shrink-0">
-              <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
-              <span>Today's Punch Completed</span>
-            </div>
-          )}
 
           {!isStaffUser && (
             <>
@@ -534,10 +504,10 @@ export default function Attendance() {
                 onClick={handleFixAllCalculations}
                 disabled={isLoading || attendanceRecords.length === 0}
                 className="flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/25 text-xs font-bold hover:scale-[1.02] active:scale-[0.98] transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:hover:scale-100 shrink-0"
-                title="Recalculate all break durations and due times"
+                title="Recalculate break durations and due times for the period shown"
               >
                 <Sparkles size={12} />
-                <span>Fix Calc</span>
+                <span>Recalculate</span>
               </button>
 
               <button
@@ -570,6 +540,7 @@ export default function Attendance() {
       <QuickPunchWidget
         onOpenFullModal={handleOpenAdd}
         onPunchSuccess={() => loadAttendance()}
+        refreshKey={punchRefreshKey}
       />
 
       {/* ─── Overview Stats Cards ───────────────────────────────────── */}
@@ -577,6 +548,7 @@ export default function Attendance() {
         stats={computedStats}
         selectedDate={selectedDate}
         viewMode={viewMode}
+        personal={isStaffUser}
       />
 
       {/* ─── View Mode Switcher & Filter Bar ────────────────────────── */}
@@ -593,10 +565,10 @@ export default function Attendance() {
                 }`}
             >
               <TableProperties size={13} />
-              <span>In - Out Sheet</span>
+              <span>{isStaffUser ? 'My month' : 'Month sheet'}</span>
             </button>
 
-            <button
+            {!isStaffUser && <button
               onClick={() => setViewMode('daily')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'daily'
                 ? 'bg-purple-600 text-white shadow-xs'
@@ -604,8 +576,8 @@ export default function Attendance() {
                 }`}
             >
               <CalendarDays size={13} />
-              <span>Daily Roster</span>
-            </button>
+              <span>One day</span>
+            </button>}
 
             <button
               onClick={() => setViewMode('monthly')}
@@ -615,7 +587,7 @@ export default function Attendance() {
                 }`}
             >
               <Layers size={13} />
-              <span>Monthly Matrix</span>
+              <span>Calendar</span>
             </button>
 
             <button
@@ -626,7 +598,7 @@ export default function Attendance() {
                 }`}
             >
               <FileSpreadsheet size={13} />
-              <span>Detailed Logs</span>
+              <span>All records</span>
             </button>
           </div>
 
@@ -688,7 +660,7 @@ export default function Attendance() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full h-9 px-3 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer transition-all"
             >
-              <option value="ALL">All Attendance Statuses</option>
+              <option value="ALL">Any status</option>
               <option value="Present">Present</option>
               <option value="Late">Late</option>
               <option value="Half Day">Half Day</option>
@@ -721,7 +693,7 @@ export default function Attendance() {
                   onChange={(e) => setSelectedUserId(e.target.value)}
                   className="w-full h-9 px-3 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer transition-all"
                 >
-                  <option value="ALL">All Registered Staff</option>
+                  <option value="ALL">All staff</option>
                   {usersList.map(u => (
                     <option key={u.id} value={u.id}>
                       {u.name} (@{u.username})
@@ -743,6 +715,7 @@ export default function Attendance() {
           selectedMonth={selectedMonth}
           selectedYear={selectedYear}
           onEdit={handleOpenEdit}
+          emptyHint={isStaffUser ? undefined : 'Use “Add / edit attendance” at the top, or import a sheet or biometric file.'}
         />
       )}
 
@@ -753,7 +726,7 @@ export default function Attendance() {
             <div className="flex items-center gap-2">
               <Calendar size={15} className="text-purple-500" />
               <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                Daily Roster for {selectedDate}
+                Team on {new Date(selectedDate + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
               </span>
               <span className="text-[10px] font-mono text-slate-400 font-bold bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
                 {dailyMergedData.length} Staff
@@ -816,14 +789,16 @@ export default function Attendance() {
             <div className="flex items-center gap-2">
               <Layers size={15} className="text-purple-500" />
               <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                Monthly Attendance Matrix ({new Date(selectedYear, selectedMonth - 1, 1).toLocaleString('default', { month: 'long' })} {selectedYear})
+                Calendar ({new Date(selectedYear, selectedMonth - 1, 1).toLocaleString('default', { month: 'long' })} {selectedYear})
               </span>
             </div>
-            <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+            <div className="flex items-center gap-x-2 gap-y-1 flex-wrap justify-end text-[10px] font-bold text-slate-400">
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Present (P)</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" /> Late (L)</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-indigo-500" /> Half Day (HD)</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Absent (A)</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" /> Leave (OL)</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-slate-300" /> Week off (WO)</span>
             </div>
           </div>
 
@@ -953,7 +928,7 @@ export default function Attendance() {
             <div className="flex items-center gap-2">
               <FileSpreadsheet size={15} className="text-purple-500" />
               <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                Full Database Attendance History ({attendanceRecords.length} records)
+                All records ({attendanceRecords.length})
               </span>
             </div>
           </div>
@@ -1012,6 +987,7 @@ export default function Attendance() {
         onClose={() => setIsMarkModalOpen(false)}
         onSuccess={() => {
           loadAttendance();
+          setPunchRefreshKey((k) => k + 1);
         }}
         users={usersList}
         initialData={editingRecord}

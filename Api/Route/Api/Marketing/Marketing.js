@@ -2,7 +2,7 @@ const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 
 /**
- * Ensure `resume_marketing_history` table exists in database and is seeded if empty
+ * Ensure `resume_marketing_history` table exists in database
  */
 const ensureMarketingTableRaw = async () => {
     try {
@@ -38,136 +38,6 @@ const ensureMarketingTableRaw = async () => {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
 
-        // Check if table has data; if empty, seed with initial marketing submission records
-        const countRes = await excuteQuery("SELECT COUNT(*) AS total FROM resume_marketing_history").catch(() => [{ total: 0 }]);
-        // Demo records only when SEED_DEMO_DATA=true (never on a real office database)
-        if (process.env.SEED_DEMO_DATA === "true" && countRes && countRes[0] && countRes[0].total === 0) {
-            console.log("Seeding resume_marketing_history table with initial marketing records...");
-            const initialSeeds = [
-                {
-                    candidate_id: 1,
-                    cand_code: 'CAN-3011',
-                    candidate_name: 'Aditya Sharma',
-                    candidate_role: 'Full Stack React & Node Engineer',
-                    candidate_email: 'aditya.sharma.dev@gmail.com',
-                    candidate_phone: '+91 98450 11223',
-                    platform: 'LinkedIn',
-                    client_name: 'Apex Fintech Solutions',
-                    job_title: 'Senior Full Stack Lead (Node/React)',
-                    job_url: 'https://linkedin.com/jobs/view/1029384',
-                    rate: '$75/hr',
-                    marketed_by: 'Chitra',
-                    submission_date: '2026-09-04',
-                    status: 'INTERVIEW_SCHEDULED',
-                    feedback: 'Profile shortlisted for Round 1 Technical Interview on Monday.',
-                    notes: 'Submitted via recruiter InMail.'
-                },
-                {
-                    candidate_id: 1,
-                    cand_code: 'CAN-3011',
-                    candidate_name: 'Aditya Sharma',
-                    candidate_role: 'Full Stack React & Node Engineer',
-                    candidate_email: 'aditya.sharma.dev@gmail.com',
-                    candidate_phone: '+91 98450 11223',
-                    platform: 'Dice',
-                    client_name: 'Infosys Public Sector',
-                    job_title: 'React Cloud Architect',
-                    job_url: 'https://dice.com/jobs/detail/884102',
-                    rate: '$70/hr',
-                    marketed_by: 'Hem',
-                    submission_date: '2026-09-05',
-                    status: 'CLIENT_REVIEW',
-                    feedback: 'Under client hiring manager review.',
-                    notes: 'Direct vendor portal submission.'
-                },
-                {
-                    candidate_id: 2,
-                    cand_code: 'CAN-3012',
-                    candidate_name: 'Ananya Verma',
-                    candidate_role: 'UI/UX & Product Designer',
-                    candidate_email: 'ananya.v.design@outlook.com',
-                    candidate_phone: '+91 97123 99881',
-                    platform: 'Indeed',
-                    client_name: 'Deloitte Digital',
-                    job_title: 'Lead Product Designer (Figma/Design Systems)',
-                    job_url: 'https://indeed.com/viewjob?jk=983742',
-                    rate: '$65/hr',
-                    marketed_by: 'Chitra',
-                    submission_date: '2026-09-06',
-                    status: 'SUBMITTED',
-                    feedback: 'Awaiting client feedback.',
-                    notes: 'Portfolio link included in submission.'
-                },
-                {
-                    candidate_id: 3,
-                    cand_code: 'CAN-3013',
-                    candidate_name: 'Rohit Deshmukh',
-                    candidate_role: 'Performance Marketing Lead',
-                    candidate_email: 'rohit.deshmukh@gmail.com',
-                    candidate_phone: '+91 94280 55443',
-                    platform: 'LinkedIn',
-                    client_name: 'Razorpay / Fintech Corp',
-                    job_title: 'Growth & Performance Marketing Specialist',
-                    job_url: 'https://linkedin.com/jobs/view/449102',
-                    rate: '₹24 LPA',
-                    marketed_by: 'Hem',
-                    submission_date: '2026-08-20',
-                    status: 'PLACED',
-                    feedback: 'Candidate accepted offer and joined.',
-                    notes: 'Successful placement completed.'
-                },
-                {
-                    candidate_id: 4,
-                    cand_code: 'CAN-3014',
-                    candidate_name: 'Pooja Nair',
-                    candidate_role: 'HR & Talent Acquisition Specialist',
-                    candidate_email: 'pooja.nair.hr@gmail.com',
-                    candidate_phone: '+91 88490 12345',
-                    platform: 'Monster',
-                    client_name: 'Cognizant Tech',
-                    job_title: 'Senior Talent Acquisition Lead',
-                    job_url: 'https://monster.com/jobs/7741',
-                    rate: '₹18 LPA',
-                    marketed_by: 'Chitra',
-                    submission_date: '2026-08-27',
-                    status: 'OFFER_EXTENDED',
-                    feedback: 'Offer letter generated.',
-                    notes: 'Joining date confirmed for next week.'
-                },
-                {
-                    candidate_id: 5,
-                    cand_code: 'CAN-3015',
-                    candidate_name: 'Manish Joshi',
-                    cand_code: 'CAN-3015',
-                    candidate_name: 'Manish Joshi',
-                    candidate_role: 'Enterprise Sales Executive',
-                    candidate_email: 'manish.joshi.sales@gmail.com',
-                    candidate_phone: '+91 98250 77665',
-                    platform: 'ZipRecruiter',
-                    client_name: 'SaaS Global Systems',
-                    job_title: 'Enterprise Account Executive',
-                    job_url: 'https://ziprecruiter.com/jobs/99214',
-                    rate: '$60/hr',
-                    marketed_by: 'Sahil',
-                    submission_date: '2026-09-07',
-                    status: 'SUBMITTED',
-                    feedback: 'New submission.',
-                    notes: 'Submitted via 1-click recruiter portal.'
-                }
-            ];
-
-            for (const s of initialSeeds) {
-                await excuteQuery(`
-                    INSERT INTO resume_marketing_history 
-                    (candidate_id, cand_code, candidate_name, candidate_role, candidate_email, candidate_phone, platform, client_name, job_title, job_url, rate, marketed_by, submission_date, status, feedback, notes)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                `, [
-                    s.candidate_id, s.cand_code, s.candidate_name, s.candidate_role, s.candidate_email, s.candidate_phone,
-                    s.platform, s.client_name, s.job_title, s.job_url, s.rate, s.marketed_by,
-                    s.submission_date, s.status, s.feedback, s.notes
-                ]);
-            }
-        }
     } catch (err) {
         console.error("ensureMarketingTable error:", err);
     }
@@ -212,7 +82,7 @@ const formatMarketingRow = (row) => {
 exports.GetMarketingHistory = async (req, reply) => {
     try {
         await ensureMarketingTable();
-        await require("../Pipeline/Pipeline").ensurePipelineTables(); // links records and removes the old sample data
+        await require("../Pipeline/Pipeline").ensurePipelineTables(); // links records to the pipeline
         const payload = req.body?.data || req.body || {};
         const { search = '', platform = '', status = '', candidateId = null } = payload;
 

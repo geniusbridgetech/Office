@@ -64,11 +64,16 @@ const setupToken = (sub, email, name) => jwt.sign({ purpose: "setup", provider: 
     check("Business workspace created, owner signed in as Admin", biz.error === "False" && biz.workspace?.kind === "business" && biz.workspace.id > 1 && Number(biz.type) === 1, JSON.stringify(biz).slice(0, 300));
     const acme = session(biz);
 
-    const again = await post("/socialSetup", { setup_token: setupToken(`g-${tag}`, ownerEmail, "Acme Owner"), kind: "business", workspace_name: "Dup" });
-    check("Setting up twice signs in to the same workspace", again.workspace?.id === acme.ws.id);
     const pickTok = jwt.sign({ purpose: "pick", provider: "google", sub: `g-${tag}`, email: ownerEmail }, process.env.JWT_KEY, { expiresIn: "15m" });
     const relog = await post("/socialLogin", { pick_token: pickTok });
-    check("Google sign-in again goes straight to the workspace", relog.error === "False" && relog.workspace?.id === acme.ws.id, JSON.stringify(relog).slice(0, 200));
+    check("Google sign-in again shows the workspace list", relog.error === "False" && relog.code === "choose_workspace" && relog.data.accounts.some((a) => a.workspace_id === acme.ws.id) && !!relog.data.setup_token, JSON.stringify(relog).slice(0, 200));
+    const opened = await post("/socialLogin", { pick_token: relog.data.pick_token, workspace_id: acme.ws.id });
+    check("Choosing it from the list opens it", opened.error === "False" && opened.workspace?.id === acme.ws.id);
+    check("A workspace that isn't theirs can't be opened", (await post("/socialLogin", { pick_token: relog.data.pick_token, workspace_id: 1 })).error === "True");
+    const second = await post("/socialSetup", { setup_token: relog.data.setup_token, kind: "business", workspace_name: `Second ${tag}` });
+    check("Create another workspace from the list", second.error === "False" && second.workspace?.id !== acme.ws.id, JSON.stringify(second).slice(0, 200));
+    const both = await post("/socialLogin", { pick_token: pickTok });
+    check("…and both now appear in the list", [acme.ws.id, second.workspace?.id].every((id) => both.data?.accounts?.some((a) => a.workspace_id === id)), JSON.stringify(both.data?.accounts));
     check("Owner email lookup shows the new workspace", ((await post("/lookupAccount", { identifier: ownerEmail })).data?.accounts || []).some((a) => a.workspace_id === acme.ws.id && !a.has_password));
 
     // ---------- isolation ----------

@@ -271,4 +271,4 @@ const AiAnswerQuestions = async (req, reply) => {
     }
 };
 
-module.exports = { MODELS, ensureAiTables, GetApplyPlan, GetAiSettings, SaveAiSettings, SetUserPlan, AiAnswerQuestions, NEVER_AI };
+module.exports = { getSettings, clientFor, costOf, MODELS, ensureAiTables, GetApplyPlan, GetAiSettings, SaveAiSettings, SetUserPlan, AiAnswerQuestions, NEVER_AI };

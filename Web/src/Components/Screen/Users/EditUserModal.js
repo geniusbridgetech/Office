@@ -31,6 +31,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
         name: user.name || '',
         username: user.username || '',
         email: user.email || '',
+        google_email: user.google_email || '',
         mobile: user.mobile || '',
         userType: String(user.type || 4),
         status: user.status !== undefined ? user.status : 1,
@@ -68,6 +69,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
       id: user.id,
       name: formData.name.trim(),
       email: formData.email.trim(),
+      google_email: (formData.google_email || '').trim(),
       mobile: formData.mobile.trim(),
       status: parseInt(formData.status),
     };
@@ -166,6 +168,19 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
                 type="email"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Google sign-in email <span className="font-normal text-slate-500">(optional)</span>
+              </label>
+              <input
+                type="email"
+                placeholder="their.name@gmail.com"
+                value={formData.google_email || ''}
+                onChange={(e) => setFormData({ ...formData, google_email: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none"
               />
             </div>

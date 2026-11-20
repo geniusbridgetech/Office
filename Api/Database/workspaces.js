@@ -21,7 +21,8 @@ const ensure = () => {
                     status TINYINT(1) NOT NULL DEFAULT 1,
                     date_created DATETIME DEFAULT CURRENT_TIMESTAMP
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
-            await mainQuery(`INSERT IGNORE INTO workspaces (id, kind, name, db_name) VALUES (1, 'business', 'GeniusBridgeTech', NULL)`);
+            // The main database is only the directory and the table template for workspaces; it is not a workspace itself,
+            // so no "GeniusBridgeTech" (id 1) row is created any more.
             await mainQuery(`
                 CREATE TABLE IF NOT EXISTS workspace_accounts (
                     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -39,6 +40,9 @@ const ensure = () => {
                     UNIQUE KEY uq_wa_apple (apple_sub),
                     INDEX idx_wa_email (email)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+            // A person's Google account email (when different from their official email), used to find them at Google sign-in
+            await mainQuery("ALTER TABLE workspace_accounts ADD COLUMN google_email VARCHAR(320) NULL").catch(() => { });
+            await mainQuery("ALTER TABLE user ADD COLUMN google_email VARCHAR(320) NULL").catch(() => { });
             // Emails typed into a form are not proven; Google / Apple only link to verified ones
             await mainQuery("ALTER TABLE workspace_accounts ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0").catch(() => { });
             await mainQuery("UPDATE workspace_accounts SET email_verified = 1 WHERE email_verified = 0 AND (google_sub IS NOT NULL OR apple_sub IS NOT NULL)");
@@ -81,15 +85,15 @@ const findAccounts = async (identifier) => {
     const isEmail = v.includes("@");
     const out = [];
     const mainRows = await mainQuery(
-        `SELECT id, username, name, email, status, password FROM user WHERE ${isEmail ? "LOWER(email) = LOWER(?)" : "username = ?"} AND (status IS NULL OR status <> 2)`,
-        [v]
+        `SELECT id, username, name, email, status, password FROM user WHERE ${isEmail ? "(LOWER(email) = LOWER(?) OR LOWER(google_email) = LOWER(?))" : "username = ?"} AND (status IS NULL OR status <> 2)`,
+        isEmail ? [v, v] : [v]
     );
     const main = await byId(tenant.MAIN_ID);
     // GBT's own accounts were added by its Admins and HR, so their emails count as verified
     mainRows.forEach((u) => out.push({ workspace: main, user: { ...u, has_password: !!u.password }, email_verified: true }));
     const others = await mainQuery(
-        `SELECT workspace_id, user_id, email_verified FROM workspace_accounts WHERE ${isEmail ? "LOWER(email) = LOWER(?)" : "username = ?"} AND workspace_id <> 1`,
-        [v]
+        `SELECT workspace_id, user_id, email_verified FROM workspace_accounts WHERE ${isEmail ? "(LOWER(email) = LOWER(?) OR LOWER(google_email) = LOWER(?))" : "username = ?"} AND workspace_id <> 1`,
+        isEmail ? [v, v] : [v]
     );
     for (const a of others) {
         const ws = await byId(a.workspace_id);
@@ -113,13 +117,13 @@ const findBySocial = async (provider, sub) => {
 const register = async (ws, user, extra = {}) => {
     await ensure();
     await mainQuery(
-        `INSERT INTO workspace_accounts (workspace_id, user_id, username, email, name, google_sub, apple_sub, email_verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE username = VALUES(username), name = VALUES(name),
+        `INSERT INTO workspace_accounts (workspace_id, user_id, username, email, name, google_sub, apple_sub, email_verified, google_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE username = VALUES(username), name = VALUES(name), google_email = VALUES(google_email),
            email_verified = IF(VALUES(email_verified) = 1, 1, IF(LOWER(email) <=> LOWER(VALUES(email)), email_verified, 0)),
            email = VALUES(email),
            google_sub = COALESCE(VALUES(google_sub), google_sub), apple_sub = COALESCE(VALUES(apple_sub), apple_sub)`,
         [ws.id, user.id, user.username, user.email ? String(user.email).toLowerCase() : null, user.name || null, extra.google_sub || null, extra.apple_sub || null,
-            extra.google_sub || extra.apple_sub || extra.verified ? 1 : 0]
+            extra.google_sub || extra.apple_sub || extra.verified ? 1 : 0, user.google_email ? String(user.google_email).toLowerCase() : null]
     );
 };
 const unregister = async (ws, userId) => { await ensure(); await mainQuery("DELETE FROM workspace_accounts WHERE workspace_id = ? AND user_id = ?", [ws.id, userId]); };

@@ -17,7 +17,10 @@ module.exports = fp(function (fastify, options, next) {
                 url.includes('/lookupaccount') ||
                 url.includes('/sociallogin') ||
                 url.includes('/socialsetup') ||
-                url.includes('/createworkspace')
+                url.includes('/createworkspace') ||
+                url.includes('/guestmeetinginfo') ||
+                url.includes('/guestjoin') ||
+                url.includes('/desktopauth')
             ) {
                 return done();
             }

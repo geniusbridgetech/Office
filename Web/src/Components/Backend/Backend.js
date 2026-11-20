@@ -4,10 +4,12 @@ import appConfig from "../config/appConfig";
 const handleResponse = async (response) => {
   const data = await response.json();
   if (data && (data.logout === 1 || data.logout === "1") && localStorage.getItem("IsLoggedIn") === "1") {
-    const keep = { server: localStorage.getItem("server"), recent: localStorage.getItem("recentAccounts") };
+    const keep = { server: localStorage.getItem("server"), recent: localStorage.getItem("recentAccounts"), tour: localStorage.getItem("helpTourSeen"), att: localStorage.getItem("attendanceHelpSeen") };
     localStorage.clear();
     if (keep.server) localStorage.setItem("server", keep.server);
     if (keep.recent) localStorage.setItem("recentAccounts", keep.recent);
+    if (keep.tour) localStorage.setItem("helpTourSeen", keep.tour);
+    if (keep.att) localStorage.setItem("attendanceHelpSeen", keep.att);
     localStorage.setItem("IsLoggedIn", "0");
     window.dispatchEvent(new Event("auth_state_changed"));
   }
@@ -284,6 +286,42 @@ export default class Backend {
 
   getUserAttendance(data) {
     return fetch(this.api_link + "/getUserAttendance", {
+      method: "POST",
+      headers: {
+        token: localStorage.getItem("token") || "",
+        id: localStorage.getItem("id") || "",
+        username: localStorage.getItem("username") || "",
+        EntryKey: this.EntryKey,
+        "Content-Type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({
+        data: data,
+      }),
+    }).then(handleResponse);
+  }
+
+  // Punch with the server's clock: { action: 'punch_in' | 'break1_out' | … | 'punch_out' }
+  punchAttendance(data = {}) {
+    return fetch(this.api_link + "/punchAttendance", {
+      method: "POST",
+      headers: {
+        token: localStorage.getItem("token") || "",
+        id: localStorage.getItem("id") || "",
+        username: localStorage.getItem("username") || "",
+        EntryKey: this.EntryKey,
+        "Content-Type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({
+        data: data,
+      }),
+    }).then(handleResponse);
+  }
+
+  // The server's clock, shown on punch screens instead of the device's
+  getServerTime(data = {}) {
+    return fetch(this.api_link + "/getServerTime", {
       method: "POST",
       headers: {
         token: localStorage.getItem("token") || "",
@@ -1047,6 +1085,14 @@ export default class Backend {
       .catch((err) => ({ error: "True", message: "Cannot reach the server: " + (err?.message || "network error") }));
   }
 
+  // ---------------- SHIFTS ----------------
+  getShifts(data = {}) { return this.call("getShifts", data); }
+  getMyShift(data = {}) { return this.call("getMyShift", data); }
+  saveShift(data = {}) { return this.call("saveShift", data); }
+  saveDefaultShift(data = {}) { return this.call("saveDefaultShift", data); }
+  deleteShift(data = {}) { return this.call("deleteShift", data); }
+  assignShift(data = {}) { return this.call("assignShift", data); }
+
   // ---------------- CANDIDATE PIPELINE ----------------
   getPipeline(data = {}) { return this.call("getPipeline", data); }
   getPipelineCandidate(data = {}) { return this.call("getPipelineCandidate", data); }
@@ -1054,6 +1100,9 @@ export default class Backend {
   updatePipelineCandidate(data = {}) { return this.call("updatePipelineCandidate", data); }
   movePipelineCandidate(data = {}) { return this.call("movePipelineCandidate", data); }
   assignRecruiter(data = {}) { return this.call("assignRecruiter", data); }
+  assignCandidates(data = {}) { return this.call("assignCandidates", data); }
+  getCandidateAssignment(data = {}) { return this.call("getCandidateAssignment", data); }
+  setCandidateAssignees(data = {}) { return this.call("setCandidateAssignees", data); }
   getRecruiters(data = {}) { return this.call("getRecruiters", data); }
   addPipelinePayment(data = {}) { return this.call("addPipelinePayment", data); }
   deletePipelinePayment(data = {}) { return this.call("deletePipelinePayment", data); }

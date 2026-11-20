@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Backend from '../../Backend/Backend';
+import { useServerNow, serverNow, hhmmOf, officeTimeZone } from './serverClock';
 
 export default function MarkAttendanceModal({
   isOpen,
@@ -37,24 +38,13 @@ export default function MarkAttendanceModal({
 }) {
   const toast = useToast();
   const [isSaving, setIsSaving] = useState(false);
-  const [liveDate, setLiveDate] = useState(new Date());
-
-  // Real-time ticking clock for live punch accuracy
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setLiveDate(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const liveHHMM = useMemo(() => {
-    const h = String(liveDate.getHours()).padStart(2, '0');
-    const m = String(liveDate.getMinutes()).padStart(2, '0');
-    return `${h}:${m}`;
-  }, [liveDate]);
+  // Server time, not the device's (changing the computer clock has no effect)
+  const liveDate = useServerNow();
+  const liveHHMM = useMemo(() => hhmmOf(liveDate), [liveDate]);
 
   const liveFormattedClock = useMemo(() => {
     return liveDate.toLocaleTimeString('en-US', {
+      timeZone: officeTimeZone(),
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
@@ -68,7 +58,7 @@ export default function MarkAttendanceModal({
   const effectiveUserId = currentUserId || localStorage.getItem('id');
   const isStaffUser = effectiveUserType === 4;
 
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => serverNow().toISOString().split('T')[0], []);
 
   // Helper: Convert "HH:MM" string to minutes from 00:00
   const parseTimeToMins = (tStr) => {
@@ -416,6 +406,12 @@ export default function MarkAttendanceModal({
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
 
+    // Staff can't send their own times; the server stamps punches (see handleStampAndSave)
+    if (isStaffUser) {
+      toast.error('Use Quick Punch — the time is taken from the server. Ask HR to correct a past entry.');
+      return;
+    }
+
     if (!formData.user_id) {
       toast.error('Please select an employee');
       return;
@@ -457,6 +453,28 @@ export default function MarkAttendanceModal({
 
     const nowTime = liveHHMM;
     const nextField = currentStep.nextField;
+
+    // Staff: the server records the time and checks the order; nothing from this device is trusted
+    if (isStaffUser) {
+      setIsSaving(true);
+      try {
+        const backend = await new Backend().init();
+        const res = await backend.punchAttendance({ action: nextField });
+        if (res && res.error === 'False') {
+          toast.success(`Punched at ${res.data?.time || nowTime}`);
+          if (onSuccess) onSuccess();
+          onClose();
+        } else {
+          toast.error(res?.message || 'Failed to save punch');
+        }
+      } catch (err) {
+        toast.error('Server communication error');
+      } finally {
+        setIsSaving(false);
+      }
+      return;
+    }
+
     const updatedData = { ...formData, [nextField]: nowTime };
 
     if (nextField === 'punch_in') {

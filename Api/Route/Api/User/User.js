@@ -6,6 +6,7 @@ const cleanTeam = (team, userType) => {
     return Number(userType) === 4 && TEAMS.includes(t) ? t : null;
 };
 const { excuteQuery } = require("../../../Database/db");
+const { getShiftsForUsers } = require("../Shift/Shift");
 const tenant = require("../../../Database/tenant");
 const workspaces = require("../../../Database/workspaces");
 const once = require("../../../Utils/once");
@@ -56,6 +57,9 @@ const ensureUserColumns = once(async () => {
     await excuteQuery("SELECT linked_accounts FROM user LIMIT 1").catch(async () => {
         await excuteQuery("ALTER TABLE user ADD COLUMN linked_accounts TEXT NULL").catch(() => { });
     });
+    await excuteQuery("SELECT google_email FROM user LIMIT 1").catch(async () => {
+        await excuteQuery("ALTER TABLE user ADD COLUMN google_email VARCHAR(320) NULL").catch(() => { });
+    });
     await excuteQuery("SELECT team FROM user LIMIT 1").catch(async () => {
         await excuteQuery("ALTER TABLE user ADD COLUMN team VARCHAR(30) NULL").catch(() => { });
     });
@@ -78,7 +82,7 @@ const GetUsers = async (req, reply) => {
 
         let query = `
             SELECT 
-                u.id, u.username, u.name, u.mobile, u.email, u.address, 
+                u.id, u.username, u.name, u.mobile, u.email, u.google_email, u.address, 
                 COALESCE(doc.pan_number, '') AS pan_number, 
                 COALESCE(doc.pan_image, '') AS pan_image, 
                 COALESCE(doc.aadhar_number, '') AS aadhar_number, 
@@ -102,7 +106,7 @@ const GetUsers = async (req, reply) => {
         const params = [];
 
         // Role-based visibility: you see the roles you manage (Users only see themselves)
-        const visibleTypes = manageableTypes(loggedInUserType);
+        const visibleTypes = manageableTypes(req.userdata);
         if (visibleTypes.length === 0) {
             query += ` AND u.id = ?`;
             params.push(req.userdata.id);
@@ -133,6 +137,41 @@ const GetUsers = async (req, reply) => {
             return [];
         });
 
+        // Each person's assigned shift (shown in the Users screen); candidates have none
+        if (users && users.length) {
+            const shiftMap = await getShiftsForUsers(users.filter((u) => Number(u.type) !== 5).map((u) => u.id)).catch(() => new Map());
+            for (const u of users) {
+                const sh = shiftMap.get(Number(u.id));
+                u.shift_id = sh ? sh.id : null;
+                u.shift_name = sh ? sh.name : null;
+                u.shift_time = sh ? `${sh.start_time} – ${sh.end_time}` : null;
+            }
+        }
+
+        // Candidate logins: the staff assigned to their application (Users screen "Assign")
+        const candIds = (users || []).filter((u) => Number(u.type) === 5).map((u) => Number(u.id));
+        if (candIds.length) {
+            const rows = await excuteQuery(
+                `SELECT cp.user_id AS cand_id, cp.pipeline_id, s.id, COALESCE(NULLIF(s.name, ''), s.username) AS name
+                 FROM candidate_portal cp
+                 LEFT JOIN pipeline_assignees pa ON pa.candidate_id = cp.pipeline_id
+                 LEFT JOIN user s ON s.id = pa.user_id
+                 WHERE cp.user_id IN (${candIds.map(() => "?").join(",")})
+                 ORDER BY pa.assigned_on, pa.user_id`, candIds
+            ).catch(() => []);
+            const byCand = new Map();
+            for (const r of rows || []) {
+                if (!byCand.has(Number(r.cand_id))) byCand.set(Number(r.cand_id), { pipeline_id: r.pipeline_id, list: [] });
+                if (r.id) byCand.get(Number(r.cand_id)).list.push({ id: r.id, name: r.name });
+            }
+            for (const u of users) {
+                if (Number(u.type) !== 5) continue;
+                const info = byCand.get(Number(u.id));
+                u.pipeline_id = info?.pipeline_id || null;
+                u.assignees = info?.list || [];
+            }
+        }
+
         return reply.status(200).send({
             error: "False",
             message: "Users loaded successfully",
@@ -159,7 +198,7 @@ const CreateUser = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
 
-        if (manageableTypes(loggedInUserType).length === 0) {
+        if (manageableTypes(req.userdata).length === 0) {
             return reply.code(403).send({
                 error: "True",
                 message: "Permission denied: your role cannot create users.",
@@ -189,8 +228,8 @@ const CreateUser = async (req, reply) => {
         const userType = parseInt(type) || 4; // 1: Admin, 2: HR, 3: Manager, 4: User, 5: Candidate
 
         // Company hierarchy: Admin → HR/Manager/User, HR → Manager/User, Manager → User
-        if (!canManageUserType(loggedInUserType, userType)) {
-            const allowed = manageableTypes(loggedInUserType).map(roleName).join(", ");
+        if (!canManageUserType(req.userdata, userType)) {
+            const allowed = manageableTypes(req.userdata).map(roleName).join(", ");
             return reply.code(403).send({
                 error: "True",
                 message: `Permission denied: as ${roleName(loggedInUserType)} you can only create: ${allowed}.`,
@@ -265,12 +304,24 @@ const CreateUser = async (req, reply) => {
         ];
 
         const result = await excuteQuery(insertQuery, queryParams);
+        // Optional Google account (Gmail or Google Workspace address) this person signs in with
+        const gmail = String((req.body?.data || {}).google_email || "").trim().toLowerCase();
+        if (gmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmail)) await excuteQuery("UPDATE user SET google_email = ? WHERE id = ?", [gmail, result.insertId]).catch(() => { });
+        // A Candidate login is linked to their pipeline record (the one picked, or the one with the same email)
+        let linkedPipeline = null;
+        if (userType === 5) {
+            linkedPipeline = await require("../Portal/Portal").linkLogin({
+                userId: result.insertId, email: cleanEmail, pipelineId: (req.body?.data || {}).pipeline_candidate_id, createdBy: req.userdata.id,
+            }).catch(() => null);
+        }
         // Accounts outside GBT are found at sign-in through the workspace directory
-        if (!tenant.isMain()) await workspaces.register(tenant.current(), { id: result.insertId, username: cleanUsername, email: cleanEmail, name: cleanName });
+        if (!tenant.isMain()) await workspaces.register(tenant.current(), { id: result.insertId, username: cleanUsername, email: cleanEmail, name: cleanName, google_email: gmail || null }, { verified: true });
 
         return reply.status(200).send({
             error: "False",
-            message: `User @${cleanUsername} created successfully in database.`,
+            message: userType === 5
+                ? `Candidate login @${cleanUsername} created${linkedPipeline ? " and linked to their pipeline record" : ". No pipeline record has this email yet"}.`
+                : `User @${cleanUsername} created successfully in database.`,
             data: {
                 id: result.insertId,
                 name: cleanName,
@@ -282,6 +333,7 @@ const CreateUser = async (req, reply) => {
                 department: deptName,
                 team: cleanTeam(team, userType),
                 linked_accounts: linkedAccountsStr,
+                pipeline_id: linkedPipeline,
                 date_created: new Date().toISOString()
             }
         });
@@ -341,7 +393,7 @@ const EditUser = async (req, reply) => {
 
         // Anyone may edit their own profile; otherwise the target must be below you in the hierarchy
         const isSelf = Number(targetUser.id) === Number(req.userdata.id);
-        if (!isSelf && !canManageUserType(loggedInUserType, targetUser.type)) {
+        if (!isSelf && !canManageUserType(req.userdata, targetUser.type)) {
             return reply.code(403).send({
                 error: "True",
                 message: `Permission denied: as ${roleName(loggedInUserType)} you cannot edit ${roleName(targetUser.type)} accounts.`,
@@ -413,6 +465,14 @@ const EditUser = async (req, reply) => {
             params.push(cleanTeam(team, targetUser.type));
         }
 
+        const gEdit = (req.body?.data || req.body || {}).google_email;
+        if (gEdit !== undefined) {
+            const g = String(gEdit || "").trim().toLowerCase();
+            if (g && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g)) return reply.send({ error: "True", message: "The Google email is not a valid address." });
+            updateFields.push("google_email = ?");
+            params.push(g || null);
+        }
+
         if (linked_accounts !== undefined) {
             const linkedAccountsStr = typeof linked_accounts === 'object' ? JSON.stringify(linked_accounts) : linked_accounts;
             updateFields.push("linked_accounts = ?");
@@ -432,8 +492,8 @@ const EditUser = async (req, reply) => {
         const updateQuery = `UPDATE user SET ${updateFields.join(", ")} WHERE id = ?`;
         await excuteQuery(updateQuery, params);
         if (!tenant.isMain()) {
-            const [u] = await excuteQuery("SELECT id, username, email, name FROM user WHERE id = ?", [id]);
-            if (u) await workspaces.register(tenant.current(), u);
+            const [u] = await excuteQuery("SELECT id, username, email, google_email, name FROM user WHERE id = ?", [id]);
+            if (u) await workspaces.register(tenant.current(), u, { verified: true });
         }
 
         return reply.status(200).send({
@@ -469,7 +529,7 @@ const ToggleUserStatus = async (req, reply) => {
             return reply.send({ error: "True", message: "User not found" });
         }
         if (Number(targetRows[0].id) === Number(req.userdata.id) ||
-            !canManageUserType(req.userdata.type, targetRows[0].type)) {
+            !canManageUserType(req.userdata, targetRows[0].type)) {
             return reply.code(403).send({
                 error: "True",
                 message: "You do not have permission to modify this user.",
@@ -523,7 +583,7 @@ const DeleteUser = async (req, reply) => {
             return reply.send({ error: "True", message: "User not found" });
         }
         if (Number(targetRows[0].id) === Number(req.userdata.id) ||
-            !canManageUserType(req.userdata.type, targetRows[0].type)) {
+            !canManageUserType(req.userdata, targetRows[0].type)) {
             return reply.code(403).send({
                 error: "True",
                 message: "You do not have permission to modify this user.",

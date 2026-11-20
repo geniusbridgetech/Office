@@ -7,6 +7,10 @@ function attendanceRoutes(fastify, options, done) {
     // Attendance Saving & Updating
     fastify.post("/saveUserAttendance", AttendanceController.SaveUserAttendance);
 
+    // Punch with the server's clock (staff), and the server clock for the app to display
+    fastify.post("/punchAttendance", AttendanceController.PunchAttendance);
+    fastify.post("/getServerTime", AttendanceController.GetServerTime);
+
     // Google Sheet / Excel Import
     fastify.post("/importAttendanceSheet", AttendanceController.ImportAttendanceSheet);
 

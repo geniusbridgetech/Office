@@ -183,6 +183,23 @@
   }
 }
 
+/* Toast + sign-out modal entrances */
+@keyframes gbtToastIn {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes gbtFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes gbtSheetIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gbt-anim { animation: none !important; }
+}
+
 @keyframes shrinkWidth {
   from {
     width: 100%;

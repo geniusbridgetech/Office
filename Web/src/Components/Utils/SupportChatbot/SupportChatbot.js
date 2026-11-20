@@ -16,10 +16,10 @@ const backendPromise = new Backend().init();
 const USER_TYPES = {
   0: { label: "God User", color: "bg-purple-500/15 text-purple-400 border-purple-500/30" },
   1: { label: "Admin", color: "bg-blue-500/15 text-blue-400 border-blue-500/30" },
-  2: { label: "Super", color: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30" },
-  3: { label: "Master", color: "bg-amber-500/15 text-amber-400 border-amber-500/30" },
-  4: { label: "Broker", color: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" },
-  6: { label: "User", color: "bg-slate-500/15 text-slate-300 border-slate-500/30" },
+  2: { label: "HR", color: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30" },
+  3: { label: "Manager", color: "bg-amber-500/15 text-amber-400 border-amber-500/30" },
+  4: { label: "User", color: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" },
+  5: { label: "Candidate", color: "bg-slate-500/15 text-slate-300 border-slate-500/30" },
 };
 
 export default function SupportChatbot() {

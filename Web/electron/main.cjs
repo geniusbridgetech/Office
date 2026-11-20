@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, Notification, nativeImage } = require('electron');
 const path = require('path');
+const { startWithUpdateCheck } = require('./updater.cjs');
 
 let mainWindow = null;
 
@@ -113,7 +114,8 @@ app.whenReady().then(() => {
     }
   }
 
-  createWindow();
+  // Shows the update loader first; opens the main window when there is nothing to install.
+  startWithUpdateCheck({ openApp: createWindow, mainWindow: () => mainWindow });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

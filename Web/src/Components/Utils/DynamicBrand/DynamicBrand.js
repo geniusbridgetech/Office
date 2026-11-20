@@ -1,15 +1,14 @@
+import { appMode } from '../appMode';
 import React, { useEffect, useMemo } from "react";
 import { Helmet } from "react-helmet";
 
 // Mapping of numeric user types to role labels
 const USER_ROLE_LABELS = {
-  0: "God",
   1: "Admin",
-  2: "Super",
-  3: "Master",
+  2: "HR",
+  3: "Manager",
   4: "User",
-  5: "Broker",
-  6: "SubBroker",
+  5: "Candidate",
 };
 
 /**
@@ -41,6 +40,7 @@ function DynamicBrand({ config = {} }) {
 
   // Construct page title cleanly without leading spaces
   const title = useMemo(() => {
+    if (appMode()) return `${appMode().name} – ${appMode().tagline}`;
     return userLabel
       ? `${userLabel} ${APP_NAME} – Innovate, Build & Scale`
       : `${APP_NAME} – Innovate, Build & Scale`;

@@ -375,8 +375,10 @@ const ShareOfficeFile = async (req, reply) => {
         const target = parseInt(user_id, 10);
         if ((await roleOf(user.id, id)) !== "owner") return fail(reply, "Only the owner can change sharing");
         if (!target || target === user.id) return fail(reply, "Choose someone else to share with");
-        const [t] = await excuteQuery("SELECT id, name FROM user WHERE id = ? AND status = 1", [target]);
+        const [t] = await excuteQuery("SELECT id, name, type FROM user WHERE id = ? AND status = 1", [target]);
         if (!t) return fail(reply, "That person was not found");
+        // Candidates share only with the staff on their application; staff share with candidates assigned to them
+        if (!(await require("../Portal/Portal").canDirectChat(user, t))) return fail(reply, "You can't share with that person");
         if (role == null || role === "remove") {
             await excuteQuery("DELETE FROM office_file_shares WHERE file_id = ? AND user_id = ?", [id, target]);
             if (global.io) global.io.in(`user_id_${target}`).socketsLeave(`office_file_${id}`);

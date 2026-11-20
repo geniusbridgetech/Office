@@ -31,6 +31,15 @@ function itemRoutes(fastify, options, done) {
     // Sign-in: email lookup (Slack-style), Google / Apple, and first-time Personal / Business setup.
     // There is no open sign-up form any more: new people use Google or Apple, or an Admin adds them.
     const ipKey = { keyGenerator: (req) => req.ip, hook: "preHandler", errorResponseBuilder: limitError };
+    // Meeting guests (people without an account who got a meeting link)
+    const Calls = require("../Api/Chat/Calls");
+    fastify.post("/guestMeetingInfo", { config: { rateLimit: { max: 60, timeWindow: "5 minutes", ...ipKey } }, handler: Calls.GuestMeetingInfo });
+    fastify.post("/guestJoin", { config: { rateLimit: { max: 20, timeWindow: "5 minutes", ...ipKey } }, handler: Calls.GuestJoin });
+    // Desktop app sign-in through the browser
+    fastify.post("/desktopAuthStart", { config: { rateLimit: { max: 20, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.DesktopAuthStart });
+    fastify.post("/desktopAuthInfo", { config: { rateLimit: { max: 60, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.DesktopAuthInfo });
+    fastify.post("/desktopAuthComplete", { config: { rateLimit: { max: 20, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.DesktopAuthComplete });
+    fastify.post("/desktopAuthPoll", { config: { rateLimit: { max: 400, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.DesktopAuthPoll });
     fastify.post("/authConfig", Auth.AuthConfig);
     fastify.post("/lookupAccount", { config: { rateLimit: { max: 30, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.LookupAccount });
     fastify.post("/socialLogin", { config: { rateLimit: { max: 30, timeWindow: "5 minutes", ...ipKey } }, handler: Auth.SocialLogin });

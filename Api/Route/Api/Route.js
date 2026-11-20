@@ -8,6 +8,7 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./User/Route"));
     fastify.register(require("./Salary/Route"));
     fastify.register(require("./Attendance/Route"));
+    fastify.register(require("./Shift/Route"));
     fastify.register(require("./Sales/Route"));
     fastify.register(require("./Candidate/Route"));
     fastify.register(require("./Marketing/Route"));
@@ -16,6 +17,8 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Pipeline/Route"));
     fastify.register(require("./Apply/Route"));
     fastify.register(require("./Office/Route"));
+    fastify.register(require("./Portal/Route"));
+    fastify.register(require("./Playbooks/Route"));
 
     done();
 }

@@ -19,7 +19,8 @@
     "cap:run:android": "vite build && cap run android",
     "cap:run:ios": "vite build && cap run ios",
     "cap:live:android": "cap run android -l --host 10.151.65.39 --port 5173",
-    "cap:live:ios": "cap run ios -l --host 10.151.65.39 --port 5173"
+    "cap:live:ios": "cap run ios -l --host 10.151.65.39 --port 5173",
+    "electron:release": "vite build && electron-builder --publish never"
   },
   "build": {
     "appId": "com.geniusbridgetech.office",
@@ -38,7 +39,8 @@
         "dmg",
         "zip"
       ],
-      "category": "public.app-category.business"
+      "category": "public.app-category.business",
+      "artifactName": "GBT-Office-${version}-${arch}-mac.${ext}"
     },
     "win": {
       "icon": "public/icon.png",
@@ -53,6 +55,23 @@
         "AppImage",
         "deb"
       ]
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://office.geniusbridgetech.com/updates/",
+        "channel": "latest"
+      }
+    ],
+    "artifactName": "GBT-Office-${version}-${arch}.${ext}",
+    "nsis": {
+      "artifactName": "GBT-Office-Setup-${version}.${ext}",
+      "oneClick": true,
+      "perMachine": false,
+      "differentialPackage": true
+    },
+    "portable": {
+      "artifactName": "GBT-Office-Portable-${version}.${ext}"
     }
   },
   "dependencies": {
@@ -68,6 +87,8 @@
     "clsx": "^2.1.1",
     "docx": "^9.0.2",
     "dompurify": "^3.2.4",
+    "electron-log": "^5.4.4",
+    "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
     "framer-motion": "^13.2.0",
     "lucide-react": "^1.41.0",

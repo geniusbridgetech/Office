@@ -127,7 +127,7 @@ const got = (s, ev, pred = () => true) => s.events.some((e) => e.ev === ev && pr
     check("B deletes own message", r.body.error === "False");
     r = await post("/getChatMessages", { conversation_id: dm }, A);
     const deleted = (r.body.data || []).find((m) => m.id === m2);
-    check("Deleted message stays as a placeholder with no content", deleted && Number(deleted.is_deleted) === 1 && deleted.message === "" && !deleted.reply_to, JSON.stringify(deleted));
+    check("Deleted message is no longer sent to members", !deleted, JSON.stringify(deleted));
 
     // --- Attachments
     const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";

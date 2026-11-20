@@ -5,8 +5,10 @@ import Backend from '../../Backend/Backend';
 import { useToast } from '../../context/ToastContext';
 import { Button, Card, PageHeader, Field, inputClass, EmptyState } from '../../Utils/ui';
 import { useCalls } from '../../Calls/CallProvider';
+import { meetBase } from '../../Utils/appMode';
 
-const linkFor = (code) => `${window.location.origin}${window.location.pathname}#/Meet/${code}`;
+// The link works for outside people too: it names the workspace, and signed-out visitors join as guests
+const linkFor = (code) => `${meetBase()}#/Meet/${code}?w=${localStorage.getItem('workspaceId') || 1}`;
 const CODE_RE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/;
 
 /** Meet home (new / schedule / join) and the lobby for one meeting (#/Meet/abc-defg-hij). */
@@ -37,21 +39,21 @@ function MeetHome() {
   };
   const instant = async () => { const c = await create(); if (c) navigate(`/Meet/${c}`); };
   const doJoin = () => {
-    const v = join.trim().toLowerCase().replace(/.*#\/meet\//i, '');
+    const v = join.trim().toLowerCase().replace(/.*#\/meet\//i, '').replace(/[?#].*$/, '');
     if (!CODE_RE.test(v)) return toast.warning('Enter a code like abc-defg-hij, or paste the meeting link');
     navigate(`/Meet/${v}`);
   };
   const saveSchedule = async () => {
     const c = await create({ title: schedule.title, scheduled_for: schedule.when || null });
     if (!c) return;
-    try { await navigator.clipboard.writeText(linkFor(c)); toast.success('Meeting created — link copied'); } catch (e) { toast.success('Meeting created'); }
+    try { await navigator.clipboard.writeText(linkFor(c)); toast.success('Meeting created. The link is copied: paste it in an email or message to invite anyone.'); } catch (e) { toast.success('Meeting created'); }
     setSchedule(null);
     load();
   };
 
   return (
     <div className="w-full min-w-0 space-y-4">
-      <PageHeader title="Meet" subtitle="Video meetings with screen sharing for the whole office." />
+      <PageHeader title="Meet" subtitle="Video meetings with screen sharing. Send the link to anyone: people outside your company join as guests, no account needed." />
       <div className="grid md:grid-cols-3 gap-4">
         <Card className="p-5 space-y-3 md:col-span-2">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">Start or join</h2>
@@ -172,7 +174,7 @@ function Lobby({ code }) {
         <p className="text-xs text-slate-500 font-mono">{code}</p>
         <div className="flex flex-wrap gap-2 justify-center lg:justify-start">
           <Button variant="primary" onClick={joinNow} disabled={!info || joining}>{joining ? 'Joining…' : 'Join now'}</Button>
-          <Button icon={Copy} onClick={() => navigator.clipboard?.writeText(linkFor(code)).then(() => toast.success('Link copied')).catch(() => {})}>Copy link</Button>
+          {localStorage.getItem('accountKind') !== 'guest' && <Button icon={Copy} onClick={() => navigator.clipboard?.writeText(linkFor(code)).then(() => toast.success('Invite link copied. Anyone with it can join as a guest.')).catch(() => {})}>Copy invite link</Button>}
         </div>
       </div>
     </div>

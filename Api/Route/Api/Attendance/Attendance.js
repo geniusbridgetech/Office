@@ -4,6 +4,28 @@ const {
     ensureAttendanceTable,
     calculateAttendanceRowMetrics
 } = require("./PunchParser");
+const { getShiftsForUsers, getCustomDefaultShift } = require("../Shift/Shift");
+
+/**
+ * Each user's shift: their assigned one, else the admin-edited default plan. Users missing from
+ * the map get the original built-in rules. Never fails the attendance request.
+ */
+const loadShifts = async (userIds) => {
+    try {
+        const map = await getShiftsForUsers(userIds);
+        const def = await getCustomDefaultShift();
+        if (def) {
+            for (const id of userIds || []) {
+                const n = Number(id);
+                if (Number.isInteger(n) && n > 0 && !map.has(n)) map.set(n, def);
+            }
+        }
+        return map;
+    } catch (e) {
+        console.warn("Shift lookup failed, using the default plan:", e.message);
+        return new Map();
+    }
+};
 
 /**
  * Helper to determine the authenticated/logged-in user type
@@ -19,6 +41,85 @@ const getLoggedInUserType = (req) => {
  */
 const getLoggedInUserId = (req) => {
     return req.userdata?.id ? parseInt(req.userdata.id) : null;
+};
+
+/** Insert or update one day's attendance row (values already computed by calculateAttendanceRowMetrics). */
+const upsertAttendanceRow = async (targetUserId, standardizedDate, computed, punchRecords) => {
+    const upsertQuery = `
+        INSERT INTO user_attendance (
+            user_id, attendance_date, punch_in, punch_out, total_hours, status,
+            break1_out, break1_in, break1_mins,
+            break2_out, break2_in, break2_mins,
+            break3_out, break3_in, break3_mins,
+            break4_out, break4_in, break4_mins,
+            break5_out, break5_in, break5_mins,
+            total_break_mins, shift_hours_mins, total_work_mins, actual_work_mins, due_mins,
+            punch_records, device_id, source, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE
+            punch_in = VALUES(punch_in),
+            punch_out = VALUES(punch_out),
+            total_hours = VALUES(total_hours),
+            status = VALUES(status),
+            break1_out = VALUES(break1_out),
+            break1_in = VALUES(break1_in),
+            break1_mins = VALUES(break1_mins),
+            break2_out = VALUES(break2_out),
+            break2_in = VALUES(break2_in),
+            break2_mins = VALUES(break2_mins),
+            break3_out = VALUES(break3_out),
+            break3_in = VALUES(break3_in),
+            break3_mins = VALUES(break3_mins),
+            break4_out = VALUES(break4_out),
+            break4_in = VALUES(break4_in),
+            break4_mins = VALUES(break4_mins),
+            break5_out = VALUES(break5_out),
+            break5_in = VALUES(break5_in),
+            break5_mins = VALUES(break5_mins),
+            total_break_mins = VALUES(total_break_mins),
+            shift_hours_mins = VALUES(shift_hours_mins),
+            total_work_mins = VALUES(total_work_mins),
+            actual_work_mins = VALUES(actual_work_mins),
+            due_mins = VALUES(due_mins),
+            punch_records = VALUES(punch_records),
+            device_id = VALUES(device_id),
+            source = VALUES(source),
+            notes = VALUES(notes),
+            updated_at = NOW()
+    `;
+
+    await excuteQuery(upsertQuery, [
+        targetUserId,
+        standardizedDate,
+        computed.punch_in,
+        computed.punch_out,
+        computed.total_hours,
+        computed.status,
+        computed.break1_out,
+        computed.break1_in,
+        computed.break1_mins,
+        computed.break2_out,
+        computed.break2_in,
+        computed.break2_mins,
+        computed.break3_out,
+        computed.break3_in,
+        computed.break3_mins,
+        computed.break4_out,
+        computed.break4_in,
+        computed.break4_mins,
+        computed.break5_out,
+        computed.break5_in,
+        computed.break5_mins,
+        computed.total_break_mins,
+        computed.shift_hours_mins,
+        computed.total_work_mins,
+        computed.actual_work_mins,
+        computed.due_mins,
+        punchRecords,
+        computed.device_id,
+        computed.source,
+        computed.notes
+    ]);
 };
 
 /**
@@ -39,6 +140,8 @@ const GetUserAttendance = async (req, reply) => {
                    ua.break1_out, ua.break1_in, ua.break1_mins,
                    ua.break2_out, ua.break2_in, ua.break2_mins,
                    ua.break3_out, ua.break3_in, ua.break3_mins,
+                   ua.break4_out, ua.break4_in, ua.break4_mins,
+                   ua.break5_out, ua.break5_in, ua.break5_mins,
                    ua.total_break_mins, ua.shift_hours_mins, ua.total_work_mins, ua.actual_work_mins, ua.due_mins,
                    ua.notes, ua.created_at, ua.updated_at,
                    u.name, u.username, u.email, u.mobile, u.department, u.type as user_type, u.status as user_status
@@ -117,6 +220,15 @@ const SaveUserAttendance = async (req, reply) => {
         const { user_id } = payload;
         let records = payload.records;
 
+        // Staff and candidates can't send their own times (a changed computer clock would be trusted).
+        // They punch with /punchAttendance, where the server stamps the time.
+        if (loggedInUserType >= 4 || !loggedInUserType) {
+            return reply.status(403).send({
+                error: "True",
+                message: "Only HR or an Admin can enter attendance times. Use Punch In / Punch Out instead.",
+            });
+        }
+
         // If single record passed directly
         if (!records && (payload.attendance_date || payload.date)) {
             records = [payload];
@@ -132,6 +244,9 @@ const SaveUserAttendance = async (req, reply) => {
         await ensureAttendanceTable();
 
         let savedCount = 0;
+        const shiftMap = await loadShifts(
+            loggedInUserType >= 4 ? [loggedInUserId] : records.map((r) => r?.user_id || user_id)
+        );
 
         for (const item of records) {
             let targetUserId = item.user_id || user_id;
@@ -149,70 +264,10 @@ const SaveUserAttendance = async (req, reply) => {
                 standardizedDate = `${y}-${m}-${d}`;
             }
 
-            const computed = calculateAttendanceRowMetrics(item);
+            const computed = calculateAttendanceRowMetrics(item, shiftMap.get(Number(targetUserId)) || null);
             const punchRecords = typeof item.punch_records === 'object' ? JSON.stringify(item.punch_records) : (item.punch_records || '');
 
-            const upsertQuery = `
-                INSERT INTO user_attendance (
-                    user_id, attendance_date, punch_in, punch_out, total_hours, status,
-                    break1_out, break1_in, break1_mins,
-                    break2_out, break2_in, break2_mins,
-                    break3_out, break3_in, break3_mins,
-                    total_break_mins, shift_hours_mins, total_work_mins, actual_work_mins, due_mins,
-                    punch_records, device_id, source, notes, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
-                ON DUPLICATE KEY UPDATE
-                    punch_in = VALUES(punch_in),
-                    punch_out = VALUES(punch_out),
-                    total_hours = VALUES(total_hours),
-                    status = VALUES(status),
-                    break1_out = VALUES(break1_out),
-                    break1_in = VALUES(break1_in),
-                    break1_mins = VALUES(break1_mins),
-                    break2_out = VALUES(break2_out),
-                    break2_in = VALUES(break2_in),
-                    break2_mins = VALUES(break2_mins),
-                    break3_out = VALUES(break3_out),
-                    break3_in = VALUES(break3_in),
-                    break3_mins = VALUES(break3_mins),
-                    total_break_mins = VALUES(total_break_mins),
-                    shift_hours_mins = VALUES(shift_hours_mins),
-                    total_work_mins = VALUES(total_work_mins),
-                    actual_work_mins = VALUES(actual_work_mins),
-                    due_mins = VALUES(due_mins),
-                    punch_records = VALUES(punch_records),
-                    device_id = VALUES(device_id),
-                    source = VALUES(source),
-                    notes = VALUES(notes),
-                    updated_at = NOW()
-            `;
-
-            await excuteQuery(upsertQuery, [
-                targetUserId,
-                standardizedDate,
-                computed.punch_in,
-                computed.punch_out,
-                computed.total_hours,
-                computed.status,
-                computed.break1_out,
-                computed.break1_in,
-                computed.break1_mins,
-                computed.break2_out,
-                computed.break2_in,
-                computed.break2_mins,
-                computed.break3_out,
-                computed.break3_in,
-                computed.break3_mins,
-                computed.total_break_mins,
-                computed.shift_hours_mins,
-                computed.total_work_mins,
-                computed.actual_work_mins,
-                computed.due_mins,
-                punchRecords,
-                computed.device_id,
-                computed.source,
-                computed.notes
-            ]);
+            await upsertAttendanceRow(targetUserId, standardizedDate, computed, punchRecords);
             savedCount++;
         }
 
@@ -389,6 +444,7 @@ const ImportAttendanceSheet = async (req, reply) => {
 
         // Save into user_attendance
         let importedCount = 0;
+        const importShifts = new Map(); // user id → assigned shift (or null)
         for (const item of parsedItems) {
             let targetUserId = item.user_id;
 
@@ -418,7 +474,11 @@ const ImportAttendanceSheet = async (req, reply) => {
                 standardizedDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
             }
 
-            const computed = calculateAttendanceRowMetrics(item);
+            if (!importShifts.has(Number(targetUserId))) {
+                const m = await loadShifts([targetUserId]);
+                importShifts.set(Number(targetUserId), m.get(Number(targetUserId)) || null);
+            }
+            const computed = calculateAttendanceRowMetrics(item, importShifts.get(Number(targetUserId)));
             const upsertQuery = `
                 INSERT INTO user_attendance (
                     user_id, attendance_date, punch_in, punch_out, total_hours, status,
@@ -724,13 +784,16 @@ const RecalculateAttendance = async (req, reply) => {
         const rows = await excuteQuery(query, params);
 
         let updatedCount = 0;
+        const shiftMap = await loadShifts(rows.map((r) => r.user_id));
         for (const r of rows) {
-            const computed = calculateAttendanceRowMetrics(r);
+            const computed = calculateAttendanceRowMetrics(r, shiftMap.get(Number(r.user_id)) || null);
             await excuteQuery(
                 `UPDATE user_attendance SET
                     break1_mins = ?,
                     break2_mins = ?,
                     break3_mins = ?,
+                    break4_mins = ?,
+                    break5_mins = ?,
                     total_break_mins = ?,
                     shift_hours_mins = ?,
                     total_work_mins = ?,
@@ -744,6 +807,8 @@ const RecalculateAttendance = async (req, reply) => {
                     computed.break1_mins,
                     computed.break2_mins,
                     computed.break3_mins,
+                    computed.break4_mins,
+                    computed.break5_mins,
                     computed.total_break_mins,
                     computed.shift_hours_mins,
                     computed.total_work_mins,
@@ -866,7 +931,134 @@ const GetAttendanceStats = async (req, reply) => {
     }
 };
 
+// ---------------------------------------------------------------------------------------------
+// Punching with the SERVER's clock. The app only says what to record (punch in, break out, …);
+// the time comes from here, so changing the computer/phone clock has no effect.
+// ---------------------------------------------------------------------------------------------
+const ATTENDANCE_TZ = process.env.ATTENDANCE_TZ || "Asia/Kolkata"; // office time zone for punch times
+
+/** Server "now": HH:MM in the office time zone, and the attendance date (UTC date, as the app uses). */
+const serverClock = () => {
+    const now = new Date();
+    const parts = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: ATTENDANCE_TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+        .formatToParts(now).forEach((p) => { parts[p.type] = p.value; });
+    return { now, hhmm: `${parts.hour}:${parts.minute}`, hhmmss: `${parts.hour}:${parts.minute}:${parts.second}`, date: now.toISOString().slice(0, 10) };
+};
+
+const PUNCH_ACTIONS = ["punch_in", "punch_out"];
+for (let n = 1; n <= 5; n++) PUNCH_ACTIONS.push(`break${n}_out`, `break${n}_in`);
+const isSet = (v) => v !== null && v !== undefined && String(v).trim() !== "" && String(v).trim() !== "--:--";
+
+/** Why this punch isn't allowed right now, or null when it is. Punches go in order and are never overwritten. */
+const punchBlockedReason = (rec, action) => {
+    const r = rec || {};
+    if (action === "punch_in") return isSet(r.punch_in) ? "You have already punched in today." : null;
+    if (!isSet(r.punch_in)) return "Punch in first.";
+    if (isSet(r.punch_out)) return "You have already punched out today.";
+    const openBreak = [1, 2, 3, 4, 5].find((n) => isSet(r[`break${n}_out`]) && !isSet(r[`break${n}_in`]));
+    if (action === "punch_out") return openBreak ? "End your break before punching out." : null;
+    const n = Number(action.match(/^break(\d)_/)[1]);
+    if (action.endsWith("_out")) {
+        if (openBreak) return "End your current break first.";
+        if (isSet(r[`break${n}_out`])) return "This break has already started.";
+        for (let k = 1; k < n; k++) if (!isSet(r[`break${k}_out`])) return "Take your breaks in order.";
+        return null;
+    }
+    if (!isSet(r[`break${n}_out`])) return "This break hasn't started.";
+    if (isSet(r[`break${n}_in`])) return "This break has already ended.";
+    return null;
+};
+
+const toMinsOfDay = (v) => {
+    const m = String(v || "").match(/^(\d{1,2}):(\d{2})/);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+const spanMins = (a, b) => (a == null || b == null ? 0 : ((b - a) % 1440 + 1440) % 1440);
+const fmtMins = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+
+/** Minutes of work still needed today: target − (time since punch-in − breaks). */
+const pendingWorkMins = (rec, nowHHMM, targetMins) => {
+    const now = toMinsOfDay(nowHHMM);
+    const tIn = toMinsOfDay(rec && rec.punch_in);
+    if (tIn == null || !targetMins) return 0;
+    let breaks = 0;
+    for (let n = 1; n <= 5; n++) {
+        const o = toMinsOfDay(rec[`break${n}_out`]);
+        if (o == null) continue;
+        const i = toMinsOfDay(rec[`break${n}_in`]);
+        breaks += spanMins(o, i == null ? now : i);
+    }
+    const worked = Math.max(0, spanMins(tIn, now) - breaks);
+    return Math.max(0, Math.ceil(targetMins - worked));
+};
+
+/** POST /punchAttendance  { action: "punch_in" | "break1_out" | "break1_in" | … | "punch_out" } — for the signed-in user only. */
+const PunchAttendance = async (req, reply) => {
+    try {
+        const userId = getLoggedInUserId(req);
+        if (!userId) return reply.status(401).send({ error: "True", message: "Please sign in again." });
+        const { action } = req.body?.data || req.body || {};
+        if (!PUNCH_ACTIONS.includes(action)) return reply.status(400).send({ error: "True", message: "Unknown punch action." });
+
+        await ensureAttendanceTable();
+        const clock = serverClock();
+        const rows = await excuteQuery("SELECT * FROM user_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1", [userId, clock.date]);
+        const rec = rows && rows[0] ? rows[0] : null;
+
+        const blocked = punchBlockedReason(rec, action);
+        if (blocked) return reply.status(409).send({ error: "True", message: blocked });
+
+        const shiftMap = await loadShifts([userId]);
+        const item = {
+            ...(rec || {}),
+            user_id: userId,
+            attendance_date: clock.date,
+            status: rec?.status && rec.status !== "Absent" ? rec.status : "Present",
+            source: "PUNCH_SERVER_TIME",
+            device_id: rec?.device_id || "PORTAL_WIDGET",
+            [action]: clock.hhmm,
+        };
+        const computed = calculateAttendanceRowMetrics(item, shiftMap.get(Number(userId)) || null);
+
+        // End Day only once the day's minimum work (shift length minus planned breaks) is done
+        if (action === "punch_out") {
+            const pending = pendingWorkMins(rec, clock.hhmm, Number(computed.shift_hours_mins) || 0);
+            if (pending > 0) {
+                return reply.status(409).send({
+                    error: "True",
+                    message: `Your ${fmtMins(pending)} of work is still pending. Complete it before ending your day.`,
+                    data: { pending_mins: pending, target_mins: Number(computed.shift_hours_mins) || 0 },
+                });
+            }
+        }
+
+        const punchRecords = rec && rec.punch_records
+            ? (typeof rec.punch_records === "object" ? JSON.stringify(rec.punch_records) : rec.punch_records)
+            : "";
+        await upsertAttendanceRow(userId, clock.date, computed, punchRecords);
+
+        const saved = await excuteQuery("SELECT * FROM user_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1", [userId, clock.date]);
+        return reply.status(200).send({
+            error: "False",
+            message: "Punch saved",
+            data: { action, time: clock.hhmm, date: clock.date, server_time: clock.now.toISOString(), record: saved && saved[0] ? saved[0] : null },
+        });
+    } catch (err) {
+        console.error("PunchAttendance API Error:", err);
+        return reply.status(500).send({ error: "True", message: "Could not save the punch. Please try again." });
+    }
+};
+
+/** POST /getServerTime — the app shows this clock instead of the device's. */
+const GetServerTime = async (req, reply) => {
+    const clock = serverClock();
+    return reply.status(200).send({ error: "False", data: { now: clock.now.toISOString(), time: clock.hhmmss, date: clock.date, time_zone: ATTENDANCE_TZ } });
+};
+
 module.exports = {
+    PunchAttendance,
+    GetServerTime,
     GetUserAttendance,
     SaveUserAttendance,
     ImportAttendanceSheet,
