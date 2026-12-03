@@ -13,14 +13,19 @@ const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const log = require('electron-log');
 const { autoUpdater } = require('electron-updater');
+const macUpdate = require('./macUpdate.cjs');
+
+// Mac: Apple's Squirrel installs only Developer-ID-signed apps, so on a Mac the update is downloaded and installed
+// by macUpdate.cjs instead (electron-updater still checks latest-mac.yml).
+const MAC = process.platform === 'darwin';
 
 const CHECK_TIMEOUT_MS = 10000;              // give up on the start-up check after 10 s
 const RECHECK_EVERY_MS = 4 * 60 * 60 * 1000; // background check every 4 hours
 
 log.transports.file.level = 'info';
 autoUpdater.logger = log;
-autoUpdater.autoDownload = true;
-autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.autoDownload = !MAC;
+autoUpdater.autoInstallOnAppQuit = !MAC;
 
 // In development the updater is off unless GBT_TEST_UPDATES=1 (uses dev-app-update.yml).
 const testInDev = process.env.GBT_TEST_UPDATES === '1';
@@ -95,10 +100,22 @@ function startWithUpdateCheck({ openApp, mainWindow }) {
 
   autoUpdater.on('checking-for-update', () => sendToLoader('checking'));
 
+  const installNow = () => (MAC ? macUpdate.install(true) : autoUpdater.quitAndInstall(true, true));
+  let onDownloaded = null; // set below
+  let onError = null;
+
   autoUpdater.on('update-available', (info) => {
     if (checkTimer) clearTimeout(checkTimer);
     sendToLoader('downloading', { version: info.version, percent: 0 });
     sendToApp('downloading', { version: info.version, percent: 0 });
+    if (MAC) {
+      const progress = (p) => {
+        const extra = { percent: Math.round(p.percent || 0), transferred: p.transferred, total: p.total, bytesPerSecond: p.bytesPerSecond };
+        sendToLoader('downloading', extra);
+        sendToApp('downloading', extra);
+      };
+      macUpdate.prepare(info, progress).then(() => onDownloaded(info)).catch((err) => onError(err));
+    }
   });
 
   autoUpdater.on('update-not-available', () => {
@@ -117,14 +134,17 @@ function startWithUpdateCheck({ openApp, mainWindow }) {
     sendToApp('downloading', extra);
   });
 
-  autoUpdater.on('update-downloaded', async (info) => {
+  let asked = null; // the version the person was already asked about
+  onDownloaded = async (info) => {
     if (!appOpened) {
       // Still on the loader: install straight away and restart into the new version.
       installing = true;
       sendToLoader('installing', { version: info.version });
-      setTimeout(() => autoUpdater.quitAndInstall(true, true), 1200);
+      setTimeout(() => { if (installNow() === false) { installing = false; openAppOnce(); } }, 1200);
       return;
     }
+    if (asked === info.version) return;
+    asked = info.version;
     // The app is already open: ask before restarting.
     sendToApp('ready', { version: info.version });
     const win = getMainWindow();
@@ -137,16 +157,21 @@ function startWithUpdateCheck({ openApp, mainWindow }) {
       message: `GBT Office ${info.version} is ready to install.`,
       detail: 'Restart now to update, or it will install the next time you quit the app.',
     });
-    if (response === 0) autoUpdater.quitAndInstall(true, true);
-  });
+    if (response === 0) installNow();
+  };
+  autoUpdater.on('update-downloaded', (info) => onDownloaded(info));
 
-  autoUpdater.on('error', (err) => {
+  onError = (err) => {
     log.error('Update error:', err == null ? 'unknown' : (err.stack || err).toString());
     if (installing) return;
     sendToLoader('error');
     sendToApp('error');
     setTimeout(openAppOnce, 800);
-  });
+  };
+  autoUpdater.on('error', (err) => onError(err));
+
+  // Mac: an update downloaded but not installed yet goes in when the person quits ("Later")
+  if (MAC) app.on('will-quit', () => { if (macUpdate.isReady() && !installing) { installing = true; macUpdate.install(false); } });
 
   // Don't keep users waiting if the server is slow or offline.
   checkTimer = setTimeout(() => {
@@ -173,7 +198,7 @@ function startWithUpdateCheck({ openApp, mainWindow }) {
       return { enabled: true, error: String(e && e.message ? e.message : e) };
     }
   });
-  ipcMain.on('update-restart', () => autoUpdater.quitAndInstall(true, true));
+  ipcMain.on('update-restart', () => installNow());
 }
 
 module.exports = { startWithUpdateCheck };
