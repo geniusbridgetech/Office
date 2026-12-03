@@ -31,6 +31,7 @@ import CandidateUpdates from '../Screen/Progress/CandidateUpdates';
 import WebsiteInbox from '../Screen/Website/Website';
 import Parents from '../Screen/Parents/Parents';
 import FestivalsPage from '../Screen/Festivals/Festivals';
+import CamerasPage from '../Screen/Cameras/Cameras';
 import LinkedInLeads from '../Screen/Leads/LinkedInLeads';
 import LinkedInBot from '../Screen/Leads/LinkedInBot';
 import ParentConsent from '../Screen/Parents/ParentConsent';
@@ -212,6 +213,7 @@ export default function Auth() {
         {mgmt && <Route path="/Managers" element={<Users initialRoleFilter="3" />} />}
 
         {(userType === 1 || userType === 2) && <Route path="/Festivals" element={<FestivalsPage />} />}
+        {userType === 1 && <Route path="/Cameras" element={<CamerasPage />} />}
         {userType === 1 && <Route path="/Logs" element={<SystemLogs />} />}
         {userType === 1 && <Route path="/SystemLogs" element={<SystemLogs />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
