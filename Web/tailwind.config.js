@@ -80,6 +80,17 @@ export default {
       fontFamily: {
         sans: ['Lato', 'Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
+      // Urgent alerts: the bell swings, rests, swings again
+      keyframes: {
+        'bell-ring': {
+          '0%, 50%, 100%': { transform: 'rotate(0deg)' },
+          '5%, 15%, 25%, 35%': { transform: 'rotate(16deg)' },
+          '10%, 20%, 30%, 40%': { transform: 'rotate(-16deg)' },
+        },
+      },
+      animation: {
+        'bell-ring': 'bell-ring 1.6s ease-in-out infinite',
+      },
       boxShadow: {
         // Subtle, neutral elevation only
         sm: '0 1px 2px 0 rgb(15 23 42 / 0.05)',

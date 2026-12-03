@@ -430,12 +430,29 @@ ipcMain.on('open-external', (event, url) => {
 });
 
 const shownNotifications = new Set(); // keep a reference so macOS click events still arrive
-ipcMain.on('show-notification', (event, { title, body, route, silent } = {}) => {
+// Urgent alert: flash the window (Windows/Linux taskbar) and keep the Dock icon bouncing (Mac) until the app is looked at
+let attentionBounce = null;
+const stopAttention = () => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false);
+  if (attentionBounce != null && app.dock) { app.dock.cancelBounce(attentionBounce); attentionBounce = null; }
+};
+ipcMain.on('request-attention', (event, on) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!on) return stopAttention();
+  if (mainWindow.isFocused()) return;
+  mainWindow.flashFrame(true);
+  if (process.platform === 'darwin' && app.dock && attentionBounce == null) attentionBounce = app.dock.bounce('critical');
+  mainWindow.once('focus', stopAttention);
+});
+
+ipcMain.on('show-notification', (event, { title, body, route, silent, urgent } = {}) => {
   if (!Notification.isSupported()) return;
   const n = new Notification({
     title: String(title || 'GBT Office').slice(0, 120),
     body: String(body || '').slice(0, 300),
     silent: !!silent,
+    // urgent (a request waiting on an Admin or Manager): stays on screen until clicked
+    ...(urgent ? { urgency: 'critical', timeoutType: 'never' } : {}),
     icon: path.join(__dirname, '../public/icon.png')
   });
   shownNotifications.add(n);

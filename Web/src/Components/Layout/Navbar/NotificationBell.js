@@ -90,13 +90,15 @@ export default function NotificationBell({ className = 'w-8 h-8 rounded-md', siz
   };
 
   const label = unread ? `Notifications, ${unread} unread` : 'Notifications';
+  // something urgent (a request waiting on you) still unread: the bell shakes and the count pulses
+  const urgentUnread = items.some((n) => n.type === 'urgent' && !n.is_read);
   return (
     <div ref={box} className="relative">
       <button type="button" onClick={toggle} aria-label={label} title="Notifications" aria-expanded={open} aria-haspopup="dialog"
         className={`relative flex items-center justify-center text-white/80 hover:bg-white/15 cursor-pointer ${className}`}>
-        <Bell size={size} />
+        <Bell size={size} className={urgentUnread ? 'origin-top motion-safe:animate-bell-ring text-rose-300' : ''} />
         {unread > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-4 text-center ring-2 ring-aub-side dark:ring-aub-darkSide">
+          <span className={`absolute -top-0.5 -right-0.5 ${urgentUnread ? 'motion-safe:animate-pulse' : ''} min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-4 text-center ring-2 ring-aub-side dark:ring-aub-darkSide`}>
             {unread > 99 ? '99+' : unread}
           </span>
         )}

@@ -42,11 +42,11 @@ export async function requestNotificationPermission() {
  * 
  * @param {Object} remoteMessage - { notification: { title, body }, data: {} }
  */
-export async function onDisplayNotification(remoteMessage) {
-    const title = remoteMessage?.notification?.title || remoteMessage?.title || 'SaudaPro Notification';
+export async function onDisplayNotification(remoteMessage, { urgent = false, route } = {}) {
+    const title = remoteMessage?.notification?.title || remoteMessage?.title || 'GBT Office';
     const body = notifyBody(remoteMessage?.notification?.body || remoteMessage?.body || '');
-    // Desktop notifications off, paused, or outside working hours (Preferences): no pop-up
-    if (!desktopNotifyAllowed()) return;
+    // Desktop notifications off, paused, or outside working hours (Preferences): no pop-up — except urgent ones
+    if (!urgent && !desktopNotifyAllowed()) return;
 
     try {
         await setupNotificationChannel();
@@ -64,11 +64,12 @@ export async function onDisplayNotification(remoteMessage) {
                 ]
             });
         } else if (window.electronAPI && typeof window.electronAPI.showNotification === 'function') {
-            window.electronAPI.showNotification({ title, body });
+            window.electronAPI.showNotification({ title, body, urgent, route });
         } else if ("Notification" in window && Notification.permission === "granted") {
             new Notification(title, {
                 body,
                 icon: '/icon.png',
+                requireInteraction: urgent,
                 data: remoteMessage?.data || null
             });
         }

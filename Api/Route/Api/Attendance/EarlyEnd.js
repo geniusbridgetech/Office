@@ -124,7 +124,7 @@ const RequestEarlyEnd = async (req, reply) => {
             id = r.insertId;
         }
         const row = (await excuteQuery("SELECT * FROM attendance_early_end WHERE id = ?", [id]))[0];
-        emit(row, true, { toApprovers: { title: "Asks to end the day early", message: `${nameOf(me)}: ${reason} (${D.fmtMins(pending)} of work left)` } }).catch(() => { });
+        emit(row, true, { toApprovers: { type: "urgent", title: "Asks to end the day early", message: `${nameOf(me)}: ${reason} (${D.fmtMins(pending)} of work left)` } }).catch(() => { });
         return ok(reply, shape(row), "Request sent. You'll see the answer here.");
     } catch (e) {
         console.error("RequestEarlyEnd:", e.message);

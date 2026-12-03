@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   openExternal: (url) => ipcRenderer.send('open-external', url),
   showNotification: (options) => ipcRenderer.send('show-notification', options),
+  requestAttention: (on) => ipcRenderer.send('request-attention', on !== false),
   onNotificationOpen: (callback) => {
     const subscription = (event, route) => callback(route);
     ipcRenderer.on('notification-open', subscription);

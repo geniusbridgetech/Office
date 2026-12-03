@@ -158,7 +158,10 @@ export function ChatNavProvider({ children }) {
   useEffect(() => {
     const go = (route) => {
       const id = parseInt(/[?&]c=(\d+)/.exec(String(route || ''))?.[1] || '', 10);
-      if (id) open(id); else navigate('/GBTConnect');
+      const r = String(route || '');
+      if (id) open(id);
+      else if (/^\/(?!GBTConnect|Chat)[A-Za-z]/.test(r)) navigate(r); // other alerts open their own page (e.g. /Attendance)
+      else navigate('/GBTConnect');
     };
     const onWin = (e) => go(e.detail);
     window.addEventListener('gbt_notification_open', onWin);
