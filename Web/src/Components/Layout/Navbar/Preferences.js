@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X, Clock, Bell, Compass, House, Paintbrush, MessageSquareText, Globe, Accessibility, CheckCheck, Sun, Moon, Monitor, Check,
-  Headphones, KeyRound, EyeOff, SlidersHorizontal,
+  Headphones, KeyRound, EyeOff, SlidersHorizontal, ShieldAlert, ShieldCheck,
 } from 'lucide-react';
+import SecurityReview from '../../Screen/Security/Security';
+import { SUSPICIOUS_TEXT } from '../../Utils/securityGuard';
+import { getCurrentUserType } from '../../Utils/roles';
 import {
   usePrefs, setPrefs, FRAME_THEMES, THEME_GROUPS, CUSTOM_DEFAULT, customTheme, brandScale, whiteContrast, isHex, FONTS, deviceTimeZone, outsideWorkingHours, isPaused, untilText, resumeNotifications, clockText,
 } from '../../Utils/Prefs/prefs';
@@ -56,6 +59,7 @@ export const SECTIONS = [
   { id: 'av', label: 'Calls and devices', icon: Headphones },
   { id: 'accounts', label: 'Sign-in accounts', icon: KeyRound },
   { id: 'privacy', label: 'Privacy', icon: EyeOff },
+  { id: 'security', label: 'Suspicious activity', icon: ShieldAlert },
   { id: 'advanced', label: 'Advanced', icon: SlidersHorizontal },
 ];
 
@@ -573,6 +577,31 @@ function MarkRead({ p }) {
 }
 const kbd = 'px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-[13px] font-bold';
 
+/** Suspicious activity, for people who are not Admins: is my account under review? */
+function MySecurity() {
+  const [st, setSt] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    api('getMySecurityStatus', {}).then((r) => { if (alive) setSt(r?.error === 'False' ? !!r.data?.suspicious : false); }).catch(() => alive && setSt(false));
+    return () => { alive = false; };
+  }, []);
+  return (
+    <div>
+      <H>Suspicious activity</H>
+      <P>Opening the developer tools in the desktop app is not allowed: it signs that device out and an Admin reviews your account.</P>
+      {st == null ? <P>Checking…</P> : st ? (
+        <div role="alert" className="mt-3 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 flex gap-2 text-[14px] font-bold text-rose-700 dark:text-rose-300">
+          <ShieldAlert size={18} className="shrink-0 mt-0.5" aria-hidden="true" /> {SUSPICIOUS_TEXT}
+        </div>
+      ) : (
+        <div className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-3 flex gap-2 text-[14px] font-bold text-slate-700 dark:text-slate-200">
+          <ShieldCheck size={18} className="shrink-0 mt-0.5 text-ok-600" aria-hidden="true" /> No suspicious activity on your account.
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The Preferences window: sections on the left, the settings on the right. */
 export default function Preferences({ section = 'availability', onClose, sidebarChoices = [], railTabs = [] }) {
   const p = usePrefs();
@@ -591,6 +620,7 @@ export default function Preferences({ section = 'availability', onClose, sidebar
     av: <AudioVideo p={p} />,
     accounts: <Accounts />,
     privacy: <Privacy p={p} />,
+    security: Number(getCurrentUserType()) === 1 ? <SecurityReview embedded /> : <MySecurity />,
     advanced: <Advanced p={p} />,
   }[sec];
   const onTabKey = (e) => {

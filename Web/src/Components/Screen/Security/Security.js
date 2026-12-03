@@ -48,7 +48,7 @@ function FlagDialog({ onClose, onDone }) {
   );
 }
 
-export default function Security() {
+export default function Security({ embedded = false }) {
   const toast = useToast();
   const [status, setStatus] = useState('OPEN');
   const [data, setData] = useState(null);
@@ -74,10 +74,12 @@ export default function Security() {
 
   const flags = data?.flags || [];
   return (
-    <div className="p-3 sm:p-5 h-full overflow-y-auto">
+    <div className={embedded ? '' : 'p-3 sm:p-5 h-full overflow-y-auto'}>
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        <ShieldAlert size={22} className="text-rose-600" />
-        <h1 className="text-[20px] font-black text-slate-900 dark:text-white mr-auto">Suspicious activity</h1>
+        {!embedded && <ShieldAlert size={22} className="text-rose-600" />}
+        {embedded
+          ? <h3 className="text-[17px] font-black text-slate-900 dark:text-white mr-auto">Suspicious activity</h3>
+          : <h1 className="text-[20px] font-black text-slate-900 dark:text-white mr-auto">Suspicious activity</h1>}
         <select aria-label="Show" value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-[14px]">
           <option value="OPEN">Needs review</option>
           <option value="ALL">Everything</option>
