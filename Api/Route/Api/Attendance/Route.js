@@ -12,6 +12,14 @@ function attendanceRoutes(fastify, options, done) {
     fastify.post("/getAttendanceCheckin", require("./Checkin").GetAttendanceCheckin);
     fastify.post("/getServerTime", AttendanceController.GetServerTime);
 
+    // Ending the day early: staff ask, an Admin or Manager allows (which ends the day) or declines
+    const EarlyEnd = require("./EarlyEnd");
+    fastify.post("/getMyEarlyEnd", EarlyEnd.GetMyEarlyEnd);
+    fastify.post("/requestEarlyEnd", EarlyEnd.RequestEarlyEnd);
+    fastify.post("/cancelEarlyEnd", EarlyEnd.CancelEarlyEnd);
+    fastify.post("/getEarlyEndRequests", EarlyEnd.GetEarlyEndRequests);
+    fastify.post("/decideEarlyEnd", EarlyEnd.DecideEarlyEnd);
+
     // Google Sheet / Excel Import
     fastify.post("/importAttendanceSheet", AttendanceController.ImportAttendanceSheet);
 

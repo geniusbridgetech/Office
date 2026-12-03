@@ -1147,6 +1147,8 @@ const GetServerTime = async (req, reply) => {
 };
 
 module.exports = {
+    // used by EarlyEnd.js
+    _day: { serverClock, attendanceDay, pendingWorkMins, loadShifts, upsertAttendanceRow, isSet, fmtMins, calculateAttendanceRowMetrics, ensureAttendanceTable },
     PunchAttendance,
     GetServerTime,
     GetUserAttendance,

@@ -1,5 +1,5 @@
 import { companyYmd } from '../../Utils/companyTime';
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, useContext } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Play,
@@ -13,6 +13,9 @@ import {
   Undo2,
   HelpCircle,
   Lock,
+  Send,
+  Hourglass,
+  XCircle,
   X
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
@@ -21,6 +24,8 @@ import Backend from '../../Backend/Backend';
 import { useServerNow, hhmmOf, officeTimeZone, serverAttendanceDate } from './serverClock';
 import { getCurrentUserType } from '../../Utils/roles';
 import CheckinCamera, { needsPhoneCheckin, isPhoneApp, phonePlatform } from './CheckinCamera';
+import SocketContext from '../../context/SocketContext';
+import { api, Modal } from '../Office/officeCommon';
 
 /*
  * "My day" card: the one place staff press to record their day.
@@ -79,6 +84,9 @@ const fmt12 = (hhmm) => {
 
 const planned = (b) => `${fmt12(b.from)} – ${fmt12(b.to)}`;
 
+// Reasons to end the day early (or "Other" with your own words)
+const EARLY_REASONS = ['Half day', 'Fun Friday', 'Emergency', "Don't feel like working"];
+
 export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refreshKey = 0, className = '' }) {
   const toast = useToast();
   const now = useServerNow(); // server time — changing the device clock has no effect
@@ -117,6 +125,44 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
   }, [currentUserId, currentUsername, todayStr]);
 
   useEffect(() => { fetchToday(); }, [fetchToday, refreshKey]);
+
+  // Asking to end the day early (an Admin or Manager allows it, which ends the day)
+  const [early, setEarly] = useState(null);     // my request for today, if any
+  const [askOpen, setAskOpen] = useState(false);
+  const [reason, setReason] = useState('');     // the picked reason, or 'Other'
+  const [details, setDetails] = useState('');   // extra words (required for 'Other')
+  const [asking, setAsking] = useState(false);
+  const loadEarly = useCallback(async () => {
+    try { const r = await api('getMyEarlyEnd', {}); if (r?.error === 'False') setEarly(r.data || null); } catch { /* keep */ }
+  }, []);
+  useEffect(() => { if (getCurrentUserType() !== 1) loadEarly(); }, [loadEarly, refreshKey]);
+  const socket = useContext(SocketContext);
+  const onPunchRef = useRef(onPunchSuccess);
+  useEffect(() => { onPunchRef.current = onPunchSuccess; }, [onPunchSuccess]);
+  useEffect(() => {
+    if (!socket) return undefined;
+    const changed = () => { loadEarly(); fetchToday().then(() => onPunchRef.current && onPunchRef.current(null)); };
+    socket.on('early_end_changed', changed);
+    return () => { socket.off('early_end_changed', changed); };
+  }, [socket, loadEarly, fetchToday]);
+  const sendAsk = async () => {
+    const extra = details.trim();
+    if (!reason) { toast.error('Pick a reason.'); return; }
+    if (reason === 'Other' && extra.length < 3) { toast.error('Write your reason.'); return; }
+    const text = reason === 'Other' ? extra : extra ? `${reason}: ${extra}` : reason;
+    setAsking(true);
+    const r = await api('requestEarlyEnd', { reason: text }).catch(() => null);
+    setAsking(false);
+    if (r?.error !== 'False') { playError(); toast.error(r?.message || 'Could not send the request.'); return; }
+    setEarly(r.data); setAskOpen(false); setReason(''); setDetails('');
+    toast.success(r.message || 'Request sent');
+  };
+  const cancelAsk = async () => {
+    const r = await api('cancelEarlyEnd', {}).catch(() => null);
+    if (r?.error !== 'False') { toast.error(r?.message || 'Could not cancel.'); return; }
+    toast.success('Request cancelled');
+    loadEarly();
+  };
 
   // The signed-in person's assigned shift (falls back to the default plan)
   useEffect(() => {
@@ -216,15 +262,17 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
   // The server checks this too, so it can't be skipped.
   const pendingMins = state.kind === 'working' ? Math.max(0, target - totals.worked) : 0;
   const endLocked = pendingMins > 0;
+  const waitingEarly = early?.status === 'PENDING';
   const tryEndDay = () => {
     if (endLocked) {
-      playError();
-      toast.error(`Your ${fmtDur(pendingMins)} of work is still pending. Complete it first, then end your day.`);
+      // Locked: ask an Admin or Manager instead
+      if (waitingEarly) { toast.info?.('Your request to end early is waiting for an Admin or Manager.'); return; }
+      setReason(''); setDetails(''); setAskOpen(true);
       return;
     }
     setConfirmEnd(true);
   };
-  const endLabel = endLocked ? `End my day · ${fmtDur(pendingMins)} left` : 'End my day';
+  const endLabel = endLocked ? (waitingEarly ? 'Waiting for approval…' : `End my day · ${fmtDur(pendingMins)} left`) : 'End my day';
 
   if (state.kind === 'not_started') {
     tone = 'slate';
@@ -284,6 +332,38 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
 
   return (
     <div className={`rounded-lg border shadow-xs overflow-hidden ${toneBox} ${className}`}>
+      {askOpen && state.kind === 'working' && endLocked && (
+        <Modal title="End my day early" onClose={() => setAskOpen(false)}
+          footer={<>
+            <button type="button" onClick={() => setAskOpen(false)}
+              className="h-10 px-4 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">Cancel</button>
+            <button type="button" disabled={asking || !reason} onClick={sendAsk}
+              className="h-10 px-4 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+              {asking ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Send request
+            </button>
+          </>}>
+          <p className="text-[14px] text-slate-700 dark:text-slate-300 mb-3">
+            You still have <b>{fmtDur(pendingMins)}</b> of work left. An Admin or Manager decides; if they allow it, your day ends at that moment.
+          </p>
+          <fieldset>
+            <legend className="text-[13px] font-bold text-slate-800 dark:text-slate-100 mb-2">Why do you need to leave?</legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {[...EARLY_REASONS, 'Other'].map((o) => (
+                <label key={o} className={`flex items-center gap-2 h-11 px-3 rounded-lg border text-[14px] font-semibold cursor-pointer ${reason === o ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
+                  <input type="radio" name="early-reason" value={o} checked={reason === o} onChange={() => setReason(o)} className="accent-amber-600" />
+                  {o === 'Other' ? 'Other (write your own)' : o}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label htmlFor="early-details" className="block mt-3 text-[13px] font-bold text-slate-800 dark:text-slate-100">
+            {reason === 'Other' ? 'Your reason' : 'Anything to add? (optional)'}
+          </label>
+          <textarea id="early-details" rows={2} maxLength={400} value={details} onChange={(e) => setDetails(e.target.value)}
+            placeholder={reason === 'Other' ? 'Write why you need to leave' : 'e.g. back tomorrow on time'}
+            className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white" />
+        </Modal>
+      )}
       <CheckinCamera open={!!checkinFor} busy={isSaving} onClose={() => setCheckinFor(null)}
         onConfirm={(c) => checkinFor && save(checkinFor.field, checkinFor.label, c)} />
       {/* Top line: date, clock, help */}
@@ -351,15 +431,15 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
               <>
                 {secondary && (
                   <button type="button" onClick={secondary.onClick} disabled={isSaving} aria-disabled={secondary.locked || undefined}
-                    title={secondary.locked ? 'Unlocks when your minimum work time is done' : undefined}
-                    className={`order-2 sm:order-1 flex items-center justify-center gap-1.5 h-11 px-4 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold disabled:opacity-50 ${secondary.locked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer'}`}>
+                    title={secondary.locked ? 'Your minimum work time is not done yet: press to ask an Admin or Manager to end your day early' : undefined}
+                    className={`order-2 sm:order-1 flex items-center justify-center gap-1.5 h-11 px-4 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold disabled:opacity-50 ${secondary.locked ? 'opacity-80 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer' : 'hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer'}`}>
                     <secondary.icon size={16} /> {secondary.label}
                   </button>
                 )}
                 {primary && (
                   <button type="button" onClick={primary.onClick} disabled={isSaving} aria-disabled={primary.locked || undefined}
-                    title={primary.locked ? 'Unlocks when your minimum work time is done' : undefined}
-                    className={`order-1 sm:order-2 flex items-center justify-center gap-2 h-11 px-6 rounded-lg ${primary.color} text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-50 ${primary.locked ? 'cursor-not-allowed' : 'active:scale-[0.98] cursor-pointer'}`}>
+                    title={primary.locked ? 'Your minimum work time is not done yet: press to ask an Admin or Manager to end your day early' : undefined}
+                    className={`order-1 sm:order-2 flex items-center justify-center gap-2 h-11 px-6 rounded-lg ${primary.color} text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-50 ${primary.locked ? 'cursor-pointer' : 'active:scale-[0.98] cursor-pointer'}`}>
                     {isSaving ? <Loader2 size={17} className="animate-spin" /> : <primary.icon size={17} />}
                     {primary.label}
                   </button>
@@ -374,6 +454,21 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
           </div>
         )}
       </div>
+
+      {/* Early end request: waiting / declined / allowed */}
+      {!isLoading && early && (state.kind !== 'not_started') && (early.status === 'PENDING' || early.status === 'DECLINED' || early.status === 'APPROVED') && (
+        <div role="status" className={`mx-4 mb-3 px-3 py-2 rounded-lg border text-[13px] flex items-start gap-2 ${early.status === 'PENDING' ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200' : early.status === 'DECLINED' ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-200' : 'bg-white/70 dark:bg-slate-950/40 border-purple-200 dark:border-purple-900/60 text-purple-800 dark:text-purple-200'}`}>
+          {early.status === 'PENDING' ? <Hourglass size={15} className="shrink-0 mt-0.5" /> : early.status === 'DECLINED' ? <XCircle size={15} className="shrink-0 mt-0.5" /> : <CheckCircle2 size={15} className="shrink-0 mt-0.5" />}
+          <div className="flex-1 min-w-0">
+            {early.status === 'PENDING' && <><b>You asked to end your day early.</b> Waiting for an Admin or Manager. <span className="text-amber-700/80 dark:text-amber-300/80">“{early.reason}”</span></>}
+            {early.status === 'DECLINED' && <><b>{early.decided_by_name || 'Your manager'} declined your request to end early.</b>{early.note ? ` ${early.note}` : ''} {state.kind === 'working' && 'Keep working, or ask again.'}</>}
+            {early.status === 'APPROVED' && <><b>Ended early{early.ended_at ? ` at ${fmt12(early.ended_at)}` : ''}</b>, allowed by {early.decided_by_name || 'your manager'}.{early.note ? ` ${early.note}` : ''}</>}
+          </div>
+          {early.status === 'PENDING' && (
+            <button type="button" onClick={cancelAsk} className="shrink-0 h-7 px-2.5 rounded-md text-[12px] font-bold border border-amber-300 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer">Cancel request</button>
+          )}
+        </div>
+      )}
 
       {/* Timeline of the day */}
       <div className="px-4 pb-3.5">

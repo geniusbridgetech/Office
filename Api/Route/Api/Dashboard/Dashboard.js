@@ -37,8 +37,17 @@ const candTotals = (rows) => {
 };
 
 /* ------------------------------------------------------------------ blocks */
+/** The attendance day a person's punches go under now: a night shift keeps the day it started on (as punching does). */
+const attendanceDayOf = async (userId, today) => {
+    try {
+        const { _day } = require("../Attendance/Attendance");
+        const clock = await _day.serverClock();
+        return await _day.attendanceDay(userId, clock);
+    } catch (e) { return today; }
+};
 const myDay = async (me, today) => {
-    const [a] = await excuteQuery("SELECT status, punch_in, punch_out, total_hours, actual_work_mins FROM user_attendance WHERE user_id = ? AND attendance_date = ?", [me.id, today]);
+    const day = await attendanceDayOf(me.id, today);
+    const [a] = await excuteQuery("SELECT status, punch_in, punch_out, total_hours, actual_work_mins FROM user_attendance WHERE user_id = ? AND attendance_date = ?", [me.id, day]);
     return a ? { started: !!a.punch_in, ended: !!a.punch_out, status: a.status || "", punch_in: a.punch_in || "", punch_out: a.punch_out || "", hours: a.total_hours || "", work_mins: Number(a.actual_work_mins) || 0 } : { started: false, ended: false };
 };
 const myMonth = async (me, from, to) => {
@@ -163,7 +172,11 @@ const teamBlock = async (me, today) => {
     const ids = (staff || []).map((u) => u.id);
     if (!ids.length) return { total: 0, started: 0, late: 0, on_leave: 0, not_started: [], no_report: [], reports: 0, live: 0, numbers: candTotals([]) };
     const ph = ids.map(() => "?").join(",");
-    const att = await excuteQuery(`SELECT user_id, status, punch_in FROM user_attendance WHERE attendance_date = ? AND user_id IN (${ph})`, [today, ...ids]);
+    // each person's attendance day (night shifts after midnight are still on the day they started)
+    const dayOf = new Map(await Promise.all(ids.map(async (id) => [Number(id), await attendanceDayOf(id, today)])));
+    const days = [...new Set(dayOf.values())];
+    const attAll = await excuteQuery(`SELECT user_id, status, punch_in, DATE_FORMAT(attendance_date, '%Y-%m-%d') AS d FROM user_attendance WHERE attendance_date IN (${days.map(() => "?").join(",")}) AND user_id IN (${ph})`, [...days, ...ids]);
+    const att = (attAll || []).filter((a) => a.d === dayOf.get(Number(a.user_id)));
     const leave = await excuteQuery(
         `SELECT DISTINCT u.user_id FROM calendar_entries e JOIN calendar_entry_users u ON u.entry_id = e.id
          WHERE e.kind = 'LEAVE' AND ? BETWEEN e.date_from AND e.date_to AND u.user_id IN (${ph})`, [today, ...ids]).catch(() => []);

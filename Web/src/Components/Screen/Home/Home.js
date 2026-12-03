@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { RefreshCw, AlertCircle, Users as UsersIcon, ArrowRight } from 'lucide-react';
 import Backend from '../../Backend/Backend';
 import QuickPunchWidget from '../Attendance/QuickPunchWidget';
+import EarlyEndRequests from '../Attendance/EarlyEndRequests';
 import { Button, Card, PageHeader, EmptyState } from '../../Utils/ui';
 import { getCurrentUserType, getCurrentUserTeam, isManagementType, roleLabel, teamLabel, TEAMS } from '../../Utils/roles';
 import { ACTIVE_STAGES, stageById, formatMoney, formatDate } from '../Pipeline/pipelineConfig';
@@ -109,6 +110,7 @@ export default function Home() {
         }
       />
 
+      {(userType === 1 || userType === 3) && <EarlyEndRequests /> /* people asking to end the day early */}
       {userType !== 1 && <QuickPunchWidget /> /* Admin does not punch in */}
 
       {/* Sales follow-ups due within 3 days (shown only when there are some) */}

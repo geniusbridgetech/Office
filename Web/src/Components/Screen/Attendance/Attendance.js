@@ -29,6 +29,7 @@ import Backend from '../../Backend/Backend';
 import AttendanceStatsCards from './AttendanceStatsCards';
 import MarkAttendanceModal from './MarkAttendanceModal';
 import QuickPunchWidget from './QuickPunchWidget';
+import EarlyEndRequests from './EarlyEndRequests';
 import { PhonePermissionGate, needsPhoneCheckin } from './CheckinCamera';
 import { getCurrentUserType as gateUserType } from '../../Utils/roles';
 // Phone app staff: Attendance only once camera and location are allowed
@@ -552,6 +553,9 @@ export default function Attendance() {
           </button>
         </div>
       </div>}
+
+      {/* ─── Admins and Managers: requests to end the day early ─── */}
+      {(currentUserType === 1 || currentUserType === 3) && <EarlyEndRequests onDecided={() => loadAttendance()} />}
 
       {/* ─── 1-Click Live Progressive Quick Punch Widget (not for Admin: Admin does not punch in) ─── */}
       {currentUserType !== 1 && <QuickPunchWidget
