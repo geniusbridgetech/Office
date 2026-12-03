@@ -1,18 +1,22 @@
 import appConfig from "../config/appConfig";
 
+/** Sign out on this device only (keeps the server address, recent accounts and seen tips). `reason` shows on the sign-in page. */
+export const localLogout = (reason = "") => {
+  const keep = { server: localStorage.getItem("server"), recent: localStorage.getItem("recentAccounts"), tour: localStorage.getItem("helpTourSeen"), att: localStorage.getItem("attendanceHelpSeen") };
+  localStorage.clear();
+  if (keep.server) localStorage.setItem("server", keep.server);
+  if (keep.recent) localStorage.setItem("recentAccounts", keep.recent);
+  if (keep.tour) localStorage.setItem("helpTourSeen", keep.tour);
+  if (keep.att) localStorage.setItem("attendanceHelpSeen", keep.att);
+  if (reason) localStorage.setItem("signedOutReason", reason);
+  localStorage.setItem("IsLoggedIn", "0");
+  window.dispatchEvent(new Event("auth_state_changed"));
+};
+
 // Parse every API response; if the server says the session is invalid/expired, log out locally.
 const handleResponse = async (response) => {
   const data = await response.json();
-  if (data && (data.logout === 1 || data.logout === "1") && localStorage.getItem("IsLoggedIn") === "1") {
-    const keep = { server: localStorage.getItem("server"), recent: localStorage.getItem("recentAccounts"), tour: localStorage.getItem("helpTourSeen"), att: localStorage.getItem("attendanceHelpSeen") };
-    localStorage.clear();
-    if (keep.server) localStorage.setItem("server", keep.server);
-    if (keep.recent) localStorage.setItem("recentAccounts", keep.recent);
-    if (keep.tour) localStorage.setItem("helpTourSeen", keep.tour);
-    if (keep.att) localStorage.setItem("attendanceHelpSeen", keep.att);
-    localStorage.setItem("IsLoggedIn", "0");
-    window.dispatchEvent(new Event("auth_state_changed"));
-  }
+  if (data && (data.logout === 1 || data.logout === "1") && localStorage.getItem("IsLoggedIn") === "1") localLogout();
   return data;
 };
 

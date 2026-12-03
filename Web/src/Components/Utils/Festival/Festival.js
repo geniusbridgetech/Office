@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { useWorkspaceBrand } from '../workspaceBrand';
 import { X } from 'lucide-react';
 import { api } from '../../Screen/Office/officeCommon';
 
@@ -68,9 +69,10 @@ export function FestivalIcon({ icon, c1 = '#9b4dca', c2 = '#e0457b', size = 24, 
 /** The app logo, wearing the festival: a ring in its colours and its picture in the corner. */
 export function FestivalLogo({ className = '', imgClass = 'w-full h-full object-contain' }) {
   const f = useFestival();
+  const ws = useWorkspaceBrand(); // the workspace's own logo, when its Admin uploaded one
   return (
     <span className={`relative block ${className}`}>
-      <img src="logo.png" alt="" className={imgClass} />
+      <img src={ws?.logo || 'logo.png'} alt="" className={imgClass} />
       {f && (
         <>
           <span className="pointer-events-none absolute -inset-1 rounded-[12px]" style={{ boxShadow: `0 0 0 2px ${f.color1}, 0 0 0 4px ${f.color2}` }} aria-hidden="true" />

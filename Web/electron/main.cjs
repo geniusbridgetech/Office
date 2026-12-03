@@ -504,3 +504,48 @@ ipcMain.on('set-company-time-zone', (e, tz) => {
   companyTimeZone = z;
   applyCompanyTimeZone(e.sender);
 });
+
+// ─── Developer tools are not allowed ───
+// The menu has no "Toggle Developer Tools", the shortcuts do nothing, and if the tools are forced open anyway
+// (or the app was started with a debugging switch) the page reports it, the account is flagged as suspicious and
+// this device is signed out. Developers of the app itself can set GBT_ALLOW_DEVTOOLS=1.
+const ALLOW_DEVTOOLS = process.env.GBT_ALLOW_DEVTOOLS === '1';
+const DEBUG_SWITCHES = ['--inspect', '--inspect-brk', '--remote-debugging-port', '--remote-debugging-pipe', '--remote-allow-origins'];
+const debugLaunch = process.argv.some((a) => DEBUG_SWITCHES.some((f) => String(a).startsWith(f)))
+  || ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk'].some((sw) => { try { return app.commandLine.hasSwitch(sw); } catch { return false; } });
+
+/** Tell the app's own windows (not the web pages in the work browser) that the tools were forced open. */
+const securityAlert = (kind) => {
+  BrowserWindow.getAllWindows().forEach((w) => {
+    try { if (!w.isDestroyed() && isAppContents(w.webContents)) w.webContents.send('security-alert', kind); } catch { /* closed */ }
+  });
+};
+
+if (!ALLOW_DEVTOOLS) {
+  app.on('web-contents-created', (event, contents) => {
+    contents.on('before-input-event', (e, input) => {
+      const k = String(input.key || '').toLowerCase();
+      const mac = input.meta && input.alt && ['i', 'j', 'c'].includes(k);
+      const pc = input.control && input.shift && ['i', 'j', 'c'].includes(k);
+      if (input.key === 'F12' || mac || pc) e.preventDefault();
+    });
+    contents.on('devtools-opened', () => {
+      try { contents.closeDevTools(); } catch { /* already closed */ }
+      securityAlert('DEVTOOLS');
+    });
+  });
+  app.whenReady().then(() => {
+    const mac = process.platform === 'darwin';
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      ...(mac ? [{ role: 'appMenu' }] : [{ label: 'File', submenu: [{ role: 'quit' }] }]),
+      { role: 'editMenu' },
+      { label: 'View', submenu: [{ role: 'reload' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+      { role: 'windowMenu' },
+    ]));
+    if (debugLaunch) {
+      // started with a debugging switch: report once the app page has loaded
+      const tell = () => setTimeout(() => securityAlert('DEBUG_LAUNCH'), 1500);
+      if (mainWindow) mainWindow.webContents.once('did-finish-load', tell); else setTimeout(() => securityAlert('DEBUG_LAUNCH'), 5000);
+    }
+  });
+}

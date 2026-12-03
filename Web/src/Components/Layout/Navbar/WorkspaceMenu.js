@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Home, X, Loader2, Building2, User, Check, Eye, EyeOff } from 'lucide-react';
+import { Plus, Home, X, Loader2, Building2, User, Check, Eye, EyeOff, Palette } from 'lucide-react';
+import BrandEditor from './BrandEditor';
 import { api } from '../../Screen/Office/officeCommon';
 import { getCurrentUserType } from '../../Utils/roles';
 import { workspaceName, isPersonal } from '../../Utils/workspace';
@@ -12,6 +13,7 @@ import { workspaceName, isPersonal } from '../../Utils/workspace';
 export default function WorkspaceMenu({ home, onHome, children, title }) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [branding, setBranding] = useState(false);
   const box = useRef(null);
   const navigate = useNavigate();
   const isAdmin = getCurrentUserType() === 1;
@@ -45,9 +47,16 @@ export default function WorkspaceMenu({ home, onHome, children, title }) {
               Add a workspace
             </button>
           )}
+          {isAdmin && (
+            <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); setBranding(true); }}>
+              <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-white/10 flex items-center justify-center"><Palette size={15} aria-hidden="true" /></span>
+              Logo and colours
+            </button>
+          )}
         </div>
       )}
       {adding && <AddWorkspace onClose={() => setAdding(false)} />}
+      {branding && <BrandEditor onClose={() => setBranding(false)} />}
     </div>
   );
 }

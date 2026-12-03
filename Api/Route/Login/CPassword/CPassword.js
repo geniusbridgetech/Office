@@ -1,4 +1,5 @@
 const axios = require('axios');
+const Sessions = require("../../../Utils/Sessions");
 const crypto = require('crypto');
 const { excuteQuery } = require('../../../Database/db');
 const tenant = require('../../../Database/tenant');
@@ -245,6 +246,7 @@ const UpdatePassword = async (req, reply) => {
             "UPDATE user SET password = ?, cpassword = '', token = '' WHERE id = ?",
             [hashed, user.id]
         ));
+        await tenant.run(user.ws, () => Sessions.revokeAll(user.id)).catch(() => { }); // and every signed-in device
 
         return reply.send({
             error: "False",

@@ -1,6 +1,9 @@
 // App.jsx
 import React, { useEffect, useMemo } from "react";
 import { loadCompanyTimeZone } from "./Components/Utils/companyTime";
+import { loadWorkspaceBrand } from "./Components/Utils/workspaceBrand";
+import { upgradeDeviceSession } from "./Components/Utils/deviceSession";
+import { startSecurityGuard } from "./Components/Utils/securityGuard";
 import io from "socket.io-client";
 import "./App.css";
 
@@ -53,7 +56,10 @@ export default function App() {
   // Company time zone (Admin setting): load it now and again whenever the app comes back to the front
   useEffect(() => {
     loadCompanyTimeZone();
-    const again = () => { if (document.visibilityState === "visible") loadCompanyTimeZone(); };
+    loadWorkspaceBrand(); // the workspace's logo and colours (its default theme)
+    upgradeDeviceSession(); // older sign-ins get a token of their own (Profile menu → Devices)
+    startSecurityGuard(); // desktop app: developer tools forced open → flag and sign out
+    const again = () => { if (document.visibilityState === "visible") { loadCompanyTimeZone(); loadWorkspaceBrand(); } };
     document.addEventListener("visibilitychange", again);
     window.addEventListener("storage", again);
     return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("storage", again); };

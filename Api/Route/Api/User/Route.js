@@ -11,6 +11,11 @@ function userRoutes(fastify, options, done) {
     fastify.post("/setNotifyQuiet", require("./NotifyQuiet").SetNotifyQuiet);
     fastify.post("/getMyConnectedAccounts", require("./MyAccounts").GetMyConnectedAccounts);
     fastify.post("/unlinkMyAccount", require("./MyAccounts").UnlinkMyAccount);
+    // Your signed-in devices (Profile menu → Devices)
+    fastify.post("/getMyDevices", require("./MyDevices").GetMyDevices);
+    fastify.post("/signOutDevice", require("./MyDevices").SignOutDevice);
+    fastify.post("/signOutOtherDevices", require("./MyDevices").SignOutOtherDevices);
+    fastify.post("/upgradeSession", require("./MyDevices").UpgradeSession);
     fastify.post("/createUser", UserController.CreateUser);
     fastify.post("/editUser", UserController.EditUser);
     fastify.post("/changeUserRole", require("./RoleChange").ChangeUserRole);

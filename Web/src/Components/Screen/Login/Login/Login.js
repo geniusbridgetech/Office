@@ -92,6 +92,7 @@ export default function Login() {
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [desk, setDesk] = useState(null); // desktop app: { pair_id, secret, code } while the browser step is open
   const [recent, setRecent] = useState(readRecent);
+  const [signedOutReason, setSignedOutReason] = useState(() => localStorage.getItem('signedOutReason') || '');
   const [ip, setIp] = useState('');
   const [location, setLocation] = useState({ latitude: '', longitude: '', city: '', country: '' });
   const googleRef = useRef(null);
@@ -100,6 +101,8 @@ export default function Login() {
   const device = () => ({
     server: 'GBT', device: 'Web Client', devicename: navigator.userAgent.substring(0, 30), devicetype: 'Desktop Web',
     deviceid: uuid(), deviceip: ip, ...location,
+    // for Profile menu → Devices: desktop app, phone app or browser
+    platform: window.electronAPI?.isElectron ? 'desktop' : window.Capacitor?.isNativePlatform?.() ? window.Capacitor.getPlatform() : 'web',
   });
 
   const fetchLocation = useCallback(async () => {
@@ -398,6 +401,12 @@ export default function Login() {
 
           {/* Right: the sign-in card */}
           <section className="w-full max-w-[460px] mx-auto lg:mx-0" aria-live="polite">
+            {signedOutReason && (
+              <div role="alert" className="mb-3 rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-3 text-[14px] font-bold text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                <span className="flex-1">You were signed out. {signedOutReason}</span>
+                <button type="button" aria-label="Dismiss" className="cursor-pointer" onClick={() => { localStorage.removeItem('signedOutReason'); setSignedOutReason(''); }}>×</button>
+              </div>
+            )}
             <div className="rounded-[28px] bg-white/95 dark:bg-[#1c1a20]/95 backdrop-blur border border-black/[0.06] dark:border-white/10 shadow-[0_24px_70px_-24px_rgba(60, 38, 126,0.35)] p-6 sm:p-8 lg:max-h-[calc(100vh-128px)] lg:overflow-y-auto no-scrollbar">
               {step === 'start' && (
                 <>

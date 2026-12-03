@@ -63,6 +63,7 @@ import {
   Clock,
   Bot,
   Settings,
+  ShieldAlert,
 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api as officeApi } from '../../Screen/Office/officeCommon';
@@ -195,6 +196,7 @@ function useWorkspace() {
         { label: 'Festivals', path: '/Festivals', icon: PartyPopper, title: 'Festival themes for India and the USA: logo, greeting and colours', show: type === 1 || type === 2 },
         { label: 'Shifts', path: '/Shifts', icon: Clock, title: 'Shift times and breaks, and who works which shift', show: type === 1 || type === 2 },
         { label: 'Cameras', path: '/Cameras', icon: Cctv, title: 'Office cameras, live (Admin only)', show: type === 1 },
+        { label: 'Suspicious activity', path: '/Security', icon: ShieldAlert, title: 'Developer tools opened and people marked for review (Admin only)', show: type === 1 },
         { label: 'System logs', path: '/Logs', icon: FileCode2, show: type === 1 },
       ],
     },

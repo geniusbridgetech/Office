@@ -1,9 +1,12 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Smile, X, BellOff } from 'lucide-react';
+import { ChevronRight, Smile, X, BellOff, ShieldAlert } from 'lucide-react';
+import { api } from '../../Screen/Office/officeCommon';
+import { SUSPICIOUS_TEXT } from '../../Utils/securityGuard';
 import {
   usePrefs, setPrefs, getPrefs, pauseFor, resumeNotifications, isPaused, outsideWorkingHours, untilText, applyFrameTheme, resendQuiet, applyFont, shownStatus,
 } from '../../Utils/Prefs/prefs';
 import { ModalShell } from './Preferences';
+import Devices from './Devices';
 import { useTheme } from '../../context/ThemeContext';
 import SocketContext from '../../context/SocketContext';
 import { useCalls } from '../../Calls/CallProvider';
@@ -216,7 +219,15 @@ export default function ProfileMenu({ open, onClose, name, workspace, renderAvat
   const notifRef = useRef(null);
   const subRef = useRef(null);
   const [sub, setSub] = useState(false);
-  const [dialog, setDialog] = useState(null); // 'status' | 'pause'
+  const [dialog, setDialog] = useState(null); // 'status' | 'pause' | 'devices'
+
+  const [suspicious, setSuspicious] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    api('getMySecurityStatus', {}).then((r) => { if (alive && r?.error === 'False') setSuspicious(!!r.data?.suspicious); }).catch(() => { });
+    return () => { alive = false; };
+  }, [open]);
 
   useEffect(() => {
     if (!open) { setSub(false); return; }
@@ -271,6 +282,12 @@ export default function ProfileMenu({ open, onClose, name, workspace, renderAvat
               </div>
             </div>
           </div>
+          {suspicious && (
+            <div role="alert" className="mx-4 mb-2 rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2 flex gap-2 text-[13px] font-bold text-rose-700 dark:text-rose-300">
+              <ShieldAlert size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{SUSPICIOUS_TEXT}</span>
+            </div>
+          )}
           <div data-menu-list role="menu" aria-label="You">
             <div className="px-4 pb-2">
               <button type="button" role="menuitem" onClick={run(() => setDialog('status'), false)}
@@ -316,6 +333,7 @@ export default function ProfileMenu({ open, onClose, name, workspace, renderAvat
             <div className="border-t border-slate-200 dark:border-slate-700 my-1.5" role="separator" />
             <button type="button" role="menuitem" onClick={run(onProfile, false)} className={itemCls}>Profile</button>
             <button type="button" role="menuitem" onClick={run(() => onPreferences(), false)} className={itemCls}>Preferences</button>
+            <button type="button" role="menuitem" onClick={run(() => setDialog('devices'), false)} className={itemCls}>Devices</button>
             {onDownload && <button type="button" role="menuitem" onClick={run(onDownload)} className={itemCls}>Download the apps</button>}
             <div className="border-t border-slate-200 dark:border-slate-700 my-1.5" role="separator" />
             <button type="button" role="menuitem" onClick={run(onSignOut, false)} className={itemCls}>Sign out of {workspace}</button>
@@ -323,6 +341,7 @@ export default function ProfileMenu({ open, onClose, name, workspace, renderAvat
         </div>
       )}
       {dialog === 'status' && <StatusDialog onClose={() => setDialog(null)} />}
+      {dialog === 'devices' && <Devices onClose={() => setDialog(null)} onSignOutHere={onSignOut} />}
       {dialog === 'pause' && <CustomPauseDialog onClose={() => setDialog(null)} />}
     </>
   );

@@ -1,4 +1,5 @@
 const { excuteQuery } = require('../../../Database/db'); // Note: double check spelling of 'excuteQuery' vs 'executeQuery'
+const Sessions = require("../../../Utils/Sessions");
 const jwt = require('jsonwebtoken');
 const { verifyPassword, hashPassword, publicUser } = require('../../../Utils/Security');
 const tenant = require('../../../Database/tenant');
@@ -8,15 +9,6 @@ require('dotenv').config();
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '30d';
 
 /** Reuse the stored token only if it is still a valid, expiring JWT (keeps other devices logged in). */
-const reusableToken = (token) => {
-    if (!token) return null;
-    try {
-        const decoded = jwt.verify(token, process.env.JWT_KEY);
-        return decoded && decoded.exp ? token : null;
-    } catch (e) {
-        return null;
-    }
-};
 
 // ---------------- LOGIN ----------------
 const Login = async (req, reply) => {
@@ -90,30 +82,38 @@ const passwordLogin = async (req, reply, ws, username, password) => {
 
 /** Signs the person in (must run inside their workspace). Tokens name the workspace they belong to. */
 const issueSession = async (req, reply, ws, user, extra = {}) => {
-    const reuse = reusableToken(user.token);
-    const sameWs = reuse && (jwt.decode(reuse)?.ws || tenant.MAIN_ID) === ws.id;
-    const token = (sameWs && reuse) || jwt.sign(
-        { userId: user.id, role: user.type, id: user.id, ws: ws.id },
-        process.env.JWT_KEY,
-        { expiresIn: JWT_EXPIRES_IN }
-    );
-    return finalizeLogin(req, reply, token, user, { workspace: { id: ws.id, name: ws.name, kind: ws.kind }, ...extra });
+    // One session per device (Profile menu → Devices); the token names it, so each device can be signed out alone
+    const sid = await Sessions.create(req, user.id);
+    const token = deviceToken(user, ws, sid);
+    return finalizeLogin(req, reply, token, user, { workspace: { id: ws.id, name: ws.name, kind: ws.kind }, ...extra }, { deviceToken: true });
 };
 
+/** A sign-in token for one device (session). */
+const deviceToken = (user, ws, sid) => jwt.sign(
+    { userId: user.id, role: user.type, id: user.id, ws: ws.id, sid },
+    process.env.JWT_KEY,
+    { expiresIn: JWT_EXPIRES_IN }
+);
+
 // ---------------- FINALIZE LOGIN ----------------
-const finalizeLogin = async (req, reply, token, user, extra = {}) => {
+const finalizeLogin = async (req, reply, token, user, extra = {}, opts = {}) => {
     const { id } = user;
     const { fcm = null, deviceid = null } = req.body?.data || {};
     const deviceip = req.ip;
 
     try {
         // 1. Update session/device data
-        await excuteQuery(
-            `UPDATE user 
+        // Device tokens live in user_sessions; the shared user.token is kept for older sign-ins only
+        if (opts.deviceToken) {
+            await excuteQuery("UPDATE user SET fcm_token = ?, ip = ?, deviceid = ?, last_login_date = NOW() WHERE id = ?", [fcm, deviceip, deviceid, id]);
+        } else {
+            await excuteQuery(
+                `UPDATE user 
              SET token = ?, fcm_token = ?, ip = ?, deviceid = ?, last_login_date = NOW() 
              WHERE id = ?`,
-            [token, fcm, deviceip, deviceid, id],
-        );
+                [token, fcm, deviceip, deviceid, id],
+            );
+        }
 
         // 2. Log Activity (Async/Non-blocking)
         logLoginActivity(req, user, deviceip);
@@ -175,4 +175,4 @@ const logLoginActivity = async (req, user, ip) => {
     }
 };
 
-module.exports = { Login, issueSession };
+module.exports = { Login, issueSession, deviceToken };

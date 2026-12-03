@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const Sessions = require("../../../Utils/Sessions");
 const { excuteQuery } = require("../../../Database/db");
 
 /**
@@ -27,6 +28,7 @@ const ChangeUserRole = async (req, reply) => {
         // new token = signed out once (their app then loads the new menus on the next sign-in)
         await excuteQuery("UPDATE user SET type = ?, team = ?, department = ?, token = ? WHERE id = ?",
             [type, team, ROLES[type], crypto.randomBytes(24).toString("hex"), userId]);
+        await Sessions.revokeAll(userId).catch(() => { });
         const label = type === 4 && team === "SALES" ? "Sales" : NAMES[type];
         return reply.send({ error: "False", message: `${u.name} is now ${label}. They will be asked to sign in again.`, data: { changed: true, type, team } });
     } catch (e) {

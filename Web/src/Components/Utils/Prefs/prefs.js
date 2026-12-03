@@ -1,4 +1,5 @@
 import { companyTimeZone, deviceTimeZone } from '../companyTime';
+import { workspaceBrand } from '../workspaceBrand';
 // ─── Your preferences (profile menu + Preferences window) ─────────────────────
 // Saved per person on this device (localStorage "prefs:<user id>"). Quiet times (paused notifications and working
 // hours) are also sent to the server so phone pushes stop too (/setNotifyQuiet).
@@ -312,7 +313,8 @@ export const THEME_GROUPS = [
 ];
 // The first eight ids were the old "frame colour" choices, so saved picks keep working.
 export const FRAME_THEMES = [
-  { id: 'house', name: 'GBT purple', group: 'single', swatch: ['#281a5c', '#6248b8'] },
+  // The default: the workspace's own colours (from the logo its Admin uploaded); GBT purple when it has none
+  { id: 'house', name: 'Workspace colours', group: 'single', swatch: ['#281a5c', '#6248b8'] },
   one('forest', 'Forest', ['#022c22', '#064e3b', '#065f46', '#047857', '#059669']),
   one('harbour', 'Harbour', ['#082f49', '#0c4a6e', '#075985', '#0369a1', '#0284c7']),
   one('ember', 'Ember', ['#431407', '#7c2d12', '#9a3412', '#c2410c', '#ea580c'], '#c2410c'),
@@ -355,7 +357,10 @@ const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 export function applyFrameTheme(id, custom) {
   const root = document.documentElement;
   delete root.dataset.frame;
-  const t = id === 'custom' ? customTheme(custom) : FRAME_THEMES.find((x) => x.id === id);
+  const ws = workspaceBrand();
+  const t = id === 'custom' ? customTheme(custom)
+    : (!id || id === 'house') && ws?.side && ws?.accent ? { ...customTheme({ side: ws.side, accent: ws.accent }), id: 'workspace' }
+      : FRAME_THEMES.find((x) => x.id === id);
   if (!t || !t.frame) {
     Object.values(FRAME_VARS).forEach((v) => root.style.removeProperty(`--${v}`));
     SHADES.forEach((k) => root.style.removeProperty(`--brand-${k}`));

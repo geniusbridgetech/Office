@@ -111,4 +111,60 @@ const SetCompanyTimeZone = async (req, reply) => {
     } catch { return fail(reply, "Could not save the time zone. Try again.", 500); }
 };
 
-module.exports = { GetCompanyTimeZone, SetCompanyTimeZone, GetAppLock, SetAppClosePassword, VerifyAppClosePassword };
+// ---------- Workspace logo and colours: the workspace's creator / Admin sets them; everyone's default theme ----------
+const LOGO_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const MAX_LOGO = 400 * 1024; // characters of the data URL (~300 KB image)
+const settingsTable = () => excuteQuery(`
+    CREATE TABLE IF NOT EXISTS office_settings (
+        k VARCHAR(60) NOT NULL PRIMARY KEY,
+        v MEDIUMTEXT NULL,
+        updated_by VARCHAR(255) NULL,
+        date_updated DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+let widened = false;
+const wideValues = async () => {
+    // office_settings.v was TEXT (64 KB); a logo needs more
+    if (widened) return;
+    await excuteQuery("ALTER TABLE office_settings MODIFY v MEDIUMTEXT NULL").catch(() => { });
+    widened = true;
+};
+const readSetting = async (k) => (await excuteQuery("SELECT v FROM office_settings WHERE k = ?", [k]).catch(() => []))?.[0]?.v || null;
+const writeSetting = (k, v, by) => excuteQuery(
+    "INSERT INTO office_settings (k, v, updated_by) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v), updated_by = VALUES(updated_by)", [k, v, by]);
+
+const GetWorkspaceBrand = async (req, reply) => {
+    try {
+        const logo = await readSetting("workspace_logo");
+        let colors = null;
+        try { colors = JSON.parse(await readSetting("workspace_colors") || "null"); } catch { colors = null; }
+        const ok2 = colors && HEX_RE.test(colors.side) && HEX_RE.test(colors.accent);
+        return ok(reply, { logo: logo && LOGO_RE.test(logo) ? logo : null, side: ok2 ? colors.side : null, accent: ok2 ? colors.accent : null, can_manage: canManage(req.userdata) });
+    } catch { return ok(reply, { logo: null, side: null, accent: null, can_manage: false }); }
+};
+
+/** Admin: { logo: data URL | null, side: '#rrggbb', accent: '#rrggbb' } or { remove: true }. */
+const SetWorkspaceBrand = async (req, reply) => {
+    try {
+        if (!canManage(req.userdata)) return fail(reply, "Only an Admin can change the workspace logo and colours.", 403);
+        const d = body(req);
+        await settingsTable();
+        await wideValues();
+        const by = req.userdata?.name || req.userdata?.username || String(req.userdata?.id || "");
+        if (d.remove) {
+            await excuteQuery("DELETE FROM office_settings WHERE k IN ('workspace_logo', 'workspace_colors')");
+            return ok(reply, { logo: null, side: null, accent: null }, "Logo removed");
+        }
+        const logo = d.logo ? String(d.logo) : null;
+        if (logo && (logo.length > MAX_LOGO || !LOGO_RE.test(logo))) return fail(reply, "Use a PNG, JPG or WebP picture under 300 KB");
+        if (!HEX_RE.test(d.side || "") || !HEX_RE.test(d.accent || "")) return fail(reply, "Pick the two colours again");
+        if (logo) await writeSetting("workspace_logo", logo, by);
+        await writeSetting("workspace_colors", JSON.stringify({ side: d.side.toLowerCase(), accent: d.accent.toLowerCase() }), by);
+        return ok(reply, { logo: logo || await readSetting("workspace_logo"), side: d.side.toLowerCase(), accent: d.accent.toLowerCase() }, "Logo and colours saved");
+    } catch (e) {
+        console.error("SetWorkspaceBrand:", e.message);
+        return fail(reply, "Could not save the logo. Try again.", 500);
+    }
+};
+
+module.exports = { GetWorkspaceBrand, SetWorkspaceBrand, GetCompanyTimeZone, SetCompanyTimeZone, GetAppLock, SetAppClosePassword, VerifyAppClosePassword };

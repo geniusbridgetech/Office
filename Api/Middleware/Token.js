@@ -3,6 +3,7 @@ const jwt = require("jsonwebtoken");
 const { excuteQuery } = require("../Database/db");
 const tenant = require("../Database/tenant");
 const workspaces = require("../Database/workspaces");
+const Sessions = require("../Utils/Sessions");
 
 const unauthorized = (reply, message) =>
     reply.code(401).send({ error: "True", message, logout: 1 });
@@ -12,7 +13,7 @@ const unauthorized = (reply, message) =>
  * and still the current token stored for that user.
  * Returns the user row or null. Shared with Socket.io auth.
  */
-const authenticate = async ({ id, token, username }) => {
+const authenticate = async ({ id, token, username, ip }) => {
     if (!token || !id) return null;
 
     let decoded;
@@ -35,8 +36,11 @@ const authenticate = async ({ id, token, username }) => {
         return guest;
     }
 
-    const params = [id, token];
-    let query = "SELECT * FROM user WHERE id = ? AND token = ?";
+    // Device tokens carry a session id: valid while that device is signed in (Profile menu → Devices).
+    // Older tokens (no sid) must still be the token stored on the user.
+    const sid = decoded.sid ? String(decoded.sid) : null;
+    const params = sid ? [id] : [id, token];
+    let query = sid ? "SELECT * FROM user WHERE id = ?" : "SELECT * FROM user WHERE id = ? AND token = ?";
     if (username) {
         query += " AND username = ?";
         params.push(username);
@@ -44,6 +48,8 @@ const authenticate = async ({ id, token, username }) => {
     const rows = await tenant.run(ws, () => excuteQuery(query + " LIMIT 1", params));
     const user = rows?.[0];
     if (!user) return null;
+    if (sid && !(await tenant.run(ws, () => Sessions.valid(sid, user.id, ip)))) return null;
+    Object.defineProperty(user, "sid", { value: sid, enumerable: false });
     Object.defineProperty(user, "workspace", { value: ws, enumerable: false });
     return user;
 };
@@ -52,7 +58,7 @@ module.exports = fp(function (fastify, options, next) {
     fastify.addHook("preValidation", async function (request, reply) {
         try {
             const { id, token, username } = request.headers;
-            const user = await authenticate({ id, token, username });
+            const user = await authenticate({ id, token, username, ip: request.ip });
 
             if (!user || user.workspace.id !== tenant.current().id) {
                 return unauthorized(reply, "Session expired or invalid. Please log in again.");

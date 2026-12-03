@@ -41,6 +41,7 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Leads/Route"));
     fastify.register(require("./Festivals/Route"));
     fastify.register(require("./Cameras/Route"));
+    fastify.register(require("./Security/Route"));
 
     done();
 }

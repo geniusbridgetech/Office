@@ -5,6 +5,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
   // Company time zone: the whole window (clocks, calendars, dates) runs on the zone the Admin picked
   setCompanyTimeZone: (tz) => ipcRenderer.send('set-company-time-zone', String(tz || '')),
+  // Developer tools were forced open: the page reports it and signs out
+  onSecurityAlert: (callback) => {
+    const sub = (_e, kind) => callback(String(kind || 'DEVTOOLS'));
+    ipcRenderer.on('security-alert', sub);
+    return () => ipcRenderer.removeListener('security-alert', sub);
+  },
   minimize: () => ipcRenderer.send('window-minimize'),
   maximize: () => ipcRenderer.send('window-maximize'),
   close: () => ipcRenderer.send('window-close'),
