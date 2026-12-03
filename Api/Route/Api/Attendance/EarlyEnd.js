@@ -13,6 +13,7 @@
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const { _day: D } = require("./Attendance");
+const { notify } = require("../../../Utils/Notify");
 
 const body = (req) => req.body?.data || req.body || {};
 const ok = (reply, data, message = "OK") => reply.send({ error: "False", status: 1, message, data });
@@ -66,15 +67,13 @@ const emit = async (r, toApprovers, alert) => {
     if (!global.io) return;
     const io = global.io;
     io.to(`user_id_${r.user_id}`).emit("early_end_changed", { id: r.id, status: r.status });
-    if (alert?.toUser) io.to(`user_id_${r.user_id}`).emit("office_notification", alert.toUser);
+    if (alert?.toUser) await notify([r.user_id], { kind: "early_end", link: "/Home", ...alert.toUser });
     if (!toApprovers) return;
     const types = Number(r.user_type) === 3 ? [1] : [1, 3];
     const people = await excuteQuery(`SELECT id FROM user WHERE status = 1 AND type IN (${types.join(",")})`).catch(() => []);
-    for (const p of people || []) {
-        if (Number(p.id) === Number(r.user_id)) continue;
-        io.to(`user_id_${p.id}`).emit("early_end_changed", { id: r.id, status: r.status });
-        if (alert?.toApprovers) io.to(`user_id_${p.id}`).emit("office_notification", alert.toApprovers);
-    }
+    const others = (people || []).map((p) => Number(p.id)).filter((id) => id !== Number(r.user_id));
+    for (const id of others) io.to(`user_id_${id}`).emit("early_end_changed", { id: r.id, status: r.status });
+    if (alert?.toApprovers) await notify(others, { kind: "early_end", link: "/Attendance", ...alert.toApprovers });
 };
 
 /** Today's open record of the signed-in person and how much work is still pending. */

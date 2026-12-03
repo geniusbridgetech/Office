@@ -1,4 +1,5 @@
 const { excuteQuery } = require("../../../Database/db");
+const { notify } = require("../../../Utils/Notify");
 const once = require("../../../Utils/once");
 const { saveUpload } = require("../Office/common");
 const { isManagement } = require("../../../Utils/Security");
@@ -227,9 +228,7 @@ const UploadMyDocument = async (req, reply) => {
         if (k === "RESUME" && p?.pipeline_id) {
             await excuteQuery("UPDATE pipeline_candidates SET resume_url = ?, resume_name = ? WHERE id = ?", [file.url, file.name, p.pipeline_id]).catch(() => { });
         }
-        for (const id of await contactIdsOf(req.userdata.id)) {
-            if (global.io) global.io.to(`user_id_${id}`).emit("office_notification", { title: "New document", message: `${req.userdata.name || req.userdata.username} uploaded ${file.name}` });
-        }
+        await notify(await contactIdsOf(req.userdata.id), { title: "New document", message: `${req.userdata.name || req.userdata.username} uploaded ${file.name}`, kind: "document", link: "/Pipeline" });
         const [d] = await excuteQuery("SELECT * FROM candidate_documents WHERE id = ?", [r.insertId]);
         return ok(reply, docRow(d), "Uploaded");
     } catch (e) {

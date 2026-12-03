@@ -4,7 +4,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { X, Bell, Info, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { onDisplayNotification } from '../NotificationService/NotificationService';
-import { playNotif } from '../../Sound/SoundManager';
+import { playSound } from '../../Sound/SoundManager';
 
 export default function GlobalSocketListeners() {
     const socket = useContext(SocketContext);
@@ -43,7 +43,8 @@ export default function GlobalSocketListeners() {
             const alertType = data.type || "info";
 
             try {
-                playNotif();
+                // pop — requests waiting on you (ending the day early) sound even while alerts are snoozed
+                playSound('notify', { bypassQuiet: data.kind === 'early_end' });
             } catch (e) {}
 
             setActiveAlert({

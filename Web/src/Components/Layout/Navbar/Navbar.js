@@ -80,6 +80,7 @@ import { FestivalLogo } from '../../Utils/Festival/Festival';
 import SignOutModal from './SignOutModal';
 import ProfileMenu, { PrefsEffects } from './ProfileMenu';
 import Preferences from './Preferences';
+import NotificationBell from './NotificationBell';
 import { BotButton, BotFace, openBot, botAllowed } from '../../Screen/Agents/GBTBot';
 import { usePrefs, getPrefs, isHiddenPerson, shownStatus } from '../../Utils/Prefs/prefs';
 import { useCalls } from '../../Calls/CallProvider';
@@ -972,7 +973,8 @@ export default function Navbar() {
           {/* GBT Bot, right after search */}
           <BotButton className="w-7 h-7 shrink-0" />
         </div>
-        <div className={`${railWidth(!sidebarHidden)} flex justify-end shrink-0 transition-[width] duration-300 ease-out`}>
+        <div className={`${railWidth(!sidebarHidden).replace('w-', 'min-w-')} flex items-center justify-end shrink-0`}>
+          <NotificationBell />
           <button type="button" onClick={openHelp} data-tour="help"
             className="w-8 h-8 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 cursor-pointer" title="Help and tour" aria-label="Help and tour">
             <CircleHelp size={17} />
@@ -1009,6 +1011,7 @@ export default function Navbar() {
             <Search size={19} />
           </button>
           <BotButton className="w-10 h-10 rounded-full" />
+          <NotificationBell className="w-10 h-10 rounded-full" size={20} />
           <button type="button" onClick={openHelp}
             className="w-10 h-10 flex items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer" aria-label="Help and tour">
             <CircleHelp size={20} />

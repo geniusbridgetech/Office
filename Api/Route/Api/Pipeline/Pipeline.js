@@ -16,6 +16,7 @@ const once = require("../../../Utils/once");
 const { isManagement, userTeam, hasTeamAccess } = require("../../../Utils/Security");
 const { ensureMarketingTable } = require("../Marketing/Marketing");
 const Link = require("./Link");
+const { notify: sendNotification } = require("../../../Utils/Notify");
 
 const STAGES = ["SALES", "COMPLIANCE", "RESUME", "MARKETING", "PLACED", "COMPLETED", "DROPPED"];
 const FLOW = ["SALES", "COMPLIANCE", "RESUME", "MARKETING", "PLACED", "COMPLETED"];
@@ -643,10 +644,11 @@ const AssignRecruiter = async (req, reply) => {
         await excuteQuery("UPDATE pipeline_candidates SET recruiter_id = ? WHERE id = ?", [recruiter_id ? parseInt(recruiter_id) : null, c.id]);
         await logEvent(c.id, user, "RECRUITER_ASSIGNED", { note: recruiterName ? `Assigned to ${recruiterName}` : "Recruiter removed" });
 
-        if (global.io && recruiter_id) {
-            global.io.to(`user_id_${parseInt(recruiter_id)}`).emit("office_notification", {
+        if (recruiter_id) {
+            await sendNotification([recruiter_id], {
                 title: "New candidate assigned",
                 message: `${c.name} has been assigned to you for marketing.`,
+                kind: "candidate", link: "/Pipeline",
             });
         }
         return ok(reply, recruiterName ? `Assigned to ${recruiterName}` : "Recruiter removed");
@@ -710,13 +712,12 @@ const applyAssignChanges = async (changes, actor) => {
         const note = [ch.add.length ? `Assigned to ${names(ch.add)}` : "", ch.remove.length ? `Removed ${names(ch.remove)}` : ""].filter(Boolean).join(" · ");
         await logEvent(ch.id, actor, "ASSIGNED", { note: note || "Assignment removed" });
     }
-    if (global.io) {
-        for (const [uid, list] of notify) {
-            global.io.to(`user_id_${uid}`).emit("office_notification", {
-                title: list.length === 1 ? "New candidate assigned" : `${list.length} candidates assigned`,
-                message: list.length === 1 ? `${list[0]} has been assigned to you.` : `${list.slice(0, 5).join(", ")}${list.length > 5 ? "…" : ""} have been assigned to you.`,
-            });
-        }
+    for (const [uid, list] of notify) {
+        await sendNotification([uid], {
+            title: list.length === 1 ? "New candidate assigned" : `${list.length} candidates assigned`,
+            message: list.length === 1 ? `${list[0]} has been assigned to you.` : `${list.slice(0, 5).join(", ")}${list.length > 5 ? "…" : ""} have been assigned to you.`,
+            kind: "candidate", link: "/Pipeline",
+        });
     }
 };
 

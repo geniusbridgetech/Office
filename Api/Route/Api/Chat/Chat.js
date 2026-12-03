@@ -3,6 +3,7 @@ const path = require("path");
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const Portal = require("../Portal/Portal");
+const { notifyEveryone } = require("../../../Utils/Notify");
 const isCand = (u) => Number(u?.type) === 5;
 
 // Helper to determine authenticated user
@@ -636,12 +637,12 @@ const SendChatMessage = async (req, reply) => {
                 reply_to_id: replyId || null,
             });
             if (conversation.type === 'broadcast') {
-                global.io.to("broadcast_channel").emit("office_notification", {
+                notifyEveryone({
                     title: conversation.title || 'Announcement',
                     message: `${user.name}: ${preview}`,
                     type: priority === 'urgent' ? 'error' : (priority === 'important' ? 'warning' : 'info'),
-                    sender: user.name,
-                });
+                    sender: user.name, kind: "announcement", link: "/Chat",
+                }, user.id);
             }
         }
 
@@ -922,12 +923,12 @@ const CreateBroadcastMessage = async (req, reply) => {
         if (global.io) {
             global.io.to("broadcast_channel").emit("chat_broadcast_message", broadcastPayload);
             global.io.to(`conversation_${convId}`).emit("chat_new_message", broadcastPayload);
-            global.io.to("broadcast_channel").emit("office_notification", {
+            notifyEveryone({
                 title: `📢 ${title}`,
                 message: `${user.name}: ${message}`,
                 type: priority === 'urgent' ? 'error' : (priority === 'important' ? 'warning' : 'info'),
-                sender: user.name
-            });
+                sender: user.name, kind: "announcement", link: "/Chat",
+            }, user.id);
         }
 
         return reply.status(200).send({
