@@ -1,3 +1,4 @@
+import { companyTimeZone, deviceTimeZone } from '../companyTime';
 // ─── Your preferences (profile menu + Preferences window) ─────────────────────
 // Saved per person on this device (localStorage "prefs:<user id>"). Quiet times (paused notifications and working
 // hours) are also sent to the server so phone pushes stop too (/setNotifyQuiet).
@@ -118,8 +119,9 @@ export function usePrefs() {
 }
 
 // ─── Time zone and clock ───
-export const deviceTimeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
-export const prefTimeZone = () => getPrefs().timeZone || deviceTimeZone();
+// The whole app runs on the company time zone the Admin picked (Utils/companyTime.js)
+export { deviceTimeZone };
+export const prefTimeZone = () => companyTimeZone();
 
 const fmtCache = {};
 /** The wall-clock parts (weekday 0–6, hour, minute…) of a moment in your chosen time zone. */
@@ -144,7 +146,7 @@ export function zonedParts(d = new Date(), tz = prefTimeZone()) {
  * Only for showing times; when no zone is chosen the date is returned as it is.
  */
 export function inPrefZone(d) {
-  const tz = getPrefs().timeZone;
+  const tz = companyTimeZone();
   if (!tz || tz === deviceTimeZone() || isNaN(d)) return d;
   const p = zonedParts(d, tz);
   return new Date(p.year, p.month, p.day, p.hour, p.minute, d.getSeconds(), d.getMilliseconds());
@@ -219,7 +221,7 @@ function syncQuiet(p) {
       const { api } = await import('../../Screen/Office/officeCommon');
       await api('setNotifyQuiet', {
         pause_until: Number(p.pauseUntil) > Date.now() ? Number(p.pauseUntil) : null,
-        hours: { on: !!p.hours?.on, days: p.hours?.days || [], from: toMin(p.hours?.from), to: toMin(p.hours?.to), tz: p.timeZone || deviceTimeZone() },
+        hours: { on: !!p.hours?.on, days: p.hours?.days || [], from: toMin(p.hours?.from), to: toMin(p.hours?.to), tz: companyTimeZone() },
         push_off: !p.mobilePush,
         vip_ids: p.vipBypass ? (p.vips || []).map((v) => Number(v.id)).filter(Boolean) : [],
       });

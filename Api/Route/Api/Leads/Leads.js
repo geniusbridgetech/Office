@@ -1,4 +1,5 @@
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 const { hasTeamAccess, isManagement } = require("../../../Utils/Security");
 
@@ -80,7 +81,7 @@ const SELECT = `SELECT id, owner_id, owner_name, profile_url, name, headline, lo
     DATE_FORMAT(follow_up, '%Y-%m-%d') AS follow_up, requested_at, date_updated, sale_id, pipeline_id, fee, moved_at FROM linkedin_leads`;
 const row = (r) => ({ ...r, status_label: STATUSES[r.status] || r.status });
 
-const today = async (userId) => Number((await excuteQuery("SELECT COUNT(*) n FROM linkedin_leads WHERE owner_id = ? AND requested_at >= CURDATE()", [userId]))?.[0]?.n || 0);
+const today = async (userId) => Number((await excuteQuery(`SELECT COUNT(*) n FROM linkedin_leads WHERE owner_id = ? AND requested_at >= ${await CT.sqlDayStart()}`, [userId]))?.[0]?.n || 0);
 
 /* ------------------------------------------------------------------ AI note */
 const SYSTEM = `You write LinkedIn connection notes for a sales person at Genius Bridge Technologies (GBT), a US IT staffing company.
@@ -134,7 +135,7 @@ const GetLeadDay = async (req, reply) => {
         const p = profileUrl(d.url);
         const [existing] = p ? await excuteQuery(`${SELECT} WHERE owner_id = ? AND profile_url = ?`, [me.id, p]) : [];
         const mine = await excuteQuery(`${SELECT} WHERE owner_id = ? ORDER BY date_updated DESC LIMIT 50`, [me.id]);
-        const due = await excuteQuery(`${SELECT} WHERE owner_id = ? AND follow_up IS NOT NULL AND follow_up <= CURDATE() AND status NOT IN ('JOINED','NOT_INTERESTED') ORDER BY follow_up`, [me.id]);
+        const due = await excuteQuery(`${SELECT} WHERE owner_id = ? AND follow_up IS NOT NULL AND follow_up <= ${await CT.sqlToday()} AND status NOT IN ('JOINED','NOT_INTERESTED') ORDER BY follow_up`, [me.id]);
         return ok(reply, {
             today: await today(me.id), target: DAILY_TARGET, statuses: STATUSES, note_max: NOTE_MAX,
             existing: existing ? row(existing) : null, leads: (mine || []).map(row), follow_ups: (due || []).map(row), can_see_all: isManagement(me.type),
@@ -178,7 +179,7 @@ const SaveLead = async (req, reply) => {
         // A first follow-up three days later, so nobody is forgotten
         await excuteQuery(
             `INSERT INTO linkedin_leads (owner_id, owner_name, profile_url, name, headline, location, status, note_sent, follow_up)
-             VALUES (?, ?, ?, ?, ?, ?, 'REQUESTED', ?, DATE_ADD(CURDATE(), INTERVAL 3 DAY))`,
+             VALUES (?, ?, ?, ?, ?, ?, 'REQUESTED', ?, DATE_ADD(${await CT.sqlToday()}, INTERVAL 3 DAY))`,
             [me.id, me.name || me.username, p.url, p.name, p.headline, p.location, note || null]);
         const n = await today(me.id);
         return ok(reply, { today: n, target: DAILY_TARGET }, n >= DAILY_TARGET ? `Saved. That's ${n} today: your target is done.` : `Saved. ${n} of ${DAILY_TARGET} today.`);

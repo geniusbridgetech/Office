@@ -12,6 +12,7 @@
  *   Marketing entry added    → linked to the person's pipeline row
  */
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 
 const firstAmount = (v) => {
     const m = String(v || "").match(/\d[\d,]*(?:\.\d+)?/);
@@ -93,7 +94,7 @@ const ensureResumeFor = async (pipelineId) => {
     if (p.resume_candidate_id) return p.resume_candidate_id;
     const res = await excuteQuery(
         `INSERT INTO candidate_resumes (cand_code, name, role, dept, email, phone, status, applied_date, resume_url, notes, created_by, pipeline_id)
-         VALUES (?, ?, ?, 'Engineering & Tech', ?, ?, 'NEW', CURDATE(), ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, 'Engineering & Tech', ?, ?, 'NEW', ${await CT.sqlToday()}, ?, ?, ?, ?)`,
         [`CAN-P${p.id}`, p.name, p.job_role || "", p.email || "", p.phone || "", p.resume_url || "", p.visa ? `Visa: ${p.visa}` : "", p.created_by || null, p.id]
     );
     await excuteQuery("UPDATE pipeline_candidates SET resume_candidate_id = ? WHERE id = ?", [res.insertId, p.id]);

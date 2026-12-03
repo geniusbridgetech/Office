@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { TrendingUp, X, User, Phone, Mail, Globe, DollarSign, Calendar, FileText, CheckCircle2, Share2, Sparkles, Edit3, AlertTriangle } from 'lucide-react';
@@ -793,7 +794,7 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
                       ...formData,
                       paymentStatus: v,
                       paymentAmount: v && !formData.paymentAmount ? (formData.amount || '') : formData.paymentAmount,
-                      paymentDate: v === 'RECEIVED' && !formData.paymentDate ? new Date().toISOString().slice(0, 10) : formData.paymentDate,
+                      paymentDate: v === 'RECEIVED' && !formData.paymentDate ? companyYmd() : formData.paymentDate,
                     })}
                     className={`px-3 py-1.5 rounded-lg border text-[12px] font-bold cursor-pointer transition-colors ${on ? `${tone} text-white` : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400'}`}>
                     {label}

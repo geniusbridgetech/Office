@@ -5,6 +5,8 @@ function appLockRoutes(fastify, options, done) {
     fastify.post("/getAppLock", A.GetAppLock);
     fastify.post("/setAppClosePassword", A.SetAppClosePassword);
     fastify.post("/verifyAppClosePassword", A.VerifyAppClosePassword);
+    fastify.post("/getCompanyTimeZone", A.GetCompanyTimeZone);
+    fastify.post("/setCompanyTimeZone", A.SetCompanyTimeZone);
     done();
 }
 

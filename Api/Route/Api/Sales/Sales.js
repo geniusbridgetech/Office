@@ -1,4 +1,5 @@
 const fs = require("fs");
+const CT = require("../../../Utils/CompanyTime");
 const path = require("path");
 const crypto = require("crypto");
 const { excuteQuery } = require("../../../Database/db");
@@ -542,7 +543,7 @@ const GetSalesFollowUps = async (req, reply) => {
     try {
         await ensureSalesTable();
         const d = req.body?.data || req.body || {};
-        const today = cleanDate(d.today) || new Date().toISOString().slice(0, 10);
+        const today = cleanDate(d.today) || await CT.companyToday();
         const days = Math.min(Math.max(parseInt(d.days, 10) || 3, 0), 30);
         const me = req.userdata || {};
         const params = [today, today, days];

@@ -1,5 +1,6 @@
 // App.jsx
 import React, { useEffect, useMemo } from "react";
+import { loadCompanyTimeZone } from "./Components/Utils/companyTime";
 import io from "socket.io-client";
 import "./App.css";
 
@@ -48,6 +49,15 @@ export default function App() {
       timeout: 20000,
     });
   }, [config?.WEB_SOCKET]);
+
+  // Company time zone (Admin setting): load it now and again whenever the app comes back to the front
+  useEffect(() => {
+    loadCompanyTimeZone();
+    const again = () => { if (document.visibilityState === "visible") loadCompanyTimeZone(); };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("storage", again);
+    return () => { document.removeEventListener("visibilitychange", again); window.removeEventListener("storage", again); };
+  }, []);
 
   // Handle baseline account status synchronization hooks
   useEffect(() => {

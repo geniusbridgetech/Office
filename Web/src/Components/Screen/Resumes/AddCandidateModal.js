@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { UserPlus, X, UploadCloud, Briefcase, Mail, Phone, GraduationCap } from 'lucide-react';
@@ -55,7 +56,7 @@ export default function AddCandidateModal({ isOpen, onClose, onAddCandidate }) {
       education: formData.education.trim(),
       status: formData.status,
       rating: parseInt(formData.rating) || 4,
-      appliedDate: new Date().toISOString().split('T')[0],
+      appliedDate: companyYmd(),
       resumeUrl: formData.resumeUrl || '',
       notes: formData.notes.trim(),
     };

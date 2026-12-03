@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FileSignature, X, Loader2, Send, Save, Copy, Check, Printer, Eye, PenLine, CheckCircle2, Clock, Bold, Italic, Underline, List } from 'lucide-react';
@@ -334,7 +335,7 @@ function amountsOf(x) {
   return { salary, percent, fee, installment, bgv, remaining: Math.max(Math.round((fee - bgv) * 100) / 100, 0) };
 }
 function previewOf(f, sigData, signer) {
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(f.agreement_date || '') ? f.agreement_date : new Date().toISOString().slice(0, 10);
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(f.agreement_date || '') ? f.agreement_date : companyYmd();
   const [y, m, day] = d.split('-').map(Number);
   const am = amountsOf(f);
   const line = '______________________';

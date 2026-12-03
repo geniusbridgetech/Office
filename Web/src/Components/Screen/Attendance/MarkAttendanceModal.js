@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -59,7 +60,7 @@ export default function MarkAttendanceModal({
   // HR works like a recruiter here: only their own attendance, punch in / out, no editing
   const isStaffUser = effectiveUserType === 4 || effectiveUserType === 2;
 
-  const todayStr = useMemo(() => serverNow().toISOString().split('T')[0], []);
+  const todayStr = useMemo(() => companyYmd(serverNow()), []);
 
   // Helper: Convert "HH:MM" string to minutes from 00:00
   const parseTimeToMins = (tStr) => {

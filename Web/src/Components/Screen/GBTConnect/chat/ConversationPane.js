@@ -184,7 +184,8 @@ export default function ConversationPane({
     return {
       isGroupLike, currentUserId, conversation: c, mentionNames,
       // Senders edit their own text messages; Admins can edit anyone's (it is then marked "edited by …")
-      canEdit: (mine || isAdmin) && (m.message_type === 'text' || m.message_type === 'broadcast') && !m.temp_id,
+      // a message can be edited once the server has saved it (it has an id; sent messages keep their temp_id too)
+      canEdit: (mine || isAdmin) && (m.message_type === 'text' || m.message_type === 'broadcast') && !!m.id && !m.is_deleted,
       canSeeDeleted: isAdmin && !!showDeleted,
       canPin: !isBroadcast || isAdmin,
       onReply: actions.reply, onReact: actions.react, onCopy: actions.copy, onForward: actions.forward, onStar: actions.star,

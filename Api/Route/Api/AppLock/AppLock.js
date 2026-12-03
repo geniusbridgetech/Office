@@ -3,6 +3,7 @@ const once = require("../../../Utils/once");
 const { hashPassword } = require("../../../Utils/Security");
 const bcrypt = require("bcryptjs");
 const tenant = require("../../../Database/tenant");
+const CompanyTime = require("../../../Utils/CompanyTime");
 
 /**
  * Desktop app close password. When an Admin sets one, recruiters (type 4) and HR (type 2) can only close the desktop app by
@@ -93,4 +94,21 @@ const VerifyAppClosePassword = async (req, reply) => {
     }
 };
 
-module.exports = { GetAppLock, SetAppClosePassword, VerifyAppClosePassword };
+/** Company time zone: everyone can read it; only an Admin changes it. */
+const GetCompanyTimeZone = async (req, reply) => {
+    try {
+        return ok(reply, { time_zone: await CompanyTime.companyTz(), default_time_zone: CompanyTime.DEFAULT_TZ, can_manage: canManage(req.userdata) });
+    } catch { return ok(reply, { time_zone: CompanyTime.DEFAULT_TZ, default_time_zone: CompanyTime.DEFAULT_TZ, can_manage: false }); }
+};
+
+const SetCompanyTimeZone = async (req, reply) => {
+    try {
+        if (!canManage(req.userdata)) return fail(reply, "Only an Admin can change the company time zone.", 403);
+        const tz = String(body(req).time_zone || "").trim();
+        if (!CompanyTime.isValidTz(tz)) return fail(reply, "Pick a time zone from the list");
+        await CompanyTime.setCompanyTz(tz, req.userdata?.name || req.userdata?.username || String(req.userdata?.id || ""));
+        return ok(reply, { time_zone: tz }, "Company time zone saved");
+    } catch { return fail(reply, "Could not save the time zone. Try again.", 500); }
+};
+
+module.exports = { GetCompanyTimeZone, SetCompanyTimeZone, GetAppLock, SetAppClosePassword, VerifyAppClosePassword };

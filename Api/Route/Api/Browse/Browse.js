@@ -1,4 +1,5 @@
 const fs = require("fs");
+const CT = require("../../../Utils/CompanyTime");
 const path = require("path");
 const crypto = require("crypto");
 const { excuteQuery } = require("../../../Database/db");
@@ -269,7 +270,7 @@ const cleanOld = async () => {
     if (cleaned.get(wsKey()) === today) return;
     cleaned.set(wsKey(), today);
     try {
-        const old = await excuteQuery("SELECT id, user_id, day, file FROM browse_shots WHERE day < DATE_SUB(CURDATE(), INTERVAL ? DAY) ORDER BY id LIMIT 20000", [KEEP_DAYS]);
+        const old = await excuteQuery(`SELECT id, user_id, day, file FROM browse_shots WHERE day < DATE_SUB(${await CT.sqlToday()}, INTERVAL ? DAY) ORDER BY id LIMIT 20000`, [KEEP_DAYS]);
         if (!old.length) return;
         const dirs = new Set();
         for (const r of old) {

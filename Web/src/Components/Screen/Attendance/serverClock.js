@@ -3,6 +3,7 @@
 // the server's time instead. The device clock is only used to keep the display ticking between syncs.
 import { useEffect, useState } from 'react';
 import Backend from '../../Backend/Backend';
+import { applyCompanyZone } from '../../Utils/companyTime';
 
 const RESYNC_MS = 60 * 1000;
 let offsetMs = 0;          // server time − device time
@@ -21,6 +22,7 @@ export const syncServerClock = () => {
       if (res?.error === 'False' && res.data?.now) {
         offsetMs = new Date(res.data.now).getTime() - (t0 + t1) / 2;
         timeZone = res.data.time_zone || timeZone;
+        if (res.data.time_zone) applyCompanyZone(res.data.time_zone);
         synced = true;
       }
     } catch (e) {

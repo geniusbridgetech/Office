@@ -1,4 +1,5 @@
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 
 /**
@@ -75,7 +76,7 @@ const GetCandidateInterviews = async (req, reply) => {
         const pid = await pipelineFor(body(req), me);
         if (!pid) return ok(reply, { interviews: [], can_edit: canManage(me), linked: false }, isCandidate(me) ? "Your application is not set up yet" : "This candidate has no pipeline record yet");
         const rows = await excuteQuery("SELECT * FROM candidate_interviews WHERE pipeline_id = ? ORDER BY interview_date DESC, interview_time DESC LIMIT 300", [pid]);
-        const today = ymd(new Date());
+        const today = await CT.companyToday();
         const list = (rows || []).map(out);
         const upcoming = list.filter((i) => i.date >= today && ["SCHEDULED", "RESCHEDULED"].includes(i.status)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
         const past = list.filter((i) => !upcoming.includes(i));
@@ -171,7 +172,7 @@ const GetMyDailyReports = async (req, reply) => {
         }
         const days = [...byDay.values()].sort((a, b) => b.date.localeCompare(a.date)).map((x) => ({ ...x, applications: x.long_applications + x.short_applications }));
         const totals = days.reduce((t, x) => ({ applications: t.applications + x.applications, screenings: t.screenings + x.screenings, interviews: t.interviews + x.interviews }), { applications: 0, screenings: 0, interviews: 0 });
-        return ok(reply, { days, totals, linked: true, today: ymd(new Date()) });
+        return ok(reply, { days, totals, linked: true, today: await CT.companyToday() });
     } catch (e) {
         console.error("[Interviews] report", e.message);
         return fail(reply, "Could not load your daily report");

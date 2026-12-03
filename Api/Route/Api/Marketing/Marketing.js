@@ -1,4 +1,5 @@
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 
 /**
@@ -183,7 +184,7 @@ exports.CreateMarketingEntry = async (req, reply) => {
         }
 
         const marketerName = marketedBy || req.headers?.username || 'Staff';
-        const submissionDateFormatted = submissionDate || new Date().toISOString().split('T')[0];
+        const submissionDateFormatted = submissionDate || await CT.companyToday();
 
         const insertRes = await excuteQuery(`
             INSERT INTO resume_marketing_history 

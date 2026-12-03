@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -180,7 +181,7 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
   const [moving, setMoving] = useState(false);
   const [dropReason, setDropReason] = useState('');
   const [showDrop, setShowDrop] = useState(false);
-  const [payment, setPayment] = useState({ kind: 'UPFRONT', amount: '', paid_on: new Date().toISOString().slice(0, 10), method: 'Zelle', reference: '' });
+  const [payment, setPayment] = useState({ kind: 'UPFRONT', amount: '', paid_on: companyYmd(), method: 'Zelle', reference: '' });
   const [submission, setSubmission] = useState({ platform: 'LinkedIn', client_name: '', job_title: '', job_url: '', rate: '', status: 'SUBMITTED' });
   const [bgc, setBgc] = useState(null);
 
@@ -300,6 +301,7 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
 
   const renderPaymentTable = (rows) => (
     rows.length === 0 ? <p className="text-sm text-slate-500">No payments recorded yet.</p> : (
+      <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-slate-500 border-b border-slate-200 dark:border-slate-800">
@@ -330,6 +332,7 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
           ))}
         </tbody>
       </table>
+      </div>
     )
   );
 

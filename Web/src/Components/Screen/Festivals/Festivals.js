@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useCallback, useEffect, useState } from 'react';
 import { PartyPopper, Plus, Pencil, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 import { api, Btn, Modal, cx } from '../Office/officeCommon';
@@ -94,7 +95,7 @@ export default function Festivals() {
   };
 
   const s = data?.settings;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = companyYmd();
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center gap-3">

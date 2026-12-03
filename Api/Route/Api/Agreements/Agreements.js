@@ -1,4 +1,5 @@
 const fs = require("fs");
+const CT = require("../../../Utils/CompanyTime");
 const path = require("path");
 const crypto = require("crypto");
 const { excuteQuery } = require("../../../Database/db");
@@ -550,9 +551,9 @@ const AgreementSign = async (req, reply) => {
                 // Joining → "Agreement signed"; Final → "Placement agreement signed" (and the fee % used)
                 if (kindOf(a.kind) === "FINAL") {
                     const pct = Number(extraOf(a).percent) || null;
-                    await excuteQuery("UPDATE pipeline_candidates SET placement_agreement_signed = 1, placement_agreement_signed_on = CURDATE(), placement_percent = COALESCE(?, placement_percent) WHERE id = ?", [pct, a.pipeline_id]).catch(() => { });
+                    await excuteQuery(`UPDATE pipeline_candidates SET placement_agreement_signed = 1, placement_agreement_signed_on = ${await CT.sqlToday()}, placement_percent = COALESCE(?, placement_percent) WHERE id = ?`, [pct, a.pipeline_id]).catch(() => { });
                 } else {
-                    await excuteQuery("UPDATE pipeline_candidates SET agreement_signed = 1, agreement_signed_on = CURDATE() WHERE id = ?", [a.pipeline_id]).catch(() => { });
+                    await excuteQuery(`UPDATE pipeline_candidates SET agreement_signed = 1, agreement_signed_on = ${await CT.sqlToday()} WHERE id = ?`, [a.pipeline_id]).catch(() => { });
                 }
                 await excuteQuery("INSERT INTO pipeline_events (candidate_id, event, note, user_id, user_name) VALUES (?, 'NOTE', ?, NULL, ?)",
                     [a.pipeline_id, `${title} signed online by ${name}`, name]).catch(() => { });

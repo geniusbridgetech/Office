@@ -991,15 +991,15 @@ const GetAttendanceStats = async (req, reply) => {
 // Punching with the SERVER's clock. The app only says what to record (punch in, break out, …);
 // the time comes from here, so changing the computer/phone clock has no effect.
 // ---------------------------------------------------------------------------------------------
-const ATTENDANCE_TZ = process.env.ATTENDANCE_TZ || "Asia/Kolkata"; // office time zone for punch times
+const CompanyTime = require("../../../Utils/CompanyTime");
 
-/** Server "now": HH:MM in the office time zone, and the attendance date (UTC date, as the app uses). */
-const serverClock = () => {
+/** Server "now": HH:MM and the attendance date, both in the company time zone the Admin picked. */
+const serverClock = async () => {
     const now = new Date();
-    const parts = {};
-    new Intl.DateTimeFormat("en-GB", { timeZone: ATTENDANCE_TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
-        .formatToParts(now).forEach((p) => { parts[p.type] = p.value; });
-    return { now, hhmm: `${parts.hour}:${parts.minute}`, hhmmss: `${parts.hour}:${parts.minute}:${parts.second}`, date: now.toISOString().slice(0, 10) };
+    const tz = await CompanyTime.companyTz();
+    const p = CompanyTime.partsIn(tz, now);
+    const pad = (n) => String(n).padStart(2, "0");
+    return { now, tz, hhmm: `${pad(p.hour)}:${pad(p.minute)}`, hhmmss: `${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`, date: CompanyTime.ymdIn(tz, now) };
 };
 
 const PUNCH_ACTIONS = ["punch_in", "punch_out"];
@@ -1065,7 +1065,7 @@ const PunchAttendance = async (req, reply) => {
         }
 
         await ensureAttendanceTable();
-        const clock = serverClock();
+        const clock = await serverClock();
         const rows = await excuteQuery("SELECT * FROM user_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1", [userId, clock.date]);
         const rec = rows && rows[0] ? rows[0] : null;
 
@@ -1116,8 +1116,8 @@ const PunchAttendance = async (req, reply) => {
 
 /** POST /getServerTime — the app shows this clock instead of the device's. */
 const GetServerTime = async (req, reply) => {
-    const clock = serverClock();
-    return reply.status(200).send({ error: "False", data: { now: clock.now.toISOString(), time: clock.hhmmss, date: clock.date, time_zone: ATTENDANCE_TZ } });
+    const clock = await serverClock();
+    return reply.status(200).send({ error: "False", data: { now: clock.now.toISOString(), time: clock.hhmmss, date: clock.date, time_zone: clock.tz } });
 };
 
 module.exports = {

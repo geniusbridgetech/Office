@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CircleDollarSign, Paperclip, X, FileText, Download } from 'lucide-react';
@@ -171,7 +172,7 @@ export function ProofPicker({ file, onChange, existing }) {
 /** "Mark received": amount, date and the proof, in one small box. */
 export function PaymentReceivedModal({ sale, onClose, onSave }) {
   const [amount, setAmount] = useState(sale?.paymentAmount || sale?.amount || '');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => companyYmd());
   const [file, setFile] = useState(null);
   const [saving, setSaving] = useState(false);
   useEffect(() => {

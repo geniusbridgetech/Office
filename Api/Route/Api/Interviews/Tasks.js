@@ -1,4 +1,5 @@
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 
 /**
@@ -68,7 +69,7 @@ const GetCandidateTasks = async (req, reply) => {
             `SELECT * FROM candidate_tasks WHERE pipeline_id = ? ${isCandidate(me) ? "AND status <> 'CANCELLED'" : ""}
              ORDER BY (status = 'PENDING') DESC, COALESCE(due_date, '9999-12-31'), id DESC LIMIT 200`, [pid]);
         const tasks = (rows || []).map(out);
-        return ok(reply, { tasks, pending: tasks.filter((t) => t.status === "PENDING").length, linked: true, today: ymd(new Date()), can_edit: canManage(me) });
+        return ok(reply, { tasks, pending: tasks.filter((t) => t.status === "PENDING").length, linked: true, today: await CT.companyToday(), can_edit: canManage(me) });
     } catch (e) {
         console.error("[Tasks] get", e.message);
         return fail(reply, "Could not load the tasks");
@@ -152,7 +153,7 @@ const RespondCandidateTask = async (req, reply) => {
         if (t.status === "CANCELLED") return fail(reply, "This task was cancelled by the team");
         let response;
         if (t.kind === "AVAILABILITY") {
-            const today = ymd(new Date());
+            const today = await CT.companyToday();
             const slots = (Array.isArray(d.slots) ? d.slots : []).slice(0, 10).map((s) => ({
                 date: /^\d{4}-\d{2}-\d{2}$/.test(String(s?.date || "")) ? s.date : null,
                 from: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(s?.from || "")) ? s.from : null,

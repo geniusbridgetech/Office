@@ -11,6 +11,7 @@
  *   ai_agent_messages   the messages in them (with token counts)
  */
 const crypto = require("crypto");
+const CT = require("../../../Utils/CompanyTime");
 const axios = require("axios");
 const Anthropic = require("@anthropic-ai/sdk").default || require("@anthropic-ai/sdk");
 const { excuteQuery } = require("../../../Database/db");
@@ -167,9 +168,9 @@ const settingsOf = async () => {
 /** Messages a person sent today to the agents and to GBT Bot (one daily limit for both). */
 const sentToday = async (userId) => {
     const n = Number((await excuteQuery(
-        "SELECT COUNT(*) n FROM ai_agent_messages WHERE user_id = ? AND role = 'user' AND date_created >= CURDATE()", [userId]))?.[0]?.n || 0);
+        `SELECT COUNT(*) n FROM ai_agent_messages WHERE user_id = ? AND role = 'user' AND date_created >= ${await CT.sqlDayStart()}`, [userId]))?.[0]?.n || 0);
     const bot = await excuteQuery(
-        "SELECT COUNT(*) n FROM ai_bot_messages WHERE user_id = ? AND role = 'user' AND date_created >= CURDATE()", [userId]).catch(() => null);
+        `SELECT COUNT(*) n FROM ai_bot_messages WHERE user_id = ? AND role = 'user' AND date_created >= ${await CT.sqlDayStart()}`, [userId]).catch(() => null);
     return n + Number(bot?.[0]?.n || 0);
 };
 

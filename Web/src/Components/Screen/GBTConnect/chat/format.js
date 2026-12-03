@@ -1,6 +1,6 @@
 // Formatting helpers for GBTConnect
 
-import { inPrefZone, clockText } from '../../../Utils/Prefs/prefs';
+import { inPrefZone, clockText, deviceTimeZone } from '../../../Utils/Prefs/prefs';
 
 // Times show in your chosen time zone and clock (Preferences → Language & region, Messages & media)
 const toDate = (v) => inPrefZone(v instanceof Date ? v : new Date(v));
@@ -21,8 +21,8 @@ export const listTime = (v) => {
   if (sameDay(d, now)) return timeOf(v);
   const y = new Date(now); y.setDate(now.getDate() - 1);
   if (sameDay(d, y)) return 'Yesterday';
-  if (now - d < 6 * 86400000) return d.toLocaleDateString('en-GB', { weekday: 'long' });
-  return d.toLocaleDateString('en-GB');
+  if (now - d < 6 * 86400000) return d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: deviceTimeZone() });
+  return d.toLocaleDateString('en-GB', { timeZone: deviceTimeZone() });
 };
 
 /** Date separator in a conversation: "Today", "Yesterday", "Monday", "9 November 2026". */
@@ -32,8 +32,8 @@ export const dayLabel = (v) => {
   if (sameDay(d, now)) return 'Today';
   const y = new Date(now); y.setDate(now.getDate() - 1);
   if (sameDay(d, y)) return 'Yesterday';
-  if (now - d < 6 * 86400000) return d.toLocaleDateString('en-GB', { weekday: 'long' });
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (now - d < 6 * 86400000) return d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: deviceTimeZone() });
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: deviceTimeZone() });
 };
 export const dayKey = (v) => {
   const d = toDate(v);
@@ -49,7 +49,7 @@ export const lastSeenText = (online, lastSeen) => {
   if (sameDay(d, now)) return `last seen today at ${timeOf(lastSeen)}`;
   const y = new Date(now); y.setDate(now.getDate() - 1);
   if (sameDay(d, y)) return `last seen yesterday at ${timeOf(lastSeen)}`;
-  return `last seen ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} at ${timeOf(lastSeen)}`;
+  return `last seen ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: deviceTimeZone() })} at ${timeOf(lastSeen)}`;
 };
 
 export const initials = (name) => {

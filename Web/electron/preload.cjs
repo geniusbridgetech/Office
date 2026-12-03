@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Expose safe, isolated API to renderer process
 contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
+  // Company time zone: the whole window (clocks, calendars, dates) runs on the zone the Admin picked
+  setCompanyTimeZone: (tz) => ipcRenderer.send('set-company-time-zone', String(tz || '')),
   minimize: () => ipcRenderer.send('window-minimize'),
   maximize: () => ipcRenderer.send('window-maximize'),
   close: () => ipcRenderer.send('window-close'),

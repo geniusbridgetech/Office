@@ -366,7 +366,7 @@ export default function Billing() {
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search invoice number or name…" className={`${field} pl-9`} />
           </label>
-          <div className="flex gap-1 overflow-x-auto max-w-full [scrollbar-width:none]" role="tablist" aria-label="Status">
+          <div className="flex gap-1 overflow-x-auto max-w-full no-scrollbar" role="tablist" aria-label="Status">
             {['ALL', 'DRAFT', 'ISSUED', 'PAID', 'CANCELLED'].map((s) => (
               <button key={s} type="button" role="tab" aria-selected={filter === s} onClick={() => setFilter(s)}
                 className={`shrink-0 h-9 px-3 rounded-lg text-[13px] font-bold cursor-pointer ${filter === s ? 'bg-[#3c267e] text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'}`}>{s === 'ALL' ? 'All' : STATUS[s].label.split(' ·')[0]}</button>

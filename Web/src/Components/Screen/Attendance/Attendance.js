@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   UserCheck,
@@ -58,7 +59,7 @@ export default function Attendance() {
   const [viewMode, setViewMode] = useState('sheet');
 
   // Filters
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(companyYmd());
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [searchQuery, setSearchQuery] = useState('');
@@ -316,7 +317,7 @@ export default function Attendance() {
 
   // Quick Open Add / Punch Modal
   const handleOpenAdd = () => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = companyYmd();
     let targetUid = isStaffUser ? currentUserId : (selectedUserId !== 'ALL' ? selectedUserId : null);
     if (managerOwn(targetUid)) targetUid = null;
     

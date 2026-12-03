@@ -9,6 +9,8 @@ import {
 import { isChatSoundOn, setChatSoundOn, RING_CHOICES, playSound } from '../../Sound/SoundManager';
 import { useTheme } from '../../context/ThemeContext';
 import { AudioVideo, Accounts, Privacy, Advanced, VipPeople } from './PreferencesMore';
+import { api } from '../../Screen/Office/officeCommon';
+import { companyTimeZone, applyCompanyZone, onCompanyZoneChange } from '../../Utils/companyTime';
 
 /** Modal frame: Esc closes, Tab stays inside, focus goes back to where it was. */
 export function ModalShell({ label, onClose, children, className = '', initialFocus }) {
@@ -461,23 +463,56 @@ function offsetOf(tz) {
   } catch { return ''; }
 }
 
+/** Company time zone: the whole CRM runs on it. Everyone sees it; only an Admin changes it. */
+function CompanyZone({ zones }) {
+  const [tz, setTz] = useState(companyTimeZone());
+  const [canManage, setCanManage] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api('getCompanyTimeZone', {}).then((r) => {
+      if (!alive || r?.error !== 'False') return;
+      setCanManage(!!r.data?.can_manage);
+      if (r.data?.time_zone) { setTz(r.data.time_zone); applyCompanyZone(r.data.time_zone); }
+    });
+    const off = onCompanyZoneChange(setTz);
+    return () => { alive = false; off(); };
+  }, []);
+  const list = zones.some((z) => z.tz === tz) ? zones : [{ tz, label: `(${offsetOf(tz)}) ${tz.replace(/_/g, ' ')}` }, ...zones];
+  const save = async (next) => {
+    if (next === tz) return;
+    setSaving(true); setMsg('');
+    const r = await api('setCompanyTimeZone', { time_zone: next });
+    setSaving(false);
+    if (r?.error === 'False') { applyCompanyZone(next); setTz(next); setMsg('Saved. Everyone’s app now uses this time zone.'); }
+    else setMsg(r?.message || 'Could not save the time zone.');
+  };
+  return (
+    <Block>
+      <H>Company time zone</H>
+      <select aria-label="Company time zone" disabled={!canManage || saving} className={`${selectCls} w-full disabled:opacity-60`} value={tz} onChange={(e) => save(e.target.value)}>
+        {list.map((z) => <option key={z.tz} value={z.tz}>{z.label}</option>)}
+      </select>
+      <p className="text-[13px] text-slate-500 mt-2">
+        {canManage
+          ? 'The whole CRM runs on this time zone: every time shown, “today”, attendance, reports and working hours. For US time pick one of the America zones, for example New York (Eastern).'
+          : 'The whole CRM runs on this time zone. Only an Admin can change it.'}
+      </p>
+      {msg && <p role="status" className="text-[13px] font-bold text-brand-700 dark:text-brand-300 mt-1">{msg}</p>}
+    </Block>
+  );
+}
+
 function Region({ p }) {
   const zones = useMemo(() => {
     let list = [];
     try { list = Intl.supportedValuesOf('timeZone'); } catch { list = [deviceTimeZone(), 'UTC', 'Asia/Kolkata', 'America/New_York', 'Europe/London']; }
     return [...new Set([deviceTimeZone(), ...list])].map((tz) => ({ tz, label: `(${offsetOf(tz)}) ${tz.replace(/_/g, ' ')}` }));
   }, []);
-  const auto = !p.timeZone;
   return (
     <>
-    <Block>
-      <H>Time zone</H>
-      <Box checked={auto} onChange={(on) => setPrefs({ timeZone: on ? '' : deviceTimeZone() })} label="Use this device’s time zone" />
-      <select aria-label="Time zone" disabled={auto} className={`${selectCls} w-full mt-2 disabled:opacity-60`} value={p.timeZone || deviceTimeZone()} onChange={(e) => setPrefs({ timeZone: e.target.value })}>
-        {zones.map((z) => <option key={z.tz} value={z.tz}>{z.label}</option>)}
-      </select>
-      <p className="text-[13px] text-slate-500 mt-2">Used for times in chats and for your working hours.</p>
-    </Block>
+    <CompanyZone zones={zones} />
     <Block>
       <H>Spelling</H>
       <Box checked={p.spellcheck} onChange={(spellcheck) => setPrefs({ spellcheck })} label="Check spelling as you type" hint="Red underline in text boxes; right-click a word for suggestions" />

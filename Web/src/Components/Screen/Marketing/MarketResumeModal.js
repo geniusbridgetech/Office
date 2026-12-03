@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Send, X, Globe, Building2, Briefcase, DollarSign, Calendar, User, FileText, CheckCircle2 } from 'lucide-react';
@@ -27,7 +28,7 @@ export default function MarketResumeModal({
     jobUrl: '',
     rate: '',
     marketedBy: loggedInUser,
-    submissionDate: new Date().toISOString().split('T')[0],
+    submissionDate: companyYmd(),
     status: 'SUBMITTED',
     feedback: '',
     notes: '',
@@ -50,7 +51,7 @@ export default function MarketResumeModal({
         candidatePhone: initialCandidate.phone || '',
         resumeUrl: initialCandidate.resumeUrl || '',
         marketedBy: loggedInUser,
-        submissionDate: new Date().toISOString().split('T')[0],
+        submissionDate: companyYmd(),
       }));
     } else if (candidates.length > 0 && !formData.candidateId) {
       const first = candidates[0];
@@ -64,7 +65,7 @@ export default function MarketResumeModal({
         candidatePhone: first.phone || '',
         resumeUrl: first.resumeUrl || '',
         marketedBy: loggedInUser,
-        submissionDate: new Date().toISOString().split('T')[0],
+        submissionDate: companyYmd(),
       }));
     }
   }, [initialCandidate, candidates, isOpen, loggedInUser]);

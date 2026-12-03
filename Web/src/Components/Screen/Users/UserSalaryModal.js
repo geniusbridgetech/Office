@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -64,7 +65,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
     bank_ifsc: '',
     upi_id: '',
     pan_no: '',
-    effective_date: new Date().toISOString().split('T')[0],
+    effective_date: companyYmd(),
     notes: ''
   });
 
@@ -74,7 +75,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
-  const [newAttendanceDate, setNewAttendanceDate] = useState(new Date().toISOString().split('T')[0]);
+  const [newAttendanceDate, setNewAttendanceDate] = useState(companyYmd());
   const [newPunchIn, setNewPunchIn] = useState('09:30');
   const [newPunchOut, setNewPunchOut] = useState('18:30');
   const [newStatus, setNewStatus] = useState('Present');
@@ -852,7 +853,7 @@ export default function UserSalaryModal({ isOpen, onClose, user, onSalaryUpdated
             </div>
 
             {/* Attendance Table */}
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
               <div className="max-h-60 overflow-y-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="sticky top-0 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold tracking-wider z-10">

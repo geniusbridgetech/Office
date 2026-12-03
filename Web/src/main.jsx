@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+// Company time zone first, so every date the app shows uses it
+import './Components/Utils/companyTime'
 import App from './App.jsx'
 import ErrorBoundary from './Components/Utils/ErrorBoundary'
 import { Capacitor } from '@capacitor/core'

@@ -1,3 +1,4 @@
+import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -97,7 +98,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
 
   const nowHHMM = hhmmOf(now);
   // The shift is stored under the UTC date, which keeps an 18:30 – 03:30 (IST) night shift on one day
-  const todayStr = now.toISOString().split('T')[0];
+  const todayStr = companyYmd(now);
 
   const fetchToday = useCallback(async () => {
     if (!currentUserId) return;

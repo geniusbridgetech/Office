@@ -1,4 +1,5 @@
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 const { ROLES } = require("../../../Utils/Security");
 
@@ -146,7 +147,7 @@ const GetActiveFestival = async (req, reply) => {
         const s = await settings();
         if (!s.enabled) return ok(reply, { festival: null });
         const d = body(req);
-        const today = validDate(d.today) ? d.today : new Date().toISOString().slice(0, 10);
+        const today = validDate(d.today) ? d.today : await CT.companyToday();
         const where = ["enabled = 1", "fdate BETWEEN DATE_SUB(?, INTERVAL ? DAY) AND DATE_ADD(?, INTERVAL ? DAY)"];
         const params = [today, s.days_after, today, s.days_before];
         if (s.country !== "ALL") { where.push("country IN ('ALL', ?)"); params.push(s.country); }

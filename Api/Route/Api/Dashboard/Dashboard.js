@@ -1,4 +1,5 @@
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 
 /**
  * The dashboard: one call that returns what matters to the person signed in.
@@ -141,8 +142,9 @@ const hiringBlock = async (me) => {
         if (r.status === "WAITING" && (Number(me.type) === 1 || (Number(me.type) === 3 && !["MANAGER", "HR"].includes(r.proposed_job)))) waitingForMe += Number(r.n);
     }
     const p = (n) => String(n).padStart(2, "0");
-    const d = new Date();
-    const now = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:00`;
+    // Interview times are typed as the company's wall clock, so compare with the company's "now"
+    const d = CT.partsIn(await CT.companyTz());
+    const now = `${d.year}-${p(d.month)}-${p(d.day)} ${p(d.hour)}:${p(d.minute)}:00`;
     const ivs = await excuteQuery(
         `SELECT i.id, i.card_id, i.title, DATE_FORMAT(i.scheduled_at, '%Y-%m-%d %H:%i') AS at, i.mode, i.interviewer_name, c.name
          FROM hiring_interviews i JOIN hiring_cards c ON c.id = i.card_id
@@ -184,11 +186,13 @@ const teamBlock = async (me, today) => {
 const GetMyDashboard = async (req, reply) => {
     const me = req.userdata || {};
     const kind = kindOf(me);
-    const d = new Date();
+    // Every day on the dashboard is the company's day (the time zone the Admin picked)
+    const tz = await CT.companyTz();
+    const cp = CT.partsIn(tz);
+    const d = new Date(cp.year, cp.month - 1, cp.day);
     const today = ymd(d);
-    // The attendance day is the one Start my day files punches under (Attendance.serverClock: the server's UTC date),
-    // so a night shift that started yesterday evening still shows as started after midnight
-    const attDay = d.toISOString().slice(0, 10);
+    // The attendance day is the one Start my day files punches under (Attendance.serverClock: the company's date)
+    const attDay = today;
     const from = ymd(new Date(d.getFullYear(), d.getMonth(), 1));
     const to = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
     const [day, month, report, browser, holidays] = await Promise.all([

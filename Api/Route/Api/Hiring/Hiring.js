@@ -314,11 +314,11 @@ const HiringCvFile = async (req, reply) => {
     }
 };
 
-/** Staff who can interview (Admin, HR, Managers and staff), for the interviewer list. */
+/** Who can interview: Admin, HR and Managers only (recruiters and sales staff are not offered). */
 const GetInterviewers = async (req, reply) => {
     try {
         if (!canRun(req.userdata)) return fail(reply, "Only HR or an Admin can schedule interviews.", 403);
-        const rows = await excuteQuery("SELECT id, name, username, type FROM user WHERE type IN (1,2,3,4) AND status = 1 ORDER BY type, name");
+        const rows = await excuteQuery("SELECT id, name, username, type FROM user WHERE type IN (1,2,3) AND status = 1 ORDER BY type, name");
         return ok(reply, rows.map((u) => ({ id: u.id, name: u.name || u.username, type: u.type })));
     } catch { return ok(reply, []); }
 };
@@ -340,8 +340,8 @@ const ScheduleInterview = async (req, reply) => {
         const place = clean(d.place, 500);
         let interviewer = null;
         if (d.interviewer_id) {
-            interviewer = (await excuteQuery("SELECT id, name, username FROM user WHERE id = ? AND type IN (1,2,3,4) AND status = 1", [parseInt(d.interviewer_id, 10) || 0]))?.[0];
-            if (!interviewer) return fail(reply, "Pick the interviewer again");
+            interviewer = (await excuteQuery("SELECT id, name, username FROM user WHERE id = ? AND type IN (1,2,3) AND status = 1", [parseInt(d.interviewer_id, 10) || 0]))?.[0];
+            if (!interviewer) return fail(reply, "Pick an Admin, HR or Manager as the interviewer");
         }
         await excuteQuery(
             "INSERT INTO hiring_interviews (card_id, title, scheduled_at, mode, place, interviewer_id, interviewer_name, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

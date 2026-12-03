@@ -6,6 +6,7 @@
  * the recruiter always clicks Submit. Free to run: matching is rule-based (no paid AI).
  */
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 const { isManagement } = require("../../../Utils/Security");
 const { ensurePipelineTables } = require("../Pipeline/Pipeline");
@@ -145,7 +146,7 @@ const GetApplyCandidates = async (req, reply) => {
             SELECT c.id, c.name, c.job_role, c.visa, c.stage, c.recruiter_id, c.resume_name,
                    (c.resume_url IS NOT NULL AND c.resume_url != '') AS has_resume, p.data AS profile,
                    (SELECT COUNT(*) FROM job_applications j WHERE j.candidate_id = c.id) AS applications,
-                   (SELECT COUNT(*) FROM job_applications j WHERE j.candidate_id = c.id AND DATE(j.date_created) = CURDATE()) AS applications_today
+                   (SELECT COUNT(*) FROM job_applications j WHERE j.candidate_id = c.id AND j.date_created >= ${await CT.sqlDayStart()}) AS applications_today
             FROM pipeline_candidates c
             LEFT JOIN apply_profiles p ON p.candidate_id = c.id
             WHERE ${where}
@@ -207,7 +208,7 @@ const SaveApplyProfile = async (req, reply) => {
         const prev = parseJSON((await excuteQuery("SELECT data FROM apply_profiles WHERE candidate_id = ? LIMIT 1", [c.id]))?.[0]?.data, {});
         clean.auto_submit_consent = clean.auto_submit_consent === "Yes" ? "Yes" : "No";
         if (clean.auto_submit_consent === "Yes" && prev.auto_submit_consent !== "Yes") {
-            clean.auto_submit_consent_date = new Date().toISOString().slice(0, 10);
+            clean.auto_submit_consent_date = await CT.companyToday();
             await excuteQuery("INSERT INTO pipeline_events (candidate_id, event, note, user_id, user_name) VALUES (?, 'AUTO_SUBMIT_AUTHORIZED', 'Candidate authorized automatic job applications', ?, ?)",
                 [c.id, user.id, user.name || user.username]).catch(() => { });
         } else if (clean.auto_submit_consent === "Yes") {
@@ -312,7 +313,7 @@ const LogJobApplication = async (req, reply) => {
         if (status === "SUBMITTED") {
             await excuteQuery(
                 `INSERT INTO resume_marketing_history (pipeline_id, candidate_name, candidate_role, candidate_email, candidate_phone, platform, client_name, job_title, job_url, marketed_by, submission_date, status, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), 'SUBMITTED', ?)`,
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${await CT.sqlToday()}, 'SUBMITTED', ?)`,
                 [c.id, c.name, c.job_role, c.email, c.phone, portal, clip(d.company, 255), clip(d.job_title, 255), url, user.name || user.username, user.id]
             ).catch((e) => console.error("marketing history insert:", e.message));
             await excuteQuery(
@@ -357,8 +358,8 @@ const GetJobApplications = async (req, reply) => {
         // Totals for the cards (only the user's own candidates for recruiters)
         const mine = isManagement(user.type) ? "" : "AND c.recruiter_id = ?";
         const stats = await excuteQuery(`
-            SELECT COUNT(*) AS total, COALESCE(SUM(DATE(j.date_created) = CURDATE()), 0) AS today,
-                   COALESCE(SUM(j.date_created >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)), 0) AS week
+            SELECT COUNT(*) AS total, COALESCE(SUM(j.date_created >= ${await CT.sqlDayStart()}), 0) AS today,
+                   COALESCE(SUM(j.date_created >= ${await CT.sqlDayStart(-6)}), 0) AS week
             FROM job_applications j JOIN pipeline_candidates c ON c.id = j.candidate_id
             WHERE j.status = 'SUBMITTED' ${mine}
         `, isManagement(user.type) ? [] : [user.id]);

@@ -68,7 +68,7 @@ export default function Hiring() {
       ) : (
         <div className="flex-1 min-h-0 flex flex-col">
           {/* phones: one stage at a time, picked from these chips */}
-          <div className="sm:hidden flex gap-2 overflow-x-auto px-3 pt-3 pb-1 [scrollbar-width:none]" role="tablist" aria-label="Stages">
+          <div className="sm:hidden flex gap-2 overflow-x-auto px-3 pt-3 pb-1 no-scrollbar" role="tablist" aria-label="Stages">
             {COLUMNS.map((col) => {
               const n = cards.filter((c) => col.statuses.includes(c.status)).length;
               const on = phoneStage === col.id;

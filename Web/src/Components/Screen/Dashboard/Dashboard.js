@@ -169,10 +169,12 @@ export default function Dashboard() {
             </Panel>
             {mgmt && d.sales.reps?.length > 0 && (
               <Panel title="By sales person" icon={Users}>
+                <div className="overflow-x-auto">
                 <table className="w-full text-[13.5px]">
                   <thead><tr className="text-left text-[11.5px] uppercase tracking-wide text-slate-500"><th className="py-1 font-bold">Rep</th><th className="py-1 font-bold text-right">Leads</th><th className="py-1 font-bold text-right">Closed</th><th className="py-1 font-bold text-right">Value</th></tr></thead>
                   <tbody>{d.sales.reps.map((r) => <tr key={r.name} className="border-t border-slate-100 dark:border-slate-800"><td className="py-1.5 font-bold text-slate-900 dark:text-white">{r.name}</td><td className="py-1.5 text-right tabular-nums">{r.leads}</td><td className="py-1.5 text-right tabular-nums">{r.closed}</td><td className="py-1.5 text-right tabular-nums font-bold">{usd(r.amount)}</td></tr>)}</tbody>
                 </table>
+                </div>
               </Panel>
             )}
           </div>

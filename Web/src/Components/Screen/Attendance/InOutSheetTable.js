@@ -242,7 +242,7 @@ export default function InOutSheetTable({
               LAYOUT A: COMPACT SINGLE ROW (Fits 100% width, Zero X-Scroll)
               ──────────────────────────────────────────────────────────────────────── */}
           {tableLayout === 'compact' && (
-            <div className="w-full overflow-hidden">
+            <div className="w-full overflow-x-auto">
               <table className="mobile-cards w-full table-fixed text-left border-collapse text-[10.5px] select-text">
                 <thead className="bg-slate-100/90 dark:bg-slate-800 text-[10px] uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
                   <tr>

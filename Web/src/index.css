@@ -93,16 +93,24 @@ html.ios-app.dark .safe-area-top {
   }
 }
 
+/* The window itself never scrolls sideways: wide tables and rows scroll inside their own box, with a bar */
+html, body {
+  overflow-x: clip;
+}
+
 /* Custom smooth scrollbar */
 ::-webkit-scrollbar {
+  /* Anything that scrolls shows its bar: down the side, and along the bottom for tables and rows */
   width: 8px;
-  /* No horizontal scrollbars anywhere (tab rows, tables): they still scroll by trackpad, swipe or Shift+wheel */
-  height: 0;
+  height: 8px;
 }
-/* Firefox: hide the bar on sideways-scrolling rows too (the Sheets grid keeps its scrollbars) */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+/* Firefox: thin bars on sideways-scrolling rows and tables */
 .overflow-x-auto:not(.sheet-scroll),
 .overflow-x-scroll:not(.sheet-scroll) {
-  scrollbar-width: none;
+  scrollbar-width: thin;
 }
 
 ::-webkit-scrollbar-track {
@@ -126,13 +134,13 @@ html.ios-app.dark .safe-area-top {
   background: #475569;
 }
 
-/* Horizontally scrolling tab rows without a visible scrollbar */
+/* Tab rows and toolbars that scroll: a slim bar shows only when there is more to scroll to */
 .no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+  scrollbar-width: thin;
 }
 .no-scrollbar::-webkit-scrollbar {
-  display: none;
+  width: 5px;
+  height: 5px;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -295,9 +303,6 @@ html.ios-app.dark .safe-area-top {
 .dark .mail-compose.doc-content blockquote { color: #aaa; border-color: #555; }
 .dark .mail-compose.doc-content pre, .dark .mail-compose.doc-content code { background: #2a2d31; }
 
-/* Office toolbars scroll sideways on small screens without showing a scrollbar */
-.no-scrollbar { scrollbar-width: none; }
-.no-scrollbar::-webkit-scrollbar { display: none; }
 .doc-content h1, .doc-content h2, .doc-content h3, .doc-content h4, .doc-content h5, .doc-content h6 { font-family: inherit; letter-spacing: normal; }
 
 /*

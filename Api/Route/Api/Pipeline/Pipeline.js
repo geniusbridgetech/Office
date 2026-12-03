@@ -11,6 +11,7 @@
  *   COMPLETED   placement agreement signed — candidate journey finished
  */
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 const { isManagement, userTeam, hasTeamAccess } = require("../../../Utils/Security");
 const { ensureMarketingTable } = require("../Marketing/Marketing");
@@ -559,10 +560,10 @@ const UpdatePipelineCandidate = async (req, reply) => {
         }
         // Signing date defaults to today when the box is ticked
         if (d.agreement_signed && !d.agreement_signed_on && !c.agreement_signed_on && allowed.includes("agreement_signed_on")) {
-            sets.push("agreement_signed_on = CURDATE()");
+            sets.push(`agreement_signed_on = ${await CT.sqlToday()}`);
         }
         if (d.placement_agreement_signed && !d.placement_agreement_signed_on && !c.placement_agreement_signed_on && allowed.includes("placement_agreement_signed_on")) {
-            sets.push("placement_agreement_signed_on = CURDATE()");
+            sets.push(`placement_agreement_signed_on = ${await CT.sqlToday()}`);
         }
         if (!sets.length) return fail(reply, "Nothing to update for this step.");
 
@@ -974,7 +975,7 @@ const AddPipelineSubmission = async (req, reply) => {
              (pipeline_id, candidate_id, cand_code, candidate_name, candidate_role, candidate_email, candidate_phone, platform, client_name, job_title, job_url, rate, marketed_by, submission_date, status, feedback, created_by)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [c.id, resumeId || null, resumeId ? `CAN-P${c.id}` : null, c.name, c.job_role, c.email, c.phone, platform.slice(0, 100), d.client_name || null, d.job_title || null,
-                d.job_url || null, d.rate || null, actorName(user), toDateOrNull(d.submission_date) || new Date().toISOString().slice(0, 10),
+                d.job_url || null, d.rate || null, actorName(user), toDateOrNull(d.submission_date) || await CT.companyToday(),
                 String(d.status || "SUBMITTED").toUpperCase().slice(0, 50), d.feedback || null, user.id]
         );
         await logEvent(c.id, user, "SUBMISSION", { note: `Submitted on ${platform}${d.client_name ? ` to ${d.client_name}` : ""}` });

@@ -1,4 +1,5 @@
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 const { ROLES } = require("../../../Utils/Security");
 
@@ -135,15 +136,15 @@ async function ensureUserSeatAndTemplates(user) {
   if (!seat) {
     await excuteQuery(
       `INSERT INTO linkedin_seats (user_id, user_name, status, keywords, open_to_work_only, daily_limit, stats_date)
-       VALUES (?, ?, 'STOPPED', ?, 1, 25, CURDATE())`,
+       VALUES (?, ?, 'STOPPED', ?, 1, 25, ${await CT.sqlToday()})`,
       [user.id, user.name || user.username, JSON.stringify(PRESET_KEYWORDS)]
     );
   } else {
     // Reset daily counters if stats_date is from an earlier day
     await excuteQuery(
       `UPDATE linkedin_seats
-       SET sent_today = 0, replies_today = 0, interested_today = 0, stats_date = CURDATE()
-       WHERE user_id = ? AND (stats_date IS NULL OR stats_date < CURDATE())`,
+       SET sent_today = 0, replies_today = 0, interested_today = 0, stats_date = ${await CT.sqlToday()}
+       WHERE user_id = ? AND (stats_date IS NULL OR stats_date < ${await CT.sqlToday()})`,
       [user.id]
     );
   }
@@ -482,10 +483,10 @@ const WorkerLead = async (req, reply) => {
     if (!existing) {
       await excuteQuery(
         `INSERT INTO linkedin_leads (owner_id, owner_name, profile_url, name, headline, location, status, note_sent, follow_up)
-         VALUES (?, ?, ?, ?, ?, ?, 'REQUESTED', ?, DATE_ADD(CURDATE(), INTERVAL 3 DAY))`,
+         VALUES (?, ?, ?, ?, ?, ?, 'REQUESTED', ?, DATE_ADD(${await CT.sqlToday()}, INTERVAL 3 DAY))`,
         [me.id, me.name || me.username, url, String(d.name || "LinkedIn User").slice(0, 150), String(d.headline || "").slice(0, 300), String(d.location || "").slice(0, 150), String(d.message || "").slice(0, 1000)]
       );
-      await excuteQuery("UPDATE linkedin_seats SET sent_today = sent_today + 1, stats_date = CURDATE() WHERE user_id = ?", [me.id]);
+      await excuteQuery(`UPDATE linkedin_seats SET sent_today = sent_today + 1, stats_date = ${await CT.sqlToday()} WHERE user_id = ?`, [me.id]);
     }
     return ok(reply, { already: Boolean(existing) });
   } catch (e) {
@@ -528,7 +529,7 @@ const WorkerReply = async (req, reply) => {
     }
 
     await excuteQuery(
-      `UPDATE linkedin_seats SET replies_today = replies_today + 1, interested_today = interested_today + ?, stats_date = CURDATE() WHERE user_id = ?`,
+      `UPDATE linkedin_seats SET replies_today = replies_today + 1, interested_today = interested_today + ?, stats_date = ${await CT.sqlToday()} WHERE user_id = ?`,
       [d.interested ? 1 : 0, me.id]
     );
 

@@ -28,6 +28,7 @@ function Sites({ sites, total }) {
   const max = Math.max(1, ...sites.map((s) => s.seconds));
   if (!sites.length) return <p className="text-[15px] text-slate-600 dark:text-slate-300">Nothing opened in the work browser this day.</p>;
   return (
+    <div className="overflow-x-auto">
     <table className="w-full text-[14px]">
       <thead><tr className="text-left text-[12px] uppercase tracking-wide text-slate-500"><th className="py-1.5 font-bold">Website</th><th className="py-1.5 font-bold w-[40%] hidden sm:table-cell">Share of time</th><th className="py-1.5 font-bold text-right">Time</th><th className="py-1.5 pl-3 font-bold text-right">Pages</th></tr></thead>
       <tbody>
@@ -41,6 +42,7 @@ function Sites({ sites, total }) {
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 

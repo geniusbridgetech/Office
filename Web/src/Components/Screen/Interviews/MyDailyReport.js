@@ -34,7 +34,7 @@ export default function MyDailyReport() {
       )}
       {data?.linked && (
         data.days.length ? (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26] overflow-hidden">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26] overflow-x-auto">
             <table className="w-full text-[14px]">
               <thead className="bg-slate-50 dark:bg-white/5">
                 <tr className="text-left text-[11.5px] uppercase tracking-wide text-slate-500">

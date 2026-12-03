@@ -35,7 +35,7 @@ export default function SalesCandidates() {
         <button type="button" onClick={load} aria-label="Refresh" title="Refresh" className="w-10 h-10 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"><RefreshCw size={16} /></button>
       </div>
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
         <div className="px-4 h-11 flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 text-[14px] font-black text-slate-800 dark:text-slate-100">
           <GraduationCap size={17} className="text-amber-600" /> Candidates
         </div>

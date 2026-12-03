@@ -22,7 +22,7 @@ export function BookmarksBar({ onOpen, onOpenNewTab }) {
     return <div className="h-8 px-3 flex items-center text-[12px] text-slate-500 border-b border-slate-200 dark:border-slate-700">Press the ☆ star in the address bar to keep a page here.</div>;
   }
   return (
-    <div className="h-8 px-1.5 flex items-center gap-0.5 overflow-x-auto border-b border-slate-200 dark:border-slate-700 [scrollbar-width:none]" aria-label="Bookmarks">
+    <div className="h-8 px-1.5 flex items-center gap-0.5 overflow-x-auto border-b border-slate-200 dark:border-slate-700 no-scrollbar" aria-label="Bookmarks">
       {list.map((b) => (
         <button key={b.url} type="button" title={`${b.title || hostOf(b.url)}\n${b.url}`}
           onClick={(e) => (e.metaKey || e.ctrlKey ? onOpenNewTab(b.url) : onOpen(b.url))}

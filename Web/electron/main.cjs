@@ -486,3 +486,21 @@ app.on('window-all-closed', () => {
     app.quit();
   }
 });
+
+// Company time zone (Admin setting): run the whole app window on it, so every clock, calendar and date
+// in the page follows the company's zone instead of this computer's.
+let companyTimeZone = '';
+const applyCompanyTimeZone = (wc) => {
+  if (!companyTimeZone || !wc || wc.isDestroyed()) return;
+  try {
+    if (!wc.debugger.isAttached()) wc.debugger.attach('1.3');
+    wc.debugger.sendCommand('Emulation.setTimezoneOverride', { timezoneId: companyTimeZone }).catch(() => { /* zone not known */ });
+  } catch { /* DevTools may hold the debugger; dates then use this computer's zone */ }
+};
+ipcMain.on('set-company-time-zone', (e, tz) => {
+  if (!isAppContents(e.sender)) return;
+  const z = String(tz || '').slice(0, 64);
+  if (!/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(z)) return;
+  companyTimeZone = z;
+  applyCompanyTimeZone(e.sender);
+});

@@ -1,4 +1,5 @@
 const { excuteQuery } = require("../../../Database/db");
+const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 const { isManagement } = require("../../../Utils/Security");
 
@@ -170,7 +171,7 @@ exports.CreateCandidate = async (req, reply) => {
         }
 
         const candCode = payload.candCode || `CAN-${Math.floor(1000 + Math.random() * 9000)}`;
-        const appliedDateFormatted = appliedDate || new Date().toISOString().split('T')[0];
+        const appliedDateFormatted = appliedDate || await CT.companyToday();
 
         const insertRes = await excuteQuery(`
             INSERT INTO candidate_resumes 
