@@ -1,0 +1,159 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "extension-mock-forms",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5199",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/Applications/GBT/Office"
+      ],
+      "port": 5199
+    },
+    {
+      "name": "web-test",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2101 npx vite --port 5174 --strictPort"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "web-test-shifts",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2102 npx vite --port 5176 --strictPort"
+      ],
+      "port": 5176
+    },
+    {
+      "name": "web-live",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && npx vite --port 5175 --strictPort"
+      ],
+      "port": 5175
+    },
+    {
+      "name": "webmain",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/WebMain && npx vite --port 5180 --strictPort"
+      ],
+      "port": 5180
+    },
+    {
+      "name": "web-test-website",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2103 npx vite --port 5177 --strictPort"
+      ],
+      "port": 5177
+    },
+    {
+      "name": "api-test-parents",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Api && DB_DATABASE=gbt_test PORT=2110 HOST=127.0.0.1 PRIVATE_DIR=/Applications/GBT/Office/Api/private node index.js"
+      ],
+      "port": 2110
+    },
+    {
+      "name": "web-test-parents",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2110 npx vite --port 5182 --strictPort"
+      ],
+      "port": 5182
+    },
+    {
+      "name": "sales-helper-practice",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5198",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/Applications/GBT/Office/SalesExtension"
+      ],
+      "port": 5198
+    },
+    {
+      "name": "baatbridge-api",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/BaatBridge/Api && PORT=4600 node index.js"
+      ],
+      "port": 4600
+    },
+    {
+      "name": "baatbridge-web",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/BaatBridge/Web && npx vite --port 5190 --strictPort"
+      ],
+      "port": 5190
+    },
+    {
+      "name": "api-local-full",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Api && DB_DATABASE=gbt_test PORT=2100 HOST=127.0.0.1 node index.js"
+      ],
+      "port": 2100
+    },
+    {
+      "name": "web-local-full",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2100 npx vite --port 5181 --strictPort"
+      ],
+      "port": 5181
+    },
+    {
+      "name": "api-local-lan",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Api && DB_DATABASE=gbt_test PORT=2100 HOST=0.0.0.0 node index.js"
+      ],
+      "port": 2100
+    },
+    {
+      "name": "api-play-demo",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Api && DB_DATABASE=gbt_demo PORT=2120 HOST=127.0.0.1 PRIVATE_DIR=/private/tmp/claude-501/-Applications-GBT-Office/a425f0d1-e4c6-4990-8ca8-3714a99c46e5/scratchpad/demo-private node index.js"
+      ],
+      "port": 2120
+    },
+    {
+      "name": "web-play-demo",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2120 npx vite --port 5185 --strictPort"
+      ],
+      "port": 5185
+    }
+  ]
+}

@@ -15,6 +15,8 @@ Api/Database/constant.json
 # User uploads (private employee/chat files)
 Api/public/chat_uploads/
 Api/public/uploads/
+# Parent consent videos and signatures (private, never served as static files)
+Api/private/
 
 # Log files (only these folders — not source folders named Logs)
 /logs/
@@ -31,3 +33,9 @@ Api/Notification/Notification.json
 # Local test credentials
 Api/tests/.test-accounts.json
 Api/logs/
+
+# iOS build output
+Web/ios/DerivedData*/
+
+# Office file uploads (private)
+Api/public/office_uploads/

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { CheckinViewer } from './CheckinCamera';
 import {
+  Camera as CameraIcon,
   Clock,
   Calendar,
   Edit3,
@@ -25,6 +27,7 @@ export default function InOutSheetTable({
 }) {
   // Layout mode: 'compact' (Single row - zero horizontal scroll) | 'spreadsheet' (20 columns full sheet view)
   const [tableLayout, setTableLayout] = useState('compact');
+  const [checkinOf, setCheckinOf] = useState(null);   // { user_id, date, name } — phone check-in being looked at
 
   const formatMins = (mins) => {
     if (mins === undefined || mins === null || isNaN(mins)) return '0.00';
@@ -101,9 +104,10 @@ export default function InOutSheetTable({
   };
 
   // Helper to render compact break pill
-  const renderCompactBreak = (outTime, inTime, mins, isAbsent, isHalfDay) => {
+  const offWordOf = (r) => (r.status === 'On Leave' ? 'Leave' : r.status === 'Holiday' ? 'Holiday' : 'Ab');
+  const renderCompactBreak = (outTime, inTime, mins, isAbsent, isHalfDay, offWord = 'Ab') => {
     if (isAbsent) {
-      return <span className="text-[10px] text-rose-500 font-bold">Ab</span>;
+      return <span className={`text-[10px] font-bold ${offWord === 'Ab' ? 'text-rose-500' : 'text-amber-600 dark:text-amber-400'}`}>{offWord}</span>;
     }
     if (isHalfDay && !outTime && !inTime) {
       return <span className="text-[9px] px-1 py-0.5 rounded bg-amber-500/10 text-amber-600 font-semibold">Half day</span>;
@@ -129,29 +133,32 @@ export default function InOutSheetTable({
     : 'Live Sheet';
 
   const presentCount = records.filter(r => r.status === 'Present').length;
-  const absentCount = records.filter(r => r.status === 'Absent' || !r.punch_in || r.punch_in === 'Ab').length;
+  const isDayOff = (r) => ['On Leave', 'Holiday'].includes(r.status);
+  const absentCount = records.filter(r => !isDayOff(r) && (r.status === 'Absent' || !r.punch_in || r.punch_in === 'Ab')).length;
+  const leaveCount = records.filter((r) => r.status === 'On Leave').length;
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden flex flex-col">
+      {checkinOf && <CheckinViewer person={checkinOf} onClose={() => setCheckinOf(null)} />}
       
       {/* ─── Unified Card Header & Toolbar ─────────────────────────── */}
       <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900">
         
         {/* Left: Table Title & Month Info */}
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400">
+          <div className="hidden sm:block p-1.5 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400">
             <TableProperties size={16} />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold text-slate-900 dark:text-white">
-                In - Out Attendance Sheet
+                <span className="sm:hidden">My days</span><span className="hidden sm:inline">In - Out Attendance Sheet</span>
               </span>
-              <span className="text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-md font-mono">
+              <span className="hidden sm:inline text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-md font-mono">
                 {monthLabel}
               </span>
-              <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 font-bold bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
-                {records.length} Records
+              <span className="text-[10px] sm:font-mono text-slate-500 dark:text-slate-400 font-bold bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md">
+                {records.length} {records.length === 1 ? 'day' : 'days'}
               </span>
             </div>
           </div>
@@ -161,7 +168,7 @@ export default function InOutSheetTable({
         <div className="flex items-center gap-3 flex-wrap">
           
           {/* Layout Mode Segmented Control */}
-          <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+          <div className="hidden md:inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700 text-xs font-bold">
             <button
               onClick={() => setTableLayout('compact')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
@@ -198,6 +205,15 @@ export default function InOutSheetTable({
               <span className="w-2 h-2 rounded-full bg-rose-500" />
               <span>{absentCount} Absent</span>
             </span>
+            {leaveCount > 0 && (
+              <>
+                <span className="text-slate-300 dark:text-slate-700">•</span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span>{leaveCount} Leave</span>
+                </span>
+              </>
+            )}
           </div>
 
         </div>
@@ -278,6 +294,7 @@ export default function InOutSheetTable({
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[10.5px]">
                   {records.map((r, idx) => {
                     const isAbsent = r.status === 'Absent' || !r.punch_in || r.punch_in === 'Ab' || r.punch_in === '--:--';
+                    const offWord = offWordOf(r);
                     const isHalfDay = r.status === 'Half Day';
                     const dueBadge = getDueBadge(r.due_mins);
                     const statusBadge = getStatusBadge(r.status);
@@ -314,10 +331,17 @@ export default function InOutSheetTable({
                         {/* Employee Name */}
                         <td className="py-2 px-2 text-left font-sans border-r border-slate-100 dark:border-slate-800 truncate" title={r.name}>
                           <div className="flex items-center gap-1.5 truncate">
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isAbsent ? 'bg-rose-500' : isHalfDay ? 'bg-amber-500' : 'bg-emerald-500'}`} />
-                            <span className={`font-bold truncate text-[10.5px] ${isAbsent ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isAbsent ? (offWord === 'Ab' ? 'bg-rose-500' : 'bg-amber-500') : isHalfDay ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                            <span className={`font-bold truncate text-[10.5px] ${isAbsent && offWord === 'Ab' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>
                               {r.name}
                             </span>
+                            {Number(r.checkins) > 0 && (
+                              <button type="button" onClick={() => setCheckinOf({ user_id: r.user_id, date: r.attendance_date, name: r.name })}
+                                title="Start-of-day photo and location (phone app)" aria-label={`Check-in photo of ${r.name}`}
+                                className="shrink-0 w-5 h-5 rounded bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 flex items-center justify-center cursor-pointer hover:bg-purple-200">
+                                <CameraIcon size={11} />
+                              </button>
+                            )}
                           </div>
                         </td>
 
@@ -326,7 +350,7 @@ export default function InOutSheetTable({
                           isAbsent ? 'text-rose-500 font-sans' : 'text-slate-900 dark:text-white'
                         }`}>
                           {isAbsent ? (
-                            <span className="text-rose-500 font-bold">Ab</span>
+                            <span className={offWord === 'Ab' ? 'text-rose-500 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>{offWord}</span>
                           ) : (
                             <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{r.punch_in || '--:--'}</span>
                           )}
@@ -334,17 +358,17 @@ export default function InOutSheetTable({
 
                         {/* 1st Break */}
                         <td className="py-1.5 px-1 text-center border-r border-slate-100 dark:border-slate-800">
-                          {renderCompactBreak(r.break1_out, r.break1_in, r.break1_mins, isAbsent, isHalfDay)}
+                          {renderCompactBreak(r.break1_out, r.break1_in, r.break1_mins, isAbsent, isHalfDay, offWord)}
                         </td>
 
                         {/* 2nd Break */}
                         <td className="py-1.5 px-1 text-center border-r border-slate-100 dark:border-slate-800">
-                          {renderCompactBreak(r.break2_out, r.break2_in, r.break2_mins, isAbsent, isHalfDay)}
+                          {renderCompactBreak(r.break2_out, r.break2_in, r.break2_mins, isAbsent, isHalfDay, offWord)}
                         </td>
 
                         {/* 3rd Break */}
                         <td className="py-1.5 px-1 text-center border-r border-slate-100 dark:border-slate-800">
-                          {renderCompactBreak(r.break3_out, r.break3_in, r.break3_mins, isAbsent, isHalfDay)}
+                          {renderCompactBreak(r.break3_out, r.break3_in, r.break3_mins, isAbsent, isHalfDay, offWord)}
                         </td>
 
                         {/* Log Out */}
@@ -352,7 +376,7 @@ export default function InOutSheetTable({
                           isAbsent ? 'text-rose-500 font-sans' : 'text-slate-900 dark:text-white'
                         }`}>
                           {isAbsent ? (
-                            <span className="text-rose-500 font-bold">Ab</span>
+                            <span className={offWord === 'Ab' ? 'text-rose-500 font-bold' : 'text-amber-600 dark:text-amber-400 font-bold'}>{offWord}</span>
                           ) : (
                             <span className="text-rose-600 dark:text-rose-400 font-semibold">{r.punch_out || '--:--'}</span>
                           )}

@@ -5,6 +5,7 @@ import SocketContext from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
 import { useChatNav } from '../../context/ChatNavContext';
 import Avatar from '../GBTConnect/chat/Avatar';
+import CandidateCvCard from '../Cvs/CandidateCvCard';
 import { listTime } from '../GBTConnect/chat/format';
 
 const KINDS = [['RESUME', 'Resume'], ['ID', 'ID proof'], ['VISA', 'Visa / work permit'], ['EDUCATION', 'Education'], ['EXPERIENCE', 'Experience letter'], ['CERTIFICATE', 'Certificate'], ['OTHER', 'Other']];
@@ -122,13 +123,15 @@ export default function CandidateHome() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6 min-w-0">
+          {/* CV: their original (once) and the team's current CV */}
+          <CandidateCvCard card={card} />
           {/* Documents */}
           <section className={card} aria-labelledby="my-docs">
             <h2 id="my-docs" className="text-[18px] font-black">My documents</h2>
             <p className="text-[14px] text-slate-600 dark:text-slate-400">Upload your resume and any papers your team asks for (PDF, Word or pictures, up to 20 MB each).</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <label htmlFor="doc-kind" className="sr-only">Type of document</label>
-              <select id="doc-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="h-10 px-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21] text-[14px]">
+              <select id="doc-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="h-10 px-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[14px]">
                 {KINDS.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
               </select>
               <input ref={fileRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.txt,.rtf" onChange={(e) => upload(e.target.files?.[0])} />
@@ -146,7 +149,7 @@ export default function CandidateHome() {
                   <li key={d.id} className="py-2.5 flex items-center gap-3">
                     <FileText size={20} className="text-slate-400 shrink-0" />
                     <span className="min-w-0 flex-1">
-                      <a href={fileUrl(d.url)} target="_blank" rel="noreferrer" className="block font-bold text-[14px] truncate text-[#1264a3] dark:text-[#1d9bd1] hover:underline">{d.name}</a>
+                      <a href={fileUrl(d.url)} target="_blank" rel="noreferrer" className="block font-bold text-[14px] truncate text-[#2563c9] dark:text-[#0891b2] hover:underline">{d.name}</a>
                       <span className="block text-[12px] text-slate-500">{kindLabel(d.kind)} · {d.size} · {listTime(d.date)}</span>
                       {d.review_note && <span className="block text-[13px] text-slate-700 dark:text-slate-300 mt-0.5">“{d.review_note}”{d.reviewed_by_name ? `, ${d.reviewed_by_name}` : ''}</span>}
                     </span>

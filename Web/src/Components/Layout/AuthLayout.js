@@ -1,10 +1,18 @@
-import React from 'react';
+import React, { useContext, useEffect, useState } from 'react';
+import SocketContext from '../context/SocketContext';
+import { api } from '../Screen/Office/officeCommon';
+import { isPhoneApp } from '../Utils/platform';
 import { useLocation } from 'react-router-dom';
 import Navbar, { Sidebar, Rail, useSidebarHidden } from './Navbar/Navbar';
 import { ChatNavProvider } from '../context/ChatNavContext';
 import Footer from './Footer/Footer';
 import MobileTableLabels from '../Utils/MobileTableLabels';
 import HelpCenter from '../Utils/HelpTour/HelpTour';
+import { FestivalProvider, FestivalBanner } from '../Utils/Festival/Festival';
+import AppCloseGuard from '../Utils/AppCloseGuard/AppCloseGuard';
+import ErrorBoundary from '../Utils/ErrorBoundary';
+import PhonePush from '../Utils/PhonePush';
+import { BotPanel } from '../Screen/Agents/GBTBot';
 
 /**
  * Workspace frame: on large screens a dark aubergine top bar and sidebar with the page in a rounded white panel;
@@ -13,27 +21,72 @@ import HelpCenter from '../Utils/HelpTour/HelpTour';
 export default function AuthLayout({ children }) {
   const location = useLocation();
   const sidebarHidden = useSidebarHidden();
-  const isFullScreenApp = ['/gbtconnect', '/chat', '/connect', '/mail', '/docs', '/sheets'].some((path) => location.pathname.toLowerCase().startsWith(path));
+  const isFullScreenApp = ['/gbtconnect', '/chat', '/connect', '/mail', '/docs', '/sheets', '/browser', '/bot'].some((path) => location.pathname.toLowerCase().startsWith(path));
+  // Phone app: ask what this person may use (Chat only when an Admin allowed it), on open and when coming back to the app
+  const [, setAccessTick] = useState(0);
+  useEffect(() => {
+    if (!isPhoneApp()) return undefined;
+    const check = () => api('getMyAppAccess', {}).then((r) => {
+      if (r?.error !== 'False') return;
+      const v = r.data?.phone_chat ? '1' : '0';
+      let old = null;
+      try { old = localStorage.getItem('phoneChat'); localStorage.setItem('phoneChat', v); } catch { /* storage blocked */ }
+      if (old !== v) setAccessTick((n) => n + 1);   // redraw the menus with or without Chat
+    }).catch(() => {});
+    check();
+    const onVis = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVis);
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 30000); // fallback if the live message is missed
+    return () => { document.removeEventListener('visibilitychange', onVis); clearInterval(timer); };
+  }, []);
+  // Live: an Admin turned Chat on / off for me -> redraw now
+  const socket = useContext(SocketContext);
+  useEffect(() => {
+    if (!isPhoneApp() || !socket) return undefined;
+    const on = (d) => {
+      const v = d?.phone_chat ? '1' : '0';
+      let old = null;
+      try { old = localStorage.getItem('phoneChat'); localStorage.setItem('phoneChat', v); } catch { /* storage blocked */ }
+      if (old !== v) setAccessTick((n) => n + 1);
+    };
+    socket.on('app_access_changed', on);
+    return () => socket.off('app_access_changed', on);
+  }, [socket]);
+  // Compact form fields across the signed-in app (index.css: body.app-compact), also inside pop-ups
+  useEffect(() => {
+    document.body.classList.add('app-compact');
+    return () => document.body.classList.remove('app-compact');
+  }, []);
 
   return (
     <ChatNavProvider>
-    <div className="flex flex-col h-full min-h-0 w-full overflow-hidden bg-white dark:bg-[#1a1d21] lg:bg-aub-rail lg:dark:bg-aub-darkRail text-slate-900 dark:text-slate-100">
+    <FestivalProvider>
+      {/* Desktop app: recruiters need the close password to close it */}
+      <AppCloseGuard />
+      {/* iPhone app: register for chat push notifications */}
+      <PhonePush />
+    <div className="flex flex-col h-full min-h-0 w-full overflow-hidden bg-white dark:bg-[#16151c] lg:bg-aub-rail lg:dark:bg-aub-darkRail text-slate-900 dark:text-slate-100">
       <Navbar />
 
       <div className="flex-1 min-h-0 flex">
         <Rail onProfile={() => window.dispatchEvent(new Event('gbt_toggle_profile'))} />
         <Sidebar />
-        <main className={`flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1a1d21] lg:mr-1.5 lg:mb-1.5 lg:rounded-r-lg ${sidebarHidden ? 'lg:rounded-l-lg' : ''} lg:border lg:border-black/5 dark:lg:border-white/10 lg:shadow-sm ${isFullScreenApp ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
+        <main className={`flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#16151c] lg:mr-1.5 lg:mb-1.5 lg:rounded-r-lg ${sidebarHidden ? 'lg:rounded-l-lg' : ''} lg:border lg:border-black/5 dark:lg:border-white/10 lg:shadow-sm ${isFullScreenApp ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
+          {!isFullScreenApp && <FestivalBanner />}
           <div className={`flex-1 w-full flex flex-col min-h-0 ${isFullScreenApp ? 'h-full max-w-none' : 'max-w-7xl mx-auto p-3 sm:p-6 lg:p-8'}`}>
-            {children}
+            {/* a crashing screen shows a card, never a white window */}
+            <ErrorBoundary name={location.pathname} resetKey={location.pathname}>{children}</ErrorBoundary>
           </div>
         </main>
       </div>
 
       <MobileTableLabels />
       <HelpCenter />
+      {/* GBT Bot: the assistant panel (top-bar button / Direct messages) and to-do reminders */}
+      <BotPanel />
       <Footer />
     </div>
+    </FestivalProvider>
     </ChatNavProvider>
   );
 }

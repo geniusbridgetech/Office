@@ -61,11 +61,11 @@ export default function DesktopSignIn() {
   return (
     <div className="min-h-screen h-screen overflow-y-auto bg-[#f7f4f8] dark:bg-[#121015] text-slate-900 dark:text-white font-sans flex flex-col">
       <header className="flex items-center gap-2.5 px-5 sm:px-10 h-16 shrink-0">
-        <img src="/logo.png" alt="" className="w-9 h-9 rounded-xl bg-white p-1 shadow-sm object-contain" />
+        <img src="logo.png" alt="" className="w-9 h-9 rounded-xl bg-white p-1 shadow-sm object-contain" />
         <span className="text-[19px] font-black tracking-tight">GBT Office</span>
       </header>
       <main className="flex-1 flex items-center justify-center px-4 py-6">
-        <div className="w-full max-w-[440px] rounded-[28px] bg-white dark:bg-[#1c1a20] border border-black/[0.06] dark:border-white/10 shadow-[0_24px_70px_-24px_rgba(74,21,75,0.35)] p-7 sm:p-9 text-center">
+        <div className="w-full max-w-[440px] rounded-[28px] bg-white dark:bg-[#1c1a20] border border-black/[0.06] dark:border-white/10 shadow-[0_24px_70px_-24px_rgba(60, 38, 126,0.35)] p-7 sm:p-9 text-center">
           {state.step === 'loading' && <p className="flex items-center justify-center gap-2 text-slate-500 py-8"><Loader2 size={18} className="animate-spin" /> One moment…</p>}
 
           {state.step === 'ready' && (

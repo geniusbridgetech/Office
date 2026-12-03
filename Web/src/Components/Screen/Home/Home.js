@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GitBranch, RefreshCw, AlertCircle, Users as UsersIcon, ArrowRight } from 'lucide-react';
+import { RefreshCw, AlertCircle, Users as UsersIcon, ArrowRight } from 'lucide-react';
 import Backend from '../../Backend/Backend';
 import QuickPunchWidget from '../Attendance/QuickPunchWidget';
 import { Button, Card, PageHeader, EmptyState } from '../../Utils/ui';
@@ -8,6 +8,7 @@ import { getCurrentUserType, getCurrentUserTeam, isManagementType, roleLabel, te
 import { ACTIVE_STAGES, stageById, formatMoney, formatDate } from '../Pipeline/pipelineConfig';
 import StageBadge from '../Pipeline/StageBadge';
 import CandidateDrawer from '../Pipeline/CandidateDrawer';
+import FollowUpAlert from '../Sales/FollowUps';
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -104,12 +105,14 @@ export default function Home() {
         actions={
           <>
             <Button icon={RefreshCw} onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</Button>
-            <Button variant="primary" icon={GitBranch} onClick={() => navigate('/Pipeline')}>Open pipeline</Button>
           </>
         }
       />
 
-      <QuickPunchWidget />
+      {userType !== 1 && <QuickPunchWidget /> /* Admin does not punch in */}
+
+      {/* Sales follow-ups due within 3 days (shown only when there are some) */}
+      <FollowUpAlert />
 
       {isManagement ? (
         <>
@@ -128,13 +131,13 @@ export default function Home() {
               <ul className="p-4 space-y-2.5">
                 {ACTIVE_STAGES.map((s, i) => (
                   <li key={s}>
-                    <button type="button" onClick={() => navigate('/Pipeline')} className="w-full flex items-center gap-3 text-sm group cursor-pointer">
+                    <div className="w-full flex items-center gap-3 text-sm group">
                       <span className="w-28 shrink-0 text-left text-slate-600 dark:text-slate-300">{i + 1}. {stageById(s).label}</span>
                       <span className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <span className="block h-full rounded-full bg-brand-500 group-hover:bg-brand-600" style={{ width: `${((counts[s] || 0) / maxCount) * 100}%` }} />
                       </span>
                       <span className="w-8 text-right tabular-nums font-medium text-slate-900 dark:text-white">{counts[s] || 0}</span>
-                    </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -198,7 +201,7 @@ export default function Home() {
                 </ul>
               )}
             </Card>
-            <RecentList candidates={candidates} onOpen={setOpenId} onAll={() => navigate('/Pipeline')} />
+            <RecentList candidates={candidates} onOpen={setOpenId} />
           </div>
         </>
       ) : (
@@ -208,9 +211,9 @@ export default function Home() {
             {team && <Stat label={`Waiting at ${teamLabel(team)}`} value={active.filter((c) => stageById(c.stage)?.team === team).length} />}
             <Stat label="Completed" value={counts.COMPLETED || 0} />
           </div>
-          <AssignedList candidates={assignedToMe} onOpen={setOpenId} onAll={() => navigate('/Pipeline')} />
+          <AssignedList candidates={assignedToMe} onOpen={setOpenId} />
           {team && (
-            <RecentList title="Your department's queue" candidates={active.filter((c) => stageById(c.stage)?.team === team)} onOpen={setOpenId} onAll={() => navigate('/Pipeline')}
+            <RecentList title="Your department's queue" candidates={active.filter((c) => stageById(c.stage)?.team === team)} onOpen={setOpenId}
               empty="No candidates are waiting at your step right now." />
           )}
         </>
@@ -227,9 +230,11 @@ function RecentList({ title = 'Recently updated', candidates, onOpen, onAll, emp
     <Card>
       <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-white">{title}</h2>
+        {onAll && (
         <button type="button" onClick={onAll} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-300 hover:underline cursor-pointer">
           View all <ArrowRight size={12} aria-hidden="true" />
         </button>
+        )}
       </div>
       {rows.length === 0 ? (
         <EmptyState title="Nothing here">{empty}</EmptyState>
@@ -258,9 +263,11 @@ function AssignedList({ candidates, onOpen, onAll }) {
     <Card>
       <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Assigned to me <span className="ml-1 tabular-nums text-slate-500 font-normal">{candidates.length}</span></h2>
+        {onAll && (
         <button type="button" onClick={onAll} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-300 hover:underline cursor-pointer">
-          Open pipeline <ArrowRight size={12} aria-hidden="true" />
+          View all <ArrowRight size={12} aria-hidden="true" />
         </button>
+        )}
       </div>
       {candidates.length === 0 ? (
         <EmptyState title="No candidates assigned yet">When your manager assigns candidates to you, they show up here.</EmptyState>

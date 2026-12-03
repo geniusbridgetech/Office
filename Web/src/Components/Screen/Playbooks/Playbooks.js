@@ -13,10 +13,10 @@ import { isManagementType } from '../../Utils/roles';
  * opens the page for each step and can draft the text with AI. The person signs in and clicks on the
  * outside site themselves — nothing here operates another website.
  */
-const input = 'w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21] text-[15px] text-slate-900 dark:text-white outline-none focus:border-[#1264a3] focus:ring-2 focus:ring-[#1264a3]/25';
+const input = 'w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[15px] text-slate-900 dark:text-white outline-none focus:border-[#2563c9] focus:ring-2 focus:ring-[#2563c9]/25';
 const area = input.replace('h-10', 'py-2 min-h-[72px]');
 const label = 'block text-[13px] font-bold text-slate-700 dark:text-slate-300 mb-1';
-const card = 'rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222529]';
+const card = 'rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26]';
 const newId = () => `s${Math.random().toString(36).slice(2, 9)}`;
 const blankStep = () => ({ id: newId(), title: '', instructions: '', url: '', ai_prompt: '' });
 const when = (d) => (d ? new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
@@ -180,13 +180,13 @@ function Run({ id }) {
     catch { toast.error('Could not copy. Select the text and copy it yourself.'); }
   };
 
-  if (missing) return <Shell><p className="text-slate-600 dark:text-slate-300">This run was not found. <button type="button" className="text-[#1264a3] dark:text-[#1d9bd1] font-bold underline cursor-pointer" onClick={() => nav('/Playbooks')}>Back to playbooks</button></p></Shell>;
+  if (missing) return <Shell><p className="text-slate-600 dark:text-slate-300">This run was not found. <button type="button" className="text-[#2563c9] dark:text-[#0891b2] font-bold underline cursor-pointer" onClick={() => nav('/Playbooks')}>Back to playbooks</button></p></Shell>;
   if (!run) return <Shell><p className="text-sm text-slate-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading…</p></Shell>;
   const pct = steps.length ? Math.round((done.length / steps.length) * 100) : 0;
 
   return (
     <Shell>
-      <button type="button" onClick={() => nav('/Playbooks')} className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[#1264a3] dark:text-[#1d9bd1] hover:underline cursor-pointer"><ArrowLeft size={16} /> All playbooks</button>
+      <button type="button" onClick={() => nav('/Playbooks')} className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[#2563c9] dark:text-[#0891b2] hover:underline cursor-pointer"><ArrowLeft size={16} /> All playbooks</button>
       <h1 className="mt-2 text-[26px] leading-tight font-black text-slate-900 dark:text-white">{run.playbook.title}</h1>
       <p className="text-[14px] text-slate-600 dark:text-slate-400">
         {run.subject ? <>For <b>{run.subject}</b> · </> : null}{readOnly ? <>Run by <b>{run.user_name}</b> (you can look, not change)</> : 'Do each step yourself, then tick it.'}
@@ -201,7 +201,7 @@ function Run({ id }) {
           const isDone = done.includes(s.id);
           const isOpen = open === s.id;
           return (
-            <li key={s.id} className={cx(card, isOpen && 'ring-2 ring-[#1264a3]/40')}>
+            <li key={s.id} className={cx(card, isOpen && 'ring-2 ring-[#2563c9]/40')}>
               <div className="flex items-center gap-3 p-3">
                 <button type="button" onClick={() => toggle(s)} disabled={readOnly} aria-pressed={isDone} aria-label={isDone ? `Mark step ${i + 1} not done` : `Mark step ${i + 1} done`}
                   className={cx('shrink-0 cursor-pointer disabled:cursor-default', isDone ? 'text-ok-600' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200')}>
@@ -249,7 +249,7 @@ function Run({ id }) {
 }
 
 const Shell = ({ children }) => (
-  <div className="h-full overflow-y-auto bg-[#f8f8f8] dark:bg-[#1a1d21]">
+  <div className="h-full overflow-y-auto bg-[#f8f8f8] dark:bg-[#16151c]">
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6">{children}</div>
   </div>
 );
@@ -297,7 +297,7 @@ function List() {
   return (
     <Shell>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#4a154b] text-white flex items-center justify-center shrink-0"><ListChecks size={22} /></span>
+        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><ListChecks size={22} /></span>
         <div className="flex-1 min-w-0">
           <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">Playbooks</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">Write a routine once as steps. The app walks you through it, opens each page and can draft the text. You do the clicking.</p>
@@ -313,7 +313,7 @@ function List() {
           <ul className="grid sm:grid-cols-2 gap-2">
             {open.slice(0, 6).map((r) => (
               <li key={r.id}>
-                <button type="button" onClick={() => nav(`/Playbooks/run/${r.id}`)} className={cx(card, 'w-full p-3 text-left hover:border-[#1264a3] cursor-pointer flex items-center gap-3')}>
+                <button type="button" onClick={() => nav(`/Playbooks/run/${r.id}`)} className={cx(card, 'w-full p-3 text-left hover:border-[#2563c9] cursor-pointer flex items-center gap-3')}>
                   <Play size={18} className="text-ok-600 shrink-0" />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-bold truncate text-slate-900 dark:text-white">{r.playbook_title}{r.subject ? ` · ${r.subject}` : ''}</span>
@@ -357,7 +357,7 @@ function List() {
           <ul className="grid sm:grid-cols-3 gap-3">
             {STARTERS.map((t) => (
               <li key={t.title}>
-                <button type="button" onClick={() => setEdit({ ...t, steps: t.steps.map((s) => ({ ...blankStep(), ...s })) })} className={cx(card, 'w-full h-full p-3 text-left hover:border-[#1264a3] cursor-pointer')}>
+                <button type="button" onClick={() => setEdit({ ...t, steps: t.steps.map((s) => ({ ...blankStep(), ...s })) })} className={cx(card, 'w-full h-full p-3 text-left hover:border-[#2563c9] cursor-pointer')}>
                   <span className="block text-[15px] font-bold text-slate-900 dark:text-white">{t.title}</span>
                   <span className="block mt-0.5 text-[13px] text-slate-500">{t.steps.length} steps · {t.description}</span>
                 </button>

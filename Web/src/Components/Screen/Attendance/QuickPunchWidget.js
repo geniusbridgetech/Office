@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Play,
   Coffee,
@@ -18,6 +19,7 @@ import { playPunch, playError } from '../../Sound/SoundManager';
 import Backend from '../../Backend/Backend';
 import { useServerNow, hhmmOf, officeTimeZone } from './serverClock';
 import { getCurrentUserType } from '../../Utils/roles';
+import CheckinCamera, { needsPhoneCheckin, isPhoneApp, phonePlatform } from './CheckinCamera';
 
 /*
  * "My day" card: the one place staff press to record their day.
@@ -83,7 +85,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
   const [isSaving, setIsSaving] = useState(false);
   const [rec, setRec] = useState(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [showHelp, setShowHelpState] = useState(() => { try { return localStorage.getItem('attendanceHelpSeen') !== '1'; } catch { return false; } });
+  const [showHelp, setShowHelpState] = useState(() => { try { return window.innerWidth >= 768 && localStorage.getItem('attendanceHelpSeen') !== '1'; /* phones: closed, the ? button opens it */ } catch { return false; } });
   const setShowHelp = (v) => { setShowHelpState((prev) => { const next = typeof v === 'function' ? v(prev) : v; if (!next) { try { localStorage.setItem('attendanceHelpSeen', '1'); } catch { /* ignore */ } } return next; }); };
   const [plan, setPlan] = useState(DEFAULT_PLAN);
   const BREAKS = plan.breaks;
@@ -153,14 +155,22 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
     return { worked: Math.max(0, span(r.punch_in, end) - breaks), breaks };
   }, [rec, nowHHMM, BREAKS]);
 
-  const save = async (field, label) => {
+  // Phone app: "Start my day" first takes a live photo and the location (recruiters, Sales, HR, Managers)
+  const [checkinFor, setCheckinFor] = useState(null);   // { field, label } while the check-in camera is open
+  // "Start my day" pressed on Home: start right away here (the phone app opens the photo step first)
+  const routeLoc = useLocation();
+  const routeNav = useNavigate();
+  const autoStarted = useRef(false);
+  const save = async (field, label, checkin = null) => {
     if (isSaving) return;
+    if (field === 'punch_in' && !checkin && needsPhoneCheckin(getCurrentUserType())) { setCheckinFor({ field, label }); return; }
     setIsSaving(true);
     try {
       // The server records its own time (and checks the order); the device clock is never sent
       const backend = await new Backend().init();
-      const res = await backend.punchAttendance({ action: field });
+      const res = await backend.punchAttendance({ action: field, ...(isPhoneApp() ? { platform: phonePlatform() } : {}), ...(checkin || {}) });
       if (res?.error === 'False') {
+        setCheckinFor(null);
         playPunch();
         toast.success(`${label} at ${fmt12(res.data?.time || nowHHMM)}`);
         setConfirmEnd(false);
@@ -176,6 +186,13 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
       setIsSaving(false);
     }
   };
+
+  useEffect(() => {
+    if (autoStarted.current || isLoading || !routeLoc.state?.autoStart) return;
+    autoStarted.current = true;
+    routeNav(routeLoc.pathname, { replace: true, state: null });   // a refresh must not start it again
+    if (getCurrentUserType() !== 1 && !has(rec?.punch_in)) save('punch_in', 'Day started');
+  }, [isLoading, rec, routeLoc, routeNav]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Net target: shift length minus planned breaks
   const target = Math.max(0, span(SHIFT_START, SHIFT_END) - BREAKS.reduce((t, b) => t + span(b.from, b.to), 0));
@@ -266,6 +283,8 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
 
   return (
     <div className={`rounded-lg border shadow-xs overflow-hidden ${toneBox} ${className}`}>
+      <CheckinCamera open={!!checkinFor} busy={isSaving} onClose={() => setCheckinFor(null)}
+        onConfirm={(c) => checkinFor && save(checkinFor.field, checkinFor.label, c)} />
       {/* Top line: date, clock, help */}
       <div className="flex items-center justify-between gap-2 flex-wrap px-4 pt-3.5">
         <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -295,7 +314,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
             <li>When you leave your desk for a break, press its <b>Start … break</b> button. When you return, press <b>I'm back at my desk</b>.</li>
             <li>When you go home, press <b>End my day</b>. Breaks you didn't take are skipped.</li>
           </ol>
-          <div className="mt-1.5 text-slate-500 dark:text-slate-400">Each press saves the current time. Forgot to press, or pressed the wrong button? Use <b>Add or fix an entry</b> to type the times yourself.</div>
+          <div className="mt-1.5 text-slate-500 dark:text-slate-400">Each press saves the current time. {onOpenFullModal ? <>Forgot to press, or pressed the wrong button? Use <b>Add or fix an entry</b> to type the times yourself.</> : <>Forgot to press, or pressed the wrong button? Ask your manager to fix the time.</>}</div>
         </div>
       )}
 

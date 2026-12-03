@@ -7,7 +7,12 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
+  --wb-strip: #f1f5f9; /* a browser profile window's tab strip, before its colour tint */
 }
+.dark { --wb-strip: #1f2226; }
+/* a browser profile window: its tab strip moves the window; tabs and buttons on it stay clickable */
+.wb-drag { -webkit-app-region: drag; }
+.wb-drag .wb-nodrag, .wb-drag button { -webkit-app-region: no-drag; }
 
 @layer base {
   html, body {
@@ -29,7 +34,7 @@
   }
 
   body {
-    @apply bg-white text-[#1d1c1d] dark:bg-[#1a1d21] dark:text-slate-100 antialiased;
+    @apply bg-white text-[#1d1c1d] dark:bg-[#16151c] dark:text-slate-100 antialiased;
   }
 }
 
@@ -40,8 +45,24 @@
   padding-right: env(safe-area-inset-right, 0px);
 }
 
+/* iPhone app: every full-screen overlay (pop-ups, drawers, menus, Help) starts below the clock / notch.
+   The app wrapper's own padding does not reach fixed elements. Only on iOS (html.ios-app), so desktop and Android keep their layout. */
+html.ios-app .fixed.inset-0 {
+  padding-top: env(safe-area-inset-top, 0px) !important;
+}
+
 .safe-area-top {
   padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* iPhone app: the strip behind the clock is the header's purple (white clock text), so it reads as one bar
+   with the header and iOS 26's grey "scroll edge" fade has nothing light to show on. */
+html.ios-app .safe-area-top {
+  background-image: linear-gradient(to bottom, #3c267e 0, #3c267e env(safe-area-inset-top, 0px), transparent env(safe-area-inset-top, 0px));
+  background-repeat: no-repeat;
+}
+html.ios-app.dark .safe-area-top {
+  background-image: linear-gradient(to bottom, #16151c 0, #16151c env(safe-area-inset-top, 0px), transparent env(safe-area-inset-top, 0px));
 }
 
 .safe-area-bottom {
@@ -178,6 +199,45 @@
   }
   .dark table.mobile-cards td:first-child { border-bottom-color: #1e293b !important; }
   table.mobile-cards td:first-child::before { display: none; }
+
+  /* Sales on phones: a compact deal card instead of label/value lines
+     (name + visa + role · rep and date · tap-to-call row · stage · follow-up | amount · actions) */
+  table.sales-cards tbody tr {
+    display: grid !important;
+    grid-template-columns: 1fr auto;
+    padding: 2px 0 6px !important;
+    border-radius: 14px !important;
+  }
+  table.sales-cards tbody tr:has(> td[colspan]) { display: block !important; }
+  table.sales-cards td { border: 0 !important; padding: 4px 12px !important; }
+  table.sales-cards td::before { display: none !important; }
+  table.sales-cards td:nth-child(1) { grid-column: 1 / -1; border-bottom: 0 !important; padding-bottom: 0 !important; }
+  table.sales-cards td:nth-child(1) span, table.sales-cards td:nth-child(1) div { max-width: none !important; }
+  table.sales-cards td:nth-child(1) > div:first-child span:first-child { font-size: 15px; }
+  table.sales-cards td:nth-child(1) > div:last-child { font-size: 13px; }
+  table.sales-cards td:nth-child(2) { grid-column: 1 / -1; justify-content: flex-start !important; padding-top: 0 !important; }
+  table.sales-cards td:nth-child(2) > div { display: inline; font-size: 12px; color: #64748b; }
+  table.sales-cards td:nth-child(2) > div + div::before { content: ' · '; }
+  table.sales-cards td:nth-child(3) { grid-column: 1 / -1; justify-content: flex-start !important; }
+  table.sales-cards td:nth-child(3) > div { width: 100%; gap: 4px !important; flex-wrap: nowrap; }
+  table.sales-cards td:nth-child(3) > div > span { font-size: 13.5px; margin-right: auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  table.sales-cards td:nth-child(3) a, table.sales-cards td:nth-child(3) button {
+    width: 34px; height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 10px; background: #f5f3ff; color: #6d28d9 !important;
+  }
+  .dark table.sales-cards td:nth-child(3) a, .dark table.sales-cards td:nth-child(3) button { background: #2e1065; color: #ddd6fe !important; }
+  table.sales-cards td:nth-child(3) svg { width: 17px; height: 17px; }
+  table.sales-cards td:nth-child(4) { grid-column: 1 / -1; }
+  table.sales-cards td:nth-child(4) select { max-width: none !important; width: 100% !important; height: 40px !important; font-size: 14px !important; border-radius: 10px !important; }
+  table.sales-cards td:nth-child(5) { grid-column: 1; justify-content: flex-start !important; }
+  table.sales-cards td:nth-child(5) input { width: 150px !important; height: 38px !important; font-size: 14px !important; border-radius: 10px !important; }
+  table.sales-cards td:nth-child(6) { grid-column: 2; justify-content: flex-end !important; flex-direction: column; align-items: flex-end !important; }
+  table.sales-cards td:nth-child(6) span.font-mono { font-size: 16px; }
+  table.sales-cards td:nth-child(7) { grid-column: 1 / -1; justify-content: flex-start !important; }
+  table.sales-cards td:nth-child(7) > div { justify-content: flex-start !important; flex-wrap: wrap; width: 100%; }
+  table.sales-cards td:nth-child(7) > div > button:last-child { margin-left: auto; }
+  table.sales-cards td:nth-child(7) button { height: 36px !important; min-height: 36px; border-radius: 10px !important; font-size: 13px !important; }
+  table.sales-cards td:nth-child(7) button.w-7 { width: 36px !important; }
   /* Empty-state rows ("No records") */
   table.mobile-cards td[colspan] { display: block; text-align: center !important; border: 0 !important; }
   table.mobile-cards td[colspan]::before { display: none; }
@@ -227,7 +287,7 @@
 .doc-content ul.checklist>li{position:relative}
 .doc-content ul.checklist>li::before{content:'';position:absolute;left:-1.5em;top:.25em;width:.95em;height:.95em;border:1.5px solid #5f6368;border-radius:3px;cursor:pointer}
 .doc-content ul.checklist>li.checked{text-decoration:line-through;color:#80868b}
-.doc-content ul.checklist>li.checked::before{background:#1264a3;border-color:#1264a3;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5'%3E%3Cpath d='M3 8l3 3 7-7'/%3E%3C/svg%3E");background-size:contain}
+.doc-content ul.checklist>li.checked::before{background:#2563c9;border-color:#2563c9;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5'%3E%3Cpath d='M3 8l3 3 7-7'/%3E%3C/svg%3E");background-size:contain}
 
 .doc-page hr[data-page-break], .doc-page hr.page-break { border: 0; height: 18px; margin: 18px -150px; background: #f0f2f4; box-shadow: inset 0 1px 2px rgba(0,0,0,.08), inset 0 -1px 2px rgba(0,0,0,.08); position: relative; }
 .dark .doc-page hr[data-page-break], .dark .doc-page hr.page-break { background: #121416; }
@@ -239,3 +299,38 @@
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .doc-content h1, .doc-content h2, .doc-content h3, .doc-content h4, .doc-content h5, .doc-content h6 { font-family: inherit; letter-spacing: normal; }
+
+/*
+ * Compact form fields everywhere in the signed-in app (also in pop-ups): text boxes and dropdowns are 32px tall
+ * with 13px text. Only on computer-sized screens (phones keep larger boxes for tapping), and not on the sign-in or
+ * public signing pages (the class is on <body> only while the signed-in app is shown). A field that must stay as it
+ * is can carry the class "keep-size".
+ */
+@media (min-width: 640px) {
+  body.app-compact input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]):not(.keep-size),
+  body.app-compact select:not(.keep-size) {
+    height: 2rem !important;
+    min-height: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    font-size: 13px !important;
+    line-height: 1.25 !important;
+  }
+  body.app-compact textarea:not(.keep-size) {
+    font-size: 13px !important;
+    padding-top: 0.375rem !important;
+    padding-bottom: 0.375rem !important;
+    line-height: 1.4 !important;
+  }
+  /* the label above a field sits closer to it */
+  body.app-compact label + input:not([type="checkbox"]):not([type="radio"]),
+  body.app-compact label + select { margin-top: 0 !important; }
+}
+
+/* Preferences → Accessibility / Messages & media (classes set on <html> by PrefsEffects) */
+.pref-underline-links a[href] { text-decoration: underline; text-underline-offset: 2px; }
+.pref-no-motion *, .pref-no-motion *::before, .pref-no-motion *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+.pref-compact .msg-row { margin-top: 0 !important; padding-top: 1px !important; }
+.pref-compact .msg-gutter > .mt-0\.5 { display: none; }
+/* Preferences → Appearance → Font */
+html[data-font] body, html[data-font] h1, html[data-font] h2, html[data-font] h3, html[data-font] h4, html[data-font] h5, html[data-font] h6, html[data-font] .font-sans { font-family: var(--app-font) !important; }

@@ -24,7 +24,7 @@ const FOLDERS = [
   { id: 'spam', label: 'Spam', icon: AlertOctagon, count: 'spam' },
   { id: 'trash', label: 'Trash', icon: Trash2 },
 ];
-const LABEL_COLORS = ['#e01e5a', '#e8912d', '#ecb22e', '#2bac76', '#1d9bd1', '#1264a3', '#7c3aed', '#db2777', '#616061'];
+const LABEL_COLORS = ['#e11d48', '#e8912d', '#f59e0b', '#12a150', '#0891b2', '#2563c9', '#7c3aed', '#db2777', '#616061'];
 
 const listDate = (d) => {
   const t = new Date(d); const now = new Date();
@@ -217,13 +217,13 @@ export default function Mail() {
       <div className="flex items-center gap-2 px-2 sm:px-4 py-2 shrink-0">
         <button type="button" className={cx(iconBtn, 'w-10 h-10 md:hidden')} onClick={() => setNavOpen(true)} aria-label="Folders"><MenuIcon size={20} /></button>
         <span className="hidden md:flex items-center gap-2 w-[214px] shrink-0 pl-2">
-          <span className="w-9 h-9 rounded-lg bg-[#e01e5a] text-white flex items-center justify-center"><MailIcon size={20} /></span>
+          <span className="w-9 h-9 rounded-lg bg-[#e11d48] text-white flex items-center justify-center"><MailIcon size={20} /></span>
           <span className="text-[20px] font-black text-slate-800 dark:text-white">Mail</span>
         </span>
         <form className="relative flex-1 max-w-[720px]" onSubmit={(e) => { e.preventDefault(); doSearch(q); }} role="search">
           <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
           <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search mail" aria-label="Search mail"
-            className="w-full h-12 pl-12 pr-24 rounded-full bg-[#e9eef6] dark:bg-[#2a2d31] focus:bg-white dark:focus:bg-[#222529] focus:shadow-md outline-none text-[15px] text-slate-900 dark:text-white" />
+            className="w-full h-12 pl-12 pr-24 rounded-full bg-[#e9eef6] dark:bg-[#2a2d31] focus:bg-white dark:focus:bg-[#1e1c26] focus:shadow-md outline-none text-[15px] text-slate-900 dark:text-white" />
           {q && <button type="button" onClick={() => { setQ(''); doSearch(''); }} className={cx(iconBtn, 'absolute right-12 top-1/2 -translate-y-1/2')} aria-label="Clear search"><X size={17} /></button>}
           <button type="button" onClick={() => setAdvanced((a) => !a)} className={cx(iconBtn, 'absolute right-3 top-1/2 -translate-y-1/2')} aria-label="Search options" title="Search options"><SlidersHorizontal size={17} /></button>
           {advanced && <AdvancedSearch labels={counts.labels} onClose={() => setAdvanced(false)} onSearch={(s) => { setQ(s); doSearch(s); setAdvanced(false); }} />}
@@ -239,7 +239,7 @@ export default function Mail() {
           className={cx('w-[256px] shrink-0 flex flex-col pb-4 overflow-y-auto bg-[#f6f8fc] dark:bg-[#16181b]',
             navOpen ? 'fixed inset-y-0 left-0 z-[610] shadow-2xl pt-3' : 'hidden md:flex')}>
           <button type="button" onClick={() => { setNavOpen(false); newCompose(); }}
-            className="ml-2 mb-4 h-14 w-[142px] rounded-2xl bg-[#c2e7ff] dark:bg-[#1264a3] hover:shadow-md text-[#001d35] dark:text-white font-bold text-[15px] inline-flex items-center gap-3 px-5 cursor-pointer">
+            className="ml-2 mb-4 h-14 w-[142px] rounded-2xl bg-[#c2e7ff] dark:bg-[#2563c9] hover:shadow-md text-[#001d35] dark:text-white font-bold text-[15px] inline-flex items-center gap-3 px-5 cursor-pointer">
             <Pencil size={20} /> Compose
           </button>
           <ul>
@@ -297,7 +297,7 @@ export default function Mail() {
         </nav>
 
         {/* Main panel */}
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1a1d21] md:rounded-2xl md:mr-3 md:mb-3 overflow-hidden">
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#16151c] md:rounded-2xl md:mr-3 md:mb-3 overflow-hidden">
           {openKey ? (
             <ThreadView key={openKey} threadKey={openKey} folder={folder} labels={counts.labels || []} settings={settings} contacts={contacts}
               onBack={() => go(folder)} act={act} onSend={doSend} toast={toast} onOpenDraft={openDraft}
@@ -335,7 +335,7 @@ export default function Mail() {
                 <button type="button" className={iconBtn} disabled={page === 0} onClick={() => setPage((p) => p - 1)} aria-label="Newer"><ChevronLeft size={18} /></button>
                 <button type="button" className={iconBtn} disabled={to >= total} onClick={() => setPage((p) => p + 1)} aria-label="Older"><ChevronRight size={18} /></button>
               </div>
-              {query && <div className="px-4 py-2 text-[13px] text-slate-600 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">Results for <b>{query}</b> <button type="button" onClick={() => { setQ(''); doSearch(''); }} className="ml-2 text-[#1264a3] dark:text-[#1d9bd1] hover:underline cursor-pointer">Clear</button></div>}
+              {query && <div className="px-4 py-2 text-[13px] text-slate-600 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">Results for <b>{query}</b> <button type="button" onClick={() => { setQ(''); doSearch(''); }} className="ml-2 text-[#2563c9] dark:text-[#0891b2] hover:underline cursor-pointer">Clear</button></div>}
 
               <div className="flex-1 min-h-0 overflow-y-auto" role="list" aria-label={`${folderLabel} conversations`}>
                 {data === null && <p className="py-16 flex items-center justify-center gap-2 text-slate-500"><Loader2 size={18} className="animate-spin" /> Loading…</p>}
@@ -352,7 +352,7 @@ export default function Mail() {
 
       {!compose && (
         <button type="button" onClick={() => newCompose()} aria-label="Compose"
-          className="md:hidden fixed right-4 bottom-[84px] z-[500] h-14 px-5 rounded-2xl bg-[#c2e7ff] dark:bg-[#1264a3] text-[#001d35] dark:text-white font-bold shadow-lg inline-flex items-center gap-2 cursor-pointer">
+          className="md:hidden fixed right-4 bottom-[84px] z-[500] h-14 px-5 rounded-2xl bg-[#c2e7ff] dark:bg-[#2563c9] text-[#001d35] dark:text-white font-bold shadow-lg inline-flex items-center gap-2 cursor-pointer">
           <Pencil size={20} /> Compose
         </button>
       )}
@@ -387,7 +387,7 @@ function ThreadRow({ t, folder, labels, focused, selected, onSelect, onOpen, act
   return (
     <div role="listitem"
       className={cx('group relative flex items-center gap-1 sm:gap-2 h-auto xl:h-10 py-2 xl:py-0 pl-2 pr-3 sm:pr-4 border-b border-slate-100 dark:border-slate-800 cursor-pointer hover:shadow-[inset_1px_0_0_#dadce0,inset_-1px_0_0_#dadce0,0_1px_2px_0_rgba(60,64,67,.3)] hover:z-[1]',
-        selected ? 'bg-[#c2dbff] dark:bg-[#1d3a5c]' : t.unread ? 'bg-white dark:bg-[#1a1d21]' : 'bg-[#f2f6fc] dark:bg-[#1e2125]', focused && 'shadow-[inset_3px_0_0_#1264a3]')}
+        selected ? 'bg-[#c2dbff] dark:bg-[#1d3a5c]' : t.unread ? 'bg-white dark:bg-[#16151c]' : 'bg-[#f2f6fc] dark:bg-[#1e2125]', focused && 'shadow-[inset_3px_0_0_#2563c9]')}
       onClick={onOpen}>
       <button type="button" className={cx(iconBtn, 'shrink-0')} onClick={(e) => { e.stopPropagation(); onSelect(); }} aria-label={selected ? 'Unselect' : 'Select'}>
         {selected ? <CheckSquare size={18} /> : <Square size={18} className="text-slate-400" />}
@@ -404,7 +404,7 @@ function ThreadRow({ t, folder, labels, focused, selected, onSelect, onOpen, act
           {t.count > 1 && <span className="ml-1 text-[12px] font-normal text-slate-500">{t.count}</span>}
         </span>
         <span className="flex-1 min-w-0 flex items-center gap-1.5 text-[14px] truncate">
-          {t.scheduled_at && <span className="shrink-0 inline-flex items-center gap-1 text-[12px] px-1.5 rounded bg-[#e8f0fe] dark:bg-[#1d3a5c] text-[#1264a3] dark:text-white"><CalendarClock size={12} /> {new Date(t.scheduled_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>}
+          {t.scheduled_at && <span className="shrink-0 inline-flex items-center gap-1 text-[12px] px-1.5 rounded bg-[#e8f0fe] dark:bg-[#1d3a5c] text-[#2563c9] dark:text-white"><CalendarClock size={12} /> {new Date(t.scheduled_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>}
           {t.failed && <span className="shrink-0 inline-flex items-center gap-1 text-[12px] px-1.5 rounded bg-red-50 dark:bg-red-950/40 text-red-700"><AlertTriangle size={12} /> Not delivered outside</span>}
           {folder !== 'inbox' && t.in_inbox && !['starred', 'important', 'all'].includes(folder) ? null : null}
           {(folder === 'all' || folder === 'starred' || folder === 'important') && t.in_inbox && <span className="shrink-0 text-[11px] px-1.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">Inbox</span>}
@@ -442,7 +442,7 @@ function SnoozeButton({ onSnooze, className = 'right-0 top-9' }) {
       ]} />}
       {pick && (
         <Modal title="Snooze until" onClose={() => setPick(null)} footer={<><Btn onClick={() => setPick(null)}>Cancel</Btn><Btn primary onClick={() => { const d = new Date(pick); if (d > new Date()) { onSnooze(d); setPick(null); } }}>Snooze</Btn></>}>
-          <input type="datetime-local" value={pick} onChange={(e) => setPick(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]" />
+          <input type="datetime-local" value={pick} onChange={(e) => setPick(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]" />
         </Modal>
       )}
     </span>
@@ -453,7 +453,7 @@ function LabelPicker({ labels, current, onApply, onClose, className, move }) {
   const [chk, setChk] = useState(() => new Set(current));
   const [f, setF] = useState('');
   return (
-    <div className={cx('absolute z-[900] w-64 rounded-lg bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700 py-2', className)} onMouseDown={(e) => e.stopPropagation()}>
+    <div className={cx('absolute z-[900] w-64 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 py-2', className)} onMouseDown={(e) => e.stopPropagation()}>
       <p className="px-3 text-[13px] font-bold mb-1">{move ? 'Move to:' : 'Label as:'}</p>
       <input autoFocus value={f} onChange={(e) => setF(e.target.value)} placeholder="Search labels" className="mx-3 mb-1 w-[calc(100%-24px)] h-8 px-2 rounded border border-slate-300 dark:border-slate-600 bg-transparent text-[13px]" />
       <ul className="max-h-60 overflow-y-auto">
@@ -812,10 +812,10 @@ function AdvancedSearch({ onSearch, onClose, labels }) {
   const build = () => [qv('from', f.from), qv('to', f.to), qv('subject', f.subject), f.has, f.attach ? 'has:attachment' : '', f.unread ? 'is:unread' : '', qv('label', f.label), qv('after', f.after), qv('before', f.before)].filter(Boolean).join(' ');
   const row = (label, k, type = 'text') => (
     <label className="flex items-center gap-3 mb-2"><span className="w-24 text-[13px] text-slate-600 dark:text-slate-400">{label}</span>
-      <input type={type} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} className="flex-1 h-8 px-2 border-b border-slate-300 dark:border-slate-600 bg-transparent outline-none text-[14px] focus:border-[#1264a3]" /></label>
+      <input type={type} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} className="flex-1 h-8 px-2 border-b border-slate-300 dark:border-slate-600 bg-transparent outline-none text-[14px] focus:border-[#2563c9]" /></label>
   );
   return (
-    <div ref={ref} className="absolute z-[650] left-0 right-0 top-14 rounded-xl bg-white dark:bg-[#222529] shadow-2xl border border-slate-200 dark:border-slate-700 p-5">
+    <div ref={ref} className="absolute z-[650] left-0 right-0 top-14 rounded-xl bg-white dark:bg-[#1e1c26] shadow-2xl border border-slate-200 dark:border-slate-700 p-5">
       {row('From', 'from')}{row('To', 'to')}{row('Subject', 'subject')}{row('Has the words', 'has')}
       <div className="flex gap-3">{row('After', 'after', 'date')}{row('Before', 'before', 'date')}</div>
       <label className="flex items-center gap-3 mb-2"><span className="w-24 text-[13px] text-slate-600 dark:text-slate-400">Label</span>
@@ -842,9 +842,9 @@ function LabelDialog({ init, onClose, onSaved, toast }) {
   return (
     <Modal title={init.old ? 'Edit label' : 'New label'} onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn primary onClick={save} disabled={!name.trim()}>{init.old ? 'Save' : 'Create'}</Btn></>}>
       <label className="block text-[13px] font-bold mb-1">Label name</label>
-      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && save()} className="w-full h-10 px-3 mb-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]" />
+      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && save()} className="w-full h-10 px-3 mb-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]" />
       <p className="text-[13px] font-bold mb-1">Color</p>
-      <div className="flex gap-2">{LABEL_COLORS.map((c) => <button key={c} type="button" onClick={() => setColor(c)} aria-label={c} className={cx('w-7 h-7 rounded-full cursor-pointer', color === c && 'ring-2 ring-offset-2 ring-[#1264a3]')} style={{ background: c }}>{color === c && <Check size={14} className="mx-auto text-white" />}</button>)}</div>
+      <div className="flex gap-2">{LABEL_COLORS.map((c) => <button key={c} type="button" onClick={() => setColor(c)} aria-label={c} className={cx('w-7 h-7 rounded-full cursor-pointer', color === c && 'ring-2 ring-offset-2 ring-[#2563c9]')} style={{ background: c }}>{color === c && <Check size={14} className="mx-auto text-white" />}</button>)}</div>
     </Modal>
   );
 }
@@ -876,7 +876,7 @@ function SettingsDialog({ settings, onClose, onSaved, toast }) {
       <section className="mb-5">
         <h3 className="text-[14px] font-black mb-1">Undo send</h3>
         <label className="text-[14px] flex items-center gap-2">Send cancellation period:
-          <select value={undo} onChange={(e) => setUndo(Number(e.target.value))} className="h-8 px-2 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]">
+          <select value={undo} onChange={(e) => setUndo(Number(e.target.value))} className="h-8 px-2 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]">
             {[0, 5, 10, 20, 30].map((s) => <option key={s} value={s}>{s ? `${s} seconds` : 'Off'}</option>)}
           </select></label>
       </section>
@@ -892,7 +892,7 @@ function SettingsDialog({ settings, onClose, onSaved, toast }) {
         <label className="flex items-center gap-2 text-[14px] mb-2"><input type="checkbox" checked={vac} onChange={(e) => setVac(e.target.checked)} /> Reply automatically while I’m away</label>
         {vac && (
           <>
-            <input value={vacSubject} onChange={(e) => setVacSubject(e.target.value)} placeholder="Subject (for example: Out of office)" className="w-full h-9 px-3 mb-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21] text-[14px]" />
+            <input value={vacSubject} onChange={(e) => setVacSubject(e.target.value)} placeholder="Subject (for example: Out of office)" className="w-full h-9 px-3 mb-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[14px]" />
             <div className="rounded-lg border border-slate-300 dark:border-slate-600 overflow-hidden flex flex-col min-h-[140px]">
               <MailEditor initialHtml={settings.vacation_html || '<p>Thanks for your message. I’m away at the moment and will reply when I’m back.</p>'} editorRef={vacRef} minHeight={90} />
             </div>

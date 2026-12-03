@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { isInstalledApp } from '../../../Utils/platform';
 import { appMode, appName } from '../../../Utils/appMode';
 import { useNavigate } from 'react-router-dom';
 import {
   Eye, EyeOff, Sun, Moon, ArrowRight, ArrowLeft, MessagesSquare, GitBranch, Video, User, Building2, Check, Loader2,
-  FileText, Sheet, Mail, X, ChevronRight, KeyRound, Lock, AtSign, Sparkles, ShieldCheck, Plus,
+  FileText, Sheet, Mail, X, ChevronRight, KeyRound, Lock, AtSign, Sparkles, 
 } from 'lucide-react';
 import { v4 as uuid } from 'uuid';
 import Backend from '../../../Backend/Backend';
@@ -11,6 +12,7 @@ import { playLogin, playError } from '../../../Sound/SoundManager';
 import { useToast } from '../../../context/ToastContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { roleLabel } from '../../../Utils/roles';
+import SuiteShowcase from './SuiteShowcase';
 
 /**
  * Sign-in, like Slack:
@@ -44,14 +46,14 @@ const GOOGLE_JS = 'https://accounts.google.com/gsi/client';
 const APPLE_JS = 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js';
 
 const field = 'w-full h-12 px-3.5 rounded-xl bg-white dark:bg-white/[0.04] text-[16px] text-slate-900 dark:text-white placeholder-slate-400 border border-slate-300 dark:border-white/15 focus:outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 transition';
-const primary = 'w-full h-12 rounded-xl font-bold text-[15px] text-white bg-gradient-to-r from-brand-700 to-aub-side hover:from-brand-800 hover:to-aub-top disabled:opacity-60 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_8px_20px_-8px_rgba(74,21,75,0.6)]';
+const primary = 'w-full h-12 rounded-xl font-bold text-[15px] text-white bg-gradient-to-r from-brand-700 to-aub-side hover:from-brand-800 hover:to-aub-top disabled:opacity-60 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_8px_20px_-8px_rgba(60, 38, 126,0.6)]';
 
 function AccountCard({ a, onClick, right }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag type={onClick ? 'button' : undefined} onClick={onClick}
       className={`w-full flex items-center gap-3 p-3 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] text-left transition-colors ${onClick ? 'hover:border-brand-400 hover:bg-brand-50/50 dark:hover:bg-white/[0.06] cursor-pointer' : ''}`}>
-      <span className={`w-11 h-11 rounded-xl flex items-center justify-center text-white font-black shrink-0 ${a.workspace_kind === 'personal' ? 'bg-gradient-to-br from-[#1d9bd1] to-[#1264a3]' : 'bg-gradient-to-br from-brand-600 to-aub-side'}`}>{a.initials || '?'}</span>
+      <span className={`w-11 h-11 rounded-xl flex items-center justify-center text-white font-black shrink-0 ${a.workspace_kind === 'personal' ? 'bg-gradient-to-br from-[#0891b2] to-[#2563c9]' : 'bg-gradient-to-br from-brand-600 to-aub-side'}`}>{a.initials || '?'}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-black truncate">{a.name}</span>
         {/* Username and role tell apart two accounts with the same company (e.g. an Admin and a User login) */}
@@ -200,7 +202,8 @@ export default function Login() {
     const r = await backend?.call('socialLogin', { ...device(), ...payload });
     setBusy(false);
     if (r?.error !== 'False') { failed(r?.message); return; }
-    if (r.code === 'needs_setup') { setSetup(r.data); setKind(null); setCompany(''); setStep('setup'); return; }
+    // no account for this Google / Apple email: only an Admin can create a workspace, so ask them to add you
+    if (r.code === 'needs_setup') { setIdentifier(r.data?.email || identifier); setStep('notfound'); return; }
     if (r.code === 'choose_workspace') { setPick(r.data); setStep('pick'); return; }
     finish(r);
   }, [backend, ip, location]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -329,7 +332,7 @@ export default function Login() {
         <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
           className={`w-full text-left p-4 rounded-2xl border-2 transition-all cursor-pointer ${kind === k ? 'border-brand-600 dark:border-brand-300 bg-brand-50/70 dark:bg-brand-950/40 shadow-sm' : 'border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/25'}`}>
           <span className="flex items-center gap-3">
-            <span className={`w-11 h-11 rounded-xl flex items-center justify-center text-white shrink-0 ${k === 'personal' ? 'bg-gradient-to-br from-[#1d9bd1] to-[#1264a3]' : 'bg-gradient-to-br from-brand-600 to-aub-side'}`}><Icon size={21} /></span>
+            <span className={`w-11 h-11 rounded-xl flex items-center justify-center text-white shrink-0 ${k === 'personal' ? 'bg-gradient-to-br from-[#0891b2] to-[#2563c9]' : 'bg-gradient-to-br from-brand-600 to-aub-side'}`}><Icon size={21} /></span>
             <span className="flex-1"><span className="block text-[16px] font-black">{title}</span><span className="block text-[13px] text-slate-500 dark:text-slate-400">{sub}</span></span>
             <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${kind === k ? 'border-brand-600 bg-brand-600 dark:border-brand-300 dark:bg-brand-300' : 'border-slate-300 dark:border-white/30'}`}>{kind === k && <Check size={12} className="text-white dark:text-brand-950" />}</span>
           </span>
@@ -373,14 +376,14 @@ export default function Login() {
       {/* soft background shapes */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -top-40 -left-32 w-[520px] h-[520px] rounded-full bg-brand-300/30 dark:bg-brand-700/25 blur-3xl" />
-        <div className="absolute top-1/3 -right-40 w-[480px] h-[480px] rounded-full bg-[#1d9bd1]/15 dark:bg-[#1d9bd1]/10 blur-3xl" />
-        <div className="absolute -bottom-40 left-1/3 w-[460px] h-[460px] rounded-full bg-[#2bac76]/10 dark:bg-[#2bac76]/[0.07] blur-3xl" />
+        <div className="absolute top-1/3 -right-40 w-[480px] h-[480px] rounded-full bg-orange-300/20 dark:bg-orange-500/10 blur-3xl" />
+        <div className="absolute -bottom-40 left-1/3 w-[460px] h-[460px] rounded-full bg-teal-300/15 dark:bg-teal-500/[0.07] blur-3xl" />
       </div>
 
       <div className="relative min-h-full lg:h-full flex flex-col">
         <header className="flex items-center justify-between px-5 sm:px-10 h-16 shrink-0">
           <div className="flex items-center gap-2.5">
-            <img src="/logo.png" alt="" className="w-9 h-9 rounded-xl bg-white p-1 shadow-sm object-contain" />
+            <img src="logo.png" alt="" className="w-9 h-9 rounded-xl bg-white p-1 shadow-sm object-contain" />
             <span className="text-[19px] font-black tracking-tight">{appName()}</span>
           </div>
           <button type="button" onClick={toggleTheme} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -391,58 +394,11 @@ export default function Login() {
 
         <main className="flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-8 py-4 lg:py-0 grid lg:grid-cols-[1.05fr_minmax(0,440px)] gap-10 xl:gap-14 items-center">
           {/* Left: what GBT Office is (large screens) */}
-          <section className="hidden lg:block" aria-label="About GBT Office">
-            <p className="inline-flex items-center gap-2 text-[13px] font-bold px-3 py-1 rounded-full bg-white/80 dark:bg-white/[0.06] border border-brand-200/60 dark:border-white/10 text-brand-700 dark:text-brand-200">
-              <Sparkles size={14} /> One place for your whole team
-            </p>
-            <h2 className="mt-4 text-[44px] xl:text-[48px] leading-[1.05] font-black tracking-tight">Where your team<br /><span className="bg-gradient-to-r from-brand-700 via-[#a03a8f] to-[#1d9bd1] bg-clip-text text-transparent dark:from-brand-200 dark:via-[#e48cd2] dark:to-[#7cc8ec]">gets work done.</span></h2>
-            <p className="mt-3 text-[16px] text-slate-600 dark:text-slate-400 max-w-lg">Chat and meetings, your candidate pipeline, and mail, documents and spreadsheets. Each company gets its own private workspace.</p>
-
-            {/* App preview */}
-            <div className="mt-7 relative max-w-[520px] [@media(max-height:780px)]:hidden" aria-hidden="true">
-              <div className="rounded-2xl bg-white dark:bg-[#1c1a20] shadow-[0_30px_80px_-20px_rgba(74,21,75,0.35)] border border-black/5 dark:border-white/10 overflow-hidden">
-                <div className="flex items-center gap-1.5 px-4 h-9 bg-aub-top"><span className="w-2.5 h-2.5 rounded-full bg-[#ff5f57]" /><span className="w-2.5 h-2.5 rounded-full bg-[#febc2e]" /><span className="w-2.5 h-2.5 rounded-full bg-[#28c840]" /><span className="ml-3 text-[11px] text-white/60">Shareeramtech · # general</span></div>
-                <div className="flex">
-                  <div className="w-36 bg-aub-side p-3 space-y-1.5 text-[11px] text-white/75">
-                    <p className="font-black text-white text-[12px] mb-2">Shareeramtech</p>
-                    {['# general', '# sales', '# placements'].map((c, i) => <p key={c} className={`px-2 py-1 rounded ${i === 0 ? 'bg-white/20 text-white font-bold' : ''}`}>{c}</p>)}
-                    <p className="pt-2 text-white/50">Direct messages</p>
-                    {['Asha R.', 'Ravi K.'].map((n) => <p key={n} className="px-2 py-1 flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[#2bac76]" />{n}</p>)}
-                  </div>
-                  <div className="flex-1 p-4 space-y-3.5">
-                    {[['AR', 'Asha R.', 'bg-[#e8912d]', 'Two offers signed today 🎉'], ['RK', 'Ravi K.', 'bg-[#1264a3]', 'Moving Priya to Placement. BGC is clear.'], ['MP', 'Maya P.', 'bg-[#2bac76]', 'Updated the rate sheet, it’s in Sheets.']].map(([i, n, c, t]) => (
-                      <div key={n} className="flex gap-2.5">
-                        <span className={`w-8 h-8 rounded-lg ${c} text-white text-[11px] font-black flex items-center justify-center shrink-0`}>{i}</span>
-                        <span><span className="block text-[12px] font-black">{n} <span className="font-normal text-slate-400">10:4{i.length}</span></span><span className="block text-[12px] text-slate-600 dark:text-slate-300">{t}</span></span>
-                      </div>
-                    ))}
-                    <div className="h-9 rounded-lg border border-slate-200 dark:border-white/10 px-3 flex items-center text-[12px] text-slate-400">Message # general</div>
-                  </div>
-                </div>
-              </div>
-              {/* floating cards */}
-              <div className="absolute -right-8 -top-6 w-48 rounded-xl bg-white dark:bg-[#232028] shadow-xl border border-black/5 dark:border-white/10 p-3">
-                <p className="text-[11px] font-bold text-slate-500 mb-2 flex items-center gap-1"><GitBranch size={12} /> Pipeline</p>
-                {[['Sales', 'w-[80%]', 'bg-brand-600'], ['Marketing', 'w-[55%]', 'bg-[#1d9bd1]'], ['Placed', 'w-[30%]', 'bg-[#2bac76]']].map(([l, w, c]) => (
-                  <div key={l} className="mb-1.5"><p className="text-[10px] text-slate-500">{l}</p><div className="h-1.5 rounded-full bg-slate-100 dark:bg-white/10"><div className={`h-full rounded-full ${w} ${c}`} /></div></div>
-                ))}
-              </div>
-              <div className="absolute -left-8 -bottom-7 rounded-xl bg-white dark:bg-[#232028] shadow-xl border border-black/5 dark:border-white/10 px-3 py-2.5 flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-lg bg-[#e01e5a] text-white flex items-center justify-center"><Mail size={15} /></span>
-                <span className="text-[12px]"><span className="block font-black">3 new emails</span><span className="text-slate-500">Offer letter.docx attached</span></span>
-              </div>
-            </div>
-
-            <ul className="mt-10 [@media(max-height:780px)]:mt-6 grid grid-cols-3 gap-4 max-w-xl text-[13px]">
-              {[[ShieldCheck, 'Private', 'Every company’s data is kept apart'], [Video, 'Calls & Meet', 'Voice, video and screen share'], [FileText, 'Office files', 'Opens Word and Excel']].map(([I, t, d]) => (
-                <li key={t}><I size={18} className="text-brand-700 dark:text-brand-200" /><p className="mt-1.5 font-black">{t}</p><p className="text-slate-500 dark:text-slate-400">{d}</p></li>
-              ))}
-            </ul>
-          </section>
+          <SuiteShowcase />
 
           {/* Right: the sign-in card */}
           <section className="w-full max-w-[460px] mx-auto lg:mx-0" aria-live="polite">
-            <div className="rounded-[28px] bg-white/95 dark:bg-[#1c1a20]/95 backdrop-blur border border-black/[0.06] dark:border-white/10 shadow-[0_24px_70px_-24px_rgba(74,21,75,0.35)] p-6 sm:p-8 lg:max-h-[calc(100vh-128px)] lg:overflow-y-auto no-scrollbar">
+            <div className="rounded-[28px] bg-white/95 dark:bg-[#1c1a20]/95 backdrop-blur border border-black/[0.06] dark:border-white/10 shadow-[0_24px_70px_-24px_rgba(60, 38, 126,0.35)] p-6 sm:p-8 lg:max-h-[calc(100vh-128px)] lg:overflow-y-auto no-scrollbar">
               {step === 'start' && (
                 <>
                   <Heading title={`Sign in to ${appName()}`} sub={appMode() ? `${appMode().tagline}. Use your GBT Office account.` : 'We’ll find the workspaces you belong to.'} />
@@ -518,12 +474,11 @@ export default function Login() {
 
               {step === 'notfound' && (
                 <>
-                  <Heading icon={Sparkles} title="You’re new here" sub={<>No GBT Office account uses <b className="text-slate-800 dark:text-slate-200">{identifier.trim()}</b> yet.</>} />
-                  <button type="button" onClick={startCreate} className={`${primary} mt-7`}><Plus size={17} /> Create a new workspace</button>
-                  <p className="mt-2 text-center text-[13px] text-slate-500">For your company (you’ll be its Admin) or just for you.</p>
+                  <Heading icon={Sparkles} title="No account found" sub={<>No GBT Office account uses <b className="text-slate-800 dark:text-slate-200">{identifier.trim()}</b>.</>} />
+                  {/* only a signed-in Admin can create a new workspace (from the workspace menu); everyone else is added by their Admin */}
+                  <p className="mt-6 p-3 rounded-xl bg-slate-50 dark:bg-white/5 text-center text-[14px] text-slate-700 dark:text-slate-300">Ask your company’s Admin to add you in Users, then sign in here.</p>
                   <Divider label="or continue with" />
                   {socialButtons}
-                  <p className="mt-5 text-center text-[13px] text-slate-500">Joining your company’s workspace? Ask its Admin to add you, then sign in.</p>
                   <BackLink label="Try another email" />
                 </>
               )}
@@ -539,12 +494,6 @@ export default function Login() {
                       </li>
                     ))}
                   </ul>
-                  {pick.setup_token && (
-                    <div className="mt-6 pt-5 border-t border-slate-200 dark:border-white/10 text-center">
-                      <p className="text-[13px] text-slate-500">Want to use GBT Office with another team?</p>
-                      <button type="button" onClick={pickToSetup} className="mt-2 inline-flex items-center gap-1.5 text-[14px] font-bold text-brand-700 dark:text-brand-200 hover:underline cursor-pointer"><Plus size={15} /> Create a new workspace</button>
-                    </div>
-                  )}
                   <BackLink label="Use a different account" />
                 </>
               )}
@@ -603,6 +552,7 @@ export default function Login() {
           <span>© {new Date().getFullYear()} GeniusBridgeTech</span>
           <button type="button" onClick={() => navigate('/Terms')} className="hover:text-slate-900 dark:hover:text-white hover:underline cursor-pointer">Terms of use</button>
           <button type="button" onClick={() => navigate('/Privacy')} className="hover:text-slate-900 dark:hover:text-white hover:underline cursor-pointer">Privacy policy</button>
+          {!isInstalledApp() && <button type="button" onClick={() => navigate('/Download')} className="hover:text-slate-900 dark:hover:text-white hover:underline cursor-pointer">Download the app</button>}
         </footer>
       </div>
     </div>

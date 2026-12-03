@@ -7,7 +7,7 @@ const USER_ROLE_LABELS = {
   1: "Admin",
   2: "HR",
   3: "Manager",
-  4: "User",
+  4: "Recruiter",
   5: "Candidate",
 };
 

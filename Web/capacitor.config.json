@@ -1,5 +1,10 @@
 {
-  "appId": "com.geniusbridgetech.office",
+  "appId": "com.gbtoffice",
   "appName": "GBT Office",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": []
+    }
+  }
 }

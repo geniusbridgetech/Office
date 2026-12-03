@@ -4,10 +4,20 @@ const UserController = require("./User");
 function userRoutes(fastify, options, done) {
     // User CRUD Operations
     fastify.post("/getUsers", UserController.GetUsers);
+    fastify.post("/getMyAppAccess", require("./AppAccess").GetMyAppAccess);
+    fastify.post("/setPhoneChat", require("./AppAccess").SetPhoneChat);
+    fastify.post("/savePushToken", require("./PushTokens").SavePushToken);
+    fastify.post("/removePushToken", require("./PushTokens").RemovePushToken);
+    fastify.post("/setNotifyQuiet", require("./NotifyQuiet").SetNotifyQuiet);
+    fastify.post("/getMyConnectedAccounts", require("./MyAccounts").GetMyConnectedAccounts);
+    fastify.post("/unlinkMyAccount", require("./MyAccounts").UnlinkMyAccount);
     fastify.post("/createUser", UserController.CreateUser);
     fastify.post("/editUser", UserController.EditUser);
+    fastify.post("/changeUserRole", require("./RoleChange").ChangeUserRole);
     fastify.post("/deleteUser", UserController.DeleteUser);
     fastify.post("/toggleUserStatus", UserController.ToggleUserStatus);
+    // Your own documents (shown on your profile)
+    fastify.post("/getMyStaffDocuments", UserController.GetMyStaffDocuments);
 
     // User Verification & Document Logs
     fastify.post("/updateUserVerification", { preHandler: requireRole(1, 2, 3) }, UserController.UpdateUserVerification);

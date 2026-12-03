@@ -7,12 +7,28 @@ import DOMPurify from 'dompurify';
 import { api, uploadFile, fileUrl, cx, iconBtn, Menu, Modal, Btn } from '../officeCommon';
 import { ColorPalette } from '../Sheets/SheetEditor';
 import Avatar from '../../GBTConnect/chat/Avatar';
+import askText from '../../../Utils/askText';
+import { spellingOn } from '../../../Utils/Spelling/spelling';
 
 const EMAIL = /^[^\s@<>(),;:"\\[\]]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 export const addrText = (a) => (a.name ? `${a.name} <${a.address}>` : a.address);
 const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /* ------------------------------------------------------------------ recipients */
+/** Adds the addresses typed in `raw` (comma, semicolon or space separated) to a recipient list. */
+const addTyped = (value, raw, contacts) => {
+  const parts = String(raw).split(/[,;\s]+(?=[^>]*(?:<|$))/).map((x) => x.trim()).filter(Boolean);
+  const next = [...value];
+  for (const p of parts) {
+    const m = p.match(/^"?([^"<]*?)"?\s*<([^>]+)>$/);
+    const address = (m ? m[2] : p).trim().toLowerCase();
+    if (!address || next.some((v) => v.address === address)) continue;
+    const known = contacts.find((c) => c.address === address);
+    next.push({ address, name: m?.[1]?.trim() || known?.name || '', invalid: !EMAIL.test(address) });
+  }
+  return next;
+};
+
 function RecipientInput({ label, value, onChange, contacts, autoFocus, right }) {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -21,19 +37,7 @@ function RecipientInput({ label, value, onChange, contacts, autoFocus, right }) 
   const q = text.trim().toLowerCase();
   const sugg = q ? contacts.filter((c) => !value.some((v) => v.address === c.address) && (`${c.name} ${c.address} ${c.department || ''}`.toLowerCase().includes(q))).slice(0, 7) : [];
 
-  const add = (raw) => {
-    const parts = String(raw).split(/[,;\s]+(?=[^>]*(?:<|$))/).map((s) => s.trim()).filter(Boolean);
-    const next = [...value];
-    for (const p of parts) {
-      const m = p.match(/^"?([^"<]*?)"?\s*<([^>]+)>$/);
-      const address = (m ? m[2] : p).trim().toLowerCase();
-      if (!address || next.some((v) => v.address === address)) continue;
-      const known = contacts.find((c) => c.address === address);
-      next.push({ address, name: m?.[1]?.trim() || known?.name || '', invalid: !EMAIL.test(address) });
-    }
-    onChange(next);
-    setText('');
-  };
+  const add = (raw) => { onChange(addTyped(value, raw, contacts)); setText(''); };
   const pick = (c) => { onChange([...value, { address: c.address, name: c.name }]); setText(''); setOpen(false); inputRef.current?.focus(); };
 
   return (
@@ -48,7 +52,7 @@ function RecipientInput({ label, value, onChange, contacts, autoFocus, right }) 
             <button type="button" onClick={(e) => { e.stopPropagation(); onChange(value.filter((x) => x.address !== v.address)); }} aria-label={`Remove ${v.address}`} className="ml-0.5 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"><X size={13} /></button>
           </span>
         ))}
-        <input ref={inputRef} value={text} autoFocus={autoFocus} aria-label={label === 'To' ? 'To recipients' : `${label} recipients`}
+        <input ref={inputRef} value={text} autoFocus={autoFocus} data-recipients={label} aria-label={label === 'To' ? 'To recipients' : `${label} recipients`}
           onChange={(e) => { setText(e.target.value); setOpen(true); setHi(0); if (/[,;]$/.test(e.target.value)) add(e.target.value.slice(0, -1)); }}
           onKeyDown={(e) => {
             if (open && sugg.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setHi((h) => (h + (e.key === 'ArrowDown' ? 1 : -1) + sugg.length) % sugg.length); return; }
@@ -63,7 +67,7 @@ function RecipientInput({ label, value, onChange, contacts, autoFocus, right }) 
       </div>
       {right}
       {open && sugg.length > 0 && (
-        <ul className="absolute z-[60] left-10 right-3 top-full mt-0.5 rounded-lg bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700 py-1 max-h-72 overflow-y-auto">
+        <ul className="absolute z-[60] left-10 right-3 top-full mt-0.5 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 py-1 max-h-72 overflow-y-auto">
           {sugg.map((c, i) => (
             <li key={c.address}>
               <button type="button" onMouseDown={(e) => { e.preventDefault(); pick(c); }} onMouseEnter={() => setHi(i)}
@@ -98,8 +102,8 @@ export function MailEditor({ initialHtml, onChange, editorRef, onFiles, minHeigh
   const q = (c) => { try { return document.queryCommandState(c); } catch { return false; } };
   const read = () => setState({ b: q('bold'), i: q('italic'), u: q('underline'), s: q('strikeThrough'), ul: q('insertUnorderedList'), ol: q('insertOrderedList') });
   const run = (cmd, val = null) => { ref.current.focus(); document.execCommand(cmd, false, val); onChange?.(); read(); };
-  const link = () => {
-    const url = window.prompt('Link (https://…)');
+  const link = async () => {
+    const url = (await askText({ title: 'Add a link', label: 'Link', placeholder: 'https://…', okLabel: 'Add link' }) || '').trim();
     if (!url) return;
     const u = /^(https?:|mailto:)/i.test(url) ? url : `https://${url}`;
     ref.current.focus();
@@ -110,7 +114,7 @@ export function MailEditor({ initialHtml, onChange, editorRef, onFiles, minHeigh
   const b = (on) => cx(iconBtn, 'w-7 h-7', on && 'bg-slate-200 dark:bg-white/15');
   return (
     <div className="flex flex-col min-h-0 flex-1">
-      <div ref={ref} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Message body" spellCheck
+      <div ref={ref} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Message body" spellCheck={spellingOn()}
         onInput={() => onChange?.()} onKeyUp={read} onMouseUp={read}
         onPaste={(e) => {
           const files = [...(e.clipboardData?.files || [])];
@@ -224,18 +228,28 @@ export default function Compose({ init, contacts, settings, onClose, onSend, var
   const draftRef = useRef(init.draft_id || null);
   draftRef.current = draftId;
 
-  const payload = useCallback(() => ({
-    to: to.map(addrText), cc: cc.map(addrText), bcc: bcc.map(addrText), subject,
+  // An address still being typed (not yet a chip) counts too: pressing Send or closing right after typing must not lose it
+  const sectionRef = useRef(null);
+  const withTyped = useCallback(() => {
+    const typed = (label) => sectionRef.current?.querySelector(`input[data-recipients="${label}"]`)?.value || '';
+    return { to: addTyped(to, typed('To'), contacts), cc: addTyped(cc, typed('Cc'), contacts), bcc: addTyped(bcc, typed('Bcc'), contacts) };
+  }, [to, cc, bcc, contacts]);
+
+  const payload = useCallback((r = withTyped()) => ({
+    to: r.to.map(addrText), cc: r.cc.map(addrText), bcc: r.bcc.map(addrText), subject,
     html: editorRef.current?.innerHTML || '', attachments: atts, reply_to_message_id: init.reply_to_message_id || null, draft_id: draftRef.current,
-  }), [to, cc, bcc, subject, atts, init.reply_to_message_id]);
+  }), [withTyped, subject, atts, init.reply_to_message_id]);
 
   const saveDraft = useCallback(async () => {
     if (!dirty.current) return;
     dirty.current = false;
     setSaved('Saving…');
-    const r = await api('saveMailDraft', payload());
+    // a half-typed address is left out of the saved draft until it is a real address
+    const w = withTyped();
+    const valid = (l) => l.filter((x) => !x.invalid);
+    const r = await api('saveMailDraft', payload({ to: valid(w.to), cc: valid(w.cc), bcc: valid(w.bcc) }));
     if (r?.error === 'False') { setDraftId(r.data.draft_id); draftRef.current = r.data.draft_id; setSaved('Draft saved'); } else setSaved('');
-  }, [payload]);
+  }, [payload, withTyped]);
 
   const touch = () => { dirty.current = true; setSaved(''); clearTimeout(touch.t); touch.t = setTimeout(saveDraft, 2500); };
   const first = useRef(true);
@@ -259,15 +273,16 @@ export default function Compose({ init, contacts, settings, onClose, onSend, var
 
   const send = async (scheduledAt) => {
     if (uploading) { toast.info('Wait for the attachments to finish uploading'); return; }
-    const bad = [...to, ...cc, ...bcc].filter((a) => a.invalid);
+    const r = withTyped();
+    const bad = [...r.to, ...r.cc, ...r.bcc].filter((a) => a.invalid);
     if (bad.length) { toast.error(`“${bad[0].address}” isn't a valid email address`); return; }
-    if (!to.length && !cc.length && !bcc.length) { toast.error('Add at least one recipient'); return; }
+    if (!r.to.length && !r.cc.length && !r.bcc.length) { toast.error('Add at least one recipient'); return; }
     const text = editorRef.current?.innerText.trim() || '';
     if (!subject.trim() && !text && !window.confirm('Send this message without a subject or text?')) return;
     if (!subject.trim() && text && !window.confirm('Send this message without a subject?')) return;
     clearTimeout(touch.t);
     setBusy(true);
-    const ok = await onSend({ ...payload(), scheduled_at: scheduledAt ? scheduledAt.toISOString() : undefined }, { scheduled: !!scheduledAt });
+    const ok = await onSend({ ...payload(r), scheduled_at: scheduledAt ? scheduledAt.toISOString() : undefined }, { scheduled: !!scheduledAt });
     setBusy(false);
     if (ok !== false) onClose({ sent: true });
   };
@@ -281,12 +296,12 @@ export default function Compose({ init, contacts, settings, onClose, onSend, var
   const title = subject || (init.reply_to_message_id ? 'Reply' : 'New message');
   const floating = variant === 'floating';
   const frame = floating
-    ? cx('fixed z-[700] bg-white dark:bg-[#222529] shadow-2xl border border-slate-300 dark:border-slate-600 flex flex-col',
+    ? cx('fixed z-[700] bg-white dark:bg-[#1e1c26] shadow-2xl border border-slate-300 dark:border-slate-600 flex flex-col',
       max ? 'inset-4 sm:inset-10 rounded-xl' : min ? 'right-4 bottom-0 w-[300px] rounded-t-xl' : 'inset-0 sm:inset-auto sm:right-4 sm:bottom-0 sm:w-[560px] sm:h-[min(620px,calc(100vh-80px))] sm:rounded-t-xl')
-    : 'mt-3 rounded-xl border border-slate-300 dark:border-slate-600 shadow-sm bg-white dark:bg-[#222529] flex flex-col min-h-[300px]';
+    : 'mt-3 rounded-xl border border-slate-300 dark:border-slate-600 shadow-sm bg-white dark:bg-[#1e1c26] flex flex-col min-h-[300px]';
 
   return (
-    <section className={frame} aria-label={title} onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send(); } if (e.key === 'Escape' && floating && !max) { e.stopPropagation(); close(); } }}>
+    <section ref={sectionRef} className={frame} aria-label={title} onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send(); } if (e.key === 'Escape' && floating && !max) { e.stopPropagation(); close(); } }}>
       {floating && (
         <header className="flex items-center gap-1 h-10 pl-4 pr-1 rounded-t-xl bg-[#f2f6fc] dark:bg-[#2a2d31] cursor-pointer shrink-0" onClick={() => min && setMin(false)}>
           <h2 className="flex-1 min-w-0 truncate text-[14px] font-bold">{title}</h2>
@@ -310,7 +325,7 @@ export default function Compose({ init, contacts, settings, onClose, onSend, var
                 {atts.map((a, i) => (
                   <li key={a.url} className="flex items-center gap-2 h-9 pl-2 pr-1 rounded-lg bg-slate-100 dark:bg-white/5 text-[13px] max-w-[260px]">
                     <FileText size={15} className="text-slate-500 shrink-0" />
-                    <a href={fileUrl(a.url)} target="_blank" rel="noreferrer" className="font-bold truncate text-[#1264a3] dark:text-[#1d9bd1]">{a.name}</a>
+                    <a href={fileUrl(a.url)} target="_blank" rel="noreferrer" className="font-bold truncate text-[#2563c9] dark:text-[#0891b2]">{a.name}</a>
                     <span className="text-slate-500 shrink-0">({a.size})</span>
                     <button type="button" className={cx(iconBtn, 'w-6 h-6')} onClick={() => { setAtts((x) => x.filter((_, j) => j !== i)); }} aria-label={`Remove ${a.name}`}><X size={13} /></button>
                   </li>
@@ -348,7 +363,7 @@ export default function Compose({ init, contacts, settings, onClose, onSend, var
       {pickTime && (
         <Modal title="Pick date & time" onClose={() => setPickTime(null)} footer={<><Btn onClick={() => setPickTime(null)}>Cancel</Btn><Btn primary onClick={() => { const d = new Date(pickTime); if (Number.isNaN(d.getTime()) || d < new Date()) { toast.error('Choose a time in the future'); return; } setPickTime(null); send(d); }}>Schedule send</Btn></>}>
           <input type="datetime-local" value={pickTime} min={toLocalInput(new Date())} onChange={(e) => setPickTime(e.target.value)}
-            className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]" />
+            className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]" />
           {settings?.address && <p className="mt-2 text-[13px] text-slate-500">Sent from {settings.address}</p>}
         </Modal>
       )}

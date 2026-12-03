@@ -56,7 +56,8 @@ export default function MarkAttendanceModal({
     ? parseInt(currentUserType, 10)
     : parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '4', 10);
   const effectiveUserId = currentUserId || localStorage.getItem('id');
-  const isStaffUser = effectiveUserType === 4;
+  // HR works like a recruiter here: only their own attendance, punch in / out, no editing
+  const isStaffUser = effectiveUserType === 4 || effectiveUserType === 2;
 
   const todayStr = useMemo(() => serverNow().toISOString().split('T')[0], []);
 

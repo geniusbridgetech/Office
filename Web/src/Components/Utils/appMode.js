@@ -1,9 +1,10 @@
+import { isPhoneApp } from './platform';
 /**
  * One-app addresses. The same build runs at every address; the first part of the host name decides what it shows:
  *
  *   office.geniusbridgetech.com       everything
  *   mail.geniusbridgetech.com         only Mail
- *   meet.geniusbridgetech.com         only Meet (outside guests join here)
+ *   meet.geniusbridgetech.com         only Meet
  *   docs.geniusbridgetech.com         only Docs
  *   excel.geniusbridgetech.com        only Sheets
  *   attendance.geniusbridgetech.com   only Attendance
@@ -18,12 +19,16 @@ const APPS = {
   meet: { id: 'meet', name: 'GBT Meet', label: 'Meet', home: '/Meet', paths: ['/Meet'], rail: ['meet'], tagline: 'Video meetings with screen sharing' },
   docs: { id: 'docs', name: 'GBT Docs', label: 'Docs', home: '/Docs', paths: ['/Docs'], rail: ['docs'], tagline: 'Documents that open and save Word files' },
   excel: { id: 'excel', name: 'GBT Sheets', label: 'Sheets', home: '/Sheets', paths: ['/Sheets'], rail: ['sheets'], tagline: 'Spreadsheets that open and save Excel files' },
-  attendance: { id: 'attendance', name: 'GBT Attendance', label: 'Attendance', home: '/Attendance', paths: ['/Attendance'], rail: ['attendance'], tagline: 'Punch in, breaks and your hours' },
+  attendance: { id: 'attendance', name: 'GBT Attendance', label: 'Attendance', home: '/Attendance', paths: ['/Attendance', '/Calendar'], rail: ['attendance'], tagline: 'Punch in, breaks and your hours' },
   chat: { id: 'chat', name: 'GBT Chat', label: 'Chat', home: '/GBTConnect', paths: ['/GBTConnect', '/Activity'], rail: ['home', 'dms', 'activity'], tagline: 'Team chat and calls' },
 };
+// Sales only: while this is true, staff on the full Office address (and the desktop app) see only the Sales,
+// Chat and Users screens. Candidates and personal accounts are not affected. Set it to false to bring every screen back.
+export const SALES_ONLY = true;
+const SALES_APP = { id: 'sales', name: 'GBT Sales', label: 'Sales', home: '/Dashboard', paths: ['/Dashboard', '/Sales', '/MyCandidates', '/Users', '/GBTConnect', '/Activity', '/Attendance', '/Calendar', '/Browser', '/BrowsingReport', '/Reports', '/Mail', '/Meet', '/Docs', '/Sheets', '/Agents', '/Bot'], rail: ['dashboard', 'sales', 'candidates', 'chat', 'attendance', 'reports', 'browser', 'mail', 'meet', 'docs', 'sheets', 'users'], tagline: 'Sales, chat and users' };
 const ALIASES = { sheets: 'excel', sheet: 'excel', connect: 'chat', meeting: 'meet', email: 'mail', doc: 'docs' };
 // Pages every address keeps: your profile and the legal / sign-in helper pages
-const ALWAYS = ['/Profile', '/Terms', '/Privacy', '/DesktopSignIn'];
+const ALWAYS = ['/Profile', '/Terms', '/Privacy', '/DesktopSignIn', '/Download', '/Consent', '/Agreement'];
 
 const detect = () => {
   if (typeof window === 'undefined') return null;
@@ -32,22 +37,65 @@ const detect = () => {
   const first = parts[0];
   return APPS[ALIASES[first] || first] || null;
 };
-const CURRENT = detect();
+const DETECTED = detect();
+const salesOnly = () => {
+  if (DETECTED || !SALES_ONLY) return false;
+  try {
+    const type = parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '0', 10) || 0;
+    return type >= 1 && type <= 4 && localStorage.getItem('accountKind') !== 'personal';
+  } catch { return false; }
+};
+/** May the signed-in person use Sales? Admin, HR, Managers and the Sales department (the server checks the same). */
+export const canUseSales = () => {
+  try {
+    const type = parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '0', 10) || 0;
+    if ([1, 2, 3].includes(type)) return true;
+    const team = String(JSON.parse(localStorage.getItem('userdata') || '{}')?.team || '').toUpperCase();
+    return type === 4 && team === 'SALES';
+  } catch { return false; }
+};
+// Recruiters outside Sales: the same mode without the Sales screen; My candidates is their home
+const NO_SALES_APP = { ...SALES_APP, home: '/Dashboard', paths: SALES_APP.paths.filter((p) => p !== '/Sales'), rail: SALES_APP.rail.filter((r) => r !== 'sales') };
+// HR: hiring new staff is their home; no Sales, Users or work Reports (and no recruiter Candidates screen)
+const HR_HIDDEN = ['/Sales', '/Users', '/Reports', '/MyCandidates'];
+const HR_APP = { ...SALES_APP, name: 'GBT Office', tagline: 'Hiring, chat and attendance', home: '/Dashboard', paths: ['/Hiring', ...SALES_APP.paths.filter((p) => !HR_HIDDEN.includes(p))], rail: ['hiring', ...SALES_APP.rail.filter((r) => !['sales', 'users', 'reports', 'candidates'].includes(r))] };
+// Admin and Managers: everything in Sales mode, plus Hiring (they approve new staff)
+const MGMT_APP = { ...SALES_APP, paths: [...SALES_APP.paths, '/Hiring', '/LiveScreens'], rail: [...SALES_APP.rail, 'hiring'] };
+// The Sales team's own recruiters: no "My candidates" screen (that is for recruiters outside Sales)
+const SALES_TEAM_APP = { ...SALES_APP, paths: SALES_APP.paths.filter((p) => p !== '/MyCandidates'), rail: SALES_APP.rail.filter((r) => r !== 'candidates') };
+// Admin only: Billing (tax invoices)
+const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Billing', '/Expenses', '/Payroll', '/Calling'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'calling', 'users'] };
+// Phone app (iPhone / Android) for recruiters, Sales, HR and Managers: only Attendance, Calendar and Profile.
+// Everything else is on the computer (desktop app or website).
+const PHONE_STAFF_APP = { id: 'phonestaff', name: 'GBT Office', label: 'Attendance', home: '/Attendance', paths: ['/Attendance', '/Calendar', '/Parents'], rail: ['attendance'], tagline: 'Attendance, parents, calendar and profile' };
+const phoneStaff = () => {
+  try {
+    const t = parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '0', 10) || 0;
+    return isPhoneApp() && [2, 3, 4].includes(t) && localStorage.getItem('accountKind') !== 'personal';
+  } catch { return false; }
+};
+const userTypeNow = () => { try { return parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '0', 10) || 0; } catch { return 0; } };
+// Worked out on each call: who is signed in can change without a reload
+// Chat on the phone only when an Admin has turned it on for this person (AuthLayout stores it as phoneChat)
+export const phoneChatAllowed = () => { try { return localStorage.getItem('phoneChat') === '1'; } catch { return false; } };
+const PHONE_STAFF_CHAT_APP = { ...PHONE_STAFF_APP, paths: [...PHONE_STAFF_APP.paths, '/GBTConnect', '/Activity'], rail: [...PHONE_STAFF_APP.rail, 'chat'] };
+const current = () => DETECTED || (phoneStaff() ? (phoneChatAllowed() ? PHONE_STAFF_CHAT_APP : PHONE_STAFF_APP) : null) || (salesOnly() ? (userTypeNow() === 2 ? HR_APP : userTypeNow() === 1 ? ADMIN_APP : userTypeNow() === 3 ? MGMT_APP : canUseSales() ? (userTypeNow() === 4 ? SALES_TEAM_APP : SALES_APP) : NO_SALES_APP) : null);
 
 /** The single app this address is for, or null on the full Office address. */
-export const appMode = () => CURRENT;
-export const appName = () => (CURRENT ? CURRENT.name : 'GBT Office');
+export const appMode = () => current();
+export const appName = () => (current() ? current().name : 'GBT Office');
 const under = (pathname, p) => pathname === p || pathname.startsWith(`${p}/`);
 /** True when the page may be shown at this address. */
-export const pathAllowed = (pathname) => !CURRENT || ALWAYS.some((p) => under(pathname, p)) || CURRENT.paths.some((p) => under(pathname, p));
+export const pathAllowed = (pathname) => { const c = current(); return !c || ALWAYS.some((p) => under(pathname, p)) || c.paths.some((p) => under(pathname, p)); };
 /** Menu / tab entries that belong at this address. */
-export const itemAllowed = (path) => !CURRENT || CURRENT.paths.includes(path);
+export const itemAllowed = (path) => { const c = current(); return !c || c.paths.includes(path); };
 
 /** Which apps each kind of account has (the server enforces the same). */
 export const appAvailable = ({ candidate, personal }) => {
-  if (!CURRENT) return true;
-  if (candidate) return ['mail', 'docs', 'excel', 'chat'].includes(CURRENT.id);
-  if (personal) return ['mail', 'docs', 'excel'].includes(CURRENT.id);
+  const c = current();
+  if (!c) return true;
+  if (candidate) return ['mail', 'docs', 'excel', 'chat'].includes(c.id);
+  if (personal) return ['mail', 'docs', 'excel'].includes(c.id);
   return true;
 };
 
@@ -60,5 +108,18 @@ export const suiteUrl = (sub) => {
   if (host.endsWith('.localhost')) return `${protocol}//${sub}.localhost${port ? `:${port}` : ''}/`; // local test of the one-app addresses
   return null;
 };
-/** Where meeting invite links point: the Meet address when the app is on the company domain, else this page. */
-export const meetBase = () => suiteUrl('meet') || `${window.location.origin}${window.location.pathname}`;
+/**
+ * Where meeting invite links point. Always an address that is known to work:
+ *   - the page the person is on (office.…, or meet.… when they are using the Meet address itself)
+ *   - the Office address for the desktop app, which has no web address of its own
+ * Links never point at a one-app address the person is not already on, because that address may not be set up.
+ */
+export const meetBase = () => {
+  if (typeof window === 'undefined') return '';
+  const local = window.location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+  // The desktop app (and a local copy) talking to the live server: outside people need the public Office address
+  let liveApi = false;
+  try { liveApi = new URL(window.API_BASE_URL || '').hostname.toLowerCase().endsWith(SUITE_DOMAIN); } catch { /* no API address */ }
+  if (window.location.protocol === 'file:' || (local && liveApi)) return `https://office.${SUITE_DOMAIN}/`;
+  return `${window.location.origin}${window.location.pathname}`;
+};

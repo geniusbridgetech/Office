@@ -50,11 +50,20 @@ const send = async (m) => {
     if (!canSend()) throw new Error("Outside email is not set up on the server");
     const envelopeTo = [...m.to, ...m.cc, ...m.bcc].map((a) => a.address);
     if (!envelopeTo.length) return;
+    // Hostinger (and most providers) refuse mail "from" an address the logged-in mailbox doesn't own
+    // ("553 Sender address rejected"). Each person's address only exists through the catch-all, so the mail
+    // goes out from the SMTP mailbox with the person's name, and replies go to the person (Reply-To), which
+    // the catch-all brings back into their GBT inbox. SMTP_SEND_AS_USER=true sends from the person's own
+    // address instead (only if the provider allows it, e.g. each address is an alias of the mailbox).
+    const box = env("SMTP_FROM", env("SMTP_USER")).toLowerCase();
+    const asUser = env("SMTP_SEND_AS_USER") === "true" || m.from.address === box;
+    const from = asUser ? fmt([m.from])[0] : { name: m.from.name || m.from.address, address: box };
     await smtpTransport().sendMail({
-        from: fmt([m.from])[0],
+        from,
+        replyTo: asUser ? undefined : fmt([m.from])[0],
         to: fmt(m.headerTo),
         cc: m.headerCc?.length ? fmt(m.headerCc) : undefined,
-        envelope: { from: m.from.address, to: envelopeTo },
+        envelope: { from: asUser ? m.from.address : box, to: envelopeTo },
         subject: m.subject,
         html: m.html,
         text: m.text,

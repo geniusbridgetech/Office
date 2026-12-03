@@ -1,10 +1,15 @@
 import React, { useState, useEffect, useMemo, useRef, useContext } from 'react';
+import { forgetPhonePush } from '../../Utils/PhonePush';
+import WorkspaceMenu from './WorkspaceMenu';
+import { isInstalledApp } from '../../Utils/platform';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { appMode, appName, itemAllowed, suiteUrl } from '../../Utils/appMode';
+import { appMode, appName, itemAllowed, suiteUrl, canUseSales } from '../../Utils/appMode';
 import { openHelp } from '../../Utils/HelpTour/HelpTour';
 import {
   LayoutDashboard,
   TrendingUp,
+  BriefcaseBusiness,
+  GraduationCap,
   Users,
   User,
   UserCheck,
@@ -22,7 +27,6 @@ import {
   ShieldCheck,
   Award,
   MessagesSquare,
-  GitBranch,
   Search,
   CornerDownLeft,
   Home as HomeIcon,
@@ -38,9 +42,26 @@ import {
   NotebookText,
   ListChecks,
   CircleHelp,
+  CalendarDays,
+  ClipboardList,
+  HeartHandshake,
+  PartyPopper,
+  UserPlus as LinkedInIcon,
+  UserRoundCheck,
+  Globe,
+  History,
+  MonitorPlay,
+  CalendarClock,
+  ListTodo,
+  Receipt,
+  PhoneCall,
+  Wallet,
+  Banknote,
   PanelLeftClose,
   PanelLeftOpen,
   Clock,
+  Bot,
+  Settings,
 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api as officeApi } from '../../Screen/Office/officeCommon';
@@ -49,11 +70,17 @@ import { useChatNav } from '../../context/ChatNavContext';
 import { convTitle } from '../../Screen/GBTConnect/chat/ChatList';
 import { listTime, initials as chatInitials, avatarColor } from '../../Screen/GBTConnect/chat/format';
 import { useAuth } from '../../context/AuthContext';
-import { getCurrentUser, getCurrentUserType, getCurrentUserTeam, isManagementType, manageableTypes, roleLabel, teamLabel, isCandidateUser } from '../../Utils/roles';
+import { getCurrentUser, getCurrentUserType, getCurrentUserTeam, isManagementType, isSalesUser, manageableTypes, roleLabel, teamLabel, isCandidateUser } from '../../Utils/roles';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { playLogout } from '../../Sound/SoundManager';
+import { FestivalLogo } from '../../Utils/Festival/Festival';
 import SignOutModal from './SignOutModal';
+import ProfileMenu, { PrefsEffects } from './ProfileMenu';
+import Preferences from './Preferences';
+import { BotButton, BotFace, openBot, botAllowed } from '../../Screen/Agents/GBTBot';
+import { usePrefs, getPrefs, isHiddenPerson, shownStatus } from '../../Utils/Prefs/prefs';
+import { useCalls } from '../../Calls/CallProvider';
 
 const PRESET_EMOJIS = { dev: '👨‍💻', leader: '👩‍💼', rocket: '🚀', cyber: '⚡', crown: '👑', star: '🌟' };
 
@@ -98,6 +125,9 @@ function useWorkspace() {
       items: [
         { label: 'My application', path: '/Home', icon: LayoutDashboard, show: true },
         { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare, title: 'Message the team working on your application', show: true },
+        { label: 'Pending tasks', path: '/MyTasks', icon: ListTodo, title: 'Things your team needs from you', show: true },
+        { label: 'Interviews', path: '/MyInterviews', icon: CalendarClock, title: 'Your interview times and meeting links', show: true },
+        { label: 'Daily report', path: '/MyReport', icon: ClipboardList, title: 'What your team did for you each day', show: true },
         { label: 'Mail', path: '/Mail', icon: MailIcon, show: true, badge: 'mail' },
         { label: 'Docs', path: '/Docs', icon: NotebookText, show: true },
         { label: 'Sheets', path: '/Sheets', icon: SheetIcon, show: true },
@@ -117,21 +147,34 @@ function useWorkspace() {
     {
       title: 'Workspace',
       items: [
-        { label: 'Dashboard', path: '/Home', icon: LayoutDashboard, show: true },
+        { label: 'Dashboard', path: appMode() ? '/Dashboard' : '/Home', icon: LayoutDashboard, show: true },
         { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare, title: 'GBTConnect: team chat and calls', show: true },
         { label: 'Meet', path: '/Meet', icon: Video, title: 'Video meetings with screen sharing', show: true },
         { label: 'Mail', path: '/Mail', icon: MailIcon, title: 'Email: inbox, sent, drafts and labels', show: true, badge: 'mail' },
         { label: 'Docs', path: '/Docs', icon: NotebookText, title: 'Documents (opens and saves Word files)', show: true },
         { label: 'Sheets', path: '/Sheets', icon: SheetIcon, title: 'Spreadsheets (opens and saves Excel files)', show: true },
         { label: 'Attendance', path: '/Attendance', icon: UserCheck, show: true },
+        { label: 'Calendar', path: '/Calendar', icon: CalendarDays, title: 'Holidays, leave and days worked', show: true },
+        { label: 'Browser', path: '/Browser', icon: Globe, title: 'Work browser (in the desktop app): open websites without leaving GBT Office', show: true,
+          // Admin and Managers: the browsing report and the live screens open from here
+          children: (type === 1 || type === 3) ? [
+            { label: 'Browsing report', path: '/BrowsingReport', icon: History, title: 'Websites each person opened in the work browser, and who is working right now' },
+            { label: 'Live screens', path: '/LiveScreens', icon: MonitorPlay, title: 'A live mini screen of each person’s work browser' },
+          ] : null },
+        { label: 'Work reports', path: '/Reports', icon: ClipboardList, title: 'Daily work report: submit yours, or read your team’s', show: true },
+        { label: 'Parents', path: '/Parents', icon: HeartHandshake, title: 'Consent from parents (video and signature) before a trip or event', show: true },
         { label: 'Playbooks', path: '/Playbooks', icon: ListChecks, title: 'Step-by-step routines the app walks you through', show: true },
+        { label: 'AI Hub', path: '/Agents', icon: Bot, title: 'AI assistants (Claude, ChatGPT), automations and connections', show: type !== 5 },
       ],
     },
     {
       title: 'Candidates',
       items: [
-        { label: 'Pipeline', path: '/Pipeline', icon: GitBranch, title: 'Sales → Compliance → Resume → Marketing → Placement', show: true },
+        { label: 'Candidate updates', path: '/CandidateUpdates', icon: UserRoundCheck, title: 'Daily candidate update: interviews, calls, screenings, prospects', show: true },
+        { label: 'Website', path: '/Website', icon: Globe, title: 'Leads, job applications and reviews from geniusbridgetech.com', show: mgmt },
         { label: 'Sales', path: '/Sales', icon: TrendingUp, show: inTeam('SALES') },
+        { label: 'LinkedIn leads', path: '/LinkedInLeads', icon: LinkedInIcon, title: 'Connection requests from the GBT Sales Helper, and who joined', show: inTeam('SALES') },
+        { label: 'LinkedIn Bot', path: '/LinkedInBot', icon: Bot, title: 'Automated LinkedIn outreach, 10 approach messages & live seat tracker', show: isSalesUser() },
         { label: 'Resumes', path: '/Resumes', icon: FileText, show: mgmt || staff },
         // Staff (type 4) do not see Marketing
         { label: 'Marketing', path: '/Marketing', icon: Megaphone, show: mgmt },
@@ -144,11 +187,16 @@ function useWorkspace() {
       title: 'Admin',
       items: [
         { label: 'Users', path: '/Users', icon: Users, show: manageableTypes(type).length > 0 },
+        { label: 'Billing', path: '/Billing', icon: Receipt, title: 'Tax invoices (Admin only)', show: type === 1 },
+        { label: 'Expenses', path: '/Expenses', icon: Wallet, title: 'Company expenses (Admin only)', show: type === 1 },
+        { label: 'Payroll', path: '/Payroll', icon: Banknote, title: 'Pay slips from working days (Admin only)', show: type === 1 },
+        { label: 'Calling', path: '/Calling', icon: PhoneCall, title: 'Global Alliance calling (Admin only)', show: type === 1 },
+        { label: 'Festivals', path: '/Festivals', icon: PartyPopper, title: 'Festival themes for India and the USA: logo, greeting and colours', show: type === 1 || type === 2 },
         { label: 'Shifts', path: '/Shifts', icon: Clock, title: 'Shift times and breaks, and who works which shift', show: type === 1 || type === 2 },
         { label: 'System logs', path: '/Logs', icon: FileCode2, show: type === 1 },
       ],
     },
-  ]).map((s) => ({ ...s, items: s.items.filter((i) => i.show && itemAllowed(i.path)) })).filter((s) => s.items.length), [type, team, personal, candidate]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]).map((s) => ({ ...s, items: s.items.filter((i) => i.show && itemAllowed(i.path)).map((i) => (i.children ? { ...i, children: i.children.filter((c) => itemAllowed(c.path)) } : i)) })).filter((s) => s.items.length), [type, team, personal, candidate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderAvatar = (cls, rounded = 'rounded-md') => (avatar
     ? <img src={avatar} alt="" className={`${cls} ${rounded} object-cover shrink-0`} />
@@ -159,7 +207,7 @@ function useWorkspace() {
   return { username, name, role, sections, renderAvatar };
 }
 
-const isActivePath = (pathname, path) => pathname === path || (path === '/Home' && pathname === '/') || (path === '/Meet' && pathname.startsWith('/Meet/'));
+const isActivePath = (pathname, path) => pathname === path || (path === '/Home' && pathname === '/') || (['/Meet', '/Docs', '/Sheets', '/Mail'].includes(path) && pathname.startsWith(`${path}/`));
 
 const RAIL_KEY = 'railMode';
 const readMode = () => { try { return localStorage.getItem(RAIL_KEY) || 'home'; } catch { return 'home'; } };
@@ -167,7 +215,7 @@ const saveMode = (m) => { try { localStorage.setItem(RAIL_KEY, m); } catch { /* 
 
 // Large-screen sidebar can be hidden to give the page more room; the choice is remembered
 const SIDEBAR_KEY = 'sidebarHidden';
-const noSidebar = () => !!appMode() && appMode().id !== 'chat';
+const noSidebar = () => !!appMode() && !['chat', 'sales'].includes(appMode().id);
 const readSidebarHidden = () => { if (noSidebar()) return true; try { return localStorage.getItem(SIDEBAR_KEY) === '1'; } catch { return false; } };
 export const toggleSidebar = () => {
   if (noSidebar()) return;
@@ -185,6 +233,74 @@ export function useSidebarHidden() {
   return hidden;
 }
 
+// Large-screen sidebar width: drag its right edge (or use the arrow keys on the edge); double-click puts it back
+const WIDTH_KEY = 'sidebarWidth';
+const WIDTH_MIN = 200;
+const WIDTH_MAX = 480;
+const WIDTH_DEFAULT = 260;
+const clampWidth = (w) => Math.round(Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Number(w) || WIDTH_DEFAULT)));
+const readWidth = () => { try { return clampWidth(localStorage.getItem(WIDTH_KEY)); } catch { return WIDTH_DEFAULT; } };
+function useSidebarWidth() {
+  const [width, setWidth] = useState(readWidth);
+  useEffect(() => {
+    const on = (e) => setWidth(clampWidth(e.detail));
+    window.addEventListener('gbt_sidebar_width', on);
+    return () => window.removeEventListener('gbt_sidebar_width', on);
+  }, []);
+  const save = (w) => {
+    const v = clampWidth(w);
+    setWidth(v);
+    try { localStorage.setItem(WIDTH_KEY, String(v)); } catch { /* ignore */ }
+    window.dispatchEvent(new CustomEvent('gbt_sidebar_width', { detail: v }));
+  };
+  return [width, save];
+}
+function SidebarResizer({ width, onWidth }) {
+  const [dragging, setDragging] = useState(false);
+  const start = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const x0 = e.clientX;
+    const w0 = width;
+    setDragging(true);
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    // webviews and iframes would swallow the mouse while dragging over them
+    const shield = document.createElement('div');
+    shield.style.cssText = 'position:fixed;inset:0;z-index:9999;cursor:col-resize';
+    document.body.appendChild(shield);
+    const move = (ev) => onWidth(w0 + ev.clientX - x0);
+    const up = () => {
+      setDragging(false);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      shield.remove();
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const key = (e) => {
+    const step = e.shiftKey ? 40 : 10;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); onWidth(width - step); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); onWidth(width + step); }
+    else if (e.key === 'Home') { e.preventDefault(); onWidth(WIDTH_MIN); }
+    else if (e.key === 'End') { e.preventDefault(); onWidth(WIDTH_MAX); }
+  };
+  return (
+    <div role="separator" aria-orientation="vertical" aria-label="Sidebar width" tabIndex={0}
+      aria-valuenow={width} aria-valuemin={WIDTH_MIN} aria-valuemax={WIDTH_MAX}
+      title="Drag to resize · double-click to reset"
+      onPointerDown={start} onDoubleClick={() => onWidth(WIDTH_DEFAULT)} onKeyDown={key}
+      className="group absolute top-0 -right-1 h-full w-2 z-20 cursor-col-resize outline-none">
+      <span className={`absolute right-[3px] top-2 bottom-2 w-[2px] rounded-full transition-colors ${dragging ? 'bg-white/70' : 'bg-transparent group-hover:bg-white/40 group-focus-visible:bg-white/70'}`} />
+    </div>
+  );
+}
+
 function useRailMode() {
   const { pathname } = useLocation();
   const [mode, setMode] = useState(readMode);
@@ -193,12 +309,28 @@ function useRailMode() {
     window.addEventListener('gbt_rail_mode', on);
     return () => window.removeEventListener('gbt_rail_mode', on);
   }, []);
+  if (appMode()?.id === 'sales' && pathname.toLowerCase().startsWith('/gbtconnect')) return 'chat';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/MyCandidates')) return 'candidates';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Reports')) return 'reports';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Hiring')) return 'hiring';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Dashboard')) return 'dashboard';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Billing')) return 'billing';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Calling')) return 'calling';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Expenses')) return 'expenses';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Payroll')) return 'payroll';
+  if (appMode()?.id === 'sales' && (pathname.startsWith('/Attendance') || pathname.startsWith('/Calendar'))) return 'attendance';
+  if (appMode()?.id === 'sales' && (pathname.startsWith('/Browser') || pathname.startsWith('/BrowsingReport') || pathname.startsWith('/LiveScreens'))) return 'browser';
+  if (pathname.startsWith('/MyTasks')) return 'tasks';
+  if (pathname.startsWith('/MyInterviews')) return 'interviews';
+  if (pathname.startsWith('/MyReport')) return 'report';
   if (pathname.startsWith('/Activity')) return 'activity';
   if (pathname.startsWith('/Meet')) return 'meet';
   if (pathname.startsWith('/Mail')) return 'mail';
   if (pathname.startsWith('/Docs') && (isPersonal() || appMode())) return 'docs';
   if (pathname.startsWith('/Sheets') && (isPersonal() || appMode())) return 'sheets';
   if (pathname.startsWith('/Attendance') && appMode()) return 'attendance';
+  if (pathname.startsWith('/Sales') && appMode()) return 'sales';
+  if (pathname.startsWith('/Users') && appMode()) return 'users';
   if (isPersonal()) return 'home';
   if (mode === 'dms' && !pathname.toLowerCase().startsWith('/gbtconnect')) return 'home';
   return mode;
@@ -236,13 +368,24 @@ function DmAvatar({ name, online, size = 'w-5 h-5 text-[9px]', ring = 'ring-aub-
   );
 }
 
+// The rail's tabs as last drawn, for Preferences → Navigation (Home / Dashboard and Activity always show)
+const RAIL_LOCKED = ['home', 'dashboard', 'activity'];
+let lastRailTabs = [];
+export const currentRailTabs = () => lastRailTabs.map((t) => ({ ...t, locked: RAIL_LOCKED.includes(t.id) }));
+
 /** Narrow icon rail (large screens): Home, DMs, Activity, Meet, then New and your profile at the bottom. */
+/** Rail width: wide with big labelled icons while the sidebar is open, narrow when it's closed. */
+const railWidth = (big) => (big ? 'w-[76px]' : 'w-[56px]');
+
 export function Rail({ onProfile }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const mode = useRailMode();
   const chat = useChatNav();
   const { renderAvatar } = useWorkspace();
+  const prefs = usePrefs();
+  const calls = useCalls();
+  const railStatus = shownStatus(prefs, !!calls?.call);
   const mailUnread = useMailUnread();
   const [activityUnread, setActivityUnread] = useState(0);
   useEffect(() => {
@@ -250,11 +393,36 @@ export function Rail({ onProfile }) {
     window.addEventListener('gbt_activity_unread', on);
     return () => window.removeEventListener('gbt_activity_unread', on);
   }, []);
+  // Candidates: how many tasks wait for their answer
+  const [candTasks, setCandTasks] = useState(0);
+  useEffect(() => {
+    if (!isCandidateUser()) return undefined;
+    let alive = true;
+    const check = () => officeApi('getMyPendingTaskCount', {}).then((r) => { if (alive && r?.error === 'False') setCandTasks(Number(r.data?.pending) || 0); }).catch(() => { });
+    check();
+    const t = setInterval(check, 120000);
+    window.addEventListener('candidate-tasks-changed', check);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('candidate-tasks-changed', check); };
+  }, []);
+  // Hiring: how many job cards wait for my approval (Managers and Admin)
+  const [hiringWaiting, setHiringWaiting] = useState(0);
+  useEffect(() => {
+    if (![1, 3].includes(Number(getCurrentUserType())) || !appMode()?.rail?.includes('hiring')) return undefined;
+    let alive = true;
+    const check = () => officeApi('getHiringBadge', {}).then((r) => { if (alive && r?.error === 'False') setHiringWaiting(Number(r.data?.waiting) || 0); }).catch(() => { });
+    check();
+    const t = setInterval(check, 120000);
+    window.addEventListener('hiring-changed', check);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('hiring-changed', check); };
+  }, []);
 
   const personal = isPersonal();
   const items = isCandidateUser() ? [
     { id: 'home', label: 'Home', icon: HomeIcon, go: () => { saveMode('home'); navigate('/Home'); } },
     { id: 'dms', label: 'Chat', icon: MessageCircle, badge: chat?.unreadDirect || 0, go: () => { saveMode('dms'); if (!pathname.toLowerCase().startsWith('/gbtconnect')) navigate('/GBTConnect'); } },
+    { id: 'tasks', label: 'Tasks', icon: ListTodo, badge: candTasks, go: () => navigate('/MyTasks') },
+    { id: 'interviews', label: 'Interviews', icon: CalendarClock, go: () => navigate('/MyInterviews') },
+    { id: 'report', label: 'Report', icon: ClipboardList, go: () => navigate('/MyReport') },
     { id: 'mail', label: 'Mail', icon: MailIcon, badge: mailUnread, go: () => navigate('/Mail') },
   ] : personal ? [
     { id: 'home', label: 'Home', icon: HomeIcon, go: () => { saveMode('home'); navigate('/Home'); } },
@@ -262,7 +430,7 @@ export function Rail({ onProfile }) {
     { id: 'docs', label: 'Docs', icon: NotebookText, go: () => navigate('/Docs') },
     { id: 'sheets', label: 'Sheets', icon: SheetIcon, go: () => navigate('/Sheets') },
   ] : [
-    { id: 'home', label: 'Home', icon: HomeIcon, badge: chat ? chat.unreadTotal - chat.unreadDirect : 0, go: () => { saveMode('home'); if (pathname.startsWith('/Activity') || pathname.startsWith('/Meet')) navigate('/Home'); } },
+    { id: 'home', label: 'Home', icon: HomeIcon, badge: chat && prefs.homeDot ? chat.unreadTotal - chat.unreadDirect : 0, go: () => { saveMode('home'); if (pathname.startsWith('/Activity') || pathname.startsWith('/Meet')) navigate('/Home'); } },
     { id: 'dms', label: 'DMs', icon: MessageCircle, badge: chat?.unreadDirect || 0, go: () => { saveMode('dms'); if (!pathname.toLowerCase().startsWith('/gbtconnect')) navigate('/GBTConnect'); } },
     { id: 'activity', label: 'Activity', icon: Bell, badge: activityUnread, go: () => navigate('/Activity') },
     { id: 'meet', label: 'Meet', icon: Video, go: () => navigate('/Meet') },
@@ -270,51 +438,88 @@ export function Rail({ onProfile }) {
   ];
   // A one-app address shows only that app on the rail
   const one = appMode();
-  const railItems = !one ? items : one.id === 'chat'
+  const allRailItems = !one ? items : one.id === 'chat'
     ? items.filter((it) => one.rail.includes(it.id)).map((it) => (it.id === 'home' ? { ...it, label: 'Chat', go: () => { saveMode('home'); navigate('/GBTConnect'); } } : it))
-    : [({
+    : [...(one.id === 'sales' ? [{ id: 'dashboard', label: 'Home', icon: LayoutDashboard, go: () => navigate('/Dashboard') }] : []), ({
       mail: { id: 'mail', label: 'Mail', icon: MailIcon, badge: mailUnread, go: () => navigate('/Mail') },
       meet: { id: 'meet', label: 'Meet', icon: Video, go: () => navigate('/Meet') },
       docs: { id: 'docs', label: 'Docs', icon: NotebookText, go: () => navigate('/Docs') },
       excel: { id: 'sheets', label: 'Sheets', icon: SheetIcon, go: () => navigate('/Sheets') },
       attendance: { id: 'attendance', label: 'Attendance', icon: UserCheck, go: () => navigate('/Attendance') },
-    })[one.id]];
-  const officeUrl = one ? suiteUrl('office') : null;
+      sales: canUseSales() ? { id: 'sales', label: 'Sales', icon: TrendingUp, go: () => navigate('/Sales') } : null,
+    })[one.id],
+    ...(one.id === 'sales' && Number(getCurrentUserType()) === 4 ? [{ id: 'candidates', label: 'Candidates', icon: GraduationCap, go: () => navigate('/MyCandidates') }] : []),
+    ...(one.id === 'sales' ? [{ id: 'chat', label: 'Chat', icon: MessageCircle, badge: chat?.unreadTotal || 0, go: () => { saveMode('home'); navigate('/GBTConnect'); } }] : []),
+    ...(one.id === 'sales' ? [{ id: 'attendance', label: 'Attendance', icon: UserCheck, go: () => navigate('/Attendance') }] : []),
+    ...(one.id === 'sales' ? [{ id: 'hiring', label: 'Hiring', icon: BriefcaseBusiness, badge: hiringWaiting, go: () => navigate('/Hiring') }] : []),
+    ...(one.id === 'sales' ? [{ id: 'reports', label: 'Reports', icon: ClipboardList, go: () => navigate('/Reports') }] : []),
+    ...(one.id === 'sales' ? [{ id: 'browser', label: 'Browser', icon: Globe, go: () => navigate('/Browser') }] : []),
+    // Mail, Meet, Docs and Sheets for everyone
+    ...(one.id === 'sales' ? [
+      { id: 'mail', label: 'Mail', icon: MailIcon, badge: mailUnread, go: () => navigate('/Mail') },
+      { id: 'meet', label: 'Meet', icon: Video, go: () => navigate('/Meet') },
+      { id: 'docs', label: 'Docs', icon: NotebookText, go: () => navigate('/Docs') },
+      { id: 'sheets', label: 'Sheets', icon: SheetIcon, go: () => navigate('/Sheets') },
+    ] : []),
+    ...(one.id === 'sales' && Number(getCurrentUserType()) === 1 ? [{ id: 'billing', label: 'Billing', icon: Receipt, go: () => navigate('/Billing') }, { id: 'expenses', label: 'Expenses', icon: Wallet, go: () => navigate('/Expenses') }, { id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }, { id: 'calling', label: 'Calling', icon: PhoneCall, go: () => navigate('/Calling') }] : []),
+    ...(one.id === 'sales' && manageableTypes(getCurrentUserType()).length
+      ? [{ id: 'users', label: 'Users', icon: Users, go: () => navigate('/Users') }] : [])].filter(Boolean)
+      // only what this person's version of the app has (HR: no Sales, Users or Reports)
+      .filter((it) => one.id !== 'sales' || one.rail.includes(it.id));
+  lastRailTabs = allRailItems.map(({ id, label }) => ({ id, label }));
+  // Preferences → Navigation: tabs you turned off
+  const railItems = allRailItems.filter((it) => RAIL_LOCKED.includes(it.id) || !prefs.hiddenRail.includes(it.id));
+  const officeUrl = one && one.id !== 'sales' ? suiteUrl('office') : null;
+  // Sidebar open: big icons with their names. Sidebar closed: small icons only. The change is animated.
+  const sidebarHidden = useSidebarHidden();
+  const big = !sidebarHidden;
+  const showLabels = big && !prefs.railIconsOnly;
   return (
-    <nav className="hidden lg:flex w-[70px] shrink-0 flex-col items-center pt-1 pb-3 gap-3 text-white" aria-label="Main">
-      <NavLink to={one ? one.home : '/Home'} onClick={() => saveMode('home')} className="w-9 h-9 rounded-lg bg-white p-1 shadow-sm hover:ring-2 hover:ring-white/40" title={appName()} aria-label={`${appName()} home`}>
-        <img src="/logo.png" alt="" className="w-full h-full object-contain" />
-      </NavLink>
-      <ul className="flex flex-col items-center gap-3 mt-1">
+    <nav className={`hidden lg:flex ${railWidth(big)} shrink-0 min-h-0 flex-col items-center pt-1 pb-2.5 gap-2 text-white transition-[width] duration-300 ease-out motion-reduce:transition-none`} aria-label="Main">
+      <WorkspaceMenu home={one ? one.home : '/Home'} onHome={() => saveMode('home')} title={appName()}>
+        <FestivalLogo className="w-full h-full" />
+      </WorkspaceMenu>
+      {/* scrolls when the window is too short for every item; the buttons below always stay in view */}
+      <ul className={`flex-1 flex flex-col items-center ${big ? 'gap-2' : 'gap-1'} pt-1 min-h-0 w-full overflow-y-auto no-scrollbar transition-[gap] duration-300`}>
         {railItems.map((it) => {
           const Icon = it.icon;
           const active = mode === it.id;
           return (
-            <li key={it.id}>
-              <button type="button" onClick={it.go} data-tour={`rail-${it.id}`} aria-current={active ? 'page' : undefined} className="group flex flex-col items-center gap-1 cursor-pointer w-14">
-                <span className={`relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${active ? 'bg-white/25' : 'group-hover:bg-white/15'}`}>
-                  <Icon size={19} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className={active ? '' : 'group-hover:scale-110 transition-transform'} />
-                  <Badge n={it.badge} className="absolute -top-1.5 -right-2" />
+            <li key={it.id} className="w-full flex justify-center">
+              <button type="button" onClick={it.go} data-tour={`rail-${it.id}`} title={showLabels ? undefined : it.label} aria-label={it.label} aria-current={active ? 'page' : undefined}
+                className="group flex flex-col items-center cursor-pointer w-full px-1">
+                <span className={`relative ${big ? 'w-10 h-10 rounded-xl' : 'w-8 h-8 rounded-lg'} flex items-center justify-center transition-all duration-300 ease-out motion-reduce:transition-none ${active ? 'bg-white/25' : 'group-hover:bg-white/15'}`}>
+                  <Icon strokeWidth={active ? 2.3 : 1.9} aria-hidden="true"
+                    className={`${big ? 'w-[21px] h-[21px]' : 'w-[17px] h-[17px]'} transition-all duration-300 ease-out motion-reduce:transition-none ${active ? '' : 'group-hover:scale-110'}`} />
+                  {prefs.railIconsOnly && it.badge > 0
+                    ? <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#cd2553] ring-2 ring-aub-rail dark:ring-aub-darkRail" aria-hidden="true" />
+                    : <Badge n={it.badge} className="absolute -top-1.5 -right-2" />}
                 </span>
-                <span className={`text-[11px] leading-none ${active ? 'font-bold' : 'font-bold text-white/80'}`}>{it.label}</span>
+                <span aria-hidden="true"
+                  className={`block max-w-full truncate text-[11px] leading-[13px] overflow-hidden transition-all duration-300 ease-out motion-reduce:transition-none ${showLabels ? 'max-h-4 mt-1 opacity-100' : 'max-h-0 mt-0 opacity-0'} ${active ? 'font-bold' : 'font-semibold text-white/80'}`}>
+                  {it.label}
+                </span>
               </button>
             </li>
           );
         })}
       </ul>
-      <div className="mt-auto flex flex-col items-center gap-3">
+      <div className="flex flex-col items-center gap-2">
         {officeUrl && <a href={officeUrl} target="_blank" rel="noopener noreferrer" title="Open the full GBT Office" aria-label="Open the full GBT Office"
           className="w-9 h-9 rounded-lg hover:bg-white/15 flex items-center justify-center">
           <LayoutDashboard size={19} aria-hidden="true" />
         </a>}
-        {!personal && (!one || one.id === 'chat') && <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
+        {!personal && (!one || one.id === 'chat' || one.id === 'sales') && <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
           className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer">
           <Plus size={20} aria-hidden="true" />
         </button>}
-        <button type="button" id="rail-profile" data-tour="profile" onClick={(e) => { e.stopPropagation(); onProfile(); }} aria-label="Your profile and sign out"
-          className="relative rounded-lg hover:ring-2 hover:ring-white/40 cursor-pointer">
+        <button type="button" id="rail-profile" data-tour="profile" onClick={(e) => { e.stopPropagation(); onProfile(); }} aria-haspopup="menu"
+          aria-label={`Your profile, status and preferences (${prefs.away ? 'away' : 'active'})`}
+          title={railStatus ? `${railStatus.emoji} ${railStatus.text}`.trim() : undefined}
+          className="relative rounded-lg hover:ring-2 hover:ring-white/40 focus-visible:ring-2 focus-visible:ring-white/70 outline-none cursor-pointer">
           {renderAvatar('w-9 h-9 text-xs', 'rounded-lg')}
-          <span className="absolute -right-1 -bottom-1 w-3.5 h-3.5 rounded-full bg-ok-500 border-[3px] border-aub-rail dark:border-aub-darkRail" aria-hidden="true" />
+          <span className={`absolute -right-1 -bottom-1 w-3.5 h-3.5 rounded-full border-[3px] border-aub-rail dark:border-aub-darkRail ${prefs.away ? 'bg-aub-rail dark:bg-aub-darkRail ring-[1.5px] ring-inset ring-white/80' : 'bg-ok-500'}`} aria-hidden="true" />
+          {railStatus?.emoji && <span className="absolute -left-1.5 -top-1.5 text-[13px] leading-none" aria-hidden="true">{railStatus.emoji}</span>}
         </button>
       </div>
     </nav>
@@ -349,9 +554,12 @@ export function Sidebar() {
   const mode = useRailMode();
   const chat = useChatNav();
   const { sections } = useWorkspace();
+  const { hiddenSidebar, dmFilter } = usePrefs(); // also re-draws when people are hidden (Preferences → Privacy)
   const mailUnread = useMailUnread();
   const sidebarHidden = useSidebarHidden();
+  const [width, setWidth] = useSidebarWidth();
   const canCreateGroup = [1, 2, 3].includes(getCurrentUserType());
+  const [openSubs, setOpenSubs] = useState([]); // items whose sub-pages are shown (Browser)
   const [closed, setClosed] = useState(() => {
     try { return JSON.parse(localStorage.getItem('sidebarClosedSections') || '[]'); } catch { return []; }
   });
@@ -379,9 +587,10 @@ export function Sidebar() {
 
   if (mode === 'dms') {
     const q = dmQuery.trim().toLowerCase();
-    const list = (chat?.directs || []).filter((c) => !q || convTitle(c).toLowerCase().includes(q));
+    const list = (chat?.directs || []).filter((c) => !isHiddenPerson(c.other_user?.id) && (!q || convTitle(c).toLowerCase().includes(q)));
     return (
-      <aside className="hidden lg:flex w-[300px] shrink-0 flex-col min-h-0 text-white/80 bg-aub-side/60 dark:bg-white/[0.03] rounded-l-lg mb-1.5" aria-label="Direct messages">
+      <aside style={{ width }} className="relative hidden lg:flex shrink-0 flex-col min-h-0 text-white/80 bg-aub-side/60 dark:bg-white/[0.03] rounded-l-lg mb-1.5" aria-label="Direct messages">
+        <SidebarResizer width={width} onWidth={setWidth} />
         {header('Direct messages')}
         <div className="px-3 pb-2 shrink-0">
           <label className="relative block">
@@ -391,6 +600,17 @@ export function Sidebar() {
           </label>
         </div>
         <ul className="flex-1 overflow-y-auto sidebar-scroll px-2 pb-3 space-y-px">
+          {botAllowed() && (!q || 'gbt bot'.includes(q)) && (
+            <li>
+              <button type="button" onClick={() => openBot()} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left cursor-pointer hover:bg-white/10">
+                <BotFace size={36} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-bold text-white">GBT Bot</span>
+                  <span className="block truncate text-[13px] text-white/60">Your AI assistant: ask it to find, write or do things</span>
+                </span>
+              </button>
+            </li>
+          )}
           {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-white/55">{chat?.loaded ? 'No direct messages yet' : 'Loading…'}</li>}
           {list.map((c) => {
             const name = convTitle(c);
@@ -423,6 +643,42 @@ export function Sidebar() {
   const pageItem = (item) => {
     const Icon = item.icon;
     const active = isActivePath(pathname, item.path) && !(item.path === '/GBTConnect');
+    // An item with sub-pages (Browser → Browsing report, Live screens): a small dropdown under it
+    if (item.children?.length) {
+      const inside = item.children.some((c) => isActivePath(pathname, c.path));
+      const open = openSubs.includes(item.path) || inside;
+      return (
+        <li key={item.path}>
+          <div className="flex items-center gap-0.5">
+            <NavLink to={item.path} data-tour={`nav-${item.path.slice(1)}`} title={item.title || item.label} aria-current={active ? 'page' : undefined} className={`${rowCls(active, false)} flex-1 min-w-0`}>
+              <Icon size={16} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
+              <span className="truncate flex-1">{item.label}</span>
+            </NavLink>
+            <button type="button" onClick={() => setOpenSubs((o) => (o.includes(item.path) ? o.filter((x) => x !== item.path) : [...o, item.path]))}
+              aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} ${item.label} options`} title={`${item.label} options`}
+              className="w-7 h-7 shrink-0 rounded-md flex items-center justify-center text-white/70 hover:bg-white/10 hover:text-white cursor-pointer">
+              <ChevronDown size={15} className={`transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
+            </button>
+          </div>
+          {open && (
+            <ul className="mt-px ml-5 pl-2 border-l border-white/15 space-y-px">
+              {item.children.map((c) => {
+                const CIcon = c.icon;
+                const on = isActivePath(pathname, c.path);
+                return (
+                  <li key={c.path}>
+                    <NavLink to={c.path} title={c.title || c.label} aria-current={on ? 'page' : undefined} className={rowCls(on, false)}>
+                      <CIcon size={15} strokeWidth={on ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
+                      <span className="truncate flex-1">{c.label}</span>
+                    </NavLink>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </li>
+      );
+    }
     return (
       <li key={item.path}>
         <NavLink to={item.path} data-tour={`nav-${item.path.slice(1)}`} title={item.title || item.label} aria-current={active ? 'page' : undefined} className={rowCls(active, false)}>
@@ -435,10 +691,12 @@ export function Sidebar() {
   };
   // Chat and Meet live on the rail / in Channels and Direct messages, so leave them out of the page lists
   const pageSections = sections.map((s) => ({ ...s, items: s.items.filter((i) => !['/GBTConnect', '/Meet'].includes(i.path)) })).filter((s) => s.items.length);
-  const [topSection, ...restSections] = pageSections;
+  const [topSection, ...allRest] = pageSections;
+  const restSections = allRest.filter((s) => !hiddenSidebar.includes(s.title)); // Preferences → Home
 
   return (
-    <aside className="hidden lg:flex w-[260px] shrink-0 flex-col min-h-0 text-white/80 bg-aub-side/60 dark:bg-white/[0.03] rounded-l-lg mb-1.5" aria-label="Workspace">
+    <aside style={{ width }} className="relative hidden lg:flex shrink-0 flex-col min-h-0 text-white/80 bg-aub-side/60 dark:bg-white/[0.03] rounded-l-lg mb-1.5" aria-label="Workspace">
+      <SidebarResizer width={width} onWidth={setWidth} />
       {header(isPersonal() ? 'My space' : workspaceName(), isPersonal() ? 'Personal' : isCandidateUser() ? 'Candidate portal' : 'GBT Office')}
       <nav className="flex-1 overflow-y-auto px-2 pb-4 sidebar-scroll">
         {topSection && <ul className="space-y-px mt-1">{topSection.items.map(pageItem)}</ul>}
@@ -451,7 +709,7 @@ export function Sidebar() {
 
         {chat && !isPersonal() && (
           <>
-            <div className={isCandidateUser() ? 'hidden' : 'mt-4'}>
+            <div className={isCandidateUser() || hiddenSidebar.includes('Channels') ? 'hidden' : 'mt-4'}>
               <SectionHeader title="Channels" open={isOpen('Channels')} onToggle={() => toggle('Channels')}
                 onAdd={canCreateGroup ? () => chat.startNew('group') : undefined} addLabel="Create a channel" />
               {isOpen('Channels') && (
@@ -481,12 +739,25 @@ export function Sidebar() {
                 </ul>
               )}
             </div>
-            <div className="mt-4">
+            <div className={hiddenSidebar.includes('Direct messages') ? 'hidden' : 'mt-4'}>
               <SectionHeader title="Direct messages" open={isOpen('Direct messages')} onToggle={() => toggle('Direct messages')}
                 onAdd={() => chat.startNew('direct')} addLabel="New direct message" />
               {isOpen('Direct messages') && (
                 <ul className="mt-0.5 space-y-px">
-                  {chat.directs.slice(0, 15).map((c) => {
+                  {botAllowed() && (
+                    <li>
+                      <button type="button" onClick={() => openBot()} className={rowCls(false, false)} title="GBT Bot: your AI assistant">
+                        <BotFace size={20} />
+                        <span className="flex-1 truncate">GBT Bot</span>
+                      </button>
+                    </li>
+                  )}
+                  {chat.directs.filter((c) => !isHiddenPerson(c.other_user?.id))
+                    // Preferences → Sidebar: which direct messages to list
+                    .filter((c) => dmFilter === 'unread' ? Number(c.unread_count) > 0 || String(chat.activeId) === String(c.id)
+                      : dmFilter === 'recent' ? Date.now() - new Date(c.last_message_time || c.date_created).getTime() < 30 * 86400000
+                      : true)
+                    .slice(0, dmFilter === 'all' || !dmFilter ? 15 : 100).map((c) => {
                     const name = convTitle(c);
                     const active = String(chat.activeId) === String(c.id);
                     const unread = Number(c.unread_count) > 0;
@@ -584,8 +855,16 @@ export default function Navbar() {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(null); // Preferences window: the section to show
 
-  const allItems = useMemo(() => sections.flatMap((s) => s.items.map((i) => ({ ...i, section: s.title })))
+  // Sidebar sections a person can hide (Preferences → Home)
+  const sidebarChoices = useMemo(() => [
+    ...sections.slice(1).filter((s) => s.items.some((i) => !['/GBTConnect', '/Meet'].includes(i.path))).map((s) => s.title),
+    ...(!isPersonal() && !isCandidateUser() ? ['Channels'] : []),
+    ...(!isPersonal() ? ['Direct messages'] : []),
+  ], [sections]);
+
+  const allItems = useMemo(() => sections.flatMap((s) => s.items.flatMap((i) => [i, ...(i.children || [])].map((x) => ({ ...x, section: s.title }))))
     .concat([{ label: 'My profile', path: '/Profile', icon: User, section: 'You' }]), [sections]);
 
   useEffect(() => {
@@ -601,7 +880,12 @@ export default function Navbar() {
       }
     };
     const onKey = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSwitcherOpen((v) => !v); }
+      // Preferences → Advanced: Ctrl/⌘+K opens Jump to; Ctrl/⌘+F searches the open chat, or the app
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k' && getPrefs().ctrlKSwitcher) { e.preventDefault(); setSwitcherOpen((v) => !v); }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && getPrefs().ctrlFSearch) {
+        e.preventDefault();
+        if (window.dispatchEvent(new CustomEvent('gbt_find', { cancelable: true }))) setSwitcherOpen(true);
+      }
       if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); toggleSidebar(); }
     };
     document.addEventListener('click', handleClickOutside);
@@ -611,7 +895,10 @@ export default function Navbar() {
     const toggleProfile = () => setIsProfileMenuOpen((v) => !v);
     window.addEventListener('open_app_menu', openMenu);
     window.addEventListener('gbt_toggle_profile', toggleProfile);
+    const openPrefs = (e) => setPrefsOpen(e?.detail || 'availability');
+    window.addEventListener('gbt_open_prefs', openPrefs);
     return () => {
+      window.removeEventListener('gbt_open_prefs', openPrefs);
       document.removeEventListener('click', handleClickOutside);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('open_app_menu', openMenu);
@@ -631,9 +918,12 @@ export default function Navbar() {
 
   const handleConfirmLogout = () => {
     try { playLogout(); } catch (e) { /* ignore */ }
-    const keysToPreserve = ['accountsList', 'recentAccounts', 'themeType', 'fontSize', 'sidebarClosedSections', 'railMode', 'helpTourSeen', 'attendanceHelpSeen'];
+    const keysToPreserve = ['accountsList', 'recentAccounts', 'themeType', 'fontSize', 'sidebarClosedSections', 'sidebarWidth', 'railMode', 'helpTourSeen', 'attendanceHelpSeen'];
     const preserved = {};
+    // each person's Preferences on this device (prefs:<id>) are kept too
+    Object.keys(localStorage).filter((k) => k.startsWith('prefs:')).forEach((k) => keysToPreserve.push(k));
     keysToPreserve.forEach((k) => { preserved[k] = localStorage.getItem(k); });
+    forgetPhonePush(); // phone app: stop chat pushes to this phone
     localStorage.clear();
     Object.entries(preserved).forEach(([k, v]) => { if (v !== null) localStorage.setItem(k, v); });
     localStorage.setItem('IsLoggedIn', '0');
@@ -646,7 +936,7 @@ export default function Navbar() {
   };
 
   const isChatRoute = ['/gbtconnect', '/chat', '/connect'].some((p) => location.pathname.toLowerCase().startsWith(p));
-  const currentPageLabel = ({ '/': 'Dashboard', '/Profile': 'My profile' })[location.pathname]
+  const currentPageLabel = ({ '/': 'Dashboard', '/Profile': 'My profile', '/MyCandidates': 'My candidates', '/Calendar': 'Calendar', '/Browser': 'Browser', '/Hiring': 'Hiring', '/Sales': 'Sales', '/Billing': 'Billing', '/Expenses': 'Expenses', '/Payroll': 'Payroll', '/Calling': 'Calling' })[location.pathname]
     || allItems.find((i) => isActivePath(location.pathname, i.path))?.label || appName();
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 
@@ -654,7 +944,7 @@ export default function Navbar() {
     <>
       {/* ─── Large screens: top bar with back / forward, search and theme ─── */}
       <header className="hidden lg:flex h-11 shrink-0 items-center gap-2 px-2 text-white">
-        <div className="w-[70px] shrink-0" />
+        <div className={`${railWidth(!sidebarHidden)} shrink-0 transition-[width] duration-300 ease-out`} />
         <div className="flex items-center gap-0.5 shrink-0">
           <button type="button" onClick={toggleSidebar} hidden={noSidebar()}
             aria-label={sidebarHidden ? 'Show sidebar' : 'Hide sidebar'} aria-pressed={!sidebarHidden}
@@ -667,13 +957,17 @@ export default function Navbar() {
           <button type="button" onClick={() => navigate(1)} aria-label="Forward" title="Forward"
             className="w-7 h-7 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 cursor-pointer"><ArrowRight size={16} /></button>
         </div>
-        <button type="button" onClick={() => setSwitcherOpen(true)} data-tour="search"
-          className="flex-1 max-w-[720px] mx-auto h-7 flex items-center gap-2 px-3 rounded-md bg-white/15 hover:bg-white/25 border border-white/10 text-[13px] text-white/85 cursor-pointer">
-          <Search size={14} aria-hidden="true" />
-          <span className="flex-1 text-left">Search {appName()}</span>
-          <kbd className="text-[11px] text-white/60">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
-        </button>
-        <div className="w-[70px] flex justify-end shrink-0">
+        <div className="flex-1 max-w-[760px] mx-auto flex items-center gap-1.5 min-w-0">
+          <button type="button" onClick={() => setSwitcherOpen(true)} data-tour="search"
+            className="flex-1 min-w-0 h-7 flex items-center gap-2 px-3 rounded-md bg-white/15 hover:bg-white/25 border border-white/10 text-[13px] text-white/85 cursor-pointer">
+            <Search size={14} aria-hidden="true" />
+            <span className="flex-1 text-left truncate">Search {appName()}</span>
+            <kbd className="text-[11px] text-white/60">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+          </button>
+          {/* GBT Bot, right after search */}
+          <BotButton className="w-7 h-7 shrink-0" />
+        </div>
+        <div className={`${railWidth(!sidebarHidden)} flex justify-end shrink-0 transition-[width] duration-300 ease-out`}>
           <button type="button" onClick={openHelp} data-tour="help"
             className="w-8 h-8 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 cursor-pointer" title="Help and tour" aria-label="Help and tour">
             <CircleHelp size={17} />
@@ -687,37 +981,19 @@ export default function Navbar() {
       </header>
 
       {/* Profile menu, opened from the avatar at the bottom of the rail */}
-      {isProfileMenuOpen && (
-        <div id="profile-dropdown-container" className="hidden lg:block fixed left-[78px] bottom-3 w-72 bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 py-2 z-[60] text-slate-900 dark:text-slate-100" role="menu">
-          <div className="px-4 py-3 flex items-center gap-3">
-            {renderAvatar('w-10 h-10 text-sm', 'rounded-lg')}
-            <div className="min-w-0">
-              <div className="font-black text-[15px] truncate">{name}</div>
-              <div className="text-xs text-slate-500 truncate">@{username} · {role}</div>
-              <div className="flex items-center gap-1.5 mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                <span className="w-2 h-2 rounded-full bg-ok-500" aria-hidden="true" /> Active
-              </div>
-            </div>
-          </div>
-          <div className="border-t border-slate-200 dark:border-slate-700 my-1" />
-          <NavLink to="/Profile" role="menuitem" className="block px-4 py-1.5 text-[15px] hover:bg-brand-700 hover:text-white">Profile</NavLink>
-          <button type="button" role="menuitem" onClick={toggleTheme} className="w-full text-left px-4 py-1.5 text-[15px] hover:bg-brand-700 hover:text-white cursor-pointer">
-            {themeName === 'light' ? 'Dark mode' : 'Light mode'}
-          </button>
-          <div className="border-t border-slate-200 dark:border-slate-700 my-1" />
-          <button type="button" role="menuitem" onClick={() => { setIsProfileMenuOpen(false); setIsLogoutModalOpen(true); }}
-            className="w-full text-left px-4 py-1.5 text-[15px] hover:bg-brand-700 hover:text-white cursor-pointer">
-            Sign out of {appName()}
-          </button>
-        </div>
-      )}
+      <PrefsEffects />
+      <ProfileMenu open={isProfileMenuOpen} onClose={() => setIsProfileMenuOpen(false)} name={name} renderAvatar={renderAvatar}
+        workspace={isPersonal() ? 'My space' : workspaceName()}
+        onProfile={() => navigate('/Profile')} onPreferences={(sec) => setPrefsOpen(sec || 'availability')} onSignOut={() => setIsLogoutModalOpen(true)}
+        onDownload={isInstalledApp() ? null : () => navigate('/Download')} />
+      {prefsOpen && <Preferences section={prefsOpen} onClose={() => setPrefsOpen(null)} sidebarChoices={sidebarChoices} railTabs={currentRailTabs()} />}
 
       {/* ─── Phones & tablets: app bar (hidden on the phone chat screen, which has its own header) ─── */}
-      <header className={`sticky top-0 z-40 w-full bg-aub-side dark:bg-aub-darkSide text-white lg:hidden ${isChatRoute ? 'hidden md:block' : ''}`}
-        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+      {/* no top safe-area padding here: the app wrapper (App.jsx, .safe-area-top) already leaves room for the phone's status bar */}
+      <header className={`sticky top-0 z-40 w-full bg-aub-side dark:bg-aub-darkSide text-white lg:hidden ${isChatRoute ? 'hidden md:block' : ''}`}>
         <div className="h-14 px-3 sm:px-4 flex items-center gap-3">
           <NavLink to={appMode() ? appMode().home : '/Home'} className="shrink-0" aria-label={`${appName()} home`}>
-            <img src="/logo.png" alt="" className="w-8 h-8 object-contain rounded-lg bg-white p-0.5" />
+            <FestivalLogo className="w-8 h-8 rounded-lg bg-white p-0.5" />
           </NavLink>
           <div className="min-w-0 flex-1">
             <p className="text-[17px] font-black truncate leading-tight">{currentPageLabel}</p>
@@ -727,6 +1003,7 @@ export default function Navbar() {
             className="w-10 h-10 flex items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer" aria-label="Search pages">
             <Search size={19} />
           </button>
+          <BotButton className="w-10 h-10 rounded-full" />
           <button type="button" onClick={openHelp}
             className="w-10 h-10 flex items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer" aria-label="Help and tour">
             <CircleHelp size={20} />
@@ -762,12 +1039,12 @@ export default function Navbar() {
               {sections.map((s) => (
                 <div key={s.title} className="mt-2">
                   <p className="px-3 py-1 text-[13px] font-bold text-white/55">{s.title}</p>
-                  {s.items.map((item) => {
+                  {s.items.flatMap((i) => [i, ...(i.children || []).map((c) => ({ ...c, sub: true }))]).map((item) => {
                     const Icon = item.icon;
                     const active = isActivePath(location.pathname, item.path);
                     return (
                       <NavLink key={item.path} to={item.path}
-                        className={`flex items-center gap-3.5 px-3 h-11 rounded-lg text-[16px] ${active ? 'bg-white text-aub-side font-bold dark:bg-brand-300 dark:text-brand-950' : 'text-white/85 hover:bg-white/10'}`}>
+                        className={`flex items-center gap-3.5 ${item.sub ? 'pl-9 pr-3' : 'px-3'} h-11 rounded-lg text-[16px] ${active ? 'bg-white text-aub-side font-bold dark:bg-brand-300 dark:text-brand-950' : 'text-white/85 hover:bg-white/10'}`}>
                         <Icon size={20} aria-hidden="true" />
                         <span>{item.label}</span>
                       </NavLink>
@@ -780,6 +1057,9 @@ export default function Navbar() {
               <NavLink to="/Profile" className="flex items-center gap-3.5 px-3 h-11 rounded-lg text-[16px] text-white/85 hover:bg-white/10">
                 <User size={20} aria-hidden="true" /> My profile
               </NavLink>
+              <button type="button" onClick={() => { setIsMobileMenuOpen(false); setPrefsOpen('notifications'); }} className="w-full flex items-center gap-3.5 px-3 h-11 rounded-lg text-[16px] text-white/85 hover:bg-white/10 cursor-pointer">
+                <Settings size={20} aria-hidden="true" /> Preferences
+              </button>
               <button type="button" onClick={toggleTheme} className="w-full flex items-center gap-3.5 px-3 h-11 rounded-lg text-[16px] text-white/85 hover:bg-white/10 cursor-pointer">
                 {themeName === 'light' ? <Moon size={20} /> : <Sun size={20} />}
                 {themeName === 'light' ? 'Dark mode' : 'Light mode'}

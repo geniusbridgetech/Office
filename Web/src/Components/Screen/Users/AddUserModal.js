@@ -4,13 +4,14 @@ import { Users, X, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { ROLES, TEAMS, manageableTypes, getCurrentUserType } from '../../Utils/roles';
 
-export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserType }) {
+export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserType, preferredType }) {
   const toast = useToast();
 
   const effectiveUserType = currentUserType !== undefined ? Number(currentUserType) : getCurrentUserType();
   // Roles this user may create (Admin → HR/Manager/User, HR → Manager/User, Manager → User)
   const creatableTypes = manageableTypes(effectiveUserType);
-  const defaultType = String(creatableTypes.includes(4) ? 4 : (creatableTypes[0] || 4));
+  // The tab the person is on (Candidates, Staff, …) decides the starting role when it is one they can create
+  const defaultType = String(creatableTypes.includes(Number(preferredType)) ? Number(preferredType) : creatableTypes.includes(4) ? 4 : (creatableTypes[0] || 4));
 
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -31,7 +32,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
     if (isOpen) {
       setFormData(prev => ({
         ...prev,
-        userType: creatableTypes.includes(Number(prev.userType)) ? prev.userType : defaultType
+        userType: defaultType
       }));
     }
   }, [isOpen, defaultType]); // eslint-disable-line react-hooks/exhaustive-deps

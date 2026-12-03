@@ -1,16 +1,21 @@
 const BRAND = {
-  50: '#f9f1f9',
-  100: '#f2e3f2',
-  200: '#e4c5e4',
-  300: '#cf9ccf',
-  400: '#b06bb0',
-  500: '#8f458f',
-  600: '#6f2b70',
-  700: '#5a1e5b',
-  800: '#4a154b',
-  900: '#3f0e40',
-  950: '#2a082b',
+  50: '#f3f1fd',
+  100: '#e7e2fb',
+  200: '#cfc5f6',
+  300: '#ad9bee',
+  400: '#8a6fe3',
+  500: '#6e4fd6',
+  600: '#5a3bbd',
+  700: '#4a2f9c',
+  800: '#3c267e',
+  900: '#2f1f63',
+  950: '#1e1342',
 };
+
+// Brand colour as CSS variables, so a theme (Preferences → Look) can recolour it; the fallbacks are the house purple.
+// The variables are set by applyLookTheme in src/Components/Utils/Prefs/prefs.js.
+const rgbTriplet = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+const BRAND_VARS = Object.fromEntries(Object.entries(BRAND).map(([k, hex]) => [k, `rgb(var(--brand-${k}, ${rgbTriplet(hex)}) / <alpha-value>)`]));
 
 // Warm neutral greys (replace Tailwind's blue-ish slate everywhere)
 const NEUTRAL = {
@@ -28,15 +33,18 @@ const NEUTRAL = {
 };
 
 // Workspace frame (sidebar / top bar) colours
+// Read from CSS variables so the theme (Preferences → Look) can change them; the fallbacks are the house colours
+const FRAME_DEFAULT = { rail: '40 26 92', side: '50 33 112', top: '32 20 76', hover: '72 52 142', active: '98 72 184', darkRail: '23 21 31', darkSide: '27 25 36', darkTop: '18 16 25' };
+const aubVar = (name, rgb) => `rgb(var(--${name}, ${rgb}) / <alpha-value>)`;
 const AUB = {
-  rail: '#3f0e40',
-  side: '#4a154b',
-  top: '#350d36',
-  hover: '#5c2a5d',
-  active: '#7e3a80',
-  darkRail: '#19171d',
-  darkSide: '#1a1d21',
-  darkTop: '#121016',
+  rail: aubVar('aub-rail', FRAME_DEFAULT.rail),
+  side: aubVar('aub-side', FRAME_DEFAULT.side),
+  top: aubVar('aub-top', FRAME_DEFAULT.top),
+  hover: aubVar('aub-hover', FRAME_DEFAULT.hover),
+  active: aubVar('aub-active', FRAME_DEFAULT.active),
+  darkRail: aubVar('aub-dark-rail', FRAME_DEFAULT.darkRail),
+  darkSide: aubVar('aub-dark-side', FRAME_DEFAULT.darkSide),
+  darkTop: aubVar('aub-dark-top', FRAME_DEFAULT.darkTop),
 };
 
 /** @type {import('tailwindcss').Config} */
@@ -51,18 +59,18 @@ export default {
       colors: {
         // One calm brand colour (muted GeniusBridgeTech purple). purple / violet / fuchsia / pink
         // all map to it so older gradient classes render as a single flat colour.
-        brand: BRAND,
+        brand: BRAND_VARS,
         aub: AUB,
         slate: NEUTRAL,
-        ok: { 50: '#e8f5ee', 500: '#2bac76', 600: '#007a5a', 700: '#006a4e' },
-        purple: BRAND,
-        violet: BRAND,
-        fuchsia: BRAND,
-        pink: BRAND,
+        ok: { 50: '#e8f5ee', 500: '#12a150', 600: '#007a5a', 700: '#006a4e' },
+        purple: BRAND_VARS,
+        violet: BRAND_VARS,
+        fuchsia: BRAND_VARS,
+        pink: BRAND_VARS,
         accent: {
-          purple: BRAND[600],
-          magenta: BRAND[600],
-          violet: BRAND[600],
+          purple: BRAND_VARS[600],
+          magenta: BRAND_VARS[600],
+          violet: BRAND_VARS[600],
           cyan: '#0e7490',
           darkBg: '#0b1120',
           cardDark: '#0f172a',

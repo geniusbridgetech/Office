@@ -28,6 +28,10 @@ import Backend from '../../Backend/Backend';
 import AttendanceStatsCards from './AttendanceStatsCards';
 import MarkAttendanceModal from './MarkAttendanceModal';
 import QuickPunchWidget from './QuickPunchWidget';
+import { PhonePermissionGate, needsPhoneCheckin } from './CheckinCamera';
+import { getCurrentUserType as gateUserType } from '../../Utils/roles';
+// Phone app staff: Attendance only once camera and location are allowed
+const gate = (page) => (needsPhoneCheckin(gateUserType()) ? <PhonePermissionGate>{page}</PhonePermissionGate> : page);
 import BiometricImportModal from './BiometricImportModal';
 import GoogleSheetImportModal from './GoogleSheetImportModal';
 import InOutSheetTable from './InOutSheetTable';
@@ -40,7 +44,10 @@ export default function Attendance() {
   const currentUserType = parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '4', 10);
   const currentUserId = localStorage.getItem('id');
   const currentUsername = localStorage.getItem('username');
-  const isStaffUser = currentUserType === 4;
+  // HR works like a recruiter here: only their own attendance, punch in / out, no editing
+  const isStaffUser = currentUserType === 4 || currentUserType === 2;
+  // Managers see themselves and the recruiters, and edit the recruiters' attendance only (imports are for Admin)
+  const isManagerUser = currentUserType === 3;
 
   // Primary State
   const [usersList, setUsersList] = useState([]);
@@ -84,6 +91,9 @@ export default function Attendance() {
               department: 'Staff'
             }]);
           }
+        } else if (isManagerUser) {
+          const me = { id: currentUserId, name: localStorage.getItem('name') || currentUsername || 'Me', username: currentUsername || '', department: 'Management', type: 3 };
+          setUsersList([me, ...res.data.filter((u) => Number(u.type) === 4)]);
         } else {
           setUsersList(res.data);
         }
@@ -296,7 +306,10 @@ export default function Attendance() {
   }, [attendanceRecords]);
 
   // Quick Open Edit Modal
+  // A Manager's own day is recorded with Start my day / End day, not edited by hand
+  const managerOwn = (uid) => isManagerUser && String(uid) === String(currentUserId);
   const handleOpenEdit = (record) => {
+    if (managerOwn(record?.user_id)) { toast.info('Your own day is recorded with Start my day and End day. Ask an Admin to correct it.'); return; }
     setEditingRecord(record);
     setIsMarkModalOpen(true);
   };
@@ -304,7 +317,8 @@ export default function Attendance() {
   // Quick Open Add / Punch Modal
   const handleOpenAdd = () => {
     const todayStr = new Date().toISOString().split('T')[0];
-    const targetUid = isStaffUser ? currentUserId : (selectedUserId !== 'ALL' ? selectedUserId : null);
+    let targetUid = isStaffUser ? currentUserId : (selectedUserId !== 'ALL' ? selectedUserId : null);
+    if (managerOwn(targetUid)) targetUid = null;
     
     if (targetUid) {
       const existing = attendanceRecords.find(r => 
@@ -323,6 +337,7 @@ export default function Attendance() {
 
   // Delete Attendance Record
   const handleDeleteRecord = async (record) => {
+    if (managerOwn(record?.user_id)) { toast.info('Ask an Admin to change your own attendance.'); return; }
     if (!window.confirm(`Are you sure you want to delete attendance record for ${record.name} on ${record.attendance_date}?`)) {
       return;
     }
@@ -446,13 +461,14 @@ export default function Attendance() {
     }
   };
 
-  return (
+  return gate(
     <div className="space-y-4">
 
       {/* ─── Top Header Section ──────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
+      {/* phones: no title here (the top bar already says Attendance); staff have nothing else in it, so it is hidden */}
+      {!(isStaffUser && window.innerWidth < 640) && <div className={`flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 px-3 py-2.5 sm:p-5 rounded-xl sm:rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs`}>
+        <div className="hidden sm:flex items-center gap-3">
+          <div className="hidden sm:block p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
             <UserCheck size={24} />
           </div>
           <div>
@@ -461,7 +477,7 @@ export default function Attendance() {
                 {isStaffUser ? 'My Attendance' : 'Attendance'}
               </h1>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="hidden sm:block text-xs text-slate-400 mt-0.5">
               {isStaffUser
                 ? 'Record your start, breaks and end of day, and see your monthly record.'
                 : 'Team start and end times, breaks and monthly reports.'}
@@ -484,21 +500,21 @@ export default function Attendance() {
 
           {!isStaffUser && (
             <>
-              <button
+              {!isManagerUser && <button
                 onClick={() => setIsSheetImportModalOpen(true)}
                 className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 text-xs font-bold hover:scale-[1.02] active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
               >
                 <FileSpreadsheet size={13} />
                 <span>Import Sheet</span>
-              </button>
+              </button>}
 
-              <button
+              {!isManagerUser && <button
                 onClick={() => setIsBiometricModalOpen(true)}
                 className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25 text-xs font-bold hover:scale-[1.02] active:scale-[0.98] transition-all duration-150 cursor-pointer shrink-0"
               >
                 <UploadCloud size={13} />
                 <span>Biometric</span>
-              </button>
+              </button>}
 
               <button
                 onClick={handleFixAllCalculations}
@@ -534,14 +550,14 @@ export default function Attendance() {
             <RefreshCw size={13} className={isLoading ? 'animate-spin text-purple-500' : ''} />
           </button>
         </div>
-      </div>
+      </div>}
 
-      {/* ─── 1-Click Live Progressive Quick Punch Widget ───────────────── */}
-      <QuickPunchWidget
-        onOpenFullModal={handleOpenAdd}
+      {/* ─── 1-Click Live Progressive Quick Punch Widget (not for Admin: Admin does not punch in) ─── */}
+      {currentUserType !== 1 && <QuickPunchWidget
+        onOpenFullModal={isStaffUser ? undefined : handleOpenAdd} /* staff can't type their own times (the server refuses); they punch */
         onPunchSuccess={() => loadAttendance()}
         refreshKey={punchRefreshKey}
-      />
+      />}
 
       {/* ─── Overview Stats Cards ───────────────────────────────────── */}
       <AttendanceStatsCards
@@ -715,7 +731,7 @@ export default function Attendance() {
           selectedMonth={selectedMonth}
           selectedYear={selectedYear}
           onEdit={handleOpenEdit}
-          emptyHint={isStaffUser ? undefined : 'Use “Add / edit attendance” at the top, or import a sheet or biometric file.'}
+          emptyHint={isStaffUser ? 'Press “Start my day” above to record today. Missed a day? Ask your manager to add it.' : 'Use “Add / edit attendance” at the top, or import a sheet or biometric file.'}
         />
       )}
 
@@ -989,7 +1005,7 @@ export default function Attendance() {
           loadAttendance();
           setPunchRefreshKey((k) => k + 1);
         }}
-        users={usersList}
+        users={isManagerUser ? usersList.filter((u) => Number(u.type) === 4) : usersList}
         initialData={editingRecord}
         defaultDate={selectedDate}
         currentUserType={currentUserType}

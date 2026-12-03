@@ -18,6 +18,12 @@ const fail = (reply, message, code = 200) => reply.code(code).send({ error: "Tru
 const CANDIDATE_ROUTES = new Set([
     // portal
     "/getMyApplication", "/getMyDocuments", "/uploadMyDocument", "/deleteMyDocument", "/getMyContacts",
+    // their CVs: upload the original once, see it and the company's current CV
+    "/getCandidateCvs", "/uploadCandidateCv", "/candidateCvFile",
+    // their job interviews (with the meeting link) and their daily report from the recruiters' work reports
+    "/getCandidateInterviews", "/getMyDailyReports",
+    // their pending tasks: see them and answer them
+    "/getCandidateTasks", "/getMyPendingTaskCount", "/respondCandidateTask",
     // chat with assigned staff (the chat routes themselves also filter for candidates)
     "/getChatConversations", "/getChatMessages", "/sendChatMessage", "/editChatMessage", "/deleteChatMessage", "/reactChatMessage",
     "/starChatMessage", "/markChatRead", "/getChatPresence", "/getChatUsers", "/createDirectChat", "/uploadChatAttachment", "/getChatActivity",
@@ -26,7 +32,7 @@ const CANDIDATE_ROUTES = new Set([
     "/getMailbox", "/getMailThread", "/sendMail", "/saveMailDraft", "/getMailDraft", "/deleteMailDraft", "/updateMailThreads", "/getMailCounts",
     "/saveMailLabel", "/deleteMailLabel", "/getMailSettings", "/saveMailSettings", "/getMailContacts",
     "/listOfficeFiles", "/createOfficeFile", "/getOfficeFile", "/saveOfficeFile", "/renameOfficeFile", "/starOfficeFile", "/trashOfficeFile",
-    "/deleteOfficeFile", "/copyOfficeFile", "/getOfficeFileShares", "/shareOfficeFile", "/uploadOfficeFile",
+    "/deleteOfficeFile", "/copyOfficeFile", "/getOfficeFileShares", "/shareOfficeFile", "/setOfficeFileVisibility", "/uploadOfficeFile",
     // own profile
     "/editUser", "/system_log_store",
 ]);

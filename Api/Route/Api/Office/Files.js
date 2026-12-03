@@ -47,19 +47,45 @@ const ensureTables = once(async () => {
             PRIMARY KEY (file_id, user_id),
             INDEX idx_ofu_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    // Who can see a file: only the owner / the owner + people it is shared with / everyone in the workspace.
+    // Files from before this column keep what they had: shared with someone → 'people', otherwise 'private'.
+    const cols = await excuteQuery("SHOW COLUMNS FROM office_files LIKE 'visibility'");
+    if (!cols?.length) {
+        await excuteQuery("ALTER TABLE office_files ADD COLUMN visibility ENUM('private','people','everyone') NOT NULL DEFAULT 'private' AFTER owner_name");
+        await excuteQuery("UPDATE office_files f SET visibility = 'people' WHERE EXISTS (SELECT 1 FROM office_file_shares s WHERE s.file_id = f.id)");
+    }
 });
 
-/** 'owner' | 'editor' | 'viewer' | null */
+const VISIBILITY = ["private", "people", "everyone"];
+const CANDIDATE = 5; // candidates never see 'everyone' files unless shared with them by name
+const ADMIN = 1;
+
+/**
+ * 'owner' | 'editor' | 'viewer' | null, following the file's visibility:
+ * private → owner only · people → owner + shares · everyone → shares keep their role, all other staff can view.
+ */
 const roleOf = async (userId, fileId) => {
     await ensureTables();
     if (!userId || !fileId) return null;
     const rows = await excuteQuery(
-        `SELECT f.owner_id, s.role FROM office_files f LEFT JOIN office_file_shares s ON s.file_id = f.id AND s.user_id = ? WHERE f.id = ? LIMIT 1`,
-        [userId, parseInt(fileId, 10)]
+        `SELECT f.owner_id, f.visibility, s.role, u.type AS user_type FROM office_files f
+         LEFT JOIN office_file_shares s ON s.file_id = f.id AND s.user_id = ?
+         LEFT JOIN user u ON u.id = ?
+         WHERE f.id = ? LIMIT 1`,
+        [userId, userId, parseInt(fileId, 10)]
     );
     if (!rows?.length) return null;
-    if (Number(rows[0].owner_id) === Number(userId)) return "owner";
-    return rows[0].role || null;
+    const f = rows[0];
+    if (Number(f.owner_id) === Number(userId)) return "owner";
+    if (f.visibility === "private") return null;
+    if (f.role) return f.role;
+    if (f.visibility === "everyone" && Number(f.user_type) !== CANDIDATE) return "viewer";
+    return null;
+};
+/** Owner, or an Admin who can already see the file, may change who can see it. */
+const canManage = async (user, fileId) => {
+    const role = await roleOf(user.id, fileId);
+    return role === "owner" || (!!role && Number(user.type) === ADMIN);
 };
 const canEdit = (role) => role === "owner" || role === "editor";
 
@@ -71,6 +97,18 @@ const memberIds = async (fileId) => {
     return (rows || []).map((r) => r.id);
 };
 const notifyList = async (fileId) => (await memberIds(fileId)).forEach((id) => emitUser(id, "office_files_changed", { id: fileId }));
+/** After access shrinks: drop open sockets that may no longer see the file, and tell them. */
+const kickLostAccess = async (fileId) => {
+    if (!global.io) return;
+    const sockets = await global.io.in(`office_file_${fileId}`).fetchSockets().catch(() => []);
+    for (const s of sockets) {
+        const uid = s.data?.user?.id;
+        if (uid && !(await roleOf(uid, fileId))) {
+            s.leave(`office_file_${fileId}`);
+            s.emit("office_file_access", { id: fileId, user_id: uid, role: null });
+        }
+    }
+};
 
 // ---------- content ----------
 const cleanDocHtml = (html) => sanitizeHtml(String(html || ""), {
@@ -132,7 +170,7 @@ const fileRow = (f, userId) => ({
     id: f.id, kind: f.kind, title: f.title, version: f.version, owner_id: f.owner_id, owner_name: f.owner_name,
     is_trashed: !!f.is_trashed, updated_by_name: f.updated_by_name, date_created: f.date_created, date_updated: f.date_updated,
     role: Number(f.owner_id) === Number(userId) ? "owner" : f.role || null, is_starred: !!f.is_starred, last_opened: f.last_opened || null,
-    share_count: Number(f.share_count || 0),
+    share_count: Number(f.share_count || 0), visibility: f.visibility || "private",
 });
 
 // ---------- endpoints ----------
@@ -143,7 +181,8 @@ const ListOfficeFiles = async (req, reply) => {
         const { kind, filter = "recent", q = "" } = body(req);
         if (!user.id) return fail(reply, "Please sign in");
         const uid = Number(user.id);
-        const where = [`(f.owner_id = ${uid} OR s.user_id IS NOT NULL)`];
+        const staff = Number(user.type) !== CANDIDATE;
+        const where = [`(f.owner_id = ${uid} OR (f.visibility <> 'private' AND s.user_id IS NOT NULL)${staff ? " OR f.visibility = 'everyone'" : ""})`];
         const params = [uid, uid];
         if (KINDS.includes(kind)) { where.push("f.kind = ?"); params.push(kind); }
         if (filter === "trash") where.push(`f.is_trashed = 1 AND f.owner_id = ${uid}`);
@@ -153,7 +192,7 @@ const ListOfficeFiles = async (req, reply) => {
         if (filter === "starred") where.push("u.is_starred = 1");
         if (String(q).trim()) { where.push("f.title LIKE ?"); params.push(`%${String(q).trim().replace(/[%_\\]/g, "\\$&")}%`); }
         const list = await excuteQuery(
-            `SELECT f.id, f.kind, f.title, f.version, f.owner_id, f.owner_name, f.is_trashed, f.updated_by_name, f.date_created, f.date_updated,
+            `SELECT f.id, f.kind, f.title, f.version, f.owner_id, f.owner_name, f.visibility, f.is_trashed, f.updated_by_name, f.date_created, f.date_updated,
                     s.role, u.is_starred, u.last_opened,
                     (SELECT COUNT(*) FROM office_file_shares x WHERE x.file_id = f.id) AS share_count
              FROM office_files f
@@ -164,7 +203,7 @@ const ListOfficeFiles = async (req, reply) => {
              LIMIT 500`,
             params
         );
-        return ok(reply, (list || []).map((f) => fileRow(f, user.id)));
+        return ok(reply, (list || []).map((f) => fileRow({ ...f, role: f.role || (f.visibility === "everyone" ? "viewer" : null) }, user.id)));
     } catch (e) {
         console.error("[Office] ListOfficeFiles", e);
         return fail(reply, "Could not load files", { data: [] });
@@ -175,20 +214,23 @@ const CreateOfficeFile = async (req, reply) => {
     try {
         await ensureTables();
         const user = getAuthUser(req);
-        const { kind, title, content } = body(req);
+        const { kind, title, content, visibility = "private", user_ids = [] } = body(req);
         if (!user.id) return fail(reply, "Please sign in");
         if (!KINDS.includes(kind)) return fail(reply, "kind must be sheet or doc");
+        if (!VISIBILITY.includes(visibility)) return fail(reply, "visibility must be private, people or everyone");
+        if (visibility === "everyone" && Number(user.type) === CANDIDATE) return fail(reply, "Candidates can't share with everyone");
         const name = String(title || "").trim().slice(0, 255) || (kind === "sheet" ? "Untitled spreadsheet" : "Untitled document");
         const c = content ? cleanContent(kind, content) : blankContent(kind);
         if (!c) return fail(reply, "The file content is not valid");
         const json = JSON.stringify(c);
         if (json.length > MAX_CONTENT) return fail(reply, "The file is too large (over 20 MB)");
         const r = await excuteQuery(
-            "INSERT INTO office_files (kind, title, content, owner_id, owner_name, updated_by_name, date_updated) VALUES (?, ?, ?, ?, ?, ?, NOW())",
-            [kind, name, json, user.id, user.name, user.name]
+            "INSERT INTO office_files (kind, title, content, owner_id, owner_name, visibility, updated_by_name, date_updated) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
+            [kind, name, json, user.id, user.name, visibility, user.name]
         );
         await excuteQuery("INSERT INTO office_file_user (file_id, user_id, last_opened) VALUES (?, ?, NOW())", [r.insertId, user.id]);
-        return ok(reply, { id: r.insertId, kind, title: name }, "File created");
+        const added = visibility === "people" ? await addShares(user, r.insertId, user_ids, "viewer") : [];
+        return ok(reply, { id: r.insertId, kind, title: name, visibility, shared_with: added }, "File created");
     } catch (e) {
         console.error("[Office] CreateOfficeFile", e);
         return fail(reply, "Could not create the file");
@@ -303,6 +345,8 @@ const TrashOfficeFile = async (req, reply) => {
         const role = await roleOf(user.id, id);
         if (role !== "owner") {
             if (!role) return fail(reply, "No access");
+            const [v] = await excuteQuery("SELECT 1 FROM office_file_shares WHERE file_id = ? AND user_id = ?", [id, user.id]);
+            if (!v) return fail(reply, "This file is shared with everyone; only its owner can remove it");
             // Someone it was shared with: "remove" just takes it off their list
             await excuteQuery("DELETE FROM office_file_shares WHERE file_id = ? AND user_id = ?", [id, user.id]);
             return ok(reply, { id, removed: true }, "Removed from your files");
@@ -355,12 +399,12 @@ const GetOfficeFileShares = async (req, reply) => {
         const user = getAuthUser(req);
         const id = parseInt(body(req).id, 10);
         if (!(await roleOf(user.id, id))) return fail(reply, "No access");
-        const [f] = await excuteQuery("SELECT owner_id, owner_name FROM office_files WHERE id = ?", [id]);
+        const [f] = await excuteQuery("SELECT owner_id, owner_name, visibility FROM office_files WHERE id = ?", [id]);
         const rows = await excuteQuery(
             `SELECT s.user_id, s.role, u.name, u.username, u.email FROM office_file_shares s JOIN user u ON u.id = s.user_id WHERE s.file_id = ? ORDER BY u.name`,
             [id]
         );
-        return ok(reply, { owner: { user_id: f.owner_id, name: f.owner_name }, shares: rows || [] });
+        return ok(reply, { owner: { user_id: f.owner_id, name: f.owner_name }, visibility: f.visibility, can_manage: await canManage(user, id), shares: rows || [] });
     } catch (e) {
         return fail(reply, "Could not load sharing", { data: { shares: [] } });
     }
@@ -373,17 +417,21 @@ const ShareOfficeFile = async (req, reply) => {
         const { id: rawId, user_id, role } = body(req);
         const id = parseInt(rawId, 10);
         const target = parseInt(user_id, 10);
-        if ((await roleOf(user.id, id)) !== "owner") return fail(reply, "Only the owner can change sharing");
+        if (!(await canManage(user, id))) return fail(reply, "Only the owner can change sharing");
         if (!target || target === user.id) return fail(reply, "Choose someone else to share with");
         const [t] = await excuteQuery("SELECT id, name, type FROM user WHERE id = ? AND status = 1", [target]);
         if (!t) return fail(reply, "That person was not found");
         // Candidates share only with the staff on their application; staff share with candidates assigned to them
         if (!(await require("../Portal/Portal").canDirectChat(user, t))) return fail(reply, "You can't share with that person");
+        const [own] = await excuteQuery("SELECT owner_id FROM office_files WHERE id = ?", [id]);
+        if (Number(own?.owner_id) === target) return fail(reply, "That person owns this file");
         if (role == null || role === "remove") {
             await excuteQuery("DELETE FROM office_file_shares WHERE file_id = ? AND user_id = ?", [id, target]);
             if (global.io) global.io.in(`user_id_${target}`).socketsLeave(`office_file_${id}`);
         } else {
             if (!["viewer", "editor"].includes(role)) return fail(reply, "role must be viewer or editor");
+            // Adding someone to a private file makes it "specific people"
+            await excuteQuery("UPDATE office_files SET visibility = 'people' WHERE id = ? AND visibility = 'private'", [id]);
             await excuteQuery(
                 "INSERT INTO office_file_shares (file_id, user_id, role) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE role = VALUES(role)",
                 [id, target, role]
@@ -400,8 +448,58 @@ const ShareOfficeFile = async (req, reply) => {
     }
 };
 
+/** Adds people (that this user may share with) to a file; returns the ids added. */
+const addShares = async (user, fileId, ids, role) => {
+    const Portal = require("../Portal/Portal");
+    const added = [];
+    const [f] = await excuteQuery("SELECT kind, title, owner_id FROM office_files WHERE id = ?", [fileId]);
+    for (const raw of (Array.isArray(ids) ? ids : []).slice(0, 200)) {
+        const target = parseInt(raw, 10);
+        if (!target || target === Number(f.owner_id) || added.includes(target)) continue;
+        const [t] = await excuteQuery("SELECT id, name, type FROM user WHERE id = ? AND status = 1", [target]);
+        if (!t || !(await Portal.canDirectChat(user, t))) continue;
+        await excuteQuery(
+            "INSERT INTO office_file_shares (file_id, user_id, role) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE role = role",
+            [fileId, target, role]
+        );
+        emitUser(target, "office_file_shared", { id: fileId, kind: f.kind, title: f.title, by_name: user.name, role });
+        emitUser(target, "office_files_changed", { id: fileId });
+        added.push(target);
+    }
+    return added;
+};
+
+/**
+ * Owner (or Admin) sets who can see the file: 'private' | 'people' | 'everyone'.
+ * Optional user_ids (with 'people') are added as viewers. The share list is kept when going private,
+ * so switching back to 'people' brings the same people back.
+ */
+const SetOfficeFileVisibility = async (req, reply) => {
+    try {
+        const user = getAuthUser(req);
+        const { id: rawId, visibility, user_ids } = body(req);
+        const id = parseInt(rawId, 10);
+        if (!VISIBILITY.includes(visibility)) return fail(reply, "visibility must be private, people or everyone");
+        if (visibility === "everyone" && Number(user.type) === CANDIDATE) return fail(reply, "Candidates can't share with everyone");
+        if (!(await canManage(user, id))) return fail(reply, "Only the owner can change who can see this file");
+        const [before] = await excuteQuery("SELECT visibility FROM office_files WHERE id = ?", [id]);
+        const before_ids = await memberIds(id);
+        await excuteQuery("UPDATE office_files SET visibility = ? WHERE id = ?", [visibility, id]);
+        if (visibility === "people" && user_ids) await addShares(user, id, user_ids, "viewer");
+        await kickLostAccess(id);
+        // Lists change for the people who gained or lost it; 'everyone' changes every list
+        if (visibility === "everyone" || before?.visibility === "everyone") emitTo("broadcast_channel", "office_files_changed", { id });
+        else new Set([...before_ids, ...(await memberIds(id))]).forEach((m) => emitUser(m, "office_files_changed", { id }));
+        emitTo(`office_file_${id}`, "office_file_visibility", { id, visibility });
+        return ok(reply, { id, visibility }, visibility === "private" ? "Only you can see this now" : visibility === "everyone" ? "Everyone can see this now" : "Only the people you chose can see this");
+    } catch (e) {
+        console.error("[Office] SetOfficeFileVisibility", e);
+        return fail(reply, "Could not change who can see this");
+    }
+};
+
 module.exports = {
     ensureTables, roleOf, applyPatch, cleanDocHtml,
     ListOfficeFiles, CreateOfficeFile, GetOfficeFile, SaveOfficeFile, RenameOfficeFile, StarOfficeFile,
-    TrashOfficeFile, DeleteOfficeFile, CopyOfficeFile, GetOfficeFileShares, ShareOfficeFile,
+    TrashOfficeFile, DeleteOfficeFile, CopyOfficeFile, GetOfficeFileShares, ShareOfficeFile, SetOfficeFileVisibility,
 };

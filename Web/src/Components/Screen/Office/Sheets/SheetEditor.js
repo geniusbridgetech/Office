@@ -24,7 +24,7 @@ const MIN_ROWS = 1000;
 const MIN_COLS = 26;
 const FONTS = ['Lato', 'Arial', 'Calibri', 'Georgia', 'Times New Roman', 'Courier New', 'Verdana', 'Trebuchet MS'];
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
-const COLORS = ['#000000', '#434343', '#666666', '#999999', '#cccccc', '#ffffff', '#e01e5a', '#e8912d', '#ecb22e', '#2bac76', '#1d9bd1', '#1264a3', '#4a154b', '#7c3aed', '#db2777',
+const COLORS = ['#000000', '#434343', '#666666', '#999999', '#cccccc', '#ffffff', '#e11d48', '#e8912d', '#f59e0b', '#12a150', '#0891b2', '#2563c9', '#3c267e', '#7c3aed', '#db2777',
   '#fce8e6', '#fef3e2', '#fef7e0', '#e6f4ea', '#e8f0fe', '#f3e8fd', '#fbe9f1', '#d9ead3', '#cfe2f3', '#fff2cc'];
 const NUM_FORMATS = [
   ['general', 'Automatic', '1000.12'], ['text', 'Plain text', ''], ['number', 'Number', '1,000.12'], ['percent', 'Percent', '10.12%'],
@@ -410,7 +410,7 @@ export default function SheetEditor({ id }) {
     const start = axis === 'c' ? ev.clientX : ev.clientY;
     const orig = axis === 'c' ? (sheet.colW?.[i] ?? DEF_W) : (sheet.rowH?.[i] ?? DEF_H);
     const guide = document.createElement('div');
-    guide.className = 'fixed z-[2000] bg-[#1264a3]';
+    guide.className = 'fixed z-[2000] bg-[#2563c9]';
     Object.assign(guide.style, axis === 'c' ? { top: '0', bottom: '0', width: '2px', left: `${ev.clientX}px` } : { left: '0', right: '0', height: '2px', top: `${ev.clientY}px` });
     document.body.appendChild(guide);
     let size = orig;
@@ -889,7 +889,7 @@ export default function SheetEditor({ id }) {
     while ((m = re.exec(src))) {
       const [a, b] = m[1].replace(/\$/g, '').toUpperCase().split(':');
       const pa = parseKey(a); const pb = b ? parseKey(b) : pa;
-      if (pa && pb) out.push({ ...normRange(pa, pb), color: ['#1264a3', '#e01e5a', '#2bac76', '#7c3aed', '#e8912d', '#0891b2'][i++ % 6] });
+      if (pa && pb) out.push({ ...normRange(pa, pb), color: ['#2563c9', '#e11d48', '#12a150', '#7c3aed', '#e8912d', '#0891b2'][i++ % 6] });
     }
     return out;
   }, [edit?.value]);
@@ -943,7 +943,7 @@ export default function SheetEditor({ id }) {
               left: x, top: y, width: w, height: h, fontSize: fs(s),
               fontWeight: s.b ? 700 : undefined, fontStyle: s.i ? 'italic' : undefined,
               textDecoration: [s.u && 'underline', s.st && 'line-through', link && 'underline'].filter(Boolean).join(' ') || undefined,
-              color: link ? '#1264a3' : isErr(v) ? '#c5221f' : s.c || undefined,
+              color: link ? '#2563c9' : isErr(v) ? '#c5221f' : s.c || undefined,
               background: inSel ? 'rgba(18,100,163,0.12)' : s.bg || (g || overflow ? 'var(--cell-bg)' : undefined),
               textAlign: align, fontFamily: s.ff || undefined, whiteSpace: s.wrap ? 'pre-wrap' : 'pre',
               display: 'flex', alignItems: s.va === 'top' ? 'flex-start' : s.va === 'middle' ? 'center' : 'flex-end',
@@ -973,16 +973,16 @@ export default function SheetEditor({ id }) {
         onMouseDown={onCellDown} onMouseMove={onCellMove} onDoubleClick={(e) => { const p = cellFromEvent(e); if (p && !edit) { select(p, p, { scrollTo: false }); startEdit(); } }}
         onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY }); }}>
         {out}
-        {showRange && <div className="absolute pointer-events-none border border-[#1264a3] z-[3]" style={box(rng.r1, rng.c1, rng.r2, rng.c2)} />}
+        {showRange && <div className="absolute pointer-events-none border border-[#2563c9] z-[3]" style={box(rng.r1, rng.c1, rng.r2, rng.c2)} />}
         {!edit && (() => {
           const b = ac ? box(ac.r, ac.c, ac.r + ac.rs - 1, ac.c + ac.cs - 1) : box(sel.a.r, sel.a.c, sel.a.r, sel.a.c);
-          return <div className="absolute pointer-events-none border-2 border-[#1264a3] z-[4]" style={{ ...b, left: b.left - 1, top: b.top - 1, width: b.width + 1, height: b.height + 1 }} />;
+          return <div className="absolute pointer-events-none border-2 border-[#2563c9] z-[4]" style={{ ...b, left: b.left - 1, top: b.top - 1, width: b.width + 1, height: b.height + 1 }} />;
         })()}
         {!edit && canEdit && (() => {
           const b = box(rng.r1, rng.c1, Math.min(rng.r2, ROWS - 1), Math.min(rng.c2, COLS - 1));
           if (rng.r2 === ROWS - 1 || rng.c2 === COLS - 1) return null;
           return (
-            <div className="absolute w-[7px] h-[7px] bg-[#1264a3] border border-white z-[5] cursor-crosshair" style={{ left: b.left + b.width - 4, top: b.top + b.height - 4 }}
+            <div className="absolute w-[7px] h-[7px] bg-[#2563c9] border border-white z-[5] cursor-crosshair" style={{ left: b.left + b.width - 4, top: b.top + b.height - 4 }}
               onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); drag.current = { mode: 'fill' }; setFill({ src: { ...rng }, to: null }); }} title="Drag to fill" />
           );
         })()}
@@ -990,9 +990,9 @@ export default function SheetEditor({ id }) {
           const t = fill.to; const v = (t.r > fillSrc.r2 || t.r < fillSrc.r1) && !(Math.abs(t.c - fillSrc.c2) > Math.abs(t.r - fillSrc.r2) && (t.c > fillSrc.c2 || t.c < fillSrc.c1));
           const r1 = v ? Math.min(fillSrc.r1, t.r) : fillSrc.r1; const r2 = v ? Math.max(fillSrc.r2, t.r) : fillSrc.r2;
           const c1 = v ? fillSrc.c1 : Math.min(fillSrc.c1, t.c); const c2 = v ? fillSrc.c2 : Math.max(fillSrc.c2, t.c);
-          return <div className="absolute pointer-events-none border-2 border-dashed border-[#1264a3] z-[5]" style={box(r1, c1, r2, c2)} />;
+          return <div className="absolute pointer-events-none border-2 border-dashed border-[#2563c9] z-[5]" style={box(r1, c1, r2, c2)} />;
         })()}
-        {clip?.cut && clip.sheetId === sheet.id && <div className="absolute pointer-events-none border-2 border-dashed border-[#1264a3] z-[5] animate-pulse" style={box(clip.rect.r1, clip.rect.c1, clip.rect.r2, clip.rect.c2)} />}
+        {clip?.cut && clip.sheetId === sheet.id && <div className="absolute pointer-events-none border-2 border-dashed border-[#2563c9] z-[5] animate-pulse" style={box(clip.rect.r1, clip.rect.c1, clip.rect.r2, clip.rect.c2)} />}
         {editingRefs.map((x, i) => <div key={`ref${i}`} className="absolute pointer-events-none border-2 border-dashed z-[5]" style={{ ...box(x.r1, x.c1, x.r2, x.c2), borderColor: x.color, background: `${x.color}14` }} />)}
         {remote.map((c) => {
           const p = parseKey(c.cell); if (!p) return null;
@@ -1011,15 +1011,15 @@ export default function SheetEditor({ id }) {
           const lines = Math.max(1, edit.value.split('\n').length);
           return (
             <div className="absolute z-[6]" style={{ left: b.left - 1, top: b.top - 1 }}>
-              <textarea ref={editorRef} value={edit.value} spellCheck={false} aria-label={`Edit ${key(edit.r, edit.c)}`}
+              <textarea ref={editorRef} value={edit.value} spellCheck={!String(edit.value).startsWith('=')} aria-label={`Edit ${key(edit.r, edit.c)}`}
                 onChange={(e) => setEdit((x) => ({ ...x, value: e.target.value, refInsert: null, bar: false }))}
                 onKeyDown={onEditorKey} onBlur={(e) => { if (!e.relatedTarget?.closest?.('[data-keep-edit]') && !drag.current) commitEdit(); }}
-                className="block resize-none outline-none border-2 border-[#1264a3] bg-white dark:bg-[#1a1d21] px-1 shadow-lg text-slate-900 dark:text-white"
+                className="block resize-none outline-none border-2 border-[#2563c9] bg-white dark:bg-[#16151c] px-1 shadow-lg text-slate-900 dark:text-white"
                 style={{ width: tw + 2, height: Math.max(b.height + 2, lines * Math.round(16 * zoom) + 8), fontSize: Math.round((s.fs || 10) * 1.33 * zoom), fontWeight: s.b ? 700 : undefined, fontStyle: s.i ? 'italic' : undefined, lineHeight: 1.25 }} />
               {fnSuggest.length > 0 && (
-                <ul data-keep-edit className="absolute left-0 top-full mt-1 z-10 min-w-[180px] rounded-md bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700 py-1 text-[13px]">
+                <ul data-keep-edit className="absolute left-0 top-full mt-1 z-10 min-w-[180px] rounded-md bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 py-1 text-[13px]">
                   {fnSuggest.map((n) => (
-                    <li key={n}><button type="button" tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); takeSuggestion(n); setTimeout(() => editorRef.current?.focus(), 0); }} className="w-full text-left px-3 py-1 hover:bg-[#1264a3] hover:text-white font-mono cursor-pointer">{n}</button></li>
+                    <li key={n}><button type="button" tabIndex={-1} onMouseDown={(e) => { e.preventDefault(); takeSuggestion(n); setTimeout(() => editorRef.current?.focus(), 0); }} className="w-full text-left px-3 py-1 hover:bg-[#2563c9] hover:text-white font-mono cursor-pointer">{n}</button></li>
                   ))}
                 </ul>
               )}
@@ -1039,7 +1039,7 @@ export default function SheetEditor({ id }) {
       const whole = on && rng.r1 === 0 && rng.r2 === ROWS - 1;
       out.push(
         <div key={c} className={cx('absolute top-0 flex items-center justify-center text-[11px] border-r border-b border-[#c4c7c5] dark:border-[#4a4d52] select-none cursor-default',
-          whole ? 'bg-[#1264a3] text-white' : on ? 'bg-[#d3e3fd] dark:bg-[#1d3a5c] text-[#0b57d0] dark:text-white font-bold' : 'bg-[#f8f9fa] dark:bg-[#222529] text-slate-600 dark:text-slate-400')}
+          whole ? 'bg-[#2563c9] text-white' : on ? 'bg-[#d3e3fd] dark:bg-[#1d3a5c] text-[#0b57d0] dark:text-white font-bold' : 'bg-[#f8f9fa] dark:bg-[#1e1c26] text-slate-600 dark:text-slate-400')}
           style={{ left: xOf(c, scrollsX), width: colPos[c + 1] - colPos[c], height: headH }}
           onMouseDown={(e) => headerDown(e, 'c', c)} onContextMenu={(e) => { e.preventDefault(); if (!on) headerDown(e, 'c', c); setCtxMenu({ x: e.clientX, y: e.clientY, col: true }); }}>
           {colName(c)}
@@ -1058,7 +1058,7 @@ export default function SheetEditor({ id }) {
       const whole = on && rng.c1 === 0 && rng.c2 === COLS - 1;
       out.push(
         <div key={r} className={cx('absolute left-0 flex items-center justify-center text-[11px] border-r border-b border-[#c4c7c5] dark:border-[#4a4d52] select-none cursor-default',
-          whole ? 'bg-[#1264a3] text-white' : on ? 'bg-[#d3e3fd] dark:bg-[#1d3a5c] text-[#0b57d0] dark:text-white font-bold' : 'bg-[#f8f9fa] dark:bg-[#222529] text-slate-600 dark:text-slate-400')}
+          whole ? 'bg-[#2563c9] text-white' : on ? 'bg-[#d3e3fd] dark:bg-[#1d3a5c] text-[#0b57d0] dark:text-white font-bold' : 'bg-[#f8f9fa] dark:bg-[#1e1c26] text-slate-600 dark:text-slate-400')}
           style={{ top: yOf(r, scrollsY), height: rowPos[r + 1] - rowPos[r], width: headW }}
           onMouseDown={(e) => headerDown(e, 'r', r)} onContextMenu={(e) => { e.preventDefault(); if (!on) headerDown(e, 'r', r); setCtxMenu({ x: e.clientX, y: e.clientY, row: true }); }}>
           {r + 1}
@@ -1206,12 +1206,12 @@ export default function SheetEditor({ id }) {
   const fmtLabel = NUM_FORMATS.find(([f]) => f.split(':')[0] === (styleOfActive.fmt || 'general'))?.[1] || 'Automatic';
 
   return (
-    <div className="h-full min-h-0 flex flex-col bg-white dark:bg-[#1a1d21]" style={{ '--cell-bg': document.documentElement.classList.contains('dark') ? '#1a1d21' : '#ffffff' }}>
+    <div className="h-full min-h-0 flex flex-col bg-white dark:bg-[#16151c]" style={{ '--cell-bg': document.documentElement.classList.contains('dark') ? '#16151c' : '#ffffff' }}>
       <TitleBar kind="sheet" live={live} menus={menus} onShare={() => setShare(true)} />
       <input ref={importRef} type="file" accept={K.accept} className="hidden" onChange={(e) => e.target.files?.[0] && importInto(e.target.files[0])} />
 
       {/* Toolbar */}
-      <div className="mx-2 sm:mx-3 mb-1.5 px-2 py-1 rounded-full bg-[#f0f4f9] dark:bg-[#222529] flex items-center gap-0.5 overflow-x-auto no-scrollbar" role="toolbar" aria-label="Formatting">
+      <div className="mx-2 sm:mx-3 mb-1.5 px-2 py-1 rounded-full bg-[#f0f4f9] dark:bg-[#1e1c26] flex items-center gap-0.5 overflow-x-auto no-scrollbar" role="toolbar" aria-label="Formatting">
         <button type="button" className={tb()} onClick={() => doUndo()} disabled={!undo.current.length} aria-label="Undo" title="Undo (⌘Z)"><Undo2 size={16} /></button>
         <button type="button" className={tb()} onClick={() => doUndo(true)} disabled={!redo.current.length} aria-label="Redo" title="Redo (⌘Y)"><Redo2 size={16} /></button>
         <button type="button" className={tb()} onClick={printSheet} aria-label="Print" title="Print (⌘P)"><Printer size={16} /></button>
@@ -1274,7 +1274,7 @@ export default function SheetEditor({ id }) {
         <NameBox value={rng.r1 === rng.r2 && rng.c1 === rng.c2 ? activeKey : rangeKey({ r: rng.r1, c: rng.c1 }, { r: rng.r2, c: rng.c2 })}
           onGo={(t) => { const [a, b] = t.toUpperCase().replace(/\$/g, '').split(':'); const pa = parseKey(a); const pb = b ? parseKey(b) : pa; if (pa && pb) { select(pa, pb); focusGrid(); } else toast.error('Type a cell like B12 or a range like A1:C5'); }} />
         <span className="w-8 flex items-center justify-center text-slate-400 border-r border-slate-200 dark:border-slate-700"><FunctionSquare size={16} aria-hidden="true" /></span>
-        <input value={activeRaw} disabled={!canEdit} aria-label="Cell contents" spellCheck={false}
+        <input value={activeRaw} disabled={!canEdit} aria-label="Cell contents" spellCheck={!String(activeRaw ?? '').startsWith('=')}
           onFocus={() => { if (!edit && canEdit) setEdit({ r: sel.a.r, c: sel.a.c, value: String(cells[activeKey]?.v ?? ''), bar: true, origin: sel.a }); }}
           onChange={(e) => setEdit((x) => ({ ...(x || { r: sel.a.r, c: sel.a.c, origin: sel.a }), value: e.target.value, bar: true, refInsert: null }))}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitEdit('down'); } else if (e.key === 'Escape') cancelEdit(); else if (e.key === 'Tab') { e.preventDefault(); commitEdit('right'); } }}
@@ -1301,7 +1301,7 @@ export default function SheetEditor({ id }) {
             {renderRowHeads(false)}
             {renderRowHeads(true)}
             <button type="button" aria-label="Select all" onClick={() => setSel({ a: { r: 0, c: 0 }, f: { r: ROWS - 1, c: COLS - 1 } })}
-              className="absolute left-0 top-0 bg-[#f8f9fa] dark:bg-[#222529] border-r border-b border-[#c4c7c5] dark:border-[#4a4d52] cursor-pointer" style={{ width: headW, height: headH }} />
+              className="absolute left-0 top-0 bg-[#f8f9fa] dark:bg-[#1e1c26] border-r border-b border-[#c4c7c5] dark:border-[#4a4d52] cursor-pointer" style={{ width: headW, height: headH }} />
             {fr > 0 && <div className="absolute left-0 right-0 h-[3px] bg-[#c4c7c5] dark:bg-[#4a4d52] pointer-events-none z-[7]" style={{ top: headH + frozenH - 2 }} />}
             {fc > 0 && <div className="absolute top-0 bottom-0 w-[3px] bg-[#c4c7c5] dark:bg-[#4a4d52] pointer-events-none z-[7]" style={{ left: headW + frozenW - 2 }} />}
           </div>
@@ -1323,14 +1323,14 @@ export default function SheetEditor({ id }) {
                 <input autoFocus defaultValue={s.name} aria-label="Sheet name"
                   onBlur={(e) => { renameSheet(s.id, e.target.value); setRenamingTab(null); }}
                   onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenamingTab(null); }}
-                  className="h-8 w-32 px-2 mb-0.5 rounded border-2 border-[#1264a3] bg-white dark:bg-[#1a1d21] text-[13px] outline-none" />
+                  className="h-8 w-32 px-2 mb-0.5 rounded border-2 border-[#2563c9] bg-white dark:bg-[#16151c] text-[13px] outline-none" />
               ) : (
                 <button type="button" role="tab" aria-selected={s.id === sheet.id}
                   onClick={() => { if (edit) commitEdit(); setActive(s.id); setSel({ a: { r: 0, c: 0 }, f: { r: 0, c: 0 } }); }}
                   onDoubleClick={() => canEdit && setRenamingTab(s.id)}
                   onContextMenu={(e) => { e.preventDefault(); setTabMenu(s.id); }}
                   className={cx('h-8 px-3 rounded-t-md text-[13px] inline-flex items-center gap-1 cursor-pointer',
-                    s.id === sheet.id ? 'bg-white dark:bg-[#1a1d21] text-[#0b57d0] dark:text-[#1d9bd1] font-bold shadow-[0_-1px_0_#e2e3e3_inset]' : 'text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5')}>
+                    s.id === sheet.id ? 'bg-white dark:bg-[#16151c] text-[#0b57d0] dark:text-[#0891b2] font-bold shadow-[0_-1px_0_#e2e3e3_inset]' : 'text-slate-700 dark:text-slate-300 hover:bg-black/5 dark:hover:bg-white/5')}>
                   {s.name}
                   <ChevronDown size={12} onClick={(e) => { e.stopPropagation(); setTabMenu(tabMenu === s.id ? null : s.id); }} aria-label={`${s.name} options`} />
                 </button>
@@ -1392,8 +1392,8 @@ export default function SheetEditor({ id }) {
             applyCells({ [k]: { ...cell, v: cell.v ?? (linkDlg.text || u), s: { ...(cell.s || {}), link: u || undefined } } });
             setLinkDlg(null); focusGrid();
           }}>Apply</Btn></>}>
-          {!cells[key(sel.a.r, sel.a.c)]?.v && <input placeholder="Text" value={linkDlg.text || ''} onChange={(e) => setLinkDlg({ ...linkDlg, text: e.target.value })} className="w-full h-10 px-3 mb-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]" />}
-          <input autoFocus placeholder="Paste a link (https://…)" value={linkDlg.url} onChange={(e) => setLinkDlg({ ...linkDlg, url: e.target.value })} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]" />
+          {!cells[key(sel.a.r, sel.a.c)]?.v && <input placeholder="Text" value={linkDlg.text || ''} onChange={(e) => setLinkDlg({ ...linkDlg, text: e.target.value })} className="w-full h-10 px-3 mb-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]" />}
+          <input autoFocus placeholder="Paste a link (https://…)" value={linkDlg.url} onChange={(e) => setLinkDlg({ ...linkDlg, url: e.target.value })} className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]" />
         </Modal>
       )}
     </div>
@@ -1412,7 +1412,7 @@ function NameBox({ value, onGo }) {
     <input value={v} onChange={(e) => setV(e.target.value)} aria-label="Cell or range" spellCheck={false}
       onKeyDown={(e) => { if (e.key === 'Enter') onGo(v.trim()); if (e.key === 'Escape') setV(value); }}
       onBlur={() => setV(value)}
-      className="w-24 px-2 border-r border-slate-200 dark:border-slate-700 bg-transparent outline-none text-[13px] font-mono focus:bg-white dark:focus:bg-[#1a1d21]" />
+      className="w-24 px-2 border-r border-slate-200 dark:border-slate-700 bg-transparent outline-none text-[13px] font-mono focus:bg-white dark:focus:bg-[#16151c]" />
   );
 }
 
@@ -1437,12 +1437,12 @@ export function ColorPalette({ value, onPick, onClose, className = 'left-0 top-8
     return () => document.removeEventListener('mousedown', down);
   }, [onClose]);
   return (
-    <div ref={ref} className={cx('absolute z-[900] p-2 rounded-lg bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700 w-[196px]', className)}>
+    <div ref={ref} className={cx('absolute z-[900] p-2 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 w-[196px]', className)}>
       <button type="button" onClick={() => onPick(undefined)} className="w-full mb-1.5 h-7 text-[13px] rounded hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer text-left px-2">Reset</button>
       <div className="grid grid-cols-6 gap-1">
         {COLORS.map((c) => (
           <button key={c} type="button" onClick={() => onPick(c)} aria-label={c} title={c}
-            className={cx('w-7 h-7 rounded-full border cursor-pointer', value === c ? 'ring-2 ring-[#1264a3] ring-offset-1' : 'border-slate-300 dark:border-slate-600')} style={{ background: c }} />
+            className={cx('w-7 h-7 rounded-full border cursor-pointer', value === c ? 'ring-2 ring-[#2563c9] ring-offset-1' : 'border-slate-300 dark:border-slate-600')} style={{ background: c }} />
         ))}
       </div>
       <label className="mt-2 flex items-center gap-2 text-[13px] cursor-pointer">
@@ -1476,11 +1476,11 @@ function FindReplace({ cells, calc, sheet, canEdit, onClose, onSelect, onReplace
     return { ...c, v: whole ? rep : v.replace(re, rep) };
   };
   return (
-    <div className="fixed right-4 top-36 z-[950] w-[340px] rounded-xl bg-white dark:bg-[#222529] shadow-2xl border border-slate-200 dark:border-slate-700 p-4" role="dialog" aria-label="Find and replace">
+    <div className="fixed right-4 top-36 z-[950] w-[340px] rounded-xl bg-white dark:bg-[#1e1c26] shadow-2xl border border-slate-200 dark:border-slate-700 p-4" role="dialog" aria-label="Find and replace">
       <div className="flex items-center mb-2"><h2 className="flex-1 font-black text-[16px]">Find and replace</h2><button type="button" className={iconBtn} onClick={onClose} aria-label="Close"><X size={16} /></button></div>
       <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setPos(-1); }} onKeyDown={(e) => { if (e.key === 'Enter') go(e.shiftKey ? -1 : 1); if (e.key === 'Escape') onClose(); }} placeholder="Find"
-        className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21] text-[14px] mb-2" />
-      {canEdit && <input value={rep} onChange={(e) => setRep(e.target.value)} placeholder="Replace with" className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21] text-[14px] mb-2" />}
+        className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[14px] mb-2" />
+      {canEdit && <input value={rep} onChange={(e) => setRep(e.target.value)} placeholder="Replace with" className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[14px] mb-2" />}
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] mb-2">
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={mc} onChange={(e) => setMc(e.target.checked)} /> Match case</label>
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Entire cell</label>

@@ -5,6 +5,7 @@ const {
     calculateAttendanceRowMetrics
 } = require("./PunchParser");
 const { getShiftsForUsers, getCustomDefaultShift } = require("../Shift/Shift");
+const Checkin = require("./Checkin");
 
 /**
  * Each user's shift: their assigned one, else the admin-edited default plan. Users missing from
@@ -35,6 +36,24 @@ const getLoggedInUserType = (req) => {
     // Only trust the user loaded by the Token middleware (never headers/body)
     return parseInt(req.userdata?.type) || 0;
 };
+
+/**
+ * Who may only see and punch their OWN attendance: recruiters/staff (4+) and HR (2).
+ * Only Admin (1) and Managers (3) see everyone's attendance and add, edit, import or delete it.
+ */
+const ownOnly = (type) => !type || type >= 4 || type === 2;
+/**
+ * Managers (3): see their own attendance (they punch like everyone else) and the recruiters' (type 4),
+ * and add / edit / delete the recruiters' attendance only. Sheet and biometric imports are for Admin.
+ */
+const isManager = (type) => Number(type) === 3;
+const recruiterIds = async (ids) => {
+    const list = [...new Set((ids || []).map((x) => parseInt(x, 10)).filter(Boolean))];
+    if (!list.length) return new Set();
+    const rows = await excuteQuery(`SELECT id FROM user WHERE type = 4 AND id IN (${list.map(() => "?").join(",")})`, list).catch(() => []);
+    return new Set((rows || []).map((r) => Number(r.id)));
+};
+const MANAGER_SCOPE_SQL = "(u.type = 4 OR ua.user_id = ?)";
 
 /**
  * Helper to determine the authenticated/logged-in user id
@@ -130,6 +149,7 @@ const GetUserAttendance = async (req, reply) => {
         const { user_id, month, year, start_date, end_date, date, attendance_date, status, search } = req.body?.data || req.body || {};
         const loggedInUserType = getLoggedInUserType(req);
         const loggedInUserId = getLoggedInUserId(req);
+        await Checkin.ensureCheckinTable();
 
         // Auto-create and ensure table and columns
         await ensureAttendanceTable();
@@ -144,7 +164,8 @@ const GetUserAttendance = async (req, reply) => {
                    ua.break5_out, ua.break5_in, ua.break5_mins,
                    ua.total_break_mins, ua.shift_hours_mins, ua.total_work_mins, ua.actual_work_mins, ua.due_mins,
                    ua.notes, ua.created_at, ua.updated_at,
-                   u.name, u.username, u.email, u.mobile, u.department, u.type as user_type, u.status as user_status
+                   u.name, u.username, u.email, u.mobile, u.department, u.type as user_type, u.status as user_status,
+                   (SELECT COUNT(*) FROM attendance_checkins ci WHERE ci.user_id = ua.user_id AND ci.attendance_date = ua.attendance_date) AS checkins
             FROM user_attendance ua
             LEFT JOIN user u ON u.id = ua.user_id
             WHERE (u.status != 2 OR u.status IS NULL)
@@ -152,14 +173,20 @@ const GetUserAttendance = async (req, reply) => {
         const params = [];
 
         // Role-based visibility scoping: Type 4 users can ONLY see their own attendance records
-        if (loggedInUserType >= 4) {
+        if (ownOnly(loggedInUserType)) {
             if (loggedInUserId) {
                 query += ` AND ua.user_id = ?`;
                 params.push(loggedInUserId);
             }
-        } else if (user_id && user_id !== 'ALL' && user_id !== '') {
-            query += ` AND ua.user_id = ?`;
-            params.push(parseInt(user_id));
+        } else {
+            if (isManager(loggedInUserType)) {
+                query += ` AND ${MANAGER_SCOPE_SQL}`;
+                params.push(loggedInUserId);
+            }
+            if (user_id && user_id !== 'ALL' && user_id !== '') {
+                query += ` AND ua.user_id = ?`;
+                params.push(parseInt(user_id));
+            }
         }
 
         const targetDate = date || attendance_date;
@@ -222,10 +249,10 @@ const SaveUserAttendance = async (req, reply) => {
 
         // Staff and candidates can't send their own times (a changed computer clock would be trusted).
         // They punch with /punchAttendance, where the server stamps the time.
-        if (loggedInUserType >= 4 || !loggedInUserType) {
+        if (ownOnly(loggedInUserType) || !loggedInUserType) {
             return reply.status(403).send({
                 error: "True",
-                message: "Only HR or an Admin can enter attendance times. Use Punch In / Punch Out instead.",
+                message: "Only an Admin or a Manager can enter attendance times. Use Punch In / Punch Out instead.",
             });
         }
 
@@ -243,15 +270,24 @@ const SaveUserAttendance = async (req, reply) => {
 
         await ensureAttendanceTable();
 
+        // Managers: recruiters' attendance only (not their own, HR's, other Managers' or Admins')
+        if (isManager(loggedInUserType)) {
+            const allowed = await recruiterIds(records.map((r) => r?.user_id || user_id));
+            const blocked = records.filter((r) => !allowed.has(Number(r?.user_id || user_id)));
+            if (blocked.length) {
+                return reply.status(403).send({ error: "True", message: "A Manager can edit recruiters' attendance only. Your own day is recorded with Start my day." });
+            }
+        }
+
         let savedCount = 0;
         const shiftMap = await loadShifts(
-            loggedInUserType >= 4 ? [loggedInUserId] : records.map((r) => r?.user_id || user_id)
+            ownOnly(loggedInUserType) ? [loggedInUserId] : records.map((r) => r?.user_id || user_id)
         );
 
         for (const item of records) {
             let targetUserId = item.user_id || user_id;
             // Type 4 staff users can strictly only submit/mark their OWN attendance
-            if (loggedInUserType >= 4 && loggedInUserId) {
+            if (ownOnly(loggedInUserType) && loggedInUserId) {
                 targetUserId = loggedInUserId;
             }
             const attDate = item.attendance_date || item.date;
@@ -291,7 +327,8 @@ const SaveUserAttendance = async (req, reply) => {
 const ImportAttendanceSheet = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
-        if (loggedInUserType >= 4) {
+        if (isManager(loggedInUserType)) return reply.status(403).send({ error: "True", message: "Only an Admin can import attendance sheets." });
+        if (ownOnly(loggedInUserType)) {
             return reply.send({
                 error: "True",
                 message: "Permission Denied: Staff members cannot import attendance sheets."
@@ -405,7 +442,7 @@ const ImportAttendanceSheet = async (req, reply) => {
                         const newUsername = colName.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
                         const insertUserRes = await excuteQuery(
                             `INSERT INTO user (name, username, password, cpassword, email, type, status, department, date_created)
-                             VALUES (?, ?, ?, ?, ?, 4, 1, 'Staff / User', NOW())`,
+                             VALUES (?, ?, ?, ?, ?, 4, 1, 'Recruiter', NOW())`,
                             [colName, newUsername, await hashPassword('123456'), '', `${newUsername.toLowerCase()}@geniusbridgetech.com`]
                         );
                         matchedUserId = insertUserRes.insertId;
@@ -456,7 +493,7 @@ const ImportAttendanceSheet = async (req, reply) => {
                     const newUsername = item.name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
                     const insertRes = await excuteQuery(
                         `INSERT INTO user (name, username, password, cpassword, email, type, status, department, date_created)
-                         VALUES (?, ?, ?, ?, ?, 4, 1, 'Staff / User', NOW())`,
+                         VALUES (?, ?, ?, ?, ?, 4, 1, 'Recruiter', NOW())`,
                         [item.name, newUsername, await hashPassword('123456'), '', `${newUsername.toLowerCase()}@geniusbridgetech.com`]
                     ).catch(() => null);
                     if (insertRes) {
@@ -561,7 +598,7 @@ const ImportAttendanceSheet = async (req, reply) => {
 const DeleteAttendanceRecord = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
-        if (loggedInUserType >= 4) {
+        if (ownOnly(loggedInUserType)) {
             return reply.send({
                 error: "True",
                 message: "Permission Denied: Staff members cannot delete attendance records."
@@ -575,6 +612,15 @@ const DeleteAttendanceRecord = async (req, reply) => {
                 error: "True",
                 message: "Record ID or (user_id and attendance_date) is required."
             });
+        }
+
+        if (isManager(loggedInUserType)) {
+            const owner = id
+                ? (await excuteQuery("SELECT user_id FROM user_attendance WHERE id = ?", [id]))?.[0]?.user_id
+                : user_id;
+            if (!(await recruiterIds([owner])).has(Number(owner))) {
+                return reply.status(403).send({ error: "True", message: "A Manager can delete recruiters' attendance only." });
+            }
         }
 
         if (id) {
@@ -602,7 +648,8 @@ const DeleteAttendanceRecord = async (req, reply) => {
 const ParsePunchPdf = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
-        if (loggedInUserType >= 4) {
+        if (isManager(loggedInUserType)) return reply.status(403).send({ error: "True", message: "Only an Admin can import punch machine files." });
+        if (ownOnly(loggedInUserType)) {
             return reply.send({
                 error: "True",
                 message: "Permission Denied: Staff members cannot import biometric punch reports."
@@ -749,7 +796,7 @@ const ParsePunchPdf = async (req, reply) => {
 const RecalculateAttendance = async (req, reply) => {
     try {
         const loggedInUserType = getLoggedInUserType(req);
-        if (loggedInUserType >= 4) {
+        if (ownOnly(loggedInUserType)) {
             return reply.send({
                 error: "True",
                 message: "Permission Denied: Staff members cannot recalculate attendance."
@@ -762,6 +809,7 @@ const RecalculateAttendance = async (req, reply) => {
         let whereClauses = ["1=1"];
         let params = [];
 
+        if (isManager(loggedInUserType)) whereClauses.push("user_id IN (SELECT id FROM user WHERE type = 4)");
         if (user_id && user_id !== 'ALL') {
             whereClauses.push("user_id = ?");
             params.push(user_id);
@@ -852,13 +900,21 @@ const GetAttendanceStats = async (req, reply) => {
         let whereClauses = ["1=1"];
         let params = [];
 
-        if (loggedInUserType >= 4 && loggedInUserId) {
+        if (ownOnly(loggedInUserType) && loggedInUserId) {
             whereClauses.push("user_id = ?");
             params.push(loggedInUserId);
             totalEmployees = 1;
-        } else if (user_id && user_id !== 'ALL') {
-            whereClauses.push("user_id = ?");
-            params.push(user_id);
+        } else {
+            if (isManager(loggedInUserType)) {
+                whereClauses.push("(user_id = ? OR user_id IN (SELECT id FROM user WHERE type = 4))");
+                params.push(loggedInUserId);
+                const [n] = await excuteQuery("SELECT COUNT(*) AS total FROM user WHERE type = 4 AND (status != 2 OR status IS NULL)");
+                totalEmployees = (Number(n?.total) || 0) + 1;
+            }
+            if (user_id && user_id !== 'ALL') {
+                whereClauses.push("user_id = ?");
+                params.push(user_id);
+            }
         }
         if (date) {
             whereClauses.push("attendance_date = ?");
@@ -998,8 +1054,15 @@ const PunchAttendance = async (req, reply) => {
     try {
         const userId = getLoggedInUserId(req);
         if (!userId) return reply.status(401).send({ error: "True", message: "Please sign in again." });
-        const { action } = req.body?.data || req.body || {};
+        const punchBody = req.body?.data || req.body || {};
+        const { action } = punchBody;
         if (!PUNCH_ACTIONS.includes(action)) return reply.status(400).send({ error: "True", message: "Unknown punch action." });
+        // "Start my day" in the phone app needs a live photo and the phone's location (recruiters, Sales, HR, Managers)
+        let checkin = null;
+        if (Checkin.needsCheckin(getLoggedInUserType(req), action, punchBody.platform)) {
+            checkin = Checkin.readCheckin(punchBody);
+            if (checkin.error) return reply.status(400).send({ error: "True", message: checkin.error, data: { need_checkin: true } });
+        }
 
         await ensureAttendanceTable();
         const clock = serverClock();
@@ -1037,6 +1100,7 @@ const PunchAttendance = async (req, reply) => {
             ? (typeof rec.punch_records === "object" ? JSON.stringify(rec.punch_records) : rec.punch_records)
             : "";
         await upsertAttendanceRow(userId, clock.date, computed, punchRecords);
+        if (checkin) await Checkin.saveCheckin(userId, clock.date, action, clock.hhmm, checkin);
 
         const saved = await excuteQuery("SELECT * FROM user_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1", [userId, clock.date]);
         return reply.status(200).send({

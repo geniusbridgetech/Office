@@ -35,6 +35,7 @@ export default function UserVerificationModal({ isOpen, onClose, user, onSaveVer
     pan_image: '',
     leaving_certificate: '',
     offer_letter: '',
+    experience_letter: '',
     other_certificate: '',
     is_verified: 0,
     remarks: '',
@@ -66,6 +67,7 @@ export default function UserVerificationModal({ isOpen, onClose, user, onSaveVer
         pan_image: user.pan_image || '',
         leaving_certificate: user.leaving_certificate || '',
         offer_letter: user.offer_letter || '',
+        experience_letter: user.experience_letter || '',
         other_certificate: user.other_certificate || '',
         is_verified: user.is_verified === 1 || user.is_verified === true ? 1 : 0,
         remarks: '',
@@ -109,6 +111,7 @@ export default function UserVerificationModal({ isOpen, onClose, user, onSaveVer
         pan_image: formData.pan_image,
         leaving_certificate: formData.leaving_certificate,
         offer_letter: formData.offer_letter,
+        experience_letter: formData.experience_letter,
         other_certificate: formData.other_certificate,
         is_verified: parseInt(formData.is_verified) || 0,
         remarks: formData.remarks?.trim() || 'Document details updated',
@@ -414,6 +417,46 @@ export default function UserVerificationModal({ isOpen, onClose, user, onSaveVer
                         type="file"
                         accept="image/*,.pdf"
                         onChange={(e) => handleFileUpload('offer_letter', e)}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {/* Experience Letter */}
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-800 dark:text-slate-200 text-[11px] flex items-center gap-1">
+                      <Building2 size={13} className="text-emerald-600" />
+                      <span>Experience Letter</span>
+                    </span>
+                  </div>
+                  {formData.experience_letter ? (
+                    <div className="flex items-center justify-between p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDoc({ title: 'Experience Letter', src: formData.experience_letter })}
+                        className="flex items-center gap-1 text-[11px] text-purple-600 font-bold hover:underline cursor-pointer truncate"
+                      >
+                        <Eye size={12} />
+                        <span>View File</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDoc('experience_letter')}
+                        className="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="flex flex-col items-center justify-center p-3 rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-purple-500 hover:bg-purple-50/40 text-slate-500 cursor-pointer transition-colors text-[10px] text-center font-medium">
+                      <UploadCloud size={16} className="mb-1 text-slate-400" />
+                      <span>Upload Letter</span>
+                      <input
+                        type="file"
+                        accept="image/*,.pdf"
+                        onChange={(e) => handleFileUpload('experience_letter', e)}
                         className="hidden"
                       />
                     </label>

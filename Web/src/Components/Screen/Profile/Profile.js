@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { forgetPhonePush } from '../../Utils/PhonePush';
 import { useNavigate } from 'react-router-dom';
 import {
   User,
@@ -46,6 +47,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { playLogout, playSuccess, playSound } from '../../Sound/SoundManager';
+import MyDocumentsCard from './MyDocumentsCard';
 import Backend from '../../Backend/Backend';
 import ConfirmationModal from '../../Utils/ConfirmationModal/ConfirmationModal';
 
@@ -232,11 +234,12 @@ export default function Profile() {
     : currentUserType === 3 
     ? 'Operations Manager' 
     : currentUserType === 4 
-    ? 'Staff / Executive' 
+    ? 'Recruiter' 
     : 'Candidate';
 
   // Permission: Only Super Admin (1), HR (2), and Manager (3) can edit official profile details
-  const canEditProfile = currentUserType === 1 || currentUserType === 2 || currentUserType === 3;
+  // Only Admin and Managers change their own profile details; HR and staff ask an Admin
+  const canEditProfile = currentUserType === 1 || currentUserType === 3;
 
   // Profile Form state
   const [formData, setFormData] = useState({
@@ -269,7 +272,7 @@ export default function Profile() {
             username: found.username || username,
             email: found.email || `${username.toLowerCase()}@geniusbridgetech.com`,
             mobile: found.mobile || '+91 98765 43210',
-            department: found.department || 'Office Staff',
+            department: /^staff \/ user$/i.test(found.department || '') ? 'Recruiter' : (found.department || 'Office Staff'),
             address: found.address || 'Surat, Gujarat, India',
             notes: found.notes || ''
           });
@@ -341,7 +344,7 @@ export default function Profile() {
   const handleSaveProfile = async (e) => {
     if (e) e.preventDefault();
     if (!canEditProfile) {
-      toast.info('Staff accounts cannot modify official profile details. Please contact HR or Administration.');
+      toast.info(currentUserType === 2 ? 'HR accounts cannot change their profile details. Please ask an Admin.' : 'Staff accounts cannot modify official profile details. Please contact HR or Administration.');
       return;
     }
     setIsSavingProfile(true);
@@ -392,6 +395,7 @@ export default function Profile() {
       attendanceHelpSeen: localStorage.getItem('attendanceHelpSeen'),
     };
 
+    forgetPhonePush(); // phone app: stop chat pushes to this phone
     localStorage.clear();
 
     Object.entries(preserved).forEach(([k, v]) => {
@@ -419,10 +423,10 @@ export default function Profile() {
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 pb-16 animate-in fade-in duration-200">
+    <div className="w-full max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 space-y-4 sm:space-y-6 pb-16 animate-in fade-in duration-200">
       
-      {/* ─── Page header ─── */}
-      <div className="flex items-start justify-end sm:justify-between gap-3">
+      {/* ─── Page header (tablets and computers; phones get the card below) ─── */}
+      <div className="hidden sm:flex items-start justify-end sm:justify-between gap-3">
         <div className="min-w-0 hidden sm:block">
           <h1 className="text-xl font-semibold text-slate-900 dark:text-white">My profile</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 hidden sm:block">
@@ -452,14 +456,41 @@ export default function Profile() {
         </div>
       </div>
 
+      {/* ─── Phones: profile card with photo, name, role and the two actions ─── */}
+      <section className="sm:hidden relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white p-5 shadow-lg shadow-[#3c267e]/20">
+        <span className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/10" aria-hidden="true" />
+        <div className="relative flex flex-col items-center text-center">
+          <button type="button" onClick={() => setIsAvatarModalOpen(true)} aria-label="Change profile photo" className="relative">
+            <span className="w-24 h-24 rounded-3xl overflow-hidden bg-white/15 ring-4 ring-white/20 flex items-center justify-center text-[32px] font-black">
+              {userAvatar ? <img src={userAvatar} alt="" className="w-full h-full object-cover" /> : avatarPreset ? <span className="text-5xl">{currentPresetObj?.emoji || ''}</span> : userInitials}
+            </span>
+            <span className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-white text-[#3c267e] flex items-center justify-center shadow"><Camera size={15} /></span>
+          </button>
+          <h1 className="mt-3 text-[22px] leading-tight font-black">{formData.name || name}</h1>
+          <p className="text-[13px] text-white/70 font-mono">@{username}</p>
+          <div className="mt-2 flex items-center gap-1.5">
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-white/15">{userRole}</span>
+            <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-emerald-400/20 text-emerald-200 inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300" /> Active</span>
+          </div>
+        </div>
+        <div className="relative mt-4 grid grid-cols-2 gap-2">
+          <button type="button" onClick={loadUserDetails} disabled={isLoadingProfile} className="h-11 rounded-xl bg-white/10 active:bg-white/20 text-[14px] font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60">
+            <RotateCw size={16} className={isLoadingProfile ? 'animate-spin' : ''} /> Refresh
+          </button>
+          <button type="button" onClick={() => setIsLogoutModalOpen(true)} className="h-11 rounded-xl bg-white text-red-700 text-[14px] font-bold inline-flex items-center justify-center gap-2">
+            <LogOut size={16} /> Sign out
+          </button>
+        </div>
+      </section>
+
       {/* ─── Desktop Multi-Column Grid ───────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* ─── Left Sidebar / Identity Column (4 Cols on Desktop) ────────── */}
         <div className="lg:col-span-4 space-y-5">
           
-          {/* 1. Hero Identity Card */}
-          <div className="relative overflow-hidden rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 space-y-4">
+          {/* 1. Hero Identity Card (phones use the card above) */}
+          <div className="hidden sm:block relative overflow-hidden rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 space-y-4">
             <div className="relative flex flex-row sm:flex-col items-center gap-4 sm:gap-3 text-left sm:text-center">
               {/* Modern Avatar with Dynamic Glow Ring & Verified Badge */}
               <div className="relative group">
@@ -757,10 +788,10 @@ export default function Profile() {
                 <ShieldAlert size={17} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <p className="font-bold text-amber-900 dark:text-amber-200">
-                    Staff Profile Locked
+                    Profile locked
                   </p>
                   <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
-                    As a {userRole}, your legal name, email, department, and contact information are centrally verified and managed. To request changes, please contact HR or your System Administrator.
+                    As a {userRole}, your legal name, email, department, and contact information are centrally verified and managed. To request changes, please contact {currentUserType === 2 ? 'an Admin' : 'HR or your System Administrator'}.
                   </p>
                 </div>
               </div>
@@ -949,6 +980,9 @@ export default function Profile() {
             </form>
           </div>
 
+          {/* My documents (offer letter, Aadhaar, PAN, experience and leaving letters) */}
+          {currentUserType !== 5 && <MyDocumentsCard />}
+
           {/* 2. Appearance, Visual Theme & Workspace Preferences */}
           <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5">
@@ -1102,8 +1136,8 @@ export default function Profile() {
             </div>
           </div>
 
-          {/* 3. System Runtime Diagnostics & Cache Management */}
-          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
+          {/* 3. System Runtime Diagnostics & Cache Management (not on phones) */}
+          <div className="hidden sm:block rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
                 <Smartphone size={17} />

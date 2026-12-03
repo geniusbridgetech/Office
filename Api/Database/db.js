@@ -75,7 +75,10 @@ const run = (p, query, arrayParams) => new Promise((resolve, reject) => {
         if (err.sql) err.sql = String(err.sql).slice(0, 300);
         if (err.sqlMessage) err.sqlMessage = String(err.sqlMessage).slice(0, 300);
         if (err.message) err.message = String(err.message).slice(0, 400);
-        console.error("DB query error:", err.code, err.sqlMessage || err.message);
+        // "Column / index already exists" is expected: on start-up each module adds its newer columns and
+        // ignores this answer when they are already there. Not an error, so it stays out of the log.
+        const alreadyThere = err.code === "ER_DUP_FIELDNAME" || err.code === "ER_DUP_KEYNAME";
+        if (!alreadyThere) console.error("DB query error:", err.code, err.sqlMessage || err.message);
         return reject(err);
       }
       resolve(data);

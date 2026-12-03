@@ -14,7 +14,7 @@ import Meet from './Meet';
 const shell = 'min-h-screen h-screen overflow-y-auto bg-[#f7f4f8] dark:bg-[#121015] text-slate-900 dark:text-white font-sans flex flex-col';
 const Header = ({ right }) => (
   <header className="flex items-center gap-2.5 px-5 sm:px-10 h-16 shrink-0">
-    <img src="/logo.png" alt="" className="w-9 h-9 rounded-xl bg-white p-1 shadow-sm object-contain" />
+    <img src="logo.png" alt="" className="w-9 h-9 rounded-xl bg-white p-1 shadow-sm object-contain" />
     <span className="text-[19px] font-black tracking-tight flex-1">GBT Office <span className="font-normal text-slate-500 text-[15px]">Meet</span></span>
     {right}
   </header>
@@ -72,7 +72,7 @@ export function GuestJoin() {
     <div className={shell}>
       <Header right={<button type="button" onClick={() => navigate('/')} className="text-[14px] font-bold text-brand-700 dark:text-brand-200 hover:underline cursor-pointer">Sign in instead</button>} />
       <main className="flex-1 flex items-center justify-center px-4 py-6">
-        <div className="w-full max-w-[440px] rounded-[28px] bg-white dark:bg-[#1c1a20] border border-black/[0.06] dark:border-white/10 shadow-[0_24px_70px_-24px_rgba(74,21,75,0.35)] p-7 sm:p-9 text-center">
+        <div className="w-full max-w-[440px] rounded-[28px] bg-white dark:bg-[#1c1a20] border border-black/[0.06] dark:border-white/10 shadow-[0_24px_70px_-24px_rgba(60, 38, 126,0.35)] p-7 sm:p-9 text-center">
           <span className="mx-auto w-14 h-14 rounded-2xl bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-200 flex items-center justify-center"><Video size={26} /></span>
           {error ? (
             <>

@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext';
 import Backend from '../Backend/Backend';
 import { loopSound, playSound } from '../Sound/SoundManager';
 import CallScreen from './CallScreen';
+import { getPrefs, setPrefs, micConstraints, camConstraints } from '../Utils/Prefs/prefs';
 import IncomingCall from './IncomingCall';
 
 /**
@@ -68,7 +69,7 @@ export default function CallProvider({ children }) {
 
   const getMic = async (deviceId) => {
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
+      const s = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(deviceId) }); // saved microphone, gain and noise settings (Preferences)
       return s.getAudioTracks()[0];
     } catch (e) {
       toast.warning('Microphone not available — others will not hear you');
@@ -77,7 +78,7 @@ export default function CallProvider({ children }) {
   };
   const getCam = async (deviceId) => {
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 }, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
+      const s = await navigator.mediaDevices.getUserMedia({ video: camConstraints(deviceId, { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } }) });
       return s.getVideoTracks()[0];
     } catch (e) {
       toast.warning('Camera not available');
@@ -229,6 +230,14 @@ export default function CallProvider({ children }) {
     setLocal((l) => ({ ...l, muted: !micRef.current, camera: !!camRef.current }));
   };
 
+  /** Preferences → Audio and video → "Join calls with my microphone off". */
+  const muteOnJoin = () => {
+    if (!getPrefs().joinMuted || !micRef.current) return false;
+    micRef.current.enabled = false;
+    setLocal((l) => ({ ...l, muted: true }));
+    return true;
+  };
+
   const busy = () => { if (callRef.current) { toast.warning('You are already in a call'); return true; } return false; };
 
   /** Call everyone in a chat. kind: 'audio' | 'video' */
@@ -238,7 +247,7 @@ export default function CallProvider({ children }) {
     await prepareMedia({ video: kind === 'video' });
     const res = await emitAck(socket, 'call_start', { conversation_id: conversation.id, kind });
     if (!res.ok) { cleanup(); return toast.error(res.message || 'Could not start the call'); }
-    await begin(res, { video: kind === 'video' });
+    await begin(res, { video: kind === 'video', startMuted: muteOnJoin() });
   }, [socket]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const acceptIncoming = useCallback(async (withVideo) => {
@@ -249,7 +258,7 @@ export default function CallProvider({ children }) {
     await prepareMedia({ video: withVideo });
     const res = await emitAck(socket, 'call_join', { call_id: inc.call_id });
     if (!res.ok) { cleanup(); return toast.error(res.message || 'This call has ended'); }
-    await begin(res, { video: withVideo });
+    await begin(res, { video: withVideo, startMuted: muteOnJoin() });
   }, [incoming, socket]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const declineIncoming = useCallback(() => {
@@ -277,7 +286,7 @@ export default function CallProvider({ children }) {
     await prepareMedia({ video: kind === 'video' });
     const res = await emitAck(socket, 'call_join', { call_id: callId });
     if (!res.ok) { cleanup(); return toast.error(res.message || 'This call has ended'); }
-    await begin(res, { video: kind === 'video' });
+    await begin(res, { video: kind === 'video', startMuted: muteOnJoin() });
   }, [socket]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leave = useCallback(() => {
@@ -360,6 +369,7 @@ export default function CallProvider({ children }) {
     if (kind === 'audioinput') {
       const t = await getMic(deviceId);
       if (!t) return;
+      setPrefs({ micId: deviceId }); // the next call starts with it too
       const wasMuted = micRef.current && !micRef.current.enabled;
       micRef.current?.stop();
       micRef.current = t;
@@ -372,6 +382,7 @@ export default function CallProvider({ children }) {
       if (!camRef.current) return;
       const t = await getCam(deviceId);
       if (!t) return;
+      setPrefs({ camId: deviceId });
       camRef.current.stop();
       camRef.current = t;
       rebuildLocalStream();

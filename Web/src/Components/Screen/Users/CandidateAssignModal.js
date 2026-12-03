@@ -6,7 +6,7 @@ import { roleLabel, teamLabel } from '../../Utils/roles';
 import { stageById } from '../Pipeline/pipelineConfig';
 
 /*
- * Users screen → Candidate row → "Assign": choose one or many staff members (HR, Managers, Users)
+ * Users screen → Candidate row → "Assign": choose one or many recruiters
  * to work with this candidate. Shows who is assigned now and every assign / remove with who did it.
  * The server checks the rules (/getCandidateAssignment, /setCandidateAssignees: Admin, HR and Managers only).
  */
@@ -49,7 +49,7 @@ export default function CandidateAssignModal({ candidate, staff, onClose, onSave
   }, [onClose]);
 
   const people = useMemo(() => (staff || [])
-    .filter((u) => [2, 3, 4].includes(Number(u.type)) && Number(u.status) === 1)
+    .filter((u) => Number(u.type) === 4 && Number(u.status) === 1) // recruiters only (no HR or managers)
     .sort((a, b) => String(a.name || a.username).localeCompare(String(b.name || b.username))), [staff]);
   const shown = people.filter((u) => !q.trim() || `${u.name} ${u.username} ${teamLabel(u.team)}`.toLowerCase().includes(q.trim().toLowerCase()));
   const initial = useMemo(() => new Set((info?.assignees || []).map((a) => Number(a.id))), [info]);
@@ -84,14 +84,14 @@ export default function CandidateAssignModal({ candidate, staff, onClose, onSave
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50" onMouseDown={onClose}>
       <div className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl"
-        onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label={`Assign ${cname} to staff`}>
+        onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label={`Assign ${cname} to recruiters`}>
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">Assign {cname}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {info?.candidate?.stage ? <>Pipeline step: <b>{stageById(info.candidate.stage).label}</b> · </> : null}
-              Pick one or more staff. They see {cname.split(' ')[0]} in "Assigned to me" and can chat with them.
+              Pick one or more recruiters. They see {cname.split(' ')[0]} in "Assigned to me" and can chat with them.
             </p>
           </div>
           <button type="button" onClick={onClose} className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer" aria-label="Close"><X size={16} /></button>
@@ -120,7 +120,7 @@ export default function CandidateAssignModal({ candidate, staff, onClose, onSave
 
         {/* Tabs */}
         <div className="flex gap-1.5 px-4 pt-3">
-          {[{ id: 'ASSIGN', label: 'Choose staff', icon: UsersIcon }, { id: 'HISTORY', label: `History (${history.length})`, icon: History }].map((t) => (
+          {[{ id: 'ASSIGN', label: 'Choose recruiters', icon: UsersIcon }, { id: 'HISTORY', label: `History (${history.length})`, icon: History }].map((t) => (
             <button key={t.id} type="button" onClick={() => setTab(t.id)}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${tab === t.id ? 'bg-purple-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
               <t.icon size={12} /> {t.label}
@@ -135,10 +135,10 @@ export default function CandidateAssignModal({ candidate, staff, onClose, onSave
             <>
               <div className="relative mb-2">
                 <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search staff by name, username or department"
+                <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search recruiters by name, username or department"
                   className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-purple-500" />
               </div>
-              {shown.length === 0 ? <p className="py-10 text-center text-xs text-slate-400">No staff match.</p> : (
+              {shown.length === 0 ? <p className="py-10 text-center text-xs text-slate-400">No recruiters match.</p> : (
                 <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                   {shown.map((u) => {
                     const on = checked.has(Number(u.id));

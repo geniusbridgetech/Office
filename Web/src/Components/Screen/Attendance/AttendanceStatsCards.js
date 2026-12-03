@@ -113,35 +113,35 @@ export default function AttendanceStatsCards({ stats = {}, selectedDate, viewMod
   const cards = personal ? personalCards : teamCards;
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+    <div className="-mx-3 px-3 scroll-px-3 flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-2.5 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-3 lg:grid-cols-5 sm:gap-3 sm:overflow-visible">
       {cards.map((card, idx) => {
         const Icon = card.icon;
         return (
           <div
             key={idx}
-            className={`p-3 sm:p-3.5 rounded-xl sm:rounded-lg border ${card.bg} transition-all duration-200 hover:scale-[1.01] shadow-xs flex flex-col justify-between`}
+            className={`snap-start shrink-0 w-[31%] min-w-[104px] sm:w-auto px-2.5 py-2 sm:p-3.5 rounded-xl sm:rounded-lg border ${card.bg} transition-all duration-200 hover:scale-[1.01] shadow-xs flex flex-col justify-between`}
           >
-            <div className="flex items-center justify-between gap-1 mb-1.5">
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
+            <div className="flex items-center justify-between gap-1 sm:mb-1.5">
+              <span className="text-[10.5px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-tight truncate">
                 {card.label}
               </span>
-              <div className={`p-1.5 rounded-lg ${card.bg} ${card.color} shrink-0`}>
+              <div className={`hidden sm:block p-1.5 rounded-lg ${card.bg} ${card.color} shrink-0`}>
                 <Icon size={14} />
               </div>
             </div>
 
             <div className="flex items-baseline justify-between gap-2 mt-0.5">
-              <span className="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
+              <span className="text-[17px] sm:text-2xl font-semibold text-slate-900 dark:text-white tracking-tight">
                 {card.value}
               </span>
               {card.badge && (
-                <span className={`text-[9px] sm:text-[9.5px] font-bold px-1.5 py-0.5 rounded-md ${card.badgeColor || 'bg-purple-500/20 text-purple-700 dark:text-purple-300'} shrink-0 truncate max-w-[90px]`}>
+                <span className={`hidden sm:inline text-[9px] sm:text-[9.5px] font-bold px-1.5 py-0.5 rounded-md ${card.badgeColor || 'bg-purple-500/20 text-purple-700 dark:text-purple-300'} shrink-0 truncate max-w-[90px]`}>
                   {card.badge}
                 </span>
               )}
             </div>
 
-            <p className="text-[10.5px] text-slate-400 dark:text-slate-500 mt-1 leading-snug">
+            <p className="hidden sm:block text-[10.5px] text-slate-400 dark:text-slate-500 mt-1 leading-snug">
               {card.subtext}
             </p>
           </div>

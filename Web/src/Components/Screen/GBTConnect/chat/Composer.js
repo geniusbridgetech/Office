@@ -3,6 +3,43 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Smile, Send, Mic, X, Trash2, Pencil, Reply as ReplyIcon, FileText, Lock, Image as ImageIcon, Camera, MapPin, Radio, Plus, Bold, Italic, Strikethrough, Link2, List, ListOrdered, Code, SquareCode, AtSign } from 'lucide-react';
 import LocationDialog from './LocationDialog';
 import { EMOJI_SET, ALLOWED_EXT, MAX_FILE_BYTES, IMAGE_EXT, previewText } from './format';
+import askText from '../../../Utils/askText';
+import { getPrefs, usePrefs } from '../../../Utils/Prefs/prefs';
+
+/** Inside an open ``` block (or `code` on this line)? Then Enter and smart punctuation leave the text alone. */
+const inCode = (before) => (before.match(/```/g) || []).length % 2 === 1 || ((before.split('\n').pop().match(/`/g) || []).length % 2 === 1);
+
+/** Preferences → Advanced → smart punctuation: “curly quotes”, – dashes, … and →, as you type one character. */
+// Preferences → Messages: emoticons become emoji once you type a space after them
+const EMOTICONS = { ':)': '🙂', ':-)': '🙂', ':D': '😄', ':-D': '😄', ';)': '😉', ';-)': '😉', ':(': '🙁', ':-(': '🙁', ':P': '😛', ':p': '😛', ':o': '😮', ':O': '😮', '<3': '❤️', ":'(": '😢', ':|': '😐', 'B)': '😎', ':*': '😘' };
+function emojify(prev, next, caret) {
+  if (next.length !== prev.length + 1 || caret < 3) return null;
+  const before = next.slice(0, caret);
+  if (!/\s$/.test(before) || inCode(before)) return null;
+  const m = /(^|\s)(\S{2,3})\s$/.exec(before);
+  if (!m || !EMOTICONS[m[2]]) return null;
+  const start = caret - 1 - m[2].length;
+  const rep = EMOTICONS[m[2]];
+  return { value: next.slice(0, start) + rep + next.slice(caret - 1), caret: start + rep.length + 1 };
+}
+
+function smarten(prev, next, caret) {
+  if (next.length !== prev.length + 1 || caret < 1) return null;
+  const before = next.slice(0, caret);
+  const ch = before[caret - 1];
+  const prevCh = before[caret - 2] || '';
+  if (inCode(before.slice(0, -1))) return null;
+  const opening = !prevCh || /[\s([{“‘—–-]/.test(prevCh);
+  let rep = null; let drop = 1;
+  if (ch === '"') rep = opening ? '“' : '”';
+  else if (ch === "'") rep = opening ? '‘' : '’';
+  else if (ch === '-' && prevCh === '-') { rep = '–'; drop = 2; }
+  else if (ch === '.' && before.endsWith('...')) { rep = '…'; drop = 3; }
+  else if (ch === '>' && prevCh === '-') { rep = '→'; drop = 2; }
+  if (!rep) return null;
+  const value = before.slice(0, caret - drop) + rep + next.slice(caret);
+  return { value, caret: caret - drop + rep.length };
+}
 
 const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -11,9 +48,10 @@ const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}
  * reply and edit modes. Calls onSend({ text, file, voice }) and onSaveEdit(text).
  */
 export default function Composer({
-  disabled, disabledReason, replyTo, editing, onCancelReply, onCancelEdit, onSend, onSaveEdit, onTyping,
+  disabled, disabledReason, replyTo, editing, onCancelReply, onCancelEdit, onSend, onSaveEdit, onTyping, onMarkRead, onEditLast,
   pendingFile, setPendingFile, onError, currentUserId, onSendLocation, placeholder = 'Message', mentionPeople = [],
 }) {
+  const prefs = usePrefs();
   const [mention, setMention] = useState(null); // { start, query, index } while typing @name
   const [attachOpen, setAttachOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
@@ -157,10 +195,27 @@ export default function Composer({
     if (onMentionKey(e)) return;
     if (e.key === 'Enter' && e.shiftKey && !e.nativeEvent.isComposing && continueList(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      submit();
-    } else if (e.key === 'Escape') {
+      // Preferences → Advanced: Enter sends (or makes a new line, Ctrl/⌘+Enter sends); inside ``` Enter can make a new line
+      const p = getPrefs();
+      const mod = e.metaKey || e.ctrlKey;
+      const code = p.codeEnter && inCode(e.currentTarget.value.slice(0, e.currentTarget.selectionStart));
+      if (mod || (p.enterSends && !code)) {
+        e.preventDefault();
+        submit();
+      }
+    } else if (e.key === 'Escape' && !e.shiftKey) {
       if (editing) { onCancelEdit(); setText(''); } else if (replyTo) onCancelReply();
+      else onMarkRead?.(); // Esc: mark this chat read
+    } else if (e.key === 'ArrowUp' && !e.shiftKey && !e.altKey && !text && !editing) {
+      // Preferences → Accessibility: Up in an empty message box
+      const p = getPrefs();
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod || p.upArrow === 'edit') { if (onEditLast?.()) e.preventDefault(); }
+      else if (p.upArrow === 'list') {
+        const rows = document.querySelectorAll('.msg-row[id^="msg-"]');
+        const last = rows[rows.length - 1];
+        if (last) { e.preventDefault(); if (!last.hasAttribute('tabindex')) last.setAttribute('tabindex', '-1'); last.focus(); }
+      }
     }
   };
 
@@ -244,8 +299,8 @@ export default function Composer({
     setText(text.slice(0, a) + str + text.slice(a));
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a + str.length, a + str.length); });
   };
-  const addLink = () => {
-    const url = window.prompt('Link address', 'https://');
+  const addLink = async () => {
+    const url = await askText({ title: 'Add a link', label: 'Link address', initial: 'https://', okLabel: 'Add link' });
     if (url && /^https?:\/\/\S+$/i.test(url.trim())) insert(url.trim() + ' ');
   };
 
@@ -276,13 +331,13 @@ export default function Composer({
   ];
 
   return (
-    <div className="shrink-0 px-3 sm:px-5 pb-3 sm:pb-5 pt-1 bg-white dark:bg-[#1a1d21]">
+    <div className="shrink-0 px-3 sm:px-5 pb-3 sm:pb-5 pt-1 bg-white dark:bg-[#16151c]">
       {locationOpen && (
         <LocationDialog mode={locationOpen} onClose={() => setLocationOpen(false)} onError={onError}
           onSend={async (loc) => { setLocationOpen(false); await onSendLocation?.(loc); }} />
       )}
 
-      <div className="relative rounded-lg border border-slate-300 dark:border-slate-600 focus-within:border-slate-500 dark:focus-within:border-slate-400 focus-within:shadow-md bg-white dark:bg-[#222529] transition-shadow">
+      <div className="relative rounded-lg border border-slate-300 dark:border-slate-600 focus-within:border-slate-500 dark:focus-within:border-slate-400 focus-within:shadow-md bg-white dark:bg-[#1e1c26] transition-shadow">
         {(replyTo || editing) && (
           <div className="flex items-center gap-3 mx-2 mt-2 px-3 py-1.5 rounded-md bg-slate-50 dark:bg-slate-800 border-l-4 border-brand-500">
             {editing ? <Pencil size={15} className="text-brand-600 shrink-0" aria-hidden="true" /> : <ReplyIcon size={15} className="text-brand-600 shrink-0" aria-hidden="true" />}
@@ -336,11 +391,11 @@ export default function Composer({
           <div className="relative">
             {mention && mentionMatches.length > 0 && (
               <ul role="listbox" aria-label="People to mention"
-                className="absolute z-30 left-2 bottom-full mb-1 w-72 max-w-[calc(100vw-48px)] max-h-64 overflow-y-auto py-1 rounded-lg bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700">
+                className="absolute z-30 left-2 bottom-full mb-1 w-72 max-w-[calc(100vw-48px)] max-h-64 overflow-y-auto py-1 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700">
                 {mentionMatches.map((p, i) => (
                   <li key={p.id} role="option" aria-selected={i === mention.index}>
                     <button type="button" onMouseDown={(e) => { e.preventDefault(); pickMention(p); }} onMouseEnter={() => setMention((m) => (m ? { ...m, index: i } : m))}
-                      className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left cursor-pointer ${i === mention.index ? 'bg-[#1264a3] text-white' : 'text-slate-800 dark:text-slate-100'}`}>
+                      className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left cursor-pointer ${i === mention.index ? 'bg-[#2563c9] text-white' : 'text-slate-800 dark:text-slate-100'}`}>
                       {p.hint ? <span className="w-6 h-6 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[13px] font-black flex items-center justify-center shrink-0">@</span> : <Avatar name={p.name} size="xs" square />}
                       <span className="min-w-0 flex-1 truncate text-[14px]"><b>{p.hint ? `@${p.name}` : p.name}</b>{p.hint ? <span className="ml-2 opacity-70">{p.hint}</span> : p.username ? <span className="ml-2 opacity-70">{p.username}</span> : null}</span>
                     </button>
@@ -352,7 +407,16 @@ export default function Composer({
               ref={inputRef}
               rows={1}
               value={text}
-              onChange={(e) => { setText(e.target.value); onTyping?.(); updateMention(e.target.value, e.target.selectionStart); }}
+              onChange={(e) => {
+                const el = e.target;
+                const smart = (prefs.smartQuotes ? smarten(text, el.value, el.selectionStart) : null)
+                  || (prefs.emojiConvert ? emojify(text, el.value, el.selectionStart) : null);
+                const v = smart ? smart.value : el.value;
+                setText(v);
+                if (smart) requestAnimationFrame(() => { try { el.setSelectionRange(smart.caret, smart.caret); } catch { /* gone */ } });
+                onTyping?.();
+                updateMention(v, smart ? smart.caret : el.selectionStart);
+              }}
               onClick={(e) => updateMention(e.currentTarget.value, e.currentTarget.selectionStart)}
               onBlur={() => setTimeout(() => setMention(null), 150)}
               aria-autocomplete="list" aria-expanded={!!mention && mentionMatches.length > 0}
@@ -360,6 +424,7 @@ export default function Composer({
               onPaste={onPaste}
               placeholder={pendingFile ? 'Add a message about this file (optional)' : placeholder}
               aria-label="Message"
+              spellCheck={prefs.spellcheck !== false}
               className="block w-full resize-none overflow-hidden px-3 py-2 text-[15px] leading-[22px] bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-500 outline-none border-0"
             />
           </div>
@@ -448,7 +513,9 @@ export default function Composer({
           </div>
         )}
       </div>
-      <p className="hidden sm:block mt-1 px-1 text-[11px] text-slate-500 text-right"><b>Enter</b> to send · <b>Shift + Enter</b> for a new line</p>
+      <p className="hidden sm:block mt-1 px-1 text-[11px] text-slate-500 text-right">{prefs.enterSends
+        ? <><b>Enter</b> to send · <b>Shift + Enter</b> for a new line</>
+        : <><b>{/Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl'} + Enter</b> to send · <b>Enter</b> for a new line</>}</p>
     </div>
   );
 }

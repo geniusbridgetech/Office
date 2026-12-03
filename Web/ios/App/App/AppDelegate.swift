@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import AVFoundation
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -9,6 +10,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
         return true
+    }
+
+    // Push notifications: hand Apple's device token (or the error) to @capacitor/push-notifications
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
@@ -40,5 +50,66 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                                           sessionRole: connectingSceneSession.role)
         config.delegateClass = SceneDelegate.self
         return config
+    }
+}
+
+/// The app's main screen. Same as Capacitor's, with iOS 26+'s automatic top / bottom "scroll edge" fade turned off:
+/// that grey shading under the clock and above the home bar is not wanted over the app's own header and tab bar.
+class MainViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        bridge?.registerPluginInstance(AppPermissionsPlugin())
+        hideEdgeEffects()
+    }
+
+    // WebKit can switch the fade back on when the page lays out again, so turn it off every time.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        hideEdgeEffects()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        hideEdgeEffects()
+    }
+
+    private func hideEdgeEffects() {
+        if #available(iOS 26.0, *) {
+            guard let scrollView = webView?.scrollView else { return }
+            for effect in [scrollView.topEdgeEffect, scrollView.bottomEdgeEffect, scrollView.leftEdgeEffect, scrollView.rightEdgeEffect] where !effect.isHidden {
+                effect.isHidden = true
+            }
+        }
+    }
+}
+
+
+/// Reads the real camera setting from iOS (Settings → GBT Office → Camera), which web pages cannot see.
+/// JavaScript: registerPlugin('AppPermissions').camera() → { camera: 'granted' | 'denied' | 'prompt' }
+@objc(AppPermissionsPlugin)
+public class AppPermissionsPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "AppPermissionsPlugin"
+    public let jsName = "AppPermissions"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "camera", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+    ]
+
+    /// Opens Settings → GBT Office (camera / location switches): iOS never lets an app re-ask after "Don't Allow".
+    @objc func openSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { call.reject("No settings URL"); return }
+            UIApplication.shared.open(url) { ok in ok ? call.resolve() : call.reject("Could not open Settings") }
+        }
+    }
+
+    @objc func camera(_ call: CAPPluginCall) {
+        let state: String
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: state = "granted"
+        case .denied, .restricted: state = "denied"
+        default: state = "prompt"
+        }
+        call.resolve(["camera": state])
     }
 }

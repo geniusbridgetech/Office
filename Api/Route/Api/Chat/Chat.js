@@ -308,12 +308,20 @@ const previewFor = (type, text, attachmentName) => {
 /** Tell every member's other open screens that the conversation changed (sidebar preview, unread badge). */
 const notifyConversationUpdate = async (conversation, payload) => {
     if (!global.io) return;
+    payload = { conversation_type: conversation.type, conversation_name: conversation.name || conversation.title || null, ...payload };
     if (conversation.type === "broadcast") {
         global.io.to("broadcast_channel").emit("chat_conversation_updated", payload);
         return;
     }
     const members = await excuteQuery("SELECT user_id FROM chat_participants WHERE conversation_id = ?", [conversation.id]).catch(() => []);
     members.forEach((p) => global.io.to(`user_id_${p.user_id}`).emit("chat_conversation_updated", payload));
+    // Phones: an Apple push, so the message shows even when the app is closed (no-op until APNS_* is set in .env)
+    if (payload.message_id) {
+        const { pushChatMessage } = require("../User/PushTokens");
+        require("../User/AppAccess").ensureAppAccess()
+            .then(() => pushChatMessage({ conversation, senderId: payload.sender_id, senderName: payload.sender_name, preview: payload.last_message }))
+            .catch(() => {});
+    }
 };
 
 /**
@@ -438,7 +446,7 @@ const GetChatMessages = async (req, reply) => {
     try {
         await ensureChatTables();
         const user = getAuthUser(req);
-        const { conversation_id, before_id, limit = 50 } = req.body?.data || req.body || {};
+        const { conversation_id, before_id, limit = 50, keep_unread } = req.body?.data || req.body || {};
         const convId = parseInt(conversation_id);
         const pageSize = Math.min(Math.max(parseInt(limit) || 50, 1), 200);
 
@@ -480,8 +488,9 @@ const GetChatMessages = async (req, reply) => {
         await attachReplies(messages, isAdmin);
         await attachReactions(messages);
 
-        // Mark everything up to the newest message as read (first page only)
-        if (!before_id && messages.length) {
+        // Mark everything up to the newest message as read (first page only), unless the person
+        // chose "leave unseen messages unread" in Preferences → Opening chats
+        if (!before_id && messages.length && !keep_unread) {
             await markRead(user, convId, messages[messages.length - 1].id);
         }
 
@@ -624,6 +633,7 @@ const SendChatMessage = async (req, reply) => {
                 last_message: preview,
                 last_message_time: newMessage.date_created,
                 message_type: type,
+                reply_to_id: replyId || null,
             });
             if (conversation.type === 'broadcast') {
                 global.io.to("broadcast_channel").emit("office_notification", {
@@ -1390,7 +1400,10 @@ const StarChatMessage = async (req, reply) => {
 };
 
 /** Online presence is tracked by the Socket.io server in index.js (global.chatPresence). */
-const isOnline = (userId) => !!global.chatPresence?.online?.get(require("../../../Database/tenant").key(Number(userId)));
+const isOnline = (userId) => {
+    const k = require("../../../Database/tenant").key(Number(userId));
+    return !!global.chatPresence?.online?.get(k) && !global.chatPresence?.away?.has(k);
+};
 
 /**
  * Mark a conversation read up to a message (called while the chat is open and new messages arrive).

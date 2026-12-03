@@ -2,6 +2,9 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useNavigate, useLocation } from 'react-router-dom';
 import Backend from '../Backend/Backend';
 import SocketContext from './SocketContext';
+import { playSound } from '../Sound/SoundManager';
+import { chatNotifyWanted, desktopNotifyAllowed, notifyBody, vipGetsThrough, getPrefs } from '../Utils/Prefs/prefs';
+import { isPhoneApp } from '../Utils/platform';
 
 /**
  * Chats for the workspace sidebar (channels and direct messages, unread counts, who is online).
@@ -61,6 +64,45 @@ export function ChatNavProvider({ children }) {
   checkRef.current = checkActivity;
   useEffect(() => { checkRef.current(); }, []);
 
+  const [popups, setPopups] = useState([]); // in-app new-message pop-ups (top right)
+  const convsRef = useRef([]);
+  convsRef.current = conversations;
+
+  /** New message alert (computer: system notification; the Chat screen plays its own sound). Not for my own
+   *  messages, muted chats, announcements (they come as office notifications), or the chat I am looking at. */
+  const notifyChat = useCallback((u) => {
+    const conv = convsRef.current.find((c) => String(c.id) === String(u.conversation_id));
+    if (Number(conv?.is_muted) === 1 || (u.conversation_type || conv?.type) === 'broadcast') return;
+    const focused = document.visibilityState === 'visible' && document.hasFocus();
+    const lookingAtIt = focused && onChatRef.current && String(u.conversation_id) === String(activeRef.current);
+    if (lookingAtIt) return;
+    // Your notification preferences: paused / outside working hours / mentions only / nothing
+    if (!chatNotifyWanted(u, conv)) return;
+    if (!onChatRef.current) { try { playSound('message', { bypassQuiet: vipGetsThrough(u.sender_id) }); } catch { /* sound off */ } }
+    if (isPhoneApp()) return;
+    const direct = (u.conversation_type || conv?.type) === 'direct';
+    const title = direct ? (u.sender_name || 'New message') : (conv?.display_title || conv?.title || conv?.name || u.conversation_name || 'New message');
+    const text = String(u.last_message || (u.message_type && u.message_type !== 'text' ? `Sent a ${u.message_type}` : 'New message'));
+    const body = notifyBody(direct ? text : `${u.sender_name || 'Someone'}: ${text}`);
+    const route = `/GBTConnect?c=${parseInt(u.conversation_id, 10)}`;
+    // App in front: a pop-up inside the app (like Slack). App behind other windows: the system notification.
+    if (focused) {
+      const key = `${u.conversation_id}-${u.message_id || Date.now()}`;
+      setPopups((prev) => [{ key, convId: u.conversation_id, title, body, initial: (u.sender_name || title || '?').trim().charAt(0).toUpperCase() },
+        ...prev.filter((p) => String(p.convId) !== String(u.conversation_id))].slice(0, 3));
+      setTimeout(() => setPopups((prev) => prev.filter((p) => p.key !== key)), 7000);
+      return;
+    }
+    if (!desktopNotifyAllowed(u.sender_id)) return;
+    try {
+      if (window.electronAPI?.showNotification) window.electronAPI.showNotification({ title, body, route, silent: true });
+      else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        const n = new Notification(title, { body, tag: `conv-${u.conversation_id}`, icon: '/icon.png' });
+        n.onclick = () => { window.focus(); window.dispatchEvent(new CustomEvent('gbt_notification_open', { detail: route })); n.close(); };
+      }
+    } catch { /* notifications blocked */ }
+  }, []);
+
   useEffect(() => {
     if (!socket) return undefined;
     const onUpdated = (u) => {
@@ -78,24 +120,32 @@ export function ChatNavProvider({ children }) {
         })).sort((a, b) => new Date(b.last_message_time || b.date_created) - new Date(a.last_message_time || a.date_created));
       });
       setTimeout(() => { if (!known) load(); }, 0);
-      if (!mine) { clearTimeout(onUpdated.t); onUpdated.t = setTimeout(() => checkRef.current(), 1500); }
+      if (!mine) { clearTimeout(onUpdated.t); onUpdated.t = setTimeout(() => checkRef.current(), 1500); notifyChat(u); }
     };
     const onPresence = (d) => setPresence((p) => ({ ...p, [d.user_id]: !!d.online }));
     const events = { chat_conversation_updated: onUpdated, presence_update: onPresence, chat_participants_updated: load, chat_group_invited: load };
     Object.entries(events).forEach(([e, fn]) => socket.on(e, fn));
     return () => Object.entries(events).forEach(([e, fn]) => socket.off(e, fn));
-  }, [socket, load]);
+  }, [socket, load, notifyChat]);
 
   useEffect(() => {
     const onActive = (e) => {
       const id = e.detail?.id ?? null;
       setActiveId(id);
-      if (id != null) setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
+      if (id != null && getPrefs().startAt !== 'newestUnread') setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
     };
     const onRefresh = () => load();
+    const onRead = (e) => {
+      const id = e.detail?.id;
+      setConversations((prev) => prev.map((c) => (id == null || String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
+    };
     window.addEventListener('gbt_chat_active', onActive);
     window.addEventListener('gbt_chat_refresh', onRefresh);
-    return () => { window.removeEventListener('gbt_chat_active', onActive); window.removeEventListener('gbt_chat_refresh', onRefresh); };
+    window.addEventListener('gbt_chat_read', onRead);
+    return () => {
+      window.removeEventListener('gbt_chat_active', onActive); window.removeEventListener('gbt_chat_refresh', onRefresh);
+      window.removeEventListener('gbt_chat_read', onRead);
+    };
   }, [load]);
 
   const open = useCallback((id) => {
@@ -104,18 +154,99 @@ export function ChatNavProvider({ children }) {
     else navigate('/GBTConnect', { state: { openChat: id } });
   }, [navigate]);
 
+  // Clicking a chat notification opens that chat (desktop app: sent by the main process; browser: window event)
+  useEffect(() => {
+    const go = (route) => {
+      const id = parseInt(/[?&]c=(\d+)/.exec(String(route || ''))?.[1] || '', 10);
+      if (id) open(id); else navigate('/GBTConnect');
+    };
+    const onWin = (e) => go(e.detail);
+    window.addEventListener('gbt_notification_open', onWin);
+    const off = window.electronAPI?.onNotificationOpen?.(go);
+    return () => { window.removeEventListener('gbt_notification_open', onWin); if (typeof off === 'function') off(); };
+  }, [open, navigate]);
+
   const startNew = useCallback((mode = 'direct') => {
     if (onChatRef.current) window.dispatchEvent(new CustomEvent('gbt_chat_new', { detail: { mode } }));
     else navigate('/GBTConnect', { state: { newChat: mode } });
   }, [navigate]);
+
+  // Shift+Esc (or Preferences → Opening chats): mark every chat read
+  const [confirmAll, setConfirmAll] = useState(false);
+  const markAllRead = useCallback(async () => {
+    setConfirmAll(false);
+    const unread = convsRef.current.filter((c) => Number(c.unread_count) > 0);
+    if (!unread.length) return 0;
+    if (!backendRef.current) backendRef.current = await new Backend().init();
+    await Promise.all(unread.map((c) => backendRef.current.call('markChatRead', { conversation_id: c.id }).catch(() => null)));
+    window.dispatchEvent(new CustomEvent('gbt_chat_read', { detail: { id: null } }));
+    return unread.length;
+  }, []);
+  const askMarkAll = useCallback(() => {
+    if (!convsRef.current.some((c) => Number(c.unread_count) > 0)) return;
+    if (getPrefs().confirmMarkAll) setConfirmAll(true); else markAllRead();
+  }, [markAllRead]);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || !e.shiftKey || e.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      e.preventDefault();
+      askMarkAll();
+    };
+    const onAsk = () => askMarkAll();
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('gbt_mark_all_read', onAsk);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('gbt_mark_all_read', onAsk); };
+  }, [askMarkAll]);
 
   const value = useMemo(() => {
     const channels = conversations.filter((c) => c.type !== 'direct');
     const directs = conversations.filter((c) => c.type === 'direct');
     const unreadTotal = conversations.reduce((n, c) => n + (Number(c.is_muted) === 1 ? 0 : Number(c.unread_count) || 0), 0);
     const unreadDirect = directs.reduce((n, c) => n + (Number(c.unread_count) || 0), 0);
-    return { conversations, channels, directs, presence, activeId: onChat ? activeId : null, loaded, open, startNew, unreadTotal, unreadDirect, reload: load };
-  }, [conversations, presence, activeId, onChat, loaded, open, startNew, load]);
+    return { conversations, channels, directs, presence, activeId: onChat ? activeId : null, loaded, open, startNew, unreadTotal, unreadDirect, reload: load, markAllRead: askMarkAll };
+  }, [conversations, presence, activeId, onChat, loaded, open, startNew, load, askMarkAll]);
 
-  return <ChatNavContext.Provider value={value}>{children}</ChatNavContext.Provider>;
+  return (
+    <ChatNavContext.Provider value={value}>
+      {children}
+      {confirmAll && (
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4" role="presentation"
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setConfirmAll(false); } }}>
+          <div className="absolute inset-0 bg-black/50" onClick={() => setConfirmAll(false)} aria-hidden="true" />
+          <div role="alertdialog" aria-modal="true" aria-labelledby="markall-title" aria-describedby="markall-text"
+            className="relative w-full max-w-sm rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl p-5">
+            <h2 id="markall-title" className="text-lg font-black">Mark everything as read?</h2>
+            <p id="markall-text" className="mt-1 text-[15px] text-slate-600 dark:text-slate-400">
+              Every chat and channel with unread messages will be marked read. You can turn this question off in Preferences → Opening chats.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setConfirmAll(false)} className="h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-600 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">Cancel</button>
+              {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+              <button type="button" autoFocus onClick={markAllRead} className="h-10 px-4 rounded-lg bg-ok-600 hover:bg-ok-700 text-white font-bold cursor-pointer">Mark all read</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {popups.length > 0 && (
+        <div className="fixed top-14 right-4 z-[99998] w-[340px] max-w-[calc(100vw-2rem)] space-y-2 pointer-events-none" aria-live="polite">
+          {popups.map((p) => (
+            <div key={p.key} role="button" tabIndex={0}
+              onClick={() => { setPopups((prev) => prev.filter((x) => x.key !== p.key)); open(p.convId); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { setPopups((prev) => prev.filter((x) => x.key !== p.key)); open(p.convId); } }}
+              className="pointer-events-auto flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 animate-fade-in">
+              <span className="shrink-0 w-9 h-9 rounded-lg bg-[#3c267e] text-white font-black text-[15px] inline-flex items-center justify-center">{p.initial}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-bold text-slate-900 dark:text-white truncate">{p.title}</span>
+                <span className="block text-[13px] text-slate-600 dark:text-slate-300 line-clamp-2 break-words">{p.body}</span>
+              </span>
+              <button type="button" aria-label="Close"
+                onClick={(e) => { e.stopPropagation(); setPopups((prev) => prev.filter((x) => x.key !== p.key)); }}
+                className="shrink-0 -mr-1 -mt-1 w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center justify-center text-lg leading-none">×</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </ChatNavContext.Provider>
+  );
 }

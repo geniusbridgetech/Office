@@ -15,6 +15,7 @@ function officeRoutes(fastify, options, done) {
     fastify.post("/copyOfficeFile", Files.CopyOfficeFile);
     fastify.post("/getOfficeFileShares", Files.GetOfficeFileShares);
     fastify.post("/shareOfficeFile", Files.ShareOfficeFile);
+    fastify.post("/setOfficeFileVisibility", Files.SetOfficeFileVisibility);
     fastify.post("/uploadOfficeFile", UploadOfficeFile);
 
     fastify.post("/getMailbox", Mail.GetMailbox);

@@ -19,15 +19,26 @@ import Loader from "./Components/Utils/Loader/Loader";
 import Navigation from "./Components/Navigation/Navigation";
 import Update from "./Components/Screen/Update/Update";
 import CustomTitleBar from "./Components/Utils/CustomTitleBar/CustomTitleBar";
+import ZoomToast from "./Components/Utils/ZoomToast/ZoomToast";
 import ConfigErrorPage from "./Components/Utils/ConfigErrorPage/ConfigErrorPage";
 import BiometricLockHandler from "./Components/Utils/Biometric/BiometricLockHandler";
 import TouchTracker from "./Components/Utils/TouchLogger/TouchTracker";
+import { getPrefs } from "./Components/Utils/Prefs/prefs";
+import { isTextBox, startSpelling } from "./Components/Utils/Spelling/spelling";
+import SpellingHelper from "./Components/Utils/Spelling/SpellingHelper";
+
+// Desktop app: a browser profile's own window shows the title bar and that browser only (no chat sockets or background jobs;
+// the app's main window does those)
+const isProfileWindow = typeof window !== "undefined" && /^#\/BrowserWindow\//.test(window.location.hash || "");
+
+// Spelling in every text box (follows Preferences → Check spelling)
+startSpelling();
 
 export default function App() {
   const config = useConfig();
   // Initialize socket client connection once
   const socket = useMemo(() => {
-    if (!config?.WEB_SOCKET) return null;
+    if (!config?.WEB_SOCKET || isProfileWindow) return null;
     return io(config.WEB_SOCKET, {
       transports: ["websocket", "polling"],
       reconnection: true,
@@ -58,6 +69,7 @@ export default function App() {
         server: localStorage.getItem("server"),
         latitude: userLoc.latitude || 0,
         longitude: userLoc.longitude || 0,
+        away: !!getPrefs().away, // "Set yourself as away" (profile menu): others keep seeing you offline
       });
     };
 
@@ -112,6 +124,8 @@ export default function App() {
     };
 
     const handleContextMenu = (e) => {
+      // Text boxes keep their right-click menu: spelling suggestions, Cut / Copy / Paste
+      if (isTextBox(e.target)) return;
       e.preventDefault();
       return false;
     };
@@ -135,14 +149,16 @@ export default function App() {
           <Location>
             <AuthProvider>
               <BiometricLockHandler />
-              <GlobalSocketListeners />
-              <TouchTracker />
+              {!isProfileWindow && <GlobalSocketListeners />}
+              {!isProfileWindow && <TouchTracker />}
               <div className="flex flex-col h-[100dvh] w-full overflow-hidden bg-[var(--background)] safe-area-top">
                 <CustomTitleBar />
+                <ZoomToast />
+                <SpellingHelper />
                 <div className="flex-1 flex flex-col min-h-0 w-full overflow-hidden relative">
-                  <Update />
+                  {!isProfileWindow && <Update />}
                   <DynamicBrand config={config} />
-                  <BackGroundLoad config={config} />
+                  {!isProfileWindow && <BackGroundLoad config={config} />}
                   <Navigation />
                 </div>
               </div>

@@ -486,6 +486,57 @@ export default class Backend {
     }).then(handleResponse);
   }
 
+  getSalesFollowUps(data) {
+    return fetch(this.api_link + "/getSalesFollowUps", {
+      method: "POST",
+      headers: {
+        token: localStorage.getItem("token") || "",
+        id: localStorage.getItem("id") || "",
+        username: localStorage.getItem("username") || "",
+        EntryKey: this.EntryKey,
+        "Content-Type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({
+        data: data,
+      }),
+    }).then(handleResponse);
+  }
+
+  createCandidateFromSale(data) {
+    return fetch(this.api_link + "/createCandidateFromSale", {
+      method: "POST",
+      headers: {
+        token: localStorage.getItem("token") || "",
+        id: localStorage.getItem("id") || "",
+        username: localStorage.getItem("username") || "",
+        EntryKey: this.EntryKey,
+        "Content-Type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({
+        data: data,
+      }),
+    }).then(handleResponse);
+  }
+
+  checkSaleDuplicate(data) {
+    return fetch(this.api_link + "/checkSaleDuplicate", {
+      method: "POST",
+      headers: {
+        token: localStorage.getItem("token") || "",
+        id: localStorage.getItem("id") || "",
+        username: localStorage.getItem("username") || "",
+        EntryKey: this.EntryKey,
+        "Content-Type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({
+        data: data,
+      }),
+    }).then(handleResponse);
+  }
+
   editSale(data) {
     return fetch(this.api_link + "/editSale", {
       method: "POST",

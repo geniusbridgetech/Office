@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>GBT Office takes a photo when you start your day, and uses the camera in video meetings.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>GBT Office uses the microphone in calls and video meetings.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>GBT Office records where you are when you start your day.</string>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>NSAppTransportSecurity</key>

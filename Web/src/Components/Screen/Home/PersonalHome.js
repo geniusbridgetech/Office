@@ -31,7 +31,7 @@ export default function PersonalHome() {
     if (r?.error === 'False') navigate(`${kindInfo(kind).path}/${r.data.id}`);
   };
 
-  const tile = 'flex items-center gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#1264a3] hover:shadow-sm bg-white dark:bg-[#1f2226] text-left cursor-pointer disabled:opacity-60';
+  const tile = 'flex items-center gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#2563c9] hover:shadow-sm bg-white dark:bg-[#1f2226] text-left cursor-pointer disabled:opacity-60';
   return (
     <div className="max-w-5xl w-full mx-auto">
       <h1 className="text-[28px] sm:text-[32px] font-black text-slate-900 dark:text-white">{greeting()}{name ? `, ${name}` : ''}</h1>
@@ -39,7 +39,7 @@ export default function PersonalHome() {
 
       <section className="mt-6 grid gap-3 sm:grid-cols-3" aria-label="Create">
         <button type="button" className={tile} disabled={!!busy} onClick={() => create('doc')}>
-          <span className="w-11 h-11 rounded-lg bg-[#1264a3] text-white flex items-center justify-center shrink-0">{busy === 'doc' ? <Loader2 className="animate-spin" size={20} /> : <FileText size={22} />}</span>
+          <span className="w-11 h-11 rounded-lg bg-[#2563c9] text-white flex items-center justify-center shrink-0">{busy === 'doc' ? <Loader2 className="animate-spin" size={20} /> : <FileText size={22} />}</span>
           <span><span className="block font-black text-[16px]">New document</span><span className="block text-[13px] text-slate-500">Write, then save as Word or PDF</span></span>
         </button>
         <button type="button" className={tile} disabled={!!busy} onClick={() => create('sheet')}>
@@ -47,7 +47,7 @@ export default function PersonalHome() {
           <span><span className="block font-black text-[16px]">New spreadsheet</span><span className="block text-[13px] text-slate-500">Formulas, sorting, Excel files</span></span>
         </button>
         <button type="button" className={tile} onClick={() => navigate('/Mail')}>
-          <span className="w-11 h-11 rounded-lg bg-[#e01e5a] text-white flex items-center justify-center shrink-0"><Pencil size={20} /></span>
+          <span className="w-11 h-11 rounded-lg bg-[#e11d48] text-white flex items-center justify-center shrink-0"><Pencil size={20} /></span>
           <span><span className="block font-black text-[16px]">Write an email</span><span className="block text-[13px] text-slate-500">{unread ? `${unread} unread in your inbox` : 'Your inbox is up to date'}</span></span>
         </button>
       </section>
@@ -56,8 +56,8 @@ export default function PersonalHome() {
         <section aria-labelledby="recent-files">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-2">
             <h2 id="recent-files" className="flex-1 min-w-[120px] text-[18px] font-black whitespace-nowrap">Recent files</h2>
-            <button type="button" onClick={() => navigate('/Docs')} className="text-[14px] font-bold text-[#1264a3] dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap">Docs</button>
-            <button type="button" onClick={() => navigate('/Sheets')} className="text-[14px] font-bold text-[#1264a3] dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap">Sheets</button>
+            <button type="button" onClick={() => navigate('/Docs')} className="text-[14px] font-bold text-[#2563c9] dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap">Docs</button>
+            <button type="button" onClick={() => navigate('/Sheets')} className="text-[14px] font-bold text-[#2563c9] dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap">Sheets</button>
           </div>
           {files === null && <p className="py-8 flex items-center gap-2 text-slate-500"><Loader2 size={16} className="animate-spin" /> Loading…</p>}
           {files && !files.length && (
@@ -87,7 +87,7 @@ export default function PersonalHome() {
         <section aria-labelledby="new-mail">
           <div className="flex items-center mb-2">
             <h2 id="new-mail" className="flex-1 text-[18px] font-black">Inbox</h2>
-            <button type="button" onClick={() => navigate('/Mail')} className="text-[14px] font-bold text-[#1264a3] dark:text-sky-400 hover:underline cursor-pointer inline-flex items-center gap-1">Open Mail <ArrowRight size={14} /></button>
+            <button type="button" onClick={() => navigate('/Mail')} className="text-[14px] font-bold text-[#2563c9] dark:text-sky-400 hover:underline cursor-pointer inline-flex items-center gap-1">Open Mail <ArrowRight size={14} /></button>
           </div>
           <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
             {mail === null && <p className="p-4 flex items-center gap-2 text-slate-500"><Loader2 size={16} className="animate-spin" /> Loading…</p>}

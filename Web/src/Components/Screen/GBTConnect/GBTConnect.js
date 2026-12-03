@@ -3,7 +3,8 @@ import { MessagesSquare, Lock } from 'lucide-react';
 import Backend from '../../Backend/Backend';
 import SocketContext from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
-import { playMessage } from '../../Sound/SoundManager';
+import { playSound } from '../../Sound/SoundManager';
+import { chatNotifyWanted, getPrefs, vipGetsThrough } from '../../Utils/Prefs/prefs';
 import { chatStorage } from './utils/chatStorage';
 import ChatList, { convTitle } from './chat/ChatList';
 import ConversationPane from './chat/ConversationPane';
@@ -67,6 +68,7 @@ export default function GBTConnect() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [readState, setReadState] = useState([]);
   const [firstUnreadId, setFirstUnreadId] = useState(null);
+  const [announce, setAnnounce] = useState(''); // screen-reader text for a new message
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [presence, setPresence] = useState({});
@@ -153,7 +155,8 @@ export default function GBTConnect() {
     setHasMore(false);
     const conv = list.find((c) => String(c.id) === String(id));
     const lastRead = Number(conv?.last_read_message_id || 0);
-    const res = await api('getChatMessages', { conversation_id: id });
+    const keepUnread = getPrefs().startAt === 'newestUnread';
+    const res = await api('getChatMessages', { conversation_id: id, ...(keepUnread ? { keep_unread: 1 } : {}) });
     if (String(activeIdRef.current) !== String(id)) return;
     if (res?.error !== 'False') {
       toast.error(res?.message || 'Could not load messages');
@@ -167,8 +170,17 @@ export default function GBTConnect() {
     setMessages(msgs);
     setHasMore(!!res.has_more);
     setReadState(res.read_state || []);
-    setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
+    if (!keepUnread) setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
   }, [api, conversations, me.id, toast]);
+
+  /** Mark the open chat read now (Esc in the message box; needed when "leave unseen messages unread" is on). */
+  const markActiveRead = useCallback(() => {
+    const id = activeIdRef.current;
+    if (!id) return;
+    api('markChatRead', { conversation_id: id });
+    setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
+    window.dispatchEvent(new CustomEvent('gbt_chat_read', { detail: { id } }));
+  }, [api]);
 
   // The workspace sidebar highlights the open chat and clears its unread count
   useEffect(() => {
@@ -210,12 +222,13 @@ export default function GBTConnect() {
   // ---------- Read receipts ----------
   const markReadIfVisible = useCallback((convId, messageId) => {
     if (document.visibilityState !== 'visible' || String(convId) !== String(activeIdRef.current)) return;
+    if (getPrefs().startAt === 'newestUnread') return; // stays unread until you mark it (Esc)
     api('markChatRead', { conversation_id: convId, message_id: messageId });
   }, [api]);
 
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && activeIdRef.current) {
+      if (document.visibilityState === 'visible' && activeIdRef.current && getPrefs().startAt !== 'newestUnread') {
         api('markChatRead', { conversation_id: activeIdRef.current });
         setConversations((prev) => prev.map((c) => (String(c.id) === String(activeIdRef.current) ? { ...c, unread_count: 0 } : c)));
       }
@@ -250,6 +263,11 @@ export default function GBTConnect() {
         return [...prev, msg];
       });
       if (Number(msg.sender_id) !== me.id) {
+        // Preferences → Accessibility: screen readers read new messages in the open chat
+        if (getPrefs().readNewMessages && msg.message_type !== 'system') {
+          const text = msg.message_type === 'text' || !msg.message_type ? String(msg.message || '') : `sent a ${msg.message_type}`;
+          setAnnounce(`${msg.sender_name || 'Someone'}: ${text.slice(0, 300)}`);
+        }
         markReadIfVisible(msg.conversation_id, msg.id);
         clearTyping(msg.conversation_id, msg.sender_id);
       }
@@ -275,11 +293,8 @@ export default function GBTConnect() {
       setTimeout(() => { if (!known) loadConversations(); }, 0);
       if (!mineMsg && !viewing) {
         const conv = conversations.find((c) => String(c.id) === String(u.conversation_id));
-        if (Number(conv?.is_muted) !== 1) {
-          playMessage();
-          if (document.visibilityState !== 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            try { new Notification(conv ? convTitle(conv) : u.sender_name, { body: `${conv?.type === 'direct' ? '' : `${u.sender_name}: `}${u.last_message}`, tag: `conv-${u.conversation_id}` }); } catch (e) { /* ignore */ }
-          }
+        if (Number(conv?.is_muted) !== 1 && chatNotifyWanted(u, conv)) {
+          playSound('message', { bypassQuiet: vipGetsThrough(u.sender_id) }); // the system notification comes from ChatNavContext (works on every screen)
         }
       }
     };
@@ -471,7 +486,13 @@ export default function GBTConnect() {
     },
     edit: (m) => { setReplyTo(null); setEditing(m); },
     info: (m) => setDialog({ kind: 'info', message: m }),
-    remove: (m) => setDialog({ kind: 'delete', message: m }),
+    // Preferences → Advanced: with "Ask before removing a message I just sent" off, your own message from the last
+    // 2 minutes is removed for everyone straight away
+    remove: (m) => {
+      const fresh = Number(m.sender_id) === me.id && Date.now() - new Date(m.date_created).getTime() < 2 * 60000;
+      if (fresh && !getPrefs().confirmUnsend) deleteMessage(true, m);
+      else setDialog({ kind: 'delete', message: m });
+    },
     openPdf: (url, name) => setPdf({ url, name }),
     stopLive: (m) => { stopLiveLocation(socket, m.id); toast.info('Stopped sharing your live location'); },
     startMeeting: () => startMeetingHere(),
@@ -493,8 +514,8 @@ export default function GBTConnect() {
     toast[ok === ids.length ? 'success' : 'error'](ok === ids.length ? `Forwarded to ${ok} chat${ok > 1 ? 's' : ''}` : `Forwarded to ${ok} of ${ids.length}`);
   };
 
-  const deleteMessage = async (forAll) => {
-    const m = dialog.message;
+  const deleteMessage = async (forAll, direct) => {
+    const m = direct || dialog.message;
     setDialog(null);
     if (!forAll) {
       chatStorage.addDeletedForMe(m.id);
@@ -585,7 +606,8 @@ export default function GBTConnect() {
   const infoOpen = showInfo && active;
 
   return (
-    <div className="flex flex-1 h-full min-h-0 w-full overflow-hidden bg-white dark:bg-[#1a1d21]">
+    <div className="flex flex-1 h-full min-h-0 w-full overflow-hidden bg-white dark:bg-[#16151c]">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announce}</div>
       {showList && (
         <div className={`${isMobile ? 'w-full' : 'w-[340px] lg:w-[380px] shrink-0 border-r border-slate-200 dark:border-slate-800'} h-full min-h-0`}>
           <ChatList
@@ -610,7 +632,7 @@ export default function GBTConnect() {
       )}
 
       {!isMobile && !active && (
-        <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-white dark:bg-[#1a1d21]">
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-white dark:bg-[#16151c]">
           <MessagesSquare size={44} className="text-slate-300 dark:text-slate-700" aria-hidden="true" />
           <h2 className="mt-4 text-lg font-semibold text-slate-800 dark:text-slate-100">GBTConnect</h2>
           <p className="mt-1 text-sm text-slate-500 max-w-sm">Choose a channel or direct message on the left, or start a new one with a colleague.</p>
@@ -631,7 +653,7 @@ export default function GBTConnect() {
             showDeleted={showDeleted}
             onToggleDeleted={isAdmin ? toggleShowDeleted : undefined}
             presence={presence}
-            typingNames={Object.values(typing[active.id] || {})}
+            typingNames={getPrefs().showTyping ? Object.values(typing[active.id] || {}) : []}
             firstUnreadId={firstUnreadId}
             statusOf={statusOf}
             starredIds={starredIds}
@@ -644,6 +666,12 @@ export default function GBTConnect() {
               replyTo, editing, pendingFile, setPendingFile,
               onCancelReply: () => setReplyTo(null),
               onCancelEdit: () => setEditing(null),
+              onMarkRead: markActiveRead,
+              onEditLast: () => {
+                const mine = [...shownMessages].reverse().find((m) => Number(m.sender_id) === me.id && (m.message_type || 'text') === 'text' && !Number(m.is_deleted));
+                if (mine) { setReplyTo(null); setEditing(mine); return true; }
+                return false;
+              },
               onSend: send,
               onSendLocation: sendLocation,
               onSaveEdit: saveEdit,

@@ -56,6 +56,9 @@ fastify.setErrorHandler((err, request, reply) => {
 fastify.addHook("onRequest", require("./Middleware/Workspace").hook);
 
 fastify.register(require("./Route/Login/Route"));
+fastify.register(require("./Route/Website/Route")); // public website (geniusbridgetech.com)
+fastify.register(require("./Route/Api/Parents/Route").public); // parent consent links (no login)
+fastify.register(require("./Route/Api/Agreements/Route").public); // candidate agreement signing links (no login)
 fastify.register(require("./Route/Api/Route"));
 
 // Health / Ping check route
@@ -99,7 +102,7 @@ fastify.addHook("onResponse", async (request, reply) => {
                 const sanitizedBody = JSON.parse(JSON.stringify(request.body));
                 for (const obj of [sanitizedBody, sanitizedBody?.data]) {
                     if (!obj || typeof obj !== "object") continue;
-                    for (const k of ["password", "cpassword", "otp", "resetToken", "token", "api_key", "screenshot", "resume_url"]) {
+                    for (const k of ["password", "cpassword", "otp", "resetToken", "token", "api_key", "screenshot", "resume_url", "signature", "linkedin_password"]) {
                         if (obj[k] !== undefined) obj[k] = "******";
                     }
                 }
@@ -176,13 +179,25 @@ const tio = tenant.wrapIo(io); // rooms of the current workspace
 const ROLE_ROOMS = { 1: "admin", 2: "super", 3: "master" };
 
 // Chat presence: userId → number of connected sockets (several tabs / devices count once)
-global.chatPresence = { online: new Map() };
+// away: people who set themselves as away (profile menu); they count as offline to others until they set active again
+global.chatPresence = { online: new Map(), away: new Set() };
 const setOnline = (userId) => {
     const m = global.chatPresence.online;
     const k = tenant.key(userId);
     const n = (m.get(k) || 0) + 1;
     m.set(k, n);
-    if (n === 1) tio.to("broadcast_channel").emit("presence_update", { user_id: userId, online: true });
+    if (n === 1 && !global.chatPresence.away.has(k)) tio.to("broadcast_channel").emit("presence_update", { user_id: userId, online: true });
+};
+/** Profile menu "Set yourself as away / active": others see you offline while away. */
+const setAway = (userId, away) => {
+    const p = global.chatPresence;
+    const k = tenant.key(userId);
+    if (away === p.away.has(k)) return;
+    if (away) p.away.add(k); else p.away.delete(k);
+    if (!p.online.has(k)) return; // not connected: the next connection tells the others
+    tio.to("broadcast_channel").emit("presence_update", away
+        ? { user_id: userId, online: false, last_seen_at: new Date().toISOString() }
+        : { user_id: userId, online: true });
 };
 const setOffline = (userId) => {
     const m = global.chatPresence.online;
@@ -231,6 +246,7 @@ io.on("connection", (rawSocket) => {
                 socket.join(`user_id_${user.id}`);
                 return;
             }
+            if (data.away !== undefined) tenant.run(user.workspace, () => setAway(user.id, !!data.away));
             if (firstAuth) tenant.run(user.workspace, () => setOnline(user.id));
 
             // Rooms are based on the role stored in the DB, not what the client claims
@@ -248,6 +264,8 @@ io.on("connection", (rawSocket) => {
 
     // GBTConnect calls, meetings and live location
     require("./Route/Api/Chat/Calls").register(tio, socket);
+    // Live screens: real-time pictures of the work browser for Admin and Managers
+    require("./Route/Api/Browse/Browse").registerLive(tio, socket);
 
     // Real-time client touch/system log push over socket (identity comes from the session)
     socket.on("system_log_push", async (logData) => {
@@ -367,6 +385,12 @@ io.on("connection", (rawSocket) => {
             const m = /^(?:w\d+:)?office_file_(\d+)$/.exec(room);
             if (m) setTimeout(() => officeViewers(m[1]).catch(() => { }), 200);
         }
+    });
+
+    socket.on("presence_away", (data) => {
+        const user = authed();
+        if (!user || user.guest) return;
+        setAway(user.id, !!data?.away);
     });
 
     socket.on("disconnect", () => {

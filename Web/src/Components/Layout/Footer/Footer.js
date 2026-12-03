@@ -5,16 +5,17 @@ import {
   Users,
   UserCheck,
   MessagesSquare,
-  GitBranch,
   Menu,
   Mail,
   FileText,
   Sheet,
   Video,
   Bell,
-} from 'lucide-react';
+  TrendingUp,
+  GraduationCap, BriefcaseBusiness, CalendarClock, ClipboardList, ListTodo, CalendarDays, UserRound, HeartHandshake } from 'lucide-react';
 import { isPersonal } from '../../Utils/workspace';
-import { appMode } from '../../Utils/appMode';
+import { appMode, canUseSales } from '../../Utils/appMode';
+import { manageableTypes } from '../../Utils/roles';
 
 export default function Footer() {
   const location = useLocation();
@@ -40,14 +41,16 @@ export default function Footer() {
   // Phone bottom bar: 4 main screens + Menu (opens the full menu with every page, profile and sign out)
   const isManagement = [1, 2, 3].includes(userType);
   const one = appMode();
-  const oneIcon = { mail: Mail, meet: Video, docs: FileText, excel: Sheet, attendance: UserCheck };
-  const navTabs = one ? (one.id === 'chat'
+  const oneIcon = { mail: Mail, meet: Video, docs: FileText, excel: Sheet, attendance: UserCheck, sales: TrendingUp };
+  const navTabs = one?.id === 'phonestaff'
+    ? [{ label: 'Attendance', path: '/Attendance', icon: UserCheck }, ...(one.paths.includes('/GBTConnect') ? [{ label: 'Chat', path: '/GBTConnect', icon: MessagesSquare }] : []), { label: 'Parents', path: '/Parents', icon: HeartHandshake }, { label: 'Calendar', path: '/Calendar', icon: CalendarDays }, { label: 'Profile', path: '/Profile', icon: UserRound }]
+    : one ? (one.id === 'chat'
     ? [{ label: 'Chat', path: '/GBTConnect', icon: MessagesSquare }, ...(userType === 5 ? [] : [{ label: 'Activity', path: '/Activity', icon: Bell }])]
-    : [{ label: one.label, path: one.home, icon: oneIcon[one.id] }]) : userType === 5 ? [
+    : [...(one.id === 'sales' ? [{ label: 'Home', path: '/Dashboard', icon: LayoutDashboard }] : []), ...(one.id !== 'sales' || canUseSales() ? [{ label: one.label, path: one.id === 'sales' ? '/Sales' : one.home, icon: oneIcon[one.id] }] : []), ...(one.id === 'sales' && userType === 4 ? [{ label: 'Candidates', path: '/MyCandidates', icon: GraduationCap }] : []), ...(one.id === 'sales' && [1, 2, 3].includes(userType) ? [{ label: 'Hiring', path: '/Hiring', icon: BriefcaseBusiness }] : []), ...(one.id === 'sales' ? [{ label: 'Chat', path: '/GBTConnect', icon: MessagesSquare }, { label: 'Attendance', path: '/Attendance', icon: UserCheck }] : []), ...(one.id === 'sales' && manageableTypes(userType).length ? [{ label: 'Users', path: '/Users', icon: Users }] : [])].filter((t) => one.id !== 'sales' || one.paths.includes(t.path))) : userType === 5 ? [
     { label: 'Home', path: '/Home', icon: LayoutDashboard },
     { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare },
-    { label: 'Mail', path: '/Mail', icon: Mail },
-    { label: 'Docs', path: '/Docs', icon: FileText },
+    { label: 'Tasks', path: '/MyTasks', icon: ListTodo },
+    { label: 'Interviews', path: '/MyInterviews', icon: CalendarClock },
   ] : isPersonal() ? [
     { label: 'Home', path: '/Home', icon: LayoutDashboard },
     { label: 'Mail', path: '/Mail', icon: Mail },
@@ -55,36 +58,42 @@ export default function Footer() {
     { label: 'Sheets', path: '/Sheets', icon: Sheet },
   ] : [
     { label: 'Home', path: '/Home', icon: LayoutDashboard },
-    { label: 'Pipeline', path: '/Pipeline', icon: GitBranch },
     { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare },
     isManagement
       ? { label: 'Users', path: '/Users', icon: Users }
       : { label: 'Punch', path: '/Attendance', icon: UserCheck },
   ];
 
+  // A phone fits 5 tabs + Menu. Extra tabs live in Menu; the page you are on always keeps its tab.
+  const MAX_TABS = 5;
+  const isTabActive = (tab) => location.pathname === tab.path || (tab.path === '/Home' && location.pathname === '/');
+  let shownTabs = navTabs.slice(0, MAX_TABS);
+  const activeExtra = navTabs.slice(MAX_TABS).find(isTabActive);
+  if (activeExtra) shownTabs = [...shownTabs.slice(0, MAX_TABS - 1), activeExtra];
+
   return (
     <>
       {/* ─── Modern Mobile Native Bottom Navigation Bar ─────────────── */}
       <nav
         aria-label="Mobile Navigation"
-        className="shrink-0 w-full bg-white dark:bg-[#1a1d21] border-t border-slate-200/90 dark:border-slate-800/90 md:hidden z-40 transition-colors duration-200"
+        className="shrink-0 w-full bg-white dark:bg-[#16151c] border-t border-slate-200/90 dark:border-slate-800/90 md:hidden z-40 transition-colors duration-200"
         style={{
           paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 4px)',
           paddingTop: '4px',
         }}
       >
         <div className="flex items-stretch justify-around px-1">
-          {navTabs.map((tab) => {
+          {shownTabs.map((tab) => {
             const Icon = tab.icon;
-            const isActive = location.pathname === tab.path || (tab.path === '/Home' && location.pathname === '/');
+            const isActive = isTabActive(tab);
             return (
               <NavLink
                 key={tab.path}
                 to={tab.path}
-                className="flex flex-col items-center justify-center flex-1 min-h-[52px] select-none group"
+                className="flex flex-col items-center justify-center flex-1 min-w-0 min-h-[52px] select-none group"
                 aria-current={isActive ? 'page' : undefined}
               >
-                <span className={`flex items-center justify-center w-14 h-8 rounded-full transition-colors ${isActive
+                <span className={`flex items-center justify-center w-full max-w-14 h-8 rounded-full transition-colors ${isActive
                   ? 'bg-brand-100 text-brand-800 dark:bg-brand-900 dark:text-white'
                   : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200'
                   }`}>

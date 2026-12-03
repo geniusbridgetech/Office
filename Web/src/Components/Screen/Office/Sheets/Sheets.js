@@ -4,7 +4,7 @@ import { FileHome } from '../officeCommon';
 import SheetEditor from './SheetEditor';
 import { importSheetFile, downloadSheet } from './sheetFiles';
 
-const H = { b: 1, bg: '#4a154b', c: '#ffffff' };
+const H = { b: 1, bg: '#3c267e', c: '#ffffff' };
 const sheetOf = (name, rows, colW = {}, extra = {}) => {
   const cells = {};
   rows.forEach((row, r) => row.forEach((v, c) => {

@@ -1,10 +1,38 @@
 import React, { useState } from 'react';
-import { Phone, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck } from 'lucide-react';
+import { Smartphone, Phone, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck, FileSignature, FileText, ClipboardList, CalendarClock, ListTodo } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
-import { teamLabel } from '../../Utils/roles';
+import { teamLabel, getCurrentUserType, isManagementType, getCurrentUserTeam } from '../../Utils/roles';
+import AgreementModal from '../Agreements/AgreementModal';
+import CvModal from '../Cvs/CvModal';
+import CredentialFormModal from '../Credentials/CredentialFormModal';
+import InterviewsModal from '../Interviews/InterviewsModal';
+import TasksModal from '../Interviews/TasksModal';
+import { api } from '../Office/officeCommon';
 
-export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true }) {
+/** How an agreement button looks: not made / draft (grey), sent and waiting (yellow), signed (green with a tick). */
+const agreementState = (status) => {
+  if (status === 'SIGNED') return { word: 'signed', hint: 'signed. Open the signed copy', tone: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50' };
+  if (status === 'SENT') return { word: 'sent', hint: 'sent, waiting for the signature', tone: 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50' };
+  return { word: 'agreement', hint: status === 'DRAFT' ? 'draft, not sent yet' : 'not made yet. Prepare and send it', tone: 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700' };
+};
+
+export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true, showRole = true, showShift = true, onAgreementsChanged }) {
+  // Admin: Chat in the phone app for this person (off unless allowed)
+  const [phoneChat, setPhoneChat] = useState(Number(user.phone_chat) === 1);
+  const [phoneChatBusy, setPhoneChatBusy] = useState(false);
   const toast = useToast();
+  const [agreementOpen, setAgreementOpen] = useState(false);
+  const [finalOpen, setFinalOpen] = useState(false);
+  const [cvOpen, setCvOpen] = useState(false);
+  const [credOpen, setCredOpen] = useState(false);
+  const [ivOpen, setIvOpen] = useState(false);
+  const [taskOpen, setTaskOpen] = useState(false);
+  // Agreements: Compliance and management (not shown to Sales staff)
+  const canAgreements = isManagementType(getCurrentUserType()) || ['COMPLIANCE'].includes(getCurrentUserTeam());
+  // CVs: Compliance, the Resume team and management (not shown to Sales staff)
+  const canCvs = isManagementType(getCurrentUserType()) || ['COMPLIANCE', 'RESUME'].includes(getCurrentUserTeam());
+  // Credential form: Sales, Compliance, the Resume team and management
+  const canCredentials = isManagementType(getCurrentUserType()) || ['SALES', 'COMPLIANCE', 'RESUME'].includes(getCurrentUserTeam());
 
   const getRoleBadge = (type) => {
     switch (parseInt(type)) {
@@ -57,7 +85,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
   return (
     <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
       {/* User Info */}
-      <td className="py-2.5 px-3">
+      <td className="py-1.5 px-3">
         <div className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-purple-600 text-white flex items-center justify-center font-bold text-[10px] uppercase shrink-0">
             {user.name ? user.name.charAt(0) : user.username ? user.username.charAt(0) : 'U'}
@@ -71,11 +99,11 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
             </div>
             <div className="text-[10px] text-purple-600 dark:text-purple-400 font-mono font-semibold flex items-center gap-1">
               <span>@{user.username}</span>
-              {user.department && <span className="text-slate-400">• {user.department}</span>}
+              {user.department && <span className="text-slate-400">• {/^staff \/ user$/i.test(user.department) ? 'Recruiter' : user.department}</span>}
             </div>
 
             {/* Linked Accounts Pills */}
-            <div className="flex flex-wrap items-center gap-1 mt-1">
+            <div className={`flex flex-wrap items-center gap-1 ${linkedAccounts.length ? 'mt-1' : ''}`}>
               {linkedAccounts.length > 0 ? (
                 linkedAccounts.map((acc, i) => (
                   canEdit ? (
@@ -99,35 +127,27 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
                     </span>
                   )
                 ))
-              ) : canEdit ? (
-                <button
-                  type="button"
-                  onClick={() => onOpenLinkedAccounts && onOpenLinkedAccounts(user)}
-                  className="text-[9.5px] text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-0.5 cursor-pointer font-medium"
-                  title="Configure outreach LinkedIn/WhatsApp handles"
-                >
-                  <Share2 size={9} />
-                  <span>+ Add Linked Account</span>
-                </button>
               ) : null}
             </div>
           </div>
         </div>
       </td>
 
-      {/* Role */}
-      <td className="py-2.5 px-3">
-        {getRoleBadge(user.type)}
-      </td>
+      {/* Role (hidden when the tab already says it) */}
+      {showRole && (
+        <td className="py-1.5 px-3">
+          {getRoleBadge(user.type)}
+        </td>
+      )}
 
       {/* Contact Info */}
-      <td className="py-2.5 px-3">
+      <td className="py-1.5 px-3">
         <div className="text-slate-800 dark:text-slate-200 font-medium text-[11px]">{user.mobile || 'N/A'}</div>
         <div className="text-[10px] text-slate-400 truncate max-w-[140px]">{user.email || 'N/A'}</div>
       </td>
 
       {/* Department (pipeline step this user works) */}
-      <td className="py-2.5 px-3 text-[11px] text-slate-600 dark:text-slate-300">
+      <td className="py-1.5 px-3 text-[11px] text-slate-600 dark:text-slate-300">
         {Number(user.type) === 5 ? (
           (user.assignees || []).length ? (
             <div className="max-w-[180px]" title={user.assignees.map((a) => a.name).join(', ')}>
@@ -137,7 +157,8 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
           ) : <span className="text-slate-400">Not assigned</span>
         ) : Number(user.type) === 4 ? teamLabel(user.team) : '—'}
       </td>
-      <td className="py-2.5 px-3 text-[11px]">
+      {showShift && (
+      <td className="py-1.5 px-3 text-[11px]">
         {Number(user.type) === 5 ? <span className="text-slate-400">—</span>
           : user.shift_name ? (
             <div>
@@ -146,9 +167,10 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
             </div>
           ) : <span className="text-slate-400">Default</span>}
       </td>
+      )}
 
       {/* Status Toggle */}
-      <td className="py-2.5 px-3">
+      <td className="py-1.5 px-3">
         {canEdit ? (
           <button
             onClick={() => onToggleStatus(user.id, user.status)}
@@ -172,7 +194,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
       </td>
 
       {/* Direct Contact Actions */}
-      <td className="py-2.5 px-3">
+      <td className="py-1.5 px-3">
         <div className="flex items-center gap-1.5">
           {user.mobile && (
             <>
@@ -205,7 +227,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
       </td>
 
       {/* Action Controls */}
-      <td className="py-2.5 px-3 text-right">
+      <td className="py-1.5 px-3 text-right">
         {canEdit ? (
           <div className="flex items-center justify-end gap-1">
             {/* Assign pipeline candidates to this staff member (HR, Manager, User; active only) */}
@@ -246,6 +268,67 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
               )}
             </button>
 
+            {/* A candidate's Services Agreement */}
+            {Number(user.type) === 5 && canAgreements && (
+              <button type="button" onClick={() => setAgreementOpen(true)} title={`Joining Agreement: ${agreementState(user.joining_agreement_status).hint}`}
+                className={`flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${agreementState(user.joining_agreement_status).tone}`}>
+                {user.joining_agreement_status === 'SIGNED' ? <CheckCircle2 size={12} /> : <FileSignature size={12} />} Joining {agreementState(user.joining_agreement_status).word}
+              </button>
+            )}
+            {agreementOpen && <AgreementModal candidateUserId={user.id} title={user.name || user.username} onClose={() => { setAgreementOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+            {Number(user.type) === 5 && canAgreements && (
+              <button type="button" onClick={() => setFinalOpen(true)} title={`Final Agreement of Payment: ${agreementState(user.final_agreement_status).hint}`}
+                className={`flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${agreementState(user.final_agreement_status).tone}`}>
+                {user.final_agreement_status === 'SIGNED' ? <CheckCircle2 size={12} /> : <FileSignature size={12} />} Final {agreementState(user.final_agreement_status).word}
+              </button>
+            )}
+            {Number(user.type) === 5 && canCvs && (
+              <button type="button" onClick={() => setCvOpen(true)} title="CVs: original (never changes) and the company CV with every version"
+                className="flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-purple-400">
+                <FileText size={12} /> CVs{user.cv_versions ? ` · v${user.cv_versions}` : ''}{user.has_original_cv ? ' ✓' : ''}
+              </button>
+            )}
+            {Number(user.type) === 5 && canCredentials && (
+              <button type="button" onClick={() => setCredOpen(true)} title="Credential form: the candidate's details from the recruiter's call"
+                className="flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-purple-400">
+                <ClipboardList size={12} /> Credentials
+              </button>
+            )}
+            {[2, 3, 4].includes(Number(user.type)) && getCurrentUserType() === 1 && (
+              <button type="button" disabled={phoneChatBusy}
+                onClick={async () => {
+                  setPhoneChatBusy(true);
+                  const r = await api('setPhoneChat', { user_id: user.id, on: !phoneChat }).catch(() => null);
+                  setPhoneChatBusy(false);
+                  if (r?.error === 'False') { setPhoneChat(!phoneChat); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
+                }}
+                title={phoneChat ? 'Chat is on in the phone app. Click to turn it off.' : 'Chat is off in the phone app. Click to allow it.'}
+                aria-pressed={phoneChat}
+                className={`flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap disabled:opacity-50 ${phoneChat ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-purple-400'}`}>
+                <Smartphone size={12} /> Chat {phoneChat ? 'on' : 'off'}
+              </button>
+            )}
+            {Number(user.type) === 5 && [1, 3].includes(getCurrentUserType()) && (
+              <button type="button" onClick={() => setIvOpen(true)} title="Job interviews: dates, times and meeting links the candidate sees"
+                className="flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-purple-400">
+                <CalendarClock size={12} /> Interviews
+              </button>
+            )}
+            {Number(user.type) === 5 && [1, 3].includes(getCurrentUserType()) && (
+              <button type="button" onClick={() => setTaskOpen(true)} title="Tasks for the candidate: availability for a new interview time, questions, confirmations"
+                className="flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-purple-400">
+                <ListTodo size={12} /> Tasks
+              </button>
+            )}
+            {taskOpen && <TasksModal candidate={{ id: user.id, name: user.name || user.username }} onClose={() => setTaskOpen(false)} />}
+            {ivOpen && <InterviewsModal candidate={{ id: user.id, name: user.name || user.username }} onClose={() => setIvOpen(false)} />}
+            {credOpen && <CredentialFormModal candidateUserId={user.id} title={user.name || user.username} onClose={() => setCredOpen(false)} />}
+            {cvOpen && <CvModal candidateUserId={user.id} title={user.name || user.username} onClose={() => { setCvOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+            {finalOpen && <AgreementModal kind="FINAL" candidateUserId={user.id} title={user.name || user.username} onClose={() => { setFinalOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+
+            {/* Salary and KYC verification are for staff only, never for candidates */}
+            {Number(user.type) !== 5 && (
+              <>
             {/* Salary & Biometric Attendance Button */}
             <button
               onClick={() => onOpenSalary && onOpenSalary(user)}
@@ -267,6 +350,8 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
             >
               {isVerified ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
             </button>
+              </>
+            )}
 
             {/* Edit User Button */}
             <button

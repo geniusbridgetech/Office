@@ -1,5 +1,13 @@
 import React from 'react';
 import { linkParts } from './format';
+import { getPrefs, shortLink, linkRisk } from '../../../Utils/Prefs/prefs';
+
+/** Preferences → Advanced → warn before opening a link that looks risky. */
+const onLinkClick = (e, href) => {
+  if (!getPrefs().warnLinks) return;
+  const why = linkRisk(href);
+  if (why && !window.confirm(`${why}\n\n${href}\n\nOpen it anyway?`)) e.preventDefault();
+};
 
 /**
  * Slack-style formatting, rendered as React elements (never as HTML):
@@ -27,7 +35,7 @@ function inline(text, key, mentionNames) {
       // @mention: highlight only real names in this chat (or @here / @channel / @everyone)
       const full = tok.slice(1).toLowerCase();
       const [first] = full.split(' ');
-      const chip = (t) => <span key={k} className="px-0.5 rounded bg-[#1d9bd1]/15 text-[#1264a3] dark:text-[#1d9bd1] font-bold">{t}</span>;
+      const chip = (t) => <span key={k} className="px-0.5 rounded bg-[#0891b2]/15 text-[#2563c9] dark:text-[#0891b2] font-bold">{t}</span>;
       if (['here', 'channel', 'everyone'].includes(first)) out.push(chip(`@${tok.slice(1).split(' ')[0]}`), tok.slice(1 + first.length));
       else if (mentionNames.includes(full)) out.push(chip(tok));
       else if (mentionNames.some((n) => n === first || n.split(' ')[0] === first)) out.push(chip(tok.slice(0, 1 + first.length)), tok.slice(1 + first.length));
@@ -40,7 +48,8 @@ function inline(text, key, mentionNames) {
 
 function withLinks(text, key, mentionNames) {
   return linkParts(text).map((p, i) => (p.href
-    ? <a key={`${key}-l${i}`} href={p.href} target="_blank" rel="noreferrer noopener" className="text-[#1264a3] dark:text-[#1d9bd1] hover:underline break-all">{p.text}</a>
+    ? <a key={`${key}-l${i}`} href={p.href} target="_blank" rel="noreferrer noopener" title={p.href} onClick={(e) => onLinkClick(e, p.href)}
+      className="text-[#2563c9] dark:text-[#0891b2] hover:underline break-all">{getPrefs().shortenLinks && p.text === p.href ? shortLink(p.href) : p.text}</a>
     : <React.Fragment key={`${key}-t${i}`}>{inline(p.text, `${key}-t${i}`, mentionNames)}</React.Fragment>));
 }
 

@@ -4,6 +4,16 @@ const tenant = require("../../../Database/tenant");
 const workspaces = require("../../../Database/workspaces");
 const { issueSession } = require("../Login/Login");
 const { hashPassword } = require("../../../Utils/Security");
+const { authenticate } = require("../../../Middleware/Token");
+
+/** Only a signed-in Admin may create a new workspace (sent with their session headers, like any app request). */
+const ADMIN_ONLY = "Only an Admin can create a new workspace. Ask your company's Admin to add you, then sign in.";
+const signedInAdmin = async (req) => {
+    const { id, token, username } = req.headers || {};
+    if (!id || !token) return null;
+    const u = await authenticate({ id, token, username }).catch(() => null);
+    return u && !u.guest && Number(u.type) === 1 && Number(u.status) !== 2 ? u : null;
+};
 
 /**
  * Sign-in like Slack:
@@ -131,6 +141,7 @@ const SocialLogin = async (req, reply) => {
 /** First Google/Apple sign-in: create a Personal space or a Business workspace. */
 const SocialSetup = async (req, reply) => {
     try {
+        if (!(await signedInAdmin(req))) return fail(reply, ADMIN_ONLY, { code: "admin_only" });
         const { setup_token, kind, workspace_name, name } = body(req);
         let who;
         try { who = jwt.verify(String(setup_token || ""), process.env.JWT_KEY); } catch { return fail(reply, "That sign-in took too long. Please start again."); }
@@ -221,6 +232,8 @@ const EMAIL_RE = /^[^\s@<>(),;:"\\[\]]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 /** "Create a new workspace" with an email and password (no Google / Apple needed). */
 const CreateWorkspace = async (req, reply) => {
     try {
+        const admin = await signedInAdmin(req);
+        if (!admin) return fail(reply, ADMIN_ONLY, { code: "admin_only" });
         const { kind = "business", name, email, password, workspace_name } = body(req);
         if (!["personal", "business"].includes(kind)) return fail(reply, "Choose Personal or Business");
         const person = String(name || "").trim().slice(0, 100);
@@ -232,8 +245,10 @@ const CreateWorkspace = async (req, reply) => {
         const pw = String(password || "");
         if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return fail(reply, "Use at least 8 characters with letters and numbers");
         if (pw.length > 200) return fail(reply, "That password is too long");
-        const { workspace, user } = await workspaces.create({ kind, name: wsName, owner: { name: person, email: mail, passwordHash: await hashPassword(pw) } });
-        return signInAs(req, reply, workspace, user.id);
+        const { workspace } = await workspaces.create({ kind, name: wsName, owner: { name: person, email: mail, passwordHash: await hashPassword(pw) } });
+        console.log(`[Auth] workspace ${workspace.id} "${workspace.name}" created by Admin ${admin.username} (workspace ${admin.workspace?.id})`);
+        // the Admin stays where they are; the new workspace's owner signs in with the email and password given
+        return reply.send({ error: "False", message: "Workspace created", data: { workspace: { id: workspace.id, name: workspace.name, kind: workspace.kind }, owner_email: mail } });
     } catch (e) {
         console.error("[Auth] CreateWorkspace", e);
         return fail(reply, e.code === "ER_DBACCESS_DENIED_ERROR" || e.code === "ER_SPECIFIC_ACCESS_DENIED_ERROR"

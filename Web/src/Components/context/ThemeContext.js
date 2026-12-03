@@ -142,7 +142,8 @@ export const ThemeProvider = ({ children }) => {
                         }
                     }
                     // For iOS and Android status bar text visibility:
-                    StatusBar.setStyle({ style: themeName === 'dark' ? Style.Dark : Style.Light });
+                    // iOS: the strip behind the clock is always the dark purple header colour, so the clock is always white
+                    StatusBar.setStyle({ style: platform === 'ios' || themeName === 'dark' ? Style.Dark : Style.Light });
                 } catch (err) {
                     console.warn("Failed to set native status/navigation bar styles", err);
                 }

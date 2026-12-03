@@ -8,7 +8,8 @@ function attendanceRoutes(fastify, options, done) {
     fastify.post("/saveUserAttendance", AttendanceController.SaveUserAttendance);
 
     // Punch with the server's clock (staff), and the server clock for the app to display
-    fastify.post("/punchAttendance", AttendanceController.PunchAttendance);
+    fastify.post("/punchAttendance", { bodyLimit: 3 * 1024 * 1024 }, AttendanceController.PunchAttendance); // may carry the start-of-day photo
+    fastify.post("/getAttendanceCheckin", require("./Checkin").GetAttendanceCheckin);
     fastify.post("/getServerTime", AttendanceController.GetServerTime);
 
     // Google Sheet / Excel Import

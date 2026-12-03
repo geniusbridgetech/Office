@@ -32,7 +32,7 @@ export default function ThreadPanel({
   };
 
   return (
-    <aside className={`${isMobile ? 'absolute inset-0 z-30' : 'w-[400px] shrink-0 border-l border-slate-200 dark:border-slate-700'} flex flex-col min-h-0 bg-white dark:bg-[#1a1d21]`}
+    <aside className={`${isMobile ? 'absolute inset-0 z-30' : 'w-[400px] shrink-0 border-l border-slate-200 dark:border-slate-700'} flex flex-col min-h-0 bg-white dark:bg-[#16151c]`}
       aria-label="Thread">
       <header className="flex items-center gap-2 px-4 h-[49px] shrink-0 border-b border-slate-200 dark:border-slate-700">
         <div className="min-w-0 flex-1 flex items-baseline gap-2">

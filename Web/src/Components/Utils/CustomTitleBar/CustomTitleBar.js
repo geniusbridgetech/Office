@@ -5,6 +5,15 @@ import { useTheme } from '../../context/ThemeContext';
 export default function CustomTitleBar() {
   const [isMaximized, setIsMaximized] = useState(false);
   const [isElectron, setIsElectron] = useState(false);
+  // the window's title follows the page (a browser window shows its open tab and profile)
+  const [title, setTitle] = useState(() => document.title);
+  useEffect(() => {
+    const el = document.querySelector('title');
+    if (!el) return undefined;
+    const obs = new MutationObserver(() => setTitle(document.title));
+    obs.observe(el, { childList: true, characterData: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
 
   // Read theme context safely
   const themeContext = useTheme();
@@ -82,7 +91,7 @@ export default function CustomTitleBar() {
   }
 
   const appName = window.APP_NAME || "GeniusBridgeTech Office";
-  const logoUrl = window.LOGO || "/logo.png";
+  const logoUrl = window.LOGO || "logo.png";
 
   return (
     <div
@@ -108,7 +117,7 @@ export default function CustomTitleBar() {
 
       {/* Center Drag Handle Title */}
       <div className={`text-[11px] font-medium truncate max-w-[200px] sm:max-w-xs text-center pointer-events-none ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-        {document.title || appName}
+        {title || appName}
       </div>
 
       {/* Right Custom Windows-Style Window Controls */}

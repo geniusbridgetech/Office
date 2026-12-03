@@ -1,6 +1,7 @@
 import React from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Terms, Privacy } from '../Screen/Legal/Legal';
+import Download from '../Screen/Download/Download';
 import AuthLayout from '../Layout/AuthLayout';
 import Home from '../Screen/Home/Home';
 import Sales from '../Screen/Sales/Sales';
@@ -10,7 +11,6 @@ import Marketing from '../Screen/Marketing/Marketing';
 import Resumes from '../Screen/Resumes/Resumes';
 import BGC from '../Screen/BGC/BGC';
 import Placement from '../Screen/Placement/Placement';
-import Pipeline from '../Screen/Pipeline/Pipeline';
 import { getCurrentUserType, isManagementType } from '../Utils/roles';
 import Attendance from '../Screen/Attendance/Attendance';
 import GBTConnect from '../Screen/GBTConnect/GBTConnect';
@@ -23,6 +23,32 @@ import Mail from '../Screen/Office/Mail/Mail';
 import Docs from '../Screen/Office/Docs/Docs';
 import Sheets from '../Screen/Office/Sheets/Sheets';
 import Playbooks from '../Screen/Playbooks/Playbooks';
+import Agents from '../Screen/Agents/Agents';
+import { BotPage } from '../Screen/Agents/GBTBot';
+import CalendarPage from '../Screen/Calendar/Calendar';
+import WorkReports from '../Screen/Reports/Reports';
+import CandidateUpdates from '../Screen/Progress/CandidateUpdates';
+import WebsiteInbox from '../Screen/Website/Website';
+import Parents from '../Screen/Parents/Parents';
+import FestivalsPage from '../Screen/Festivals/Festivals';
+import LinkedInLeads from '../Screen/Leads/LinkedInLeads';
+import LinkedInBot from '../Screen/Leads/LinkedInBot';
+import ParentConsent from '../Screen/Parents/ParentConsent';
+import AgreementSign from '../Screen/Agreements/AgreementSign';
+import MyCandidates from '../Screen/Recruiter/MyCandidates';
+import KeptBrowser from '../Screen/Browser/KeptBrowser';
+import ProfileWindow from '../Screen/Browser/ProfileWindow';
+import Hiring from '../Screen/Hiring/Hiring';
+import Dashboard from '../Screen/Dashboard/Dashboard';
+import MyInterviews from '../Screen/Interviews/MyInterviews';
+import MyDailyReport from '../Screen/Interviews/MyDailyReport';
+import MyTasks from '../Screen/Interviews/MyTasks';
+import Billing from '../Screen/Billing/Billing';
+import Calling from '../Screen/Calling/Calling';
+import Expenses from '../Screen/Expenses/Expenses';
+import Payroll from '../Screen/Payroll/Payroll';
+import LiveScreens from '../Screen/Browser/LiveScreens';
+import BrowsingReport from '../Screen/Browser/BrowsingReport';
 import CallProvider from '../Calls/CallProvider';
 import PersonalHome from '../Screen/Home/PersonalHome';
 import CandidateHome from '../Screen/Home/CandidateHome';
@@ -36,10 +62,10 @@ function AppUnavailable({ app }) {
   const office = suiteUrl('office');
   return (
     <AuthLayout>
-      <div className="max-w-lg mx-auto mt-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#222529] p-6 text-center">
+      <div className="max-w-lg mx-auto mt-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26] p-6 text-center">
         <h1 className="text-[22px] font-black text-slate-900 dark:text-white">{app.label} isn’t part of your account</h1>
         <p className="mt-2 text-[15px] text-slate-600 dark:text-slate-300">You are signed in, but your account doesn’t include {app.name}. Use the profile button to sign out, or open the full app.</p>
-        {office && <a href={office} className="mt-4 inline-flex h-10 px-4 items-center rounded-lg bg-[#4a154b] text-white font-bold">Open GBT Office</a>}
+        {office && <a href={office} className="mt-4 inline-flex h-10 px-4 items-center rounded-lg bg-[#3c267e] text-white font-bold">Open GBT Office</a>}
       </div>
     </AuthLayout>
   );
@@ -53,8 +79,16 @@ export default function Auth() {
   const { pathname } = useLocation();
   if (pathname === '/Terms') return <Terms />;
   if (pathname === '/Privacy') return <Privacy />;
+  if (pathname === '/Download') return <Download />;
+  // A parent's consent link, opened on a device where someone is signed in: the same page, nothing of the account
+  if (pathname.startsWith('/Consent/')) return <ParentConsent />;
+  // A candidate's agreement link, the same way
+  if (pathname.startsWith('/Agreement/')) return <AgreementSign />;
   // The desktop app opens this page in the browser, where someone may already be signed in
   if (pathname === '/DesktopSignIn') return <DesktopSignIn />;
+  // Desktop app: a browser profile's own window (only the browser, like a Chrome window of that profile)
+  const profileWin = /^\/BrowserWindow\/([a-z0-9]{1,24})(?:\/(\d{1,4}))?$/.exec(pathname);
+  if (profileWin) return <ProfileWindow id={profileWin[1]} n={Number(profileWin[2] || 1)} />;
 
   // Meeting guests (no account): only their meeting
   if (userType === 9) return <GuestShell />;
@@ -74,6 +108,9 @@ export default function Auth() {
           <Routes>
             <Route path="/" element={<CandidateHome />} />
             <Route path="/Home" element={<CandidateHome />} />
+            <Route path="/MyInterviews" element={<MyInterviews />} />
+            <Route path="/MyReport" element={<MyDailyReport />} />
+            <Route path="/MyTasks" element={<MyTasks />} />
             <Route path="/Profile" element={<Profile />} />
             <Route path="/GBTConnect" element={<GBTConnect />} />
             <Route path="/Mail" element={<Mail />} />
@@ -118,7 +155,7 @@ export default function Auth() {
         <Route path="/" element={<Home />} />
         <Route path="/Home" element={<Home />} />
         <Route path="/Profile" element={<Profile />} />
-        <Route path="/Pipeline" element={<Pipeline />} />
+        <Route path="/Pipeline" element={<Navigate to="/Home" replace />} />
         <Route path="/Attendance" element={<Attendance />} />
         <Route path="/Attendees" element={<Navigate to="/Attendance" replace />} />
         <Route path="/Attendies" element={<Navigate to="/Attendance" replace />} />
@@ -133,6 +170,25 @@ export default function Auth() {
         <Route path="/Docs/:id" element={<Docs />} />
         <Route path="/Sheets" element={<Sheets />} />
         <Route path="/Sheets/:id" element={<Sheets />} />
+        <Route path="/Calendar" element={<CalendarPage />} />
+        <Route path="/Reports" element={<WorkReports />} />
+        <Route path="/Website" element={<WebsiteInbox />} />
+        <Route path="/Parents" element={<Parents />} />
+        <Route path="/LinkedInLeads" element={<LinkedInLeads />} />
+        <Route path="/LinkedInBot" element={getCurrentUserType() === 4 && String(JSON.parse(localStorage.getItem('userdata') || '{}')?.team || '').toUpperCase() === 'SALES' ? <LinkedInBot /> : <Navigate to="/" replace />} />
+        <Route path="/CandidateUpdates" element={<CandidateUpdates />} />
+        {/* the browser itself is KeptBrowser below: it stays open while other screens are used */}
+        <Route path="/Browser" element={null} />
+        <Route path="/BrowsingReport" element={<BrowsingReport />} />
+        <Route path="/Dashboard" element={<Dashboard />} />
+        <Route path="/Billing" element={userType === 1 ? <Billing /> : <Navigate to="/" replace />} />
+        <Route path="/Expenses" element={userType === 1 ? <Expenses /> : <Navigate to="/" replace />} />
+        <Route path="/Payroll" element={userType === 1 ? <Payroll /> : <Navigate to="/" replace />} />
+        <Route path="/Calling" element={userType === 1 ? <Calling /> : <Navigate to="/" replace />} />
+        <Route path="/LiveScreens" element={[1, 3].includes(userType) ? <LiveScreens /> : <Navigate to="/" replace />} />
+        <Route path="/Hiring" element={[1, 2, 3].includes(userType) ? <Hiring /> : <Navigate to="/" replace />} />
+        <Route path="/Agents" element={<Agents />} />
+        <Route path="/Bot" element={<BotPage />} />
         <Route path="/Playbooks" element={<Playbooks />} />
         <Route path="/Playbooks/run/:runId" element={<Playbooks />} />
         <Route path="/Meet" element={<Meet />} />
@@ -142,6 +198,7 @@ export default function Auth() {
 
         {/* Department screens — the server decides who may load data in each */}
         <Route path="/Sales" element={<Sales />} />
+        <Route path="/MyCandidates" element={<MyCandidates />} />
         <Route path="/Resumes" element={<Resumes />} />
         <Route path="/Resume" element={<Navigate to="/Resumes" replace />} />
         {/* Marketing: Admin, HR and Managers only — staff (type 4) are sent to the dashboard */}
@@ -154,10 +211,12 @@ export default function Auth() {
         {mgmt && <Route path="/HR" element={<Users initialRoleFilter="2" />} />}
         {mgmt && <Route path="/Managers" element={<Users initialRoleFilter="3" />} />}
 
+        {(userType === 1 || userType === 2) && <Route path="/Festivals" element={<FestivalsPage />} />}
         {userType === 1 && <Route path="/Logs" element={<SystemLogs />} />}
         {userType === 1 && <Route path="/SystemLogs" element={<SystemLogs />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <KeptBrowser />
       </CallProvider>
     </AuthLayout>
   );

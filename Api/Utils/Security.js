@@ -50,19 +50,19 @@ const requireRole = (...allowed) => async (req, reply) => {
     }
 };
 
-const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "User", 5: "Candidate" };
+const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "Recruiter", 5: "Candidate" };
 
 /**
  * Company hierarchy — which user types each role can create, view, edit, activate and delete.
  *   Admin   → HR, Manager, User
  *   HR      → Manager, User
- *   Manager → User
+ *   Manager → HR, User
  * To add a new role later: add it to ROLE_NAMES and list it here (and in Web/src/Components/Utils/roles.js).
  */
 const MANAGES = {
     [ROLES.ADMIN]: [ROLES.SUPER, ROLES.MANAGER, ROLES.USER, ROLES.CANDIDATE],
     [ROLES.SUPER]: [ROLES.MANAGER, ROLES.USER, ROLES.CANDIDATE],
-    [ROLES.MANAGER]: [ROLES.USER, ROLES.CANDIDATE],
+    [ROLES.MANAGER]: [ROLES.SUPER, ROLES.USER, ROLES.CANDIDATE],
 };
 
 /**

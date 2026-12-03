@@ -1,13 +1,11 @@
 import React from 'react';
-import { Target, CheckCircle2, PhoneCall, TrendingUp } from 'lucide-react';
+import { Target, CheckCircle2, PhoneCall, TrendingUp, CircleDollarSign } from 'lucide-react';
+import { isDealClosed } from './NewCandidate';
 
 export default function SalesStatsCards({ sales = [], activeMonth = 'September' }) {
   const totalRecords = sales.length;
 
-  const closedWon = sales.filter(s => {
-    const fb = (s.feedback || '').toLowerCase();
-    return fb.includes('closed') || fb.includes('signed') || fb.includes('won');
-  }).length;
+  const closedWon = sales.filter(s => isDealClosed(s.feedback)).length;
 
   const meetingsAndCalls = sales.filter(s => {
     const fb = (s.feedback || '').toLowerCase();
@@ -19,69 +17,27 @@ export default function SalesStatsCards({ sales = [], activeMonth = 'September' 
     return fb.includes('company detail') || fb.includes('$200') || fb.includes('$300') || fb.includes('$500');
   }).length;
 
+  const paymentPending = sales.filter(s => s.paymentStatus === 'PENDING').length;
+
+  // One slim strip instead of four tall cards, so more Sales rows fit on the screen
   const stats = [
-    {
-      title: 'Total Sales Leads',
-      value: totalRecords,
-      subtext: `In ${activeMonth} Sheet Tab`,
-      icon: TrendingUp,
-      color: 'bg-purple-600 ',
-      textColor: 'text-purple-600 dark:text-purple-400',
-      bgGlow: 'bg-purple-500/10 dark:bg-purple-500/20'
-    },
-    {
-      title: 'Deals Closed / Signed',
-      value: closedWon,
-      subtext: 'Won candidate agreements',
-      icon: CheckCircle2,
-      color: 'bg-emerald-500 ',
-      textColor: 'text-emerald-500',
-      bgGlow: 'bg-emerald-500/10 dark:bg-emerald-500/20'
-    },
-    {
-      title: 'Meetings & Calls',
-      value: meetingsAndCalls,
-      subtext: 'Scheduled or in follow-up',
-      icon: PhoneCall,
-      color: 'bg-blue-500 ',
-      textColor: 'text-blue-500',
-      bgGlow: 'bg-blue-500/10 dark:bg-blue-500/20'
-    },
-    {
-      title: 'Proposals / Details Sent',
-      value: companyDetailsSent,
-      subtext: 'Quote sent ($200-$1000)',
-      icon: Target,
-      color: 'bg-amber-500 ',
-      textColor: 'text-amber-500',
-      bgGlow: 'bg-amber-500/10 dark:bg-amber-500/20'
-    }
+    { title: 'Leads', value: totalRecords, hint: `In the ${activeMonth} sheet`, icon: TrendingUp, tone: 'text-purple-600 dark:text-purple-400 bg-purple-500/10 dark:bg-purple-500/20' },
+    { title: 'Closed / Signed', value: closedWon, hint: 'Won candidate agreements', icon: CheckCircle2, tone: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-500/20' },
+    { title: 'Meetings & calls', value: meetingsAndCalls, hint: 'Scheduled or in follow-up', icon: PhoneCall, tone: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 dark:bg-blue-500/20' },
+    { title: 'Details sent', value: companyDetailsSent, hint: 'Quote sent ($200-$1000)', icon: Target, tone: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-500/20' },
+    { title: 'Pay pending', value: paymentPending, hint: 'Payment promised, not received yet', icon: CircleDollarSign, tone: 'text-orange-600 dark:text-orange-400 bg-orange-500/10 dark:bg-orange-500/20' },
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      {stats.map((stat, i) => {
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-label={`Numbers for the ${activeMonth} sheet`}>
+      {stats.map((stat) => {
         const Icon = stat.icon;
         return (
-          <div
-            key={i}
-            className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between transition-all hover:border-purple-500/30"
-          >
-            <div>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                {stat.title}
-              </p>
-              <h3 className="text-2xl font-semibold text-slate-900 dark:text-white mt-1">
-                {stat.value}
-              </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                {stat.subtext}
-              </p>
-            </div>
-            <div className={`p-3 rounded-xl ${stat.bgGlow} ${stat.textColor}`}>
-              <Icon size={22} />
-            </div>
-          </div>
+          <span key={stat.title} title={stat.hint} className="inline-flex items-center gap-1 whitespace-nowrap">
+            <span className={`w-5 h-5 rounded flex items-center justify-center ${stat.tone}`}><Icon size={12} aria-hidden="true" /></span>
+            <span className="text-[13px] font-bold tabular-nums text-slate-900 dark:text-white">{stat.value}</span>
+            <span className="text-[11.5px] text-slate-500 dark:text-slate-400">{stat.title}</span>
+          </span>
         );
       })}
     </div>

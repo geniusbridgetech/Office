@@ -6,6 +6,7 @@ import { useToast } from '../../context/ToastContext';
 import { Button, Card, PageHeader, Field, inputClass, EmptyState } from '../../Utils/ui';
 import { useCalls } from '../../Calls/CallProvider';
 import { meetBase } from '../../Utils/appMode';
+import { getPrefs, camConstraints } from '../../Utils/Prefs/prefs';
 
 // The link works for outside people too: it names the workspace, and signed-out visitors join as guests
 const linkFor = (code) => `${meetBase()}#/Meet/${code}?w=${localStorage.getItem('workspaceId') || 1}`;
@@ -53,15 +54,15 @@ function MeetHome() {
 
   return (
     <div className="w-full min-w-0 space-y-4">
-      <PageHeader title="Meet" subtitle="Video meetings with screen sharing. Send the link to anyone: people outside your company join as guests, no account needed." />
+      <div className="hidden md:block"><PageHeader title="Meet" subtitle="Video meetings with screen sharing. Send the link to anyone: people outside your company join as guests, no account needed." /></div>
       <div className="grid md:grid-cols-3 gap-4">
-        <Card className="p-5 space-y-3 md:col-span-2">
+        <Card className="p-4 md:p-5 space-y-3 md:col-span-2">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">Start or join</h2>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap [&>button]:h-12 md:[&>button]:h-auto [&>button]:justify-center">
             <Button variant="primary" icon={Plus} onClick={instant}>New meeting</Button>
             <Button icon={CalendarPlus} onClick={() => setSchedule({ title: '', when: '' })}>Schedule</Button>
           </div>
-          <div className="flex gap-2 max-w-md">
+          <div className="flex gap-2 md:max-w-md">
             <div className="relative flex-1">
               <Keyboard size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
               <input value={join} onChange={(e) => setJoin(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doJoin()}
@@ -77,7 +78,7 @@ function MeetHome() {
             </div>
           )}
         </Card>
-        <Card className="p-5 text-sm text-slate-600 dark:text-slate-400 space-y-2">
+        <Card className="hidden md:block p-5 text-sm text-slate-600 dark:text-slate-400 space-y-2">
           <h3 className="font-semibold text-slate-900 dark:text-white">In a meeting you can</h3>
           <ul className="list-disc pl-5 space-y-1">
             <li>Share your screen</li><li>Turn your camera on or off</li><li>Mute and unmute</li><li>Raise your hand and send reactions</li>
@@ -92,8 +93,8 @@ function MeetHome() {
         {meetings.length === 0 ? <EmptyState icon={Video} title="No meetings yet">Meetings you create or join appear here.</EmptyState> : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {meetings.map((m) => (
-              <li key={m.code} className="flex items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
+              <li key={m.code} className="flex flex-wrap md:flex-nowrap items-center gap-2 md:gap-3 px-4 py-3">
+                <div className="min-w-0 basis-full md:basis-auto flex-1">
                   <p className="font-medium text-slate-900 dark:text-white truncate">{m.title} {m.live ? <span className="ml-1 text-xs px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">Live now</span> : null}</p>
                   <p className="text-xs text-slate-500">{m.code} · {m.scheduled_for ? new Date(m.scheduled_for).toLocaleString() : `created ${new Date(m.date_created).toLocaleDateString()}`} · host {m.host_name}</p>
                 </div>
@@ -113,9 +114,10 @@ function Lobby({ code }) {
   const toast = useToast();
   const calls = useCalls();
   const [info, setInfo] = useState(null);
-  const [mic, setMic] = useState(true);
+  const [mic, setMic] = useState(() => !getPrefs().joinMuted); // Preferences → Audio and video
   const [cam, setCam] = useState(true);
   const [joining, setJoining] = useState(false);
+  const autoJoined = useRef(false);
   const preview = useRef(null);
   const stream = useRef(null);
 
@@ -134,7 +136,7 @@ function Lobby({ code }) {
       stream.current?.getVideoTracks().forEach((t) => t.stop());
       if (!cam) { if (preview.current) preview.current.srcObject = null; return; }
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ video: true });
+        const s = await navigator.mediaDevices.getUserMedia({ video: camConstraints() });
         if (!alive) { s.getTracks().forEach((t) => t.stop()); return; }
         stream.current = s;
         if (preview.current) preview.current.srcObject = s;
@@ -151,6 +153,13 @@ function Lobby({ code }) {
     setJoining(false);
     if (ok) navigate('/Meet');
   };
+
+  // "Show the camera check before joining a meeting" turned off: join straight away
+  useEffect(() => {
+    if (!info || autoJoined.current || getPrefs().joinPreview || calls.call) return;
+    autoJoined.current = true;
+    joinNow();
+  }, [info]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (calls.call?.meeting_code === code) {
     return <Card className="p-6 text-sm">You are in this meeting. <Button size="sm" className="ml-2" onClick={() => calls.setMinimized(false)}>Open meeting</Button></Card>;

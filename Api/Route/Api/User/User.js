@@ -6,6 +6,9 @@ const cleanTeam = (team, userType) => {
     return Number(userType) === 4 && TEAMS.includes(t) ? t : null;
 };
 const { excuteQuery } = require("../../../Database/db");
+/** Sales team staff: the Users screen is only a list of candidates (name and LinkedIn); they change nothing there. */
+const isSalesStaff = (u) => Number(u?.type) === 4 && String(u?.team || "").toUpperCase() === "SALES";
+const salesReadOnly = (reply) => reply.code(403).send({ error: "True", message: "The Sales team can only see the candidate list here." });
 const { getShiftsForUsers } = require("../Shift/Shift");
 const tenant = require("../../../Database/tenant");
 const workspaces = require("../../../Database/workspaces");
@@ -48,6 +51,9 @@ const ensureDocumentRecordsTableRaw = async () => {
                 INDEX idx_doc_date (date_created)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         `);
+        // Experience letter (added later)
+        const col = await excuteQuery("SHOW COLUMNS FROM user_document_records LIKE 'experience_letter'");
+        if (!col?.length) await excuteQuery("ALTER TABLE user_document_records ADD COLUMN experience_letter LONGTEXT NULL");
     } catch (e) {
         console.warn("user_document_records table creation notice:", e.message);
     }
@@ -74,6 +80,7 @@ const ensureDocumentRecordsTable = once(ensureDocumentRecordsTableRaw); // runs 
  */
 const GetUsers = async (req, reply) => {
     try {
+        await require("./AppAccess").ensureAppAccess(); // the phone_chat column the list reads
         const { type, search, status } = req.body?.data || req.body || {};
         const loggedInUserType = getLoggedInUserType(req);
 
@@ -90,8 +97,9 @@ const GetUsers = async (req, reply) => {
                 COALESCE(doc.leaving_certificate, '') AS leaving_certificate, 
                 COALESCE(doc.offer_letter, '') AS offer_letter, 
                 COALESCE(doc.other_certificate, '') AS other_certificate,
+                COALESCE(doc.experience_letter, '') AS experience_letter,
                 COALESCE(doc.is_verified, 0) AS is_verified, 
-                u.type, u.status, u.department, u.team,
+                u.type, u.status, u.department, u.team, COALESCE(u.phone_chat, 0) AS phone_chat,
                 u.date_created, u.date_updated, u.last_login_date,
                 u.esi_number, u.bank_account, u.bank_ifsc, u.linked_accounts
             FROM user u
@@ -164,12 +172,59 @@ const GetUsers = async (req, reply) => {
                 if (!byCand.has(Number(r.cand_id))) byCand.set(Number(r.cand_id), { pipeline_id: r.pipeline_id, list: [] });
                 if (r.id) byCand.get(Number(r.cand_id)).list.push({ id: r.id, name: r.name });
             }
+            // Their Joining and Final agreements: DRAFT / SENT / SIGNED (the Users screen colours the buttons by it)
+            const pipeIds = [...new Set([...byCand.values()].map((v) => v.pipeline_id).filter(Boolean))];
+            const agByPipe = new Map();
+            if (pipeIds.length) {
+                await require("../Agreements/Agreements").ensureTables().catch(() => { });
+                const ags = await excuteQuery(
+                    `SELECT pipeline_id, kind, status FROM candidate_agreements WHERE status <> 'CANCELLED' AND pipeline_id IN (${pipeIds.map(() => "?").join(",")}) ORDER BY id`,
+                    pipeIds).catch(() => []);
+                for (const g of ags || []) {
+                    const k = Number(g.pipeline_id);
+                    if (!agByPipe.has(k)) agByPipe.set(k, {});
+                    agByPipe.get(k)[g.kind === "FINAL" ? "final" : "joining"] = g.status; // newest wins
+                }
+            }
+            // Their CVs: original saved?, and how many company CV versions
+            const cvByPipe = new Map();
+            if (pipeIds.length) {
+                await require("../Cvs/Cvs").ensureTables().catch(() => { });
+                const cvs = await excuteQuery(
+                    `SELECT pipeline_id, SUM(kind = 'ORIGINAL') AS orig, MAX(CASE WHEN kind = 'COMPANY' THEN version ELSE 0 END) AS v
+                     FROM candidate_cvs WHERE pipeline_id IN (${pipeIds.map(() => "?").join(",")}) GROUP BY pipeline_id`, pipeIds).catch(() => []);
+                for (const c of cvs || []) cvByPipe.set(Number(c.pipeline_id), { orig: Number(c.orig) > 0, v: Number(c.v) || 0 });
+            }
             for (const u of users) {
                 if (Number(u.type) !== 5) continue;
                 const info = byCand.get(Number(u.id));
                 u.pipeline_id = info?.pipeline_id || null;
                 u.assignees = info?.list || [];
+                const cv = cvByPipe.get(Number(u.pipeline_id)) || {};
+                u.has_original_cv = !!cv.orig;
+                u.cv_versions = cv.v || 0;
+                const ag = agByPipe.get(Number(u.pipeline_id)) || {};
+                u.joining_agreement_status = ag.joining || "";
+                u.final_agreement_status = ag.final || "";
             }
+        }
+
+        // Sales team: candidates only, with just the name and the LinkedIn link from their sale
+        if (isSalesStaff(req.userdata)) {
+            const cands = (users || []).filter((u) => Number(u.type) === 5);
+            const links = new Map();
+            if (cands.length) {
+                const rows = await excuteQuery(
+                    `SELECT cp.user_id, sl.linkedin_url FROM candidate_portal cp
+                     JOIN pipeline_candidates pc ON pc.id = cp.pipeline_id
+                     JOIN sales_lead sl ON sl.id = pc.sales_lead_id
+                     WHERE cp.user_id IN (${cands.map(() => "?").join(",")})`, cands.map((u) => u.id)).catch(() => []);
+                for (const r of rows || []) if (/^https?:\/\//i.test(String(r.linkedin_url || "").trim())) links.set(Number(r.user_id), String(r.linkedin_url).trim());
+            }
+            return reply.status(200).send({
+                error: "False", message: "Candidates loaded",
+                data: cands.map((u) => ({ id: u.id, name: u.name || u.username, type: 5, status: u.status, linkedin_url: links.get(Number(u.id)) || "" })),
+            });
         }
 
         return reply.status(200).send({
@@ -196,6 +251,7 @@ const GetUsers = async (req, reply) => {
  */
 const CreateUser = async (req, reply) => {
     try {
+        if (isSalesStaff(req.userdata)) return salesReadOnly(reply);
         const loggedInUserType = getLoggedInUserType(req);
 
         if (manageableTypes(req.userdata).length === 0) {
@@ -268,7 +324,7 @@ const CreateUser = async (req, reply) => {
         const encryptedPass = await hashPassword(password);
 
         // Map department based on role type
-        let deptName = 'Staff / User';
+        let deptName = 'Recruiter';
         if (userType === 1) deptName = 'Administration';
         else if (userType === 2) deptName = 'Human Resources';
         else if (userType === 3) deptName = 'Management';
@@ -354,6 +410,7 @@ const CreateUser = async (req, reply) => {
  */
 const EditUser = async (req, reply) => {
     try {
+        if (isSalesStaff(req.userdata)) return salesReadOnly(reply);
         const loggedInUserType = getLoggedInUserType(req);
 
 
@@ -398,6 +455,10 @@ const EditUser = async (req, reply) => {
                 error: "True",
                 message: `Permission denied: as ${roleName(loggedInUserType)} you cannot edit ${roleName(targetUser.type)} accounts.`,
             });
+        }
+        // HR cannot change their own profile details (an Admin does it for them)
+        if (isSelf && loggedInUserType === 2) {
+            return reply.code(403).send({ error: "True", message: "HR accounts cannot change their profile details. Please ask an Admin." });
         }
         if (isSelf && status !== undefined && status !== null && status !== '' && parseInt(status) !== 1) {
             return reply.send({
@@ -515,6 +576,7 @@ const EditUser = async (req, reply) => {
  */
 const ToggleUserStatus = async (req, reply) => {
     try {
+        if (isSalesStaff(req.userdata)) return salesReadOnly(reply);
         const { id, status } = req.body?.data || req.body || {};
 
         if (!id) {
@@ -569,6 +631,7 @@ const ToggleUserStatus = async (req, reply) => {
  */
 const DeleteUser = async (req, reply) => {
     try {
+        if (isSalesStaff(req.userdata)) return salesReadOnly(reply);
         const { id } = req.body?.data || req.body || {};
 
         if (!id) {
@@ -614,6 +677,38 @@ const DeleteUser = async (req, reply) => {
  * 6. Update User Verification / Documents API
  * Updates user table and records full document revision into user_document_records
  */
+/**
+ * The signed-in person's own documents (offer letter, Aadhaar, PAN, experience and leaving letters) for their profile.
+ * HR / Admin add them on the Users screen (Verify KYC Documents); here they are only shown. Missing ones come back empty.
+ */
+const GetMyStaffDocuments = async (req, reply) => {
+    try {
+        await ensureDocumentRecordsTable();
+        const me = req.userdata || {};
+        if (!me.id || Number(me.type) === 5) return reply.send({ error: "True", message: "Not available" });
+        const [d] = await excuteQuery(
+            `SELECT aadhar_number, aadhar_image, pan_number, pan_image, offer_letter, experience_letter, leaving_certificate, is_verified, date_created
+             FROM user_document_records WHERE user_id = ? ORDER BY id DESC LIMIT 1`, [me.id]);
+        const mask = (v, show) => { const t = String(v || "").replace(/\s+/g, ""); return t ? `${"•".repeat(Math.max(t.length - show, 0))}${t.slice(-show)}` : ""; };
+        return reply.header("Cache-Control", "private, no-store").send({
+            error: "False", message: "OK",
+            data: {
+                verified: Number(d?.is_verified) === 1, updated_at: d?.date_created || null,
+                documents: [
+                    { key: "offer_letter", label: "Offer letter", file: d?.offer_letter || "" },
+                    { key: "aadhar", label: "Aadhaar card", number: mask(d?.aadhar_number, 4), file: d?.aadhar_image || "" },
+                    { key: "pan", label: "PAN card", number: mask(d?.pan_number, 4), file: d?.pan_image || "" },
+                    { key: "experience_letter", label: "Experience letter", file: d?.experience_letter || "" },
+                    { key: "leaving_certificate", label: "Leaving letter", file: d?.leaving_certificate || "" },
+                ],
+            },
+        });
+    } catch (err) {
+        console.error("GetMyStaffDocuments Error:", err);
+        return reply.send({ error: "True", message: "Could not load your documents" });
+    }
+};
+
 const UpdateUserVerification = async (req, reply) => {
     try {
         const {
@@ -625,6 +720,7 @@ const UpdateUserVerification = async (req, reply) => {
             leaving_certificate,
             offer_letter,
             other_certificate,
+            experience_letter,
             is_verified,
             remarks,
             updated_by
@@ -656,7 +752,7 @@ const UpdateUserVerification = async (req, reply) => {
         // Fetch latest document record from user_document_records for fallback
         const docRows = await excuteQuery(
             `SELECT aadhar_number, aadhar_image, pan_number, pan_image, 
-                    leaving_certificate, offer_letter, other_certificate, is_verified 
+                    leaving_certificate, offer_letter, other_certificate, experience_letter, is_verified 
              FROM user_document_records 
              WHERE user_id = ? 
              ORDER BY id DESC LIMIT 1`,
@@ -672,6 +768,7 @@ const UpdateUserVerification = async (req, reply) => {
         const nextLeavingCert = leaving_certificate !== undefined ? leaving_certificate : (existingDoc.leaving_certificate || '');
         const nextOfferLetter = offer_letter !== undefined ? offer_letter : (existingDoc.offer_letter || '');
         const nextOtherCert = other_certificate !== undefined ? other_certificate : (existingDoc.other_certificate || '');
+        const nextExperience = experience_letter !== undefined ? experience_letter : (existingDoc.experience_letter || '');
         const nextIsVerified = is_verified !== undefined ? (parseInt(is_verified) === 1 ? 1 : 0) : (existingDoc.is_verified ? 1 : 0);
 
         if (
@@ -682,6 +779,7 @@ const UpdateUserVerification = async (req, reply) => {
             leaving_certificate === undefined &&
             offer_letter === undefined &&
             other_certificate === undefined &&
+            experience_letter === undefined &&
             is_verified === undefined
         ) {
             return reply.send({
@@ -702,8 +800,8 @@ const UpdateUserVerification = async (req, reply) => {
 
         await excuteQuery(
             `INSERT INTO user_document_records 
-             (user_id, username, aadhar_number, aadhar_image, pan_number, pan_image, leaving_certificate, offer_letter, other_certificate, is_verified, updated_by, action_type, remarks, date_created)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+             (user_id, username, aadhar_number, aadhar_image, pan_number, pan_image, leaving_certificate, offer_letter, other_certificate, experience_letter, is_verified, updated_by, action_type, remarks, date_created)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
             [
                 id,
                 existingUser.username,
@@ -714,6 +812,7 @@ const UpdateUserVerification = async (req, reply) => {
                 nextLeavingCert,
                 nextOfferLetter,
                 nextOtherCert,
+                nextExperience,
                 nextIsVerified,
                 editorUser,
                 actionType,
@@ -781,6 +880,7 @@ const GetUserDocumentLogs = async (req, reply) => {
 };
 
 module.exports = {
+    GetMyStaffDocuments,
     GetUsers,
     CreateUser,
     EditUser,

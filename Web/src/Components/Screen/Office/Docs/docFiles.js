@@ -300,7 +300,7 @@ export const DOC_CSS = `
 .doc-content ul.checklist>li{position:relative}
 .doc-content ul.checklist>li::before{content:'';position:absolute;left:-1.5em;top:.25em;width:.95em;height:.95em;border:1.5px solid #5f6368;border-radius:3px;cursor:pointer}
 .doc-content ul.checklist>li.checked{text-decoration:line-through;color:#80868b}
-.doc-content ul.checklist>li.checked::before{background:#1264a3;border-color:#1264a3;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5'%3E%3Cpath d='M3 8l3 3 7-7'/%3E%3C/svg%3E");background-size:contain}
+.doc-content ul.checklist>li.checked::before{background:#2563c9;border-color:#2563c9;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.5'%3E%3Cpath d='M3 8l3 3 7-7'/%3E%3C/svg%3E");background-size:contain}
 `;
 
 export const downloadDoc = async (file, fmt) => {

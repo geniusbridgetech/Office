@@ -1,7 +1,8 @@
 // App settings for every build (website, desktop app, Android, iOS).
 // The app always talks to the live GBT Office server.
 // For a local test copy, set VITE_API_BASE_URL in Web/.env.local to point it at a test API instead.
-const LIVE_SERVER = "https://office.geniusbridgetech.com:2100";
+// const LIVE_SERVER = "https://office.geniusbridgetech.com:2100";
+const LIVE_SERVER = "http://localhost:2100";
 
 const env = import.meta.env || {};
 const apiUrl = env.VITE_API_BASE_URL || LIVE_SERVER;

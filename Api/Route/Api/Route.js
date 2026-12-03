@@ -19,6 +19,27 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Office/Route"));
     fastify.register(require("./Portal/Route"));
     fastify.register(require("./Playbooks/Route"));
+    fastify.register(require("./Calendar/Route"));
+    fastify.register(require("./Reports/Route"));
+    fastify.register(require("./Progress/Route"));
+    fastify.register(require("./Browse/Route"));
+    fastify.register(require("./Agents/Route"));
+    fastify.register(require("../Website/Route").admin);
+    fastify.register(require("./Parents/Route"));
+    fastify.register(require("./Agreements/Route"));
+    fastify.register(require("./Cvs/Route"));
+    fastify.register(require("./Recruiter/Route"));
+    fastify.register(require("./Credentials/Route"));
+    fastify.register(require("./AppLock/Route"));
+    fastify.register(require("./Hiring/Route"));
+    fastify.register(require("./Dashboard/Route"));
+    fastify.register(require("./Interviews/Route"));
+    fastify.register(require("./Billing/Route"));
+    fastify.register(require("./Calling/Route"));
+    fastify.register(require("./Expenses/Route"));
+    fastify.register(require("./Payroll/Route"));
+    fastify.register(require("./Leads/Route"));
+    fastify.register(require("./Festivals/Route"));
 
     done();
 }

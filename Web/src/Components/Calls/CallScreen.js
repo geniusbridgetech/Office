@@ -4,6 +4,8 @@ import {
   Copy, X, Send, MoreVertical, Pin, PinOff, Link as LinkIcon,
 } from 'lucide-react';
 import { useCalls } from './CallProvider';
+import { useLocation } from 'react-router-dom';
+import { usePrefs, getPrefs, applySpeaker } from '../Utils/Prefs/prefs';
 
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const COLORS = ['bg-indigo-600', 'bg-emerald-600', 'bg-rose-600', 'bg-amber-600', 'bg-sky-600', 'bg-fuchsia-600', 'bg-teal-600', 'bg-orange-600'];
@@ -24,7 +26,9 @@ function VideoEl({ stream, mirror, muted = true, contain }) {
 }
 function AudioEl({ stream }) {
   const ref = useRef(null);
+  const { speakerId } = usePrefs();
   useEffect(() => { if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream || null; }, [stream]);
+  useEffect(() => { applySpeaker(ref.current); }, [speakerId]); // your chosen speaker (Preferences → Audio and video)
   return <audio ref={ref} autoPlay />;
 }
 
@@ -74,6 +78,13 @@ export default function CallScreen() {
   const [pinnedId, setPinnedId] = useState(null);
   const [readChat, setReadChat] = useState(0);
   const seconds = useTimer(call.answered ? call.started_at : null);
+  // Preferences → Audio and video: going to another page shrinks the call to the corner
+  const { pathname } = useLocation();
+  const firstPath = useRef(pathname);
+  useEffect(() => {
+    if (pathname !== firstPath.current && getPrefs().dockOnLeave && !c.minimized) c.setMinimized(true);
+    firstPath.current = pathname;
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   const meeting = !!call.meeting_code;
   const isHost = call.host_id === myId || call.started_by === myId;
 

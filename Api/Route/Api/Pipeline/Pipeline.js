@@ -1039,6 +1039,7 @@ const GetPipelineBgc = async (req, reply) => {
 
 module.exports = {
     canView,
+    visibilitySql,
     loadCandidate,
     STAGES,
     FLOW,

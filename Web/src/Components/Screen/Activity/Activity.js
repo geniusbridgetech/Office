@@ -5,6 +5,7 @@ import SocketContext from '../../context/SocketContext';
 import { useChatNav } from '../../context/ChatNavContext';
 import Avatar from '../GBTConnect/chat/Avatar';
 import { listTime } from '../GBTConnect/chat/format';
+import { usePrefs } from '../../Utils/Prefs/prefs';
 
 const KINDS = {
   mention: { label: 'Mentions', icon: AtSign, verb: 'mentioned you' },
@@ -21,6 +22,7 @@ export default function Activity() {
   const [items, setItems] = useState(null);
   const [filter, setFilter] = useState('all');
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const prefs = usePrefs();
   const [error, setError] = useState('');
   const backendRef = useRef(null);
   const seenAt = useRef(Number(localStorage.getItem(SEEN_KEY) || 0));
@@ -32,6 +34,9 @@ export default function Activity() {
     setError('');
     setItems(res.data || []);
   }, []);
+  // Preferences → Alerts → What to show in Activity
+  const allowed = useCallback((it) => (it.kind !== 'reaction' || prefs.activityReactions) && (it.kind !== 'missed_call' || prefs.activityCalls),
+    [prefs.activityReactions, prefs.activityCalls]);
 
   useEffect(() => { load(); }, [load]);
   // New messages may be new activity
@@ -51,8 +56,8 @@ export default function Activity() {
   }, [items]);
 
   const isNew = (it) => it.unread || new Date(it.date).getTime() > seenAt.current;
-  const shown = useMemo(() => (items || []).filter((it) => (filter === 'all' || it.kind === filter) && (!unreadOnly || isNew(it))), [items, filter, unreadOnly]); // eslint-disable-line react-hooks/exhaustive-deps
-  const counts = useMemo(() => (items || []).reduce((acc, it) => ({ ...acc, [it.kind]: (acc[it.kind] || 0) + 1 }), {}), [items]);
+  const shown = useMemo(() => (items || []).filter((it) => allowed(it) && (filter === 'all' || it.kind === filter) && (!unreadOnly || isNew(it))), [items, filter, unreadOnly, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const counts = useMemo(() => (items || []).filter(allowed).reduce((acc, it) => ({ ...acc, [it.kind]: (acc[it.kind] || 0) + 1 }), {}), [items, allowed]);
   const convName = (id, fallback) => {
     const c = chat?.conversations.find((x) => String(x.id) === String(id));
     const t = c ? (c.display_title || c.title || c.other_user?.name) : fallback;
@@ -78,7 +83,7 @@ export default function Activity() {
       </div>
 
       <div className="flex gap-1 border-b border-slate-200 dark:border-slate-700 mb-2 overflow-x-auto" role="tablist" aria-label="Kinds of activity">
-        {[['all', 'All'], ...Object.entries(KINDS).map(([k, v]) => [k, v.label])].map(([k, l]) => (
+        {[['all', 'All'], ...Object.entries(KINDS).filter(([k]) => allowed({ kind: k })).map(([k, v]) => [k, v.label])].map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={filter === k} onClick={() => setFilter(k)}
             className={`shrink-0 px-3 h-10 text-[15px] border-b-2 -mb-px cursor-pointer ${filter === k ? 'border-brand-700 dark:border-brand-300 font-bold text-slate-900 dark:text-white' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}>
             {l}{k !== 'all' && counts[k] ? <span className="ml-1.5 text-xs text-slate-500">{counts[k]}</span> : null}
@@ -104,10 +109,10 @@ export default function Activity() {
           return (
             <li key={`${it.kind}-${it.message_id}-${it.emoji || ''}-${it.date}`}>
               <button type="button" onClick={() => chat?.open(it.conversation_id)}
-                className={`w-full flex gap-3 px-3 py-3 rounded-lg text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.04] ${fresh ? 'bg-[#1d9bd1]/[0.06]' : ''}`}>
+                className={`w-full flex gap-3 px-3 py-3 rounded-lg text-left cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.04] ${fresh ? 'bg-[#0891b2]/[0.06]' : ''}`}>
                 <span className="relative shrink-0">
                   <Avatar name={who || '?'} size="md" square />
-                  <span className={`absolute -right-1.5 -bottom-1.5 w-6 h-6 rounded-full border-2 border-white dark:border-[#1a1d21] flex items-center justify-center ${it.kind === 'missed_call' ? 'bg-red-600' : it.kind === 'reaction' ? 'bg-amber-500' : 'bg-brand-700'} text-white`}>
+                  <span className={`absolute -right-1.5 -bottom-1.5 w-6 h-6 rounded-full border-2 border-white dark:border-[#16151c] flex items-center justify-center ${it.kind === 'missed_call' ? 'bg-red-600' : it.kind === 'reaction' ? 'bg-amber-500' : 'bg-brand-700'} text-white`}>
                     {it.kind === 'reaction' ? <span className="text-[12px] leading-none">{it.emoji}</span> : <K.icon size={12} aria-hidden="true" />}
                   </span>
                 </span>
@@ -117,7 +122,7 @@ export default function Activity() {
                       {K.label.replace(/s$/, '')} in <span className="font-bold text-slate-700 dark:text-slate-300">{convName(it.conversation_id, it.conversation_title)}</span>
                     </span>
                     <span className="text-xs text-slate-500 shrink-0">{listTime(it.date)}</span>
-                    {fresh && <span className="w-2 h-2 rounded-full bg-[#1d9bd1] shrink-0" aria-label="new" />}
+                    {fresh && <span className="w-2 h-2 rounded-full bg-[#0891b2] shrink-0" aria-label="new" />}
                   </span>
                   <span className="block text-[15px] text-slate-900 dark:text-slate-100">
                     <span className="font-black">{who}</span> {it.kind === 'missed_call' ? `tried to ${it.call_kind === 'video' ? 'video' : ''} call you`.replace('  ', ' ') : K.verb}

@@ -134,13 +134,33 @@ const parseList = (list) => {
 };
 const isInternal = (address) => address.endsWith(`@${DOMAIN()}`);
 
-/** Active users by their GBT address. */
+/**
+ * Active users by address: Map(address as written → user).
+ * A company-domain address belongs to the user with that username (asha@… → ASHA), or, when there is no such
+ * username, to the user whose profile email is exactly that address (dhirajrajput@… saved on Dhiraj's profile).
+ */
 const usersByAddress = async (addresses) => {
-    const names = addresses.filter(isInternal).map((a) => a.slice(0, -(DOMAIN().length + 1)));
-    if (!names.length) return new Map();
+    const mine = [...new Set(addresses.filter(isInternal))];
+    if (!mine.length) return new Map();
+    const names = mine.map((a) => a.slice(0, -(DOMAIN().length + 1)));
     const rows = await excuteQuery(`SELECT id, username, name FROM user WHERE status = 1 AND LOWER(username) IN (${names.map(() => "?").join(",")})`, names);
-    return new Map((rows || []).map((u) => [addressOf(u.username), u]));
+    const out = new Map((rows || []).map((u) => [addressOf(u.username), u]));
+    const rest = mine.filter((a) => !out.has(a));
+    if (rest.length) {
+        const marks = rest.map(() => "?").join(",");
+        const byEmail = await excuteQuery(`SELECT id, username, name, LOWER(email) AS e1, LOWER(google_email) AS e2 FROM user WHERE status = 1 AND (LOWER(email) IN (${marks}) OR LOWER(google_email) IN (${marks})) ORDER BY id`, [...rest, ...rest])
+            .catch(() => excuteQuery(`SELECT id, username, name, LOWER(email) AS e1, NULL AS e2 FROM user WHERE status = 1 AND LOWER(email) IN (${marks}) ORDER BY id`, rest))
+            .catch(() => []);
+        for (const a of rest) {
+            const hits = (byEmail || []).filter((u) => u.e1 === a || u.e2 === a);
+            // only when exactly one person has it: a shared address (info@…) is not anyone's inbox
+            if (hits.length === 1) out.set(a, { id: hits[0].id, username: hits[0].username, name: hits[0].name });
+        }
+    }
+    return out;
 };
+/** Each user once, even when two of the written addresses are theirs. */
+const uniqueUsers = (map) => [...new Map([...map.values()].map((u) => [Number(u.id), u])).values()];
 
 /** GBT-domain addresses that belong to another workspace: Map(workspaceId → { ws, addresses }). */
 const otherWorkspaces = async (addresses) => {
@@ -177,7 +197,12 @@ const deliver = async (messageId) => {
     const to = parseJSON(m.to_list, []); const cc = parseJSON(m.cc_list, []); const bcc = parseJSON(m.bcc_list, []);
     const all = [...to, ...cc, ...bcc];
     const internal = await usersByAddress(all.map((a) => a.address));
-    const external = all.filter((a) => !isInternal(a.address));
+    // Colleagues' addresses that live in another workspace: hand the message to that workspace
+    const elsewhere = await otherWorkspaces(all.map((a) => a.address).filter((a) => !internal.has(a)));
+    const elsewhereSet = new Set([...elsewhere.values()].flatMap((x) => x.addresses));
+    // Everything else goes out by SMTP, including company-domain mailboxes that are not GBT Office users
+    const isOutside = (a) => !internal.has(a.address) && !elsewhereSet.has(a.address);
+    const external = all.filter(isOutside);
 
     await excuteQuery("UPDATE mail_messages SET status = 'sent', date_sent = NOW(), send_error = NULL WHERE id = ?", [m.id]);
     if (m.from_user_id) {
@@ -186,7 +211,7 @@ const deliver = async (messageId) => {
             [m.from_user_id, m.id]
         );
     }
-    for (const u of internal.values()) {
+    for (const u of uniqueUsers(internal)) {
         await excuteQuery(
             `INSERT INTO mail_box (user_id, message_id, thread_key, in_inbox, is_read) VALUES (?, ?, ?, 1, ?)
              ON DUPLICATE KEY UPDATE in_inbox = 1`,
@@ -195,8 +220,6 @@ const deliver = async (messageId) => {
         notify(u.id, "mail_new", { thread_key: m.thread_key, subject: m.subject, from_name: m.from_name || m.from_address });
         autoReply(u, m).catch(() => { });
     }
-    // Colleagues' addresses that live in another workspace: hand the message to that workspace
-    const elsewhere = await otherWorkspaces(all.map((a) => a.address).filter((a) => !internal.has(a)));
     for (const { ws, addresses } of elsewhere.values()) {
         const copy = {
             from: { address: m.from_address, name: m.from_name || "" }, to, cc, deliveredTo: addresses.filter((a) => bcc.some((b) => b.address === a)),
@@ -212,7 +235,7 @@ const deliver = async (messageId) => {
             const atts = parseJSON(m.attachments, []).map((a) => ({ filename: a.name, path: publicFilePath(a.url) })).filter((a) => a.path);
             await transport.send({
                 from: { name: m.from_name || "", address: m.from_address },
-                to: to.filter((a) => !isInternal(a.address)), cc: cc.filter((a) => !isInternal(a.address)), bcc: bcc.filter((a) => !isInternal(a.address)),
+                to: to.filter(isOutside), cc: cc.filter(isOutside), bcc: bcc.filter(isOutside),
                 // GBT colleagues still appear in the headers so outside people can "reply all"
                 headerTo: to, headerCc: cc,
                 subject: m.subject || "", html: m.body_html || "", text: m.body_text || "", messageId: m.message_id,
@@ -274,7 +297,7 @@ const receiveExternal = async (p) => {
             String(p.subject || "").slice(0, 998), html, p.text ? String(p.text).slice(0, 20000) : toText(html), JSON.stringify(p.attachments || []),
             p.messageId || null, p.inReplyTo || null, p.references || null, p.date || new Date()]
     );
-    for (const u of users.values()) {
+    for (const u of uniqueUsers(users)) {
         await excuteQuery(
             "INSERT IGNORE INTO mail_box (user_id, message_id, thread_key, in_inbox, is_spam) VALUES (?, ?, ?, ?, ?)",
             [u.id, r.insertId, threadKey, p.spam ? 0 : 1, p.spam ? 1 : 0]
@@ -480,15 +503,19 @@ const upsertOutgoing = async (user, d, status) => {
         const found = await usersByAddress(all);
         const elsewhere = await otherWorkspaces(all.filter((a) => isInternal(a) && !found.has(a)));
         const elsewhereSet = new Set([...elsewhere.values()].flatMap((x) => x.addresses));
+        // A company-domain address nobody in GBT Office has may still be a real mailbox (for example in Google
+        // Workspace), so it is sent out like any outside address when outside mail is set up
         const missing = all.filter((a) => isInternal(a) && !found.has(a) && !elsewhereSet.has(a));
-        if (missing.length) throw Object.assign(new Error(`No one at GBT has the address ${missing[0]}`), { user: true });
+        if (missing.length && !transport.canSend()) {
+            throw Object.assign(new Error(`No GBT Office user has the address ${missing[0]}. Pick the person from the list that appears as you type their name, or ask an Admin to save this address as the email on their profile.`), { user: true });
+        }
         // Candidates write to the staff on their application (and to outside addresses), not to everyone at GBT
         if (Number(user.type) === 5) {
             const okIds = new Set(await require("../Portal/Portal").contactIdsOf(user.id));
             const blocked = [...found.values()].find((u) => !okIds.has(Number(u.id)) && Number(u.id) !== Number(user.id));
             if (blocked || elsewhereSet.size) throw Object.assign(new Error("You can email the people working on your application."), { user: true });
         }
-        if (all.some((a) => !isInternal(a)) && !transport.canSend()) {
+        if (all.some((a) => !found.has(a) && !elsewhereSet.has(a)) && !transport.canSend()) {
             throw Object.assign(new Error("Sending to outside addresses isn't set up on the server yet. Ask your admin to add the SMTP settings, or send to GBT addresses only."), { user: true });
         }
     }

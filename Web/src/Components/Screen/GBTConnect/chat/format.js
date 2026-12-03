@@ -1,13 +1,15 @@
 // Formatting helpers for GBTConnect
 
-const pad = (n) => String(n).padStart(2, '0');
-const toDate = (v) => (v instanceof Date ? v : new Date(v));
+import { inPrefZone, clockText } from '../../../Utils/Prefs/prefs';
+
+// Times show in your chosen time zone and clock (Preferences → Language & region, Messages & media)
+const toDate = (v) => inPrefZone(v instanceof Date ? v : new Date(v));
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 export const timeOf = (v) => {
   const d = toDate(v);
   if (isNaN(d)) return '';
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return clockText(d.getHours(), d.getMinutes());
 };
 
 /** Chat list time: "14:05" today, "Yesterday", weekday within a week, else "12/10/2026". */
@@ -15,8 +17,8 @@ export const listTime = (v) => {
   if (!v) return '';
   const d = toDate(v);
   if (isNaN(d)) return '';
-  const now = new Date();
-  if (sameDay(d, now)) return timeOf(d);
+  const now = toDate(new Date());
+  if (sameDay(d, now)) return timeOf(v);
   const y = new Date(now); y.setDate(now.getDate() - 1);
   if (sameDay(d, y)) return 'Yesterday';
   if (now - d < 6 * 86400000) return d.toLocaleDateString('en-GB', { weekday: 'long' });
@@ -26,7 +28,7 @@ export const listTime = (v) => {
 /** Date separator in a conversation: "Today", "Yesterday", "Monday", "9 November 2026". */
 export const dayLabel = (v) => {
   const d = toDate(v);
-  const now = new Date();
+  const now = toDate(new Date());
   if (sameDay(d, now)) return 'Today';
   const y = new Date(now); y.setDate(now.getDate() - 1);
   if (sameDay(d, y)) return 'Yesterday';
@@ -43,11 +45,11 @@ export const lastSeenText = (online, lastSeen) => {
   if (!lastSeen) return 'offline';
   const d = toDate(lastSeen);
   if (isNaN(d)) return 'offline';
-  const now = new Date();
-  if (sameDay(d, now)) return `last seen today at ${timeOf(d)}`;
+  const now = toDate(new Date());
+  if (sameDay(d, now)) return `last seen today at ${timeOf(lastSeen)}`;
   const y = new Date(now); y.setDate(now.getDate() - 1);
-  if (sameDay(d, y)) return `last seen yesterday at ${timeOf(d)}`;
-  return `last seen ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} at ${timeOf(d)}`;
+  if (sameDay(d, y)) return `last seen yesterday at ${timeOf(lastSeen)}`;
+  return `last seen ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} at ${timeOf(lastSeen)}`;
 };
 
 export const initials = (name) => {

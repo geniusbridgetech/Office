@@ -2,7 +2,7 @@
  * Company role hierarchy — keep in sync with Api/Utils/Security.js (the server enforces it).
  *   Admin   → creates/manages HR, Manager, User
  *   HR      → creates/manages Manager, User
- *   Manager → creates/manages User
+ *   Manager → creates/manages HR, User
  *   User    → only their own profile
  * To add a new role later: add it to ROLES and list it under whoever manages it in MANAGES.
  */
@@ -10,14 +10,14 @@ export const ROLES = {
   1: { label: 'Admin', desc: 'Administration' },
   2: { label: 'HR', desc: 'Human Resources' },
   3: { label: 'Manager', desc: 'Operations Manager' },
-  4: { label: 'User', desc: 'Staff' },
+  4: { label: 'Recruiter', desc: 'Staff' },
   5: { label: 'Candidate', desc: 'Signs in to see their own application' },
 };
 
 export const MANAGES = {
   1: [2, 3, 4, 5],
   2: [3, 4, 5],
-  3: [4, 5],
+  3: [2, 4, 5], // Managers also create and manage HR accounts
 };
 
 export const getCurrentUserType = () =>
@@ -57,3 +57,4 @@ export const getCurrentUserTeam = () => {
   return TEAMS.some((x) => x.id === t) ? t : null;
 };
 export const isManagementType = (type) => [1, 2, 3].includes(Number(type));
+export const isSalesUser = () => getCurrentUserType() === 4 && getCurrentUserTeam() === 'SALES';

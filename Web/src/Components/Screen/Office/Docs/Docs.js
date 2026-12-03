@@ -29,5 +29,5 @@ const TEMPLATES = [
 export default function Docs() {
   const { id } = useParams();
   if (id) return <DocEditor key={id} id={Number(id)} />;
-  return <FileHome kind="doc" templates={TEMPLATES} onImport={importDocFile} onDownload={downloadDoc} />;
+  return <FileHome kind="doc" templates={TEMPLATES} onImport={importDocFile} onDownload={downloadDoc} askVisibility />;
 }

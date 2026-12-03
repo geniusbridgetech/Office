@@ -135,11 +135,11 @@ export default function MessageBubble({
     <div
       id={`msg-${m.id}`}
       ref={ref}
-      className={`group relative flex gap-2 ${compact ? 'px-4' : 'px-5'} ${showName ? 'mt-2 pt-1.5' : ''} pb-0.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] ${menu || picker ? 'bg-slate-50 dark:bg-white/[0.04]' : ''} ${highlighted ? 'bg-amber-50 dark:bg-amber-900/20' : ''}`}
+      className={`msg-row group relative flex gap-2 ${compact ? 'px-4' : 'px-5'} ${showName ? 'mt-2 pt-1.5' : ''} pb-0.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] ${menu || picker ? 'bg-slate-50 dark:bg-white/[0.04]' : ''} ${highlighted ? 'bg-amber-50 dark:bg-amber-900/20' : ''}`}
       onContextMenu={(e) => { if (!deleted) { e.preventDefault(); openMenu(); } }}
     >
       {/* Avatar on the first message of a run; the time on hover for the rest */}
-      <div className="w-9 shrink-0 flex justify-center">
+      <div className="msg-gutter w-9 shrink-0 flex justify-center">
         {showName
           ? <span className="mt-0.5"><Avatar name={m.sender_name || (mine ? 'You' : '?')} size="sm" square /></span>
           : <span className="pt-1 text-[11px] text-slate-500 opacity-0 group-hover:opacity-100 select-none" title={fullTime}>{timeOf(m.date_created)}</span>}
@@ -179,7 +179,7 @@ export default function MessageBubble({
                 <Ban size={12} aria-hidden="true" /> Deleted message · only Admins can see this
               </p>
               {m.message && m.message_type !== 'call' && <p className="text-[15px] whitespace-pre-wrap break-words text-slate-900 dark:text-slate-100">{m.message}</p>}
-              {m.attachment_url && <a href={fileUrl(m.attachment_url)} target="_blank" rel="noreferrer" className="text-[14px] text-[#1264a3] dark:text-[#1d9bd1] hover:underline break-all">{m.attachment_name || 'Attachment'}</a>}
+              {m.attachment_url && <a href={fileUrl(m.attachment_url)} target="_blank" rel="noreferrer" className="text-[14px] text-[#2563c9] dark:text-[#0891b2] hover:underline break-all">{m.attachment_name || 'Attachment'}</a>}
               {!m.message && !m.attachment_url && <p className="text-[14px] text-slate-500">(empty)</p>}
             </div>
           ) : (
@@ -255,9 +255,9 @@ export default function MessageBubble({
           <button type="button" onClick={() => onOpenThread(m)}
             className="group/thread mt-1 -ml-1 flex items-center gap-2 pl-1 pr-3 py-1 rounded-md border border-transparent hover:border-slate-200 hover:bg-white dark:hover:bg-slate-800 dark:hover:border-slate-700 cursor-pointer max-w-md">
             <span className="flex -space-x-1">
-              {thread.names.slice(0, 4).map((n) => <span key={n} className="ring-2 ring-white dark:ring-[#1a1d21] rounded-md"><Avatar name={n} size="xs" square /></span>)}
+              {thread.names.slice(0, 4).map((n) => <span key={n} className="ring-2 ring-white dark:ring-[#16151c] rounded-md"><Avatar name={n} size="xs" square /></span>)}
             </span>
-            <span className="text-[13px] font-bold text-[#1264a3] dark:text-[#1d9bd1] group-hover/thread:underline">{thread.count} {thread.count === 1 ? 'reply' : 'replies'}</span>
+            <span className="text-[13px] font-bold text-[#2563c9] dark:text-[#0891b2] group-hover/thread:underline">{thread.count} {thread.count === 1 ? 'reply' : 'replies'}</span>
             <span className="text-xs text-slate-500 group-hover/thread:hidden">Last reply {timeOf(thread.last)}</span>
             <span className="text-xs text-slate-500 hidden group-hover/thread:inline">View thread</span>
           </button>

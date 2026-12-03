@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { UserCog, X, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { TEAMS } from '../../Utils/roles';
+import { api } from '../Office/officeCommon';
 
 export default function EditUserModal({ isOpen, onClose, user, onEditUser, currentUserType }) {
   const toast = useToast();
@@ -43,13 +44,18 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
 
   if (!isOpen || !user) return null;
 
+  // Admin can move a person between Recruiter (Sales = Recruiter + Sales department), HR and Manager. Not candidates or Admins.
+  const canChangeRole = effectiveUserType === 1 && [2, 3, 4].includes(Number(user.type));
+  const roleChanged = canChangeRole && (Number(formData.userType) !== Number(user.type)
+    || (formData.userType === '4' && String(formData.team || '') !== String(user.team || '')));
+
   const getRoleLabel = (type) => {
     switch (parseInt(type)) {
       case 1: return 'Admin (Type 1)';
       case 2: return 'HR (Type 2)';
       case 3: return 'Manager (Type 3)';
       case 5: return 'Candidate (Type 5)';
-      default: return 'User / Staff (Type 4)';
+      default: return 'Recruiter (Type 4)';
     }
   };
 
@@ -73,7 +79,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
       mobile: formData.mobile.trim(),
       status: parseInt(formData.status),
     };
-    if (String(formData.userType) === '4') updatedData.team = formData.team || null;
+    if (String(formData.userType) === '4' && !roleChanged) updatedData.team = formData.team || null;
 
     if (formData.password && formData.password.trim() !== '') {
       updatedData.password = formData.password.trim();
@@ -81,6 +87,11 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
 
     setIsSubmitting(true);
     try {
+      if (roleChanged) {
+        const r = await api('changeUserRole', { user_id: user.id, type: Number(formData.userType), team: formData.userType === '4' ? (formData.team || null) : null });
+        if (r?.error !== 'False') { toast.error(r?.message || 'Could not change the role'); return; }
+        if (r.data?.changed) toast.success(r.message);
+      }
       const ok = await onEditUser(updatedData);
       if (ok) {
         onClose();
@@ -188,16 +199,37 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Role (cannot be changed)
+              <label htmlFor="edit-user-role" className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {canChangeRole ? 'Role' : 'Role (cannot be changed)'}
               </label>
+              {canChangeRole ? (
+                <select
+                  id="edit-user-role"
+                  value={formData.userType === '4' ? (String(formData.team).toUpperCase() === 'SALES' ? 'SALES' : '4') : formData.userType}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    // Sales = the Sales team; Recruiter keeps its pipeline step (never Sales); HR / Manager have no team
+                    if (v === 'SALES') setFormData({ ...formData, userType: '4', team: 'SALES' });
+                    else if (v === '4') setFormData({ ...formData, userType: '4', team: String(formData.team).toUpperCase() === 'SALES' ? '' : formData.team });
+                    else setFormData({ ...formData, userType: v, team: '' });
+                  }}
+                  className="w-full px-3 py-2 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold focus:ring-1 focus:ring-brand-500 outline-none cursor-pointer"
+                >
+                  <option value="4">Recruiter</option>
+                  <option value="SALES">Sales</option>
+                  <option value="2">HR</option>
+                  <option value="3">Manager</option>
+                </select>
+              ) : (
               <div className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold flex items-center justify-between">
                 <span>{getRoleLabel(formData.userType)}</span>
                 <span className="text-[10px] text-slate-400 font-medium">Locked</span>
               </div>
+              )}
+              {roleChanged && <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">They will be signed out once so their app shows the new role.</p>}
             </div>
 
-            {String(formData.userType) === '4' && (
+            {String(formData.userType) === '4' && !(canChangeRole && String(formData.team).toUpperCase() === 'SALES') && (
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Department (pipeline step)
@@ -208,7 +240,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
                   className="w-full px-3 py-2 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-brand-500 outline-none"
                 >
                   <option value="">No department</option>
-                  {TEAMS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                  {TEAMS.filter((t) => !canChangeRole || t.id !== 'SALES').map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                 </select>
               </div>
             )}

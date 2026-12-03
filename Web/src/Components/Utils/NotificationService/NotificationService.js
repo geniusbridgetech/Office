@@ -1,5 +1,6 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
+import { desktopNotifyAllowed, notifyBody } from '../Prefs/prefs';
 
 // Register Android System Notification Channel
 export async function setupNotificationChannel() {
@@ -43,7 +44,9 @@ export async function requestNotificationPermission() {
  */
 export async function onDisplayNotification(remoteMessage) {
     const title = remoteMessage?.notification?.title || remoteMessage?.title || 'SaudaPro Notification';
-    const body = remoteMessage?.notification?.body || remoteMessage?.body || '';
+    const body = notifyBody(remoteMessage?.notification?.body || remoteMessage?.body || '');
+    // Desktop notifications off, paused, or outside working hours (Preferences): no pop-up
+    if (!desktopNotifyAllowed()) return;
 
     try {
         await setupNotificationChannel();

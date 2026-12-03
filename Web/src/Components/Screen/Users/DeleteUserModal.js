@@ -31,7 +31,7 @@ export default function DeleteUserModal({ isOpen, onClose, user, onConfirmDelete
       case 5:
         return 'Candidate';
       default:
-        return 'User';
+        return 'Recruiter';
     }
   };
 

@@ -121,7 +121,7 @@ function LegalPage({ kind }) {
             <ArrowLeft size={16} /> {signedIn ? 'Back' : 'Back to sign in'}
           </button>
           <span className="flex-1" />
-          <img src="/logo.png" alt="" className="w-8 h-8 rounded-lg bg-white p-1 shadow-sm object-contain" />
+          <img src="logo.png" alt="" className="w-8 h-8 rounded-lg bg-white p-1 shadow-sm object-contain" />
           <span className="hidden sm:inline text-[16px] font-black">{PRODUCT}</span>
           <button type="button" onClick={toggleTheme} aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             className="ml-2 w-9 h-9 flex items-center justify-center rounded-full text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/10 cursor-pointer">

@@ -1,12 +1,14 @@
 import React, { useRef, useEffect, useLayoutEffect, useState, useMemo } from 'react';
-import { ArrowLeft, Search, Info, Eye, EyeOff, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon } from 'lucide-react';
+import { ArrowLeft, Search, Info, Eye, EyeOff, Volume2, VolumeX, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon } from 'lucide-react';
 import ThreadPanel from './ThreadPanel';
+import { isChatSoundOn, setChatSoundOn, playSound } from '../../../Sound/SoundManager';
 import { useCalls } from '../../../Calls/CallProvider';
 import Avatar from './Avatar';
 import MessageBubble from './MessageBubble';
 import Composer from './Composer';
 import { IconButton, convTitle } from './ChatList';
 import { dayKey, dayLabel, lastSeenText, previewText, listTime } from './format';
+import { getPrefs, usePrefs, isHiddenPerson } from '../../../Utils/Prefs/prefs';
 
 /** Right pane: header, pinned banner, message list and composer for one conversation. */
 export default function ConversationPane({
@@ -14,6 +16,7 @@ export default function ConversationPane({
   firstUnreadId, statusOf, starredIds, onBack, onShowInfo, actions, composerProps, isMobile,
 }) {
   const scrollRef = useRef(null);
+  usePrefs(); // times and layout follow Preferences; re-draw when they change
   const atBottomRef = useRef(true);
   const prevHeightRef = useRef(0);
   const prevCountRef = useRef(0);
@@ -69,7 +72,8 @@ export default function ConversationPane({
     if (!el) return;
     const prevCount = prevCountRef.current;
     if (!prevCount) {
-      const unreadEl = firstUnreadId ? document.getElementById('unread-divider') : null;
+      // Preferences → Mark as read: start where you left off (the unread line) or at the newest message
+      const unreadEl = firstUnreadId && !['newest', 'newestUnread'].includes(getPrefs().startAt) ? document.getElementById('unread-divider') : null;
       if (unreadEl) unreadEl.scrollIntoView({ block: 'center' });
       else el.scrollTop = el.scrollHeight;
     } else if (el.dataset.loadingOlder === '1' && messages.length > prevCount) {
@@ -89,6 +93,12 @@ export default function ConversationPane({
   }, [messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { prevCountRef.current = 0; setNewBelow(0); setSearchOpen(false); setQuery(''); }, [c.id]);
+  // Ctrl/⌘+F (Preferences → Advanced): search this chat
+  useEffect(() => {
+    const onFind = (e) => { e.preventDefault(); setTab('messages'); setSearchOpen(true); setTimeout(() => document.querySelector('input[aria-label="Search messages"]')?.focus(), 0); };
+    window.addEventListener('gbt_find', onFind);
+    return () => window.removeEventListener('gbt_find', onFind);
+  }, []);
   useEffect(() => { if (!loadingOlder && scrollRef.current) scrollRef.current.dataset.loadingOlder = '0'; }, [loadingOlder]);
 
   const onScroll = () => {
@@ -152,6 +162,7 @@ export default function ConversationPane({
   const rows = [];
   let lastDay = null;
   channelMessages.forEach((m, i) => {
+    if (isHiddenPerson(m.sender_id)) return; // Preferences → Privacy: people you've hidden
     const day = dayKey(m.date_created);
     if (day !== lastDay) {
       rows.push({ kind: 'day', key: `d-${day}-${m.id}`, label: dayLabel(m.date_created) });
@@ -194,14 +205,14 @@ export default function ConversationPane({
   return (
     <div className="relative flex h-full min-h-0">
     <section
-      className="relative flex-1 min-w-0 flex flex-col h-full min-h-0 bg-white dark:bg-[#1a1d21]"
+      className="relative flex-1 min-w-0 flex flex-col h-full min-h-0 bg-white dark:bg-[#16151c]"
       onDragOver={(e) => { if (canSend && e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
       onDrop={onDrop}
       aria-label={`Conversation with ${convTitle(c)}`}
     >
       {/* Header: name, members, calls, search; tabs underneath */}
-      <header className="shrink-0 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1d21]">
+      <header className="shrink-0 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-[#16151c]">
         <div className="flex items-center gap-2 px-2 sm:px-4 h-[49px]">
           {isMobile && <IconButton label="Back to chats" onClick={onBack}><ArrowLeft size={20} /></IconButton>}
           <button type="button" onClick={onShowInfo} className="flex items-center gap-2 min-w-0 px-1.5 -ml-1.5 h-8 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer" title="Details">
@@ -217,7 +228,7 @@ export default function ConversationPane({
             <button type="button" onClick={onShowInfo} title="Members" aria-label={`${members.length} members`}
               className="hidden sm:flex items-center gap-1.5 h-8 pl-1 pr-2 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
               <span className="flex -space-x-1.5">
-                {members.slice(0, 3).map((x) => <span key={x.user_id} className="ring-2 ring-white dark:ring-[#1a1d21] rounded-md"><Avatar name={x.name || x.username} size="xs" square /></span>)}
+                {members.slice(0, 3).map((x) => <span key={x.user_id} className="ring-2 ring-white dark:ring-[#16151c] rounded-md"><Avatar name={x.name || x.username} size="xs" square /></span>)}
               </span>
               <span className="text-[13px] font-bold text-slate-700 dark:text-slate-200 tabular-nums">{members.length}</span>
             </button>
@@ -249,6 +260,7 @@ export default function ConversationPane({
               {showDeleted ? <EyeOff size={18} /> : <Eye size={18} />}
             </IconButton>
           )}
+          <ChatSoundButton />
           <IconButton label="Search in chat" active={searchOpen} onClick={() => setSearchOpen((v) => !v)}><Search size={18} /></IconButton>
           <IconButton label="Details" onClick={onShowInfo}><Info size={18} /></IconButton>
         </div>
@@ -312,7 +324,7 @@ export default function ConversationPane({
       {/* Messages */}
       <div ref={scrollRef} onScroll={onScroll} hidden={tab !== 'messages'}
         onLoadCapture={() => { if (atBottomRef.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }}
-        className="flex-1 min-h-0 overflow-y-auto pt-3 pb-6 bg-white dark:bg-[#1a1d21]" role="log" aria-live="polite">
+        className="flex-1 min-h-0 overflow-y-auto pt-3 pb-6 bg-white dark:bg-[#16151c]" role="log" aria-live="polite">
         {hasMore && (
           <div className="flex justify-center py-2">
             <button type="button" onClick={() => { scrollRef.current.dataset.loadingOlder = '1'; prevHeightRef.current = scrollRef.current.scrollHeight; onLoadOlder(); }}
@@ -329,7 +341,7 @@ export default function ConversationPane({
             return (
               <div key={r.key} className="relative flex justify-center my-4 sticky top-1 z-10">
                 <span className="absolute left-0 right-0 top-1/2 border-t border-slate-200 dark:border-slate-700" aria-hidden="true" />
-                <span className="relative px-4 h-7 flex items-center rounded-full text-[13px] font-bold text-slate-800 dark:text-slate-200 bg-white dark:bg-[#1a1d21] border border-slate-200 dark:border-slate-700">{r.label}</span>
+                <span className="relative px-4 h-7 flex items-center rounded-full text-[13px] font-bold text-slate-800 dark:text-slate-200 bg-white dark:bg-[#16151c] border border-slate-200 dark:border-slate-700">{r.label}</span>
               </div>
             );
           }
@@ -337,7 +349,7 @@ export default function ConversationPane({
             return (
               <div key={r.key} id="unread-divider" className="relative my-3 mx-5 flex justify-end">
                 <span className="absolute left-0 right-0 top-1/2 border-t border-red-500" aria-hidden="true" />
-                <span className="relative pl-2 bg-white dark:bg-[#1a1d21] text-xs font-bold text-red-600 dark:text-red-400">New · {r.label}</span>
+                <span className="relative pl-2 bg-white dark:bg-[#16151c] text-xs font-bold text-red-600 dark:text-red-400">New · {r.label}</span>
               </div>
             );
           }
@@ -404,5 +416,27 @@ export default function ConversationPane({
       />
     )}
     </div>
+  );
+}
+
+/** Speaker at the top of a chat: turns new-message sounds off (or back on) for every chat on this device. */
+function ChatSoundButton() {
+  const [on, setOn] = useState(isChatSoundOn);
+  useEffect(() => {
+    const sync = (e) => setOn(!!e.detail);
+    const fromOtherTab = (e) => { if (!e.key || e.key === 'chatSound') setOn(isChatSoundOn()); };
+    window.addEventListener('gbt_chat_sound', sync);
+    window.addEventListener('storage', fromOtherTab);
+    return () => { window.removeEventListener('gbt_chat_sound', sync); window.removeEventListener('storage', fromOtherTab); };
+  }, []);
+  const toggle = () => {
+    const next = !on;
+    setChatSoundOn(next);
+    if (next) playSound('message', { force: true }); // a short sample so you hear it is back on
+  };
+  return (
+    <IconButton label={on ? 'Mute message sounds' : 'Message sounds are off. Turn them on'} active={!on} onClick={toggle}>
+      {on ? <Volume2 size={18} /> : <VolumeX size={18} />}
+    </IconButton>
   );
 }

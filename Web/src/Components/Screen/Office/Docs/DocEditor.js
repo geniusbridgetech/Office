@@ -13,6 +13,8 @@ import {
 } from '../officeCommon';
 import { ColorPalette, FileError } from '../Sheets/SheetEditor';
 import { cleanHtml, exportDocx, docPrintHtml, importDocFile, downloadDoc } from './docFiles';
+import askText from '../../../Utils/askText';
+import { spellingOn } from '../../../Utils/Spelling/spelling';
 
 const FONTS = ['Arial', 'Lato', 'Calibri', 'Cambria', 'Georgia', 'Times New Roman', 'Garamond', 'Verdana', 'Trebuchet MS', 'Courier New', 'Comic Sans MS'];
 const SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 30, 36, 48, 60, 72];
@@ -345,7 +347,7 @@ export default function DocEditor({ id }) {
       ]} />
       <MenuBarButton label="Insert" items={[
         { label: 'Image from your computer', icon: ImageIcon, disabled: !canEdit, onClick: () => imgInput.current?.click() },
-        { label: 'Image from a link', icon: ImageIcon, disabled: !canEdit, onClick: () => { const u = window.prompt('Image link (https://…)'); if (u && /^https?:\/\//i.test(u)) insertHtml(`<img src="${u.replace(/"/g, '')}" style="width:60%">`); } },
+        { label: 'Image from a link', icon: ImageIcon, disabled: !canEdit, onClick: async () => { const u = await askText({ title: 'Image from a link', label: 'Image link', placeholder: 'https://…', okLabel: 'Insert' }); if (u && /^https?:\/\//i.test(u.trim())) insertHtml(`<img src="${u.trim().replace(/"/g, '')}" style="width:60%">`); } },
         { label: 'Table (3 × 3)', icon: TableIcon, disabled: !canEdit, onClick: () => insertTable(3, 3) },
         { label: 'Link', icon: Link2, shortcut: '⌘K', disabled: !canEdit, onClick: openLink },
         { label: 'Horizontal line', icon: Minus, disabled: !canEdit, onClick: () => run('insertHorizontalRule') },
@@ -382,12 +384,12 @@ export default function DocEditor({ id }) {
   const keep = (e) => e.preventDefault(); // toolbar clicks must not steal the text selection
 
   return (
-    <div className="h-full min-h-0 flex flex-col bg-white dark:bg-[#1a1d21]">
+    <div className="h-full min-h-0 flex flex-col bg-white dark:bg-[#16151c]">
       <TitleBar kind="doc" live={live} menus={menus} onShare={() => setShare(true)} />
       <input ref={imgInput} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addImages([...e.target.files]); e.target.value = ''; }} />
       <input ref={importRef} type="file" accept={K.accept} className="hidden" onChange={(e) => e.target.files?.[0] && importInto(e.target.files[0])} />
 
-      <div onMouseDown={keep} className="mx-2 sm:mx-3 mb-1.5 px-2 py-1 rounded-full bg-[#f0f4f9] dark:bg-[#222529] flex items-center gap-0.5 overflow-x-auto no-scrollbar" role="toolbar" aria-label="Formatting">
+      <div onMouseDown={keep} className="mx-2 sm:mx-3 mb-1.5 px-2 py-1 rounded-full bg-[#f0f4f9] dark:bg-[#1e1c26] flex items-center gap-0.5 overflow-x-auto no-scrollbar" role="toolbar" aria-label="Formatting">
         <button type="button" className={tb()} onClick={() => run('undo')} disabled={!canEdit} aria-label="Undo" title="Undo (⌘Z)"><Undo2 size={16} /></button>
         <button type="button" className={tb()} onClick={() => run('redo')} disabled={!canEdit} aria-label="Redo" title="Redo (⌘Y)"><Redo2 size={16} /></button>
         <button type="button" className={tb()} onClick={print} aria-label="Print" title="Print (⌘P)"><Printer size={16} /></button>
@@ -474,11 +476,11 @@ export default function DocEditor({ id }) {
         <div className="flex-1 min-w-0 overflow-auto bg-[#f0f2f4] dark:bg-[#121416] py-6 px-2" onScroll={() => { setImgSel(null); setLinkTip(null); }}>
           {!ready && <p className="flex items-center justify-center gap-2 text-slate-500 py-20"><Loader2 className="animate-spin" size={18} /> Opening document…</p>}
           <div className="mx-auto bg-white text-[#111] shadow-[0_1px_3px_rgba(0,0,0,.15)] origin-top overflow-hidden" style={{ width: dim.w, minHeight: dim.h, transform: zoom !== 1 ? `scale(${zoom})` : undefined, marginBottom: zoom > 1 ? `${(zoom - 1) * dim.h}px` : undefined, maxWidth: zoom === 1 ? '100%' : undefined }}>
-            <div ref={ed} contentEditable={canEdit} suppressContentEditableWarning spellCheck
+            <div ref={ed} contentEditable={canEdit} suppressContentEditableWarning spellCheck={spellingOn()}
               role="textbox" aria-multiline="true" aria-label="Document"
               onInput={changed} onPaste={onPaste} onDrop={onDrop} onClick={onClick} onKeyDown={onKeyDown} onKeyUp={readFormat} onMouseUp={readFormat}
               className="doc-content doc-page outline-none text-[11pt] leading-[1.5]"
-              style={{ padding: `${page.margin}px ${Math.max(16, Math.min(page.margin, (dim.w - 300) / 2))}px`, minHeight: dim.h, fontFamily: 'Arial, Lato, sans-serif', caretColor: '#111' }} />
+              style={{ padding: window.innerWidth < 640 ? '20px 16px' : `${page.margin}px ${Math.max(16, Math.min(page.margin, (dim.w - 300) / 2))}px`, /* phones: small margins */ minHeight: dim.h, fontFamily: 'Arial, Lato, sans-serif', caretColor: '#111' }} />
           </div>
           <p className="text-center text-[12px] text-slate-500 mt-3">{words} {words === 1 ? 'word' : 'words'}</p>
         </div>
@@ -486,7 +488,7 @@ export default function DocEditor({ id }) {
 
       {/* Link popover */}
       {linkTip && !linkDlg && (
-        <div className="fixed z-[800] flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700 text-[13px]"
+        <div className="fixed z-[800] flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 text-[13px]"
           style={{ left: Math.min(linkTip.rect.left, window.innerWidth - 340), top: linkTip.rect.bottom + 6 }} onMouseDown={keep}>
           <a href={linkTip.href} target="_blank" rel="noopener noreferrer" className="max-w-[220px] truncate text-[#1155cc] underline px-1">{linkTip.href}</a>
           <a href={linkTip.href} target="_blank" rel="noopener noreferrer" className={iconBtn} aria-label="Open link"><ExternalLink size={14} /></a>
@@ -496,7 +498,7 @@ export default function DocEditor({ id }) {
       )}
       {/* Image tools */}
       {imgSel && canEdit && (
-        <div className="fixed z-[800] flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700 text-[13px]"
+        <div className="fixed z-[800] flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 text-[13px]"
           style={{ left: Math.max(8, imgSel.rect.left), top: Math.max(8, imgSel.rect.top - 44) }} onMouseDown={keep}>
           {['25%', '50%', '75%', '100%'].map((w) => <button key={w} type="button" className="px-2 h-7 rounded hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer" onClick={() => { imgSel.img.style.width = w; setImgSel({ ...imgSel, rect: imgSel.img.getBoundingClientRect() }); changed(); }}>{w}</button>)}
           <span className="w-px h-5 bg-slate-300 mx-1" />
@@ -508,7 +510,7 @@ export default function DocEditor({ id }) {
       )}
       {/* Table tools */}
       {tableTip && canEdit && !imgSel && (
-        <div className="fixed z-[790] flex flex-wrap items-center gap-0.5 px-1.5 py-1 rounded-lg bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700 text-[12px]"
+        <div className="fixed z-[790] flex flex-wrap items-center gap-0.5 px-1.5 py-1 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 text-[12px]"
           style={{ left: Math.max(8, tableTip.rect.left), top: Math.max(8, tableTip.rect.top - 40) }} onMouseDown={keep}>
           {[['rowAbove', 'Row above'], ['rowBelow', 'Row below'], ['colLeft', 'Column left'], ['colRight', 'Column right'], ['header', 'Header row'], ['delRow', 'Delete row'], ['delCol', 'Delete column'], ['delTable', 'Delete table']].map(([op, l]) => (
             <button key={op} type="button" onClick={() => tableOp(op)} className={cx('px-2 h-7 rounded cursor-pointer', op.startsWith('del') ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40' : 'hover:bg-slate-100 dark:hover:bg-white/10')}>{l}</button>
@@ -519,10 +521,10 @@ export default function DocEditor({ id }) {
       {linkDlg && (
         <Modal title={linkDlg.a ? 'Edit link' : 'Insert link'} onClose={() => setLinkDlg(null)} footer={<><Btn onClick={() => setLinkDlg(null)}>Cancel</Btn><Btn primary onClick={applyLink}>Apply</Btn></>}>
           <label className="block text-[13px] font-bold mb-1">Text</label>
-          <input value={linkDlg.text} onChange={(e) => setLinkDlg({ ...linkDlg, text: e.target.value })} className="w-full h-10 px-3 mb-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]" />
+          <input value={linkDlg.text} onChange={(e) => setLinkDlg({ ...linkDlg, text: e.target.value })} className="w-full h-10 px-3 mb-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]" />
           <label className="block text-[13px] font-bold mb-1">Link</label>
           <input autoFocus value={linkDlg.url} onChange={(e) => setLinkDlg({ ...linkDlg, url: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && applyLink()} placeholder="https://… or an email address"
-            className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]" />
+            className="w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]" />
         </Modal>
       )}
       {count && (
@@ -573,12 +575,12 @@ function TablePicker({ onPick, onClose }) {
     return () => document.removeEventListener('mousedown', down);
   }, [onClose]);
   return (
-    <div ref={ref} className="absolute z-[900] left-0 top-8 p-2 rounded-lg bg-white dark:bg-[#222529] shadow-xl border border-slate-200 dark:border-slate-700">
+    <div ref={ref} className="absolute z-[900] left-0 top-8 p-2 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700">
       <div className="grid grid-cols-8 gap-0.5" onMouseLeave={() => setH({ r: 0, c: 0 })}>
         {Array.from({ length: 64 }).map((_, i) => {
           const r = Math.floor(i / 8) + 1; const c = (i % 8) + 1;
           return <button key={i} type="button" aria-label={`${r} by ${c} table`} onMouseEnter={() => setH({ r, c })} onClick={() => onPick(r, c)}
-            className={cx('w-4 h-4 border cursor-pointer', r <= h.r && c <= h.c ? 'bg-[#d3e3fd] border-[#1264a3]' : 'border-slate-300 dark:border-slate-600')} />;
+            className={cx('w-4 h-4 border cursor-pointer', r <= h.r && c <= h.c ? 'bg-[#d3e3fd] border-[#2563c9]' : 'border-slate-300 dark:border-slate-600')} />;
         })}
       </div>
       <p className="text-center text-[12px] mt-1">{h.r ? `${h.r} × ${h.c}` : 'Choose a size'}</p>
@@ -591,11 +593,11 @@ function PageSetup({ page, onClose, onSave }) {
   return (
     <Modal title="Page setup" onClose={onClose} footer={<><Btn onClick={onClose}>Cancel</Btn><Btn primary onClick={() => onSave(p)}>OK</Btn></>}>
       <label className="block text-[13px] font-bold mb-1">Paper size</label>
-      <select value={p.size} onChange={(e) => setP({ ...p, size: e.target.value })} className="w-full h-10 px-2 mb-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]">
+      <select value={p.size} onChange={(e) => setP({ ...p, size: e.target.value })} className="w-full h-10 px-2 mb-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]">
         <option value="A4">A4 (21 cm × 29.7 cm)</option><option value="Letter">Letter (8.5" × 11")</option>
       </select>
       <label className="block text-[13px] font-bold mb-1">Margins</label>
-      <select value={p.margin} onChange={(e) => setP({ ...p, margin: Number(e.target.value) })} className="w-full h-10 px-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21]">
+      <select value={p.margin} onChange={(e) => setP({ ...p, margin: Number(e.target.value) })} className="w-full h-10 px-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c]">
         <option value={48}>Narrow (0.5")</option><option value={72}>Normal (0.75")</option><option value={96}>Wide (1")</option><option value={144}>Extra wide (1.5")</option>
       </select>
     </Modal>
@@ -643,11 +645,11 @@ function DocFind({ root, canEdit, onClose, onChanged, toast }) {
     onChanged(); toast.success(`Replaced ${m.length} ${m.length === 1 ? 'time' : 'times'}`); setN({ i: -1, total: 0 });
   };
   return (
-    <div className="fixed right-4 top-36 z-[950] w-[340px] rounded-xl bg-white dark:bg-[#222529] shadow-2xl border border-slate-200 dark:border-slate-700 p-4" role="dialog" aria-label="Find and replace">
+    <div className="fixed right-4 top-36 z-[950] w-[340px] rounded-xl bg-white dark:bg-[#1e1c26] shadow-2xl border border-slate-200 dark:border-slate-700 p-4" role="dialog" aria-label="Find and replace">
       <div className="flex items-center mb-2"><h2 className="flex-1 font-black text-[16px]">Find and replace</h2><button type="button" className={iconBtn} onClick={onClose} aria-label="Close"><X size={16} /></button></div>
       <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey ? -1 : 1); } if (e.key === 'Escape') onClose(); }} placeholder="Find in document"
-        className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21] text-[14px] mb-2" />
-      {canEdit && <input value={rep} onChange={(e) => setRep(e.target.value)} placeholder="Replace with" className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1a1d21] text-[14px] mb-2" />}
+        className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[14px] mb-2" />
+      {canEdit && <input value={rep} onChange={(e) => setRep(e.target.value)} placeholder="Replace with" className="w-full h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[14px] mb-2" />}
       <label className="flex items-center gap-1.5 text-[13px] mb-2"><input type="checkbox" checked={mc} onChange={(e) => setMc(e.target.checked)} /> Match case</label>
       <p className="text-[12px] text-slate-500 mb-2" aria-live="polite">{q ? (n.total ? `${n.i + 1 > 0 ? n.i + 1 : 0} of ${n.total}` : 'No matches') : ' '}</p>
       <div className="flex flex-wrap gap-2">
