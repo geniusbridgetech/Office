@@ -18,7 +18,7 @@ import {
 import { useToast } from '../../context/ToastContext';
 import { playPunch, playError } from '../../Sound/SoundManager';
 import Backend from '../../Backend/Backend';
-import { useServerNow, hhmmOf, officeTimeZone } from './serverClock';
+import { useServerNow, hhmmOf, officeTimeZone, serverAttendanceDate } from './serverClock';
 import { getCurrentUserType } from '../../Utils/roles';
 import CheckinCamera, { needsPhoneCheckin, isPhoneApp, phonePlatform } from './CheckinCamera';
 
@@ -97,8 +97,8 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
   const currentUsername = localStorage.getItem('username');
 
   const nowHHMM = hhmmOf(now);
-  // The shift is stored under the UTC date, which keeps an 18:30 – 03:30 (IST) night shift on one day
-  const todayStr = companyYmd(now);
+  // The day the server files punches under: the day the shift started (a night shift stays one day after midnight)
+  const todayStr = serverAttendanceDate() || companyYmd(now);
 
   const fetchToday = useCallback(async () => {
     if (!currentUserId) return;

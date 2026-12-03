@@ -4,7 +4,7 @@ const {
     ensureAttendanceTable,
     calculateAttendanceRowMetrics
 } = require("./PunchParser");
-const { getShiftsForUsers, getCustomDefaultShift } = require("../Shift/Shift");
+const { getShiftsForUsers, getCustomDefaultShift, DEFAULT_SHIFT } = require("../Shift/Shift");
 const Checkin = require("./Checkin");
 
 /**
@@ -1033,6 +1033,28 @@ const toMinsOfDay = (v) => {
 const spanMins = (a, b) => (a == null || b == null ? 0 : ((b - a) % 1440 + 1440) % 1440);
 const fmtMins = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 
+/**
+ * The day a punch belongs to: the day the person's shift STARTED. A night shift (e.g. 7:30 PM – 4:30 AM) stays one
+ * day after midnight, until halfway between the shift's end and its next start (8:00 AM … here noon-ish). A day shift
+ * that runs past midnight (still punched in, not out) also stays on the day it started, until noon.
+ */
+const attendanceDay = async (userId, clock) => {
+    const shift = (await loadShifts([userId])).get(Number(userId)) || DEFAULT_SHIFT;
+    const start = toMinsOfDay(shift?.start_time);
+    const end = toMinsOfDay(shift?.end_time);
+    const nowM = toMinsOfDay(clock.hhmm);
+    const yesterday = CompanyTime.ymdIn(clock.tz, new Date(clock.now.getTime() - 24 * 3600 * 1000));
+    if (start != null && end != null && end < start) {
+        const cutoff = end + Math.floor((start - end) / 2);
+        return nowM < cutoff ? yesterday : clock.date;
+    }
+    if (nowM < 12 * 60) {
+        const [y] = await excuteQuery("SELECT punch_in, punch_out FROM user_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1", [userId, yesterday]).catch(() => []);
+        if (y && isSet(y.punch_in) && !isSet(y.punch_out)) return yesterday;
+    }
+    return clock.date;
+};
+
 /** Minutes of work still needed today: target − (time since punch-in − breaks). */
 const pendingWorkMins = (rec, nowHHMM, targetMins) => {
     const now = toMinsOfDay(nowHHMM);
@@ -1066,6 +1088,7 @@ const PunchAttendance = async (req, reply) => {
 
         await ensureAttendanceTable();
         const clock = await serverClock();
+        clock.date = await attendanceDay(userId, clock); // a night shift keeps the day it started on
         const rows = await excuteQuery("SELECT * FROM user_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1", [userId, clock.date]);
         const rec = rows && rows[0] ? rows[0] : null;
 
@@ -1117,7 +1140,10 @@ const PunchAttendance = async (req, reply) => {
 /** POST /getServerTime — the app shows this clock instead of the device's. */
 const GetServerTime = async (req, reply) => {
     const clock = await serverClock();
-    return reply.status(200).send({ error: "False", data: { now: clock.now.toISOString(), time: clock.hhmmss, date: clock.date, time_zone: clock.tz } });
+    // date: the signed-in person's attendance day (a night shift keeps the day it started on)
+    let day = clock.date;
+    try { if (req.userdata?.id) day = await attendanceDay(req.userdata.id, clock); } catch { /* calendar day */ }
+    return reply.status(200).send({ error: "False", data: { now: clock.now.toISOString(), time: clock.hhmmss, date: day, calendar_date: clock.date, time_zone: clock.tz } });
 };
 
 module.exports = {

@@ -9,6 +9,7 @@ const RESYNC_MS = 60 * 1000;
 let offsetMs = 0;          // server time − device time
 let timeZone;              // office time zone reported by the server (e.g. Asia/Kolkata)
 let synced = false;
+let attendanceDate = null; // the signed-in person's attendance day (a night shift keeps the day it started on)
 let pending = null;
 
 export const syncServerClock = () => {
@@ -22,6 +23,7 @@ export const syncServerClock = () => {
       if (res?.error === 'False' && res.data?.now) {
         offsetMs = new Date(res.data.now).getTime() - (t0 + t1) / 2;
         timeZone = res.data.time_zone || timeZone;
+        if (res.data.date) attendanceDate = res.data.date;
         if (res.data.time_zone) applyCompanyZone(res.data.time_zone);
         synced = true;
       }
@@ -36,6 +38,7 @@ export const syncServerClock = () => {
 
 export const serverNow = () => new Date(Date.now() + offsetMs);
 export const officeTimeZone = () => timeZone;
+export const serverAttendanceDate = () => attendanceDate;
 export const isServerClockSynced = () => synced;
 
 /** "HH:MM" (24 h) of a date in the office time zone. */
