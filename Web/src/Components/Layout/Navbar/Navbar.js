@@ -320,6 +320,7 @@ function useRailMode() {
   if (appMode()?.id === 'sales' && pathname.startsWith('/Calling')) return 'calling';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Expenses')) return 'expenses';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Payroll')) return 'payroll';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Cameras')) return 'cameras';
   if (appMode()?.id === 'sales' && (pathname.startsWith('/Attendance') || pathname.startsWith('/Calendar'))) return 'attendance';
   if (appMode()?.id === 'sales' && (pathname.startsWith('/Browser') || pathname.startsWith('/BrowsingReport') || pathname.startsWith('/LiveScreens'))) return 'browser';
   if (pathname.startsWith('/MyTasks')) return 'tasks';
@@ -463,7 +464,7 @@ export function Rail({ onProfile }) {
       { id: 'docs', label: 'Docs', icon: NotebookText, go: () => navigate('/Docs') },
       { id: 'sheets', label: 'Sheets', icon: SheetIcon, go: () => navigate('/Sheets') },
     ] : []),
-    ...(one.id === 'sales' && Number(getCurrentUserType()) === 1 ? [{ id: 'billing', label: 'Billing', icon: Receipt, go: () => navigate('/Billing') }, { id: 'expenses', label: 'Expenses', icon: Wallet, go: () => navigate('/Expenses') }, { id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }, { id: 'calling', label: 'Calling', icon: PhoneCall, go: () => navigate('/Calling') }] : []),
+    ...(one.id === 'sales' && Number(getCurrentUserType()) === 1 ? [{ id: 'billing', label: 'Billing', icon: Receipt, go: () => navigate('/Billing') }, { id: 'expenses', label: 'Expenses', icon: Wallet, go: () => navigate('/Expenses') }, { id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }, { id: 'calling', label: 'Calling', icon: PhoneCall, go: () => navigate('/Calling') }, { id: 'cameras', label: 'Cameras', icon: Cctv, go: () => navigate('/Cameras') }] : []),
     ...(one.id === 'sales' && manageableTypes(getCurrentUserType()).length
       ? [{ id: 'users', label: 'Users', icon: Users, go: () => navigate('/Users') }] : [])].filter(Boolean)
       // only what this person's version of the app has (HR: no Sales, Users or Reports)

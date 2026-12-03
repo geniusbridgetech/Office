@@ -63,8 +63,8 @@ const HR_APP = { ...SALES_APP, name: 'GBT Office', tagline: 'Hiring, chat and at
 const MGMT_APP = { ...SALES_APP, paths: [...SALES_APP.paths, '/Hiring', '/LiveScreens'], rail: [...SALES_APP.rail, 'hiring'] };
 // The Sales team's own recruiters: no "My candidates" screen (that is for recruiters outside Sales)
 const SALES_TEAM_APP = { ...SALES_APP, paths: SALES_APP.paths.filter((p) => p !== '/MyCandidates'), rail: SALES_APP.rail.filter((r) => r !== 'candidates') };
-// Admin only: Billing (tax invoices)
-const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Billing', '/Expenses', '/Payroll', '/Calling'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'calling', 'users'] };
+// Admin only: Billing (tax invoices), Expenses, Payroll, Calling and Cameras (office CCTV)
+const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Billing', '/Expenses', '/Payroll', '/Calling', '/Cameras'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'calling', 'cameras', 'users'] };
 // Phone app (iPhone / Android) for recruiters, Sales, HR and Managers: only Attendance, Calendar and Profile.
 // Everything else is on the computer (desktop app or website).
 const PHONE_STAFF_APP = { id: 'phonestaff', name: 'GBT Office', label: 'Attendance', home: '/Attendance', paths: ['/Attendance', '/Calendar', '/Parents'], rail: ['attendance'], tagline: 'Attendance, parents, calendar and profile' };
