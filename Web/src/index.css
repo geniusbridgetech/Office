@@ -98,49 +98,32 @@ html, body {
   overflow-x: clip;
 }
 
-/* Custom smooth scrollbar */
-::-webkit-scrollbar {
-  /* Anything that scrolls shows its bar: down the side, and along the bottom for tables and rows */
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
-/* Firefox: thin bars on sideways-scrolling rows and tables */
-.overflow-x-auto:not(.sheet-scroll),
-.overflow-x-scroll:not(.sheet-scroll) {
-  scrollbar-width: thin;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
+/* Scrollbars: slim rounded thumb on a clear track; it thickens a little on hover.
+   Chromium/Electron use the ::-webkit-scrollbar styles. Note: `scrollbar-width` / `scrollbar-color` switch those off
+   in Chromium (it then draws its own grey bar), so they are only set for Firefox, below. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background-color: rgb(100 116 139 / 0.35);
+  border: 3px solid transparent;
+  background-clip: padding-box;
   border-radius: 9999px;
+  min-height: 32px;
 }
+::-webkit-scrollbar-thumb:hover { background-color: rgb(100 116 139 / 0.6); border-width: 2px; }
+::-webkit-scrollbar-thumb:active { background-color: rgb(100 116 139 / 0.75); }
+.dark ::-webkit-scrollbar-thumb { background-color: rgb(255 255 255 / 0.16); }
+.dark ::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / 0.3); }
+::-webkit-scrollbar-button { display: none; }
 
-.dark ::-webkit-scrollbar-thumb {
-  background: #334155;
-}
+/* Tab rows, toolbars and the icon rail: a thinner bar */
+.no-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.no-scrollbar::-webkit-scrollbar-thumb { border-width: 1px; }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
-}
-
-/* Tab rows and toolbars that scroll: a slim bar shows only when there is more to scroll to */
-.no-scrollbar {
-  scrollbar-width: thin;
-}
-.no-scrollbar::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+/* Firefox only */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: rgb(100 116 139 / 0.4) transparent; }
+  .dark * { scrollbar-color: rgb(255 255 255 / 0.2) transparent; }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -262,13 +245,22 @@ html, body {
   .text-\[11px\], .text-\[11\.5px\] { font-size: 12.5px !important; }
 }
 
-/* Sidebar scrollbar: thin and light on the aubergine frame */
-.sidebar-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
+/* Sidebar and icon rail (the aubergine frame): a light thumb that only shows while the pointer is over it */
 .sidebar-scroll::-webkit-scrollbar { width: 8px; }
-.sidebar-scroll::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.25); border-radius: 8px; }
+.sidebar-scroll::-webkit-scrollbar-thumb,
+.rail-scroll::-webkit-scrollbar-thumb { background-color: transparent; border-width: 2px; }
+.sidebar-scroll:hover::-webkit-scrollbar-thumb,
+.rail-scroll:hover::-webkit-scrollbar-thumb,
+.sidebar-scroll:focus-within::-webkit-scrollbar-thumb { background-color: rgb(255 255 255 / 0.28); }
+.sidebar-scroll::-webkit-scrollbar-thumb:hover,
+.rail-scroll::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / 0.45); }
+.rail-scroll::-webkit-scrollbar { width: 6px; }
+.rail-scroll::-webkit-scrollbar-thumb { border-width: 1px; }
+@supports not selector(::-webkit-scrollbar) {
+  .sidebar-scroll, .rail-scroll { scrollbar-color: rgb(255 255 255 / 0.28) transparent; }
+}
 
 /* Sheets: thin scrollbars on the grid */
-.sheet-scroll { scrollbar-width: thin; }
 .sheet-scroll::-webkit-scrollbar { width: 12px; height: 12px; }
 .sheet-scroll::-webkit-scrollbar-thumb { background: rgb(0 0 0 / 0.2); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
 

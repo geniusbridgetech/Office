@@ -485,7 +485,7 @@ export function Rail({ onProfile }) {
         <FestivalLogo className="w-full h-full" />
       </WorkspaceMenu>
       {/* scrolls when the window is too short for every item; the buttons below always stay in view */}
-      <ul className={`flex-1 flex flex-col items-center ${big ? 'gap-2' : 'gap-1'} pt-1 min-h-0 w-full overflow-y-auto no-scrollbar transition-[gap] duration-300`}>
+      <ul className={`flex-1 flex flex-col items-center ${big ? 'gap-2' : 'gap-1'} pt-1 min-h-0 w-full overflow-y-auto rail-scroll transition-[gap] duration-300`}>
         {railItems.map((it) => {
           const Icon = it.icon;
           const active = mode === it.id;
