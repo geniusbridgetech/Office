@@ -16,6 +16,32 @@ import {
   Sparkles
 } from 'lucide-react';
 
+
+const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** A heading row where a new date starts: "Thursday, 4 Dec 2026 · Today · 12 entries". */
+function DayHeading({ date, cols, count }) {
+  const ymd = String(date || '').slice(0, 10);
+  const [y, m, d] = ymd.split('-').map(Number);
+  const day = y && m && d ? new Date(y, m - 1, d) : null;
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const tag = !day ? '' : ymd === ymdLocal(today) ? 'Today' : ymd === ymdLocal(yesterday) ? 'Yesterday' : '';
+  const label = day ? day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }) : (date || 'No date');
+  return (
+    <tr className="bg-purple-50 dark:bg-purple-950/30 border-y-2 border-purple-200 dark:border-purple-900/60">
+      <td colSpan={cols} className="py-2 px-3 font-sans">
+        <span className="inline-flex items-center gap-2 text-[12.5px] font-bold text-purple-900 dark:text-purple-200">
+          <Calendar size={14} aria-hidden="true" />
+          {label}
+          {tag && <span className="px-2 py-0.5 rounded-full bg-purple-600 text-white text-[10.5px] font-bold">{tag}</span>}
+          <span className="text-[11.5px] font-semibold text-purple-700/80 dark:text-purple-300/80">· {count} {count === 1 ? 'entry' : 'entries'}</span>
+        </span>
+      </td>
+    </tr>
+  );
+}
+
 export default function InOutSheetTable({
   emptyHint,
   records = [],
@@ -132,6 +158,8 @@ export default function InOutSheetTable({
     ? `${new Date(selectedYear, selectedMonth - 1, 1).toLocaleString('default', { month: 'long' })} ${selectedYear}`
     : 'Live Sheet';
 
+  // how many entries each date has (for the date headings)
+  const dayCounts = records.reduce((m, r) => { m[r.attendance_date] = (m[r.attendance_date] || 0) + 1; return m; }, {});
   const presentCount = records.filter(r => r.status === 'Present').length;
   const isDayOff = (r) => ['On Leave', 'Holiday'].includes(r.status);
   const absentCount = records.filter(r => !isDayOff(r) && (r.status === 'Absent' || !r.punch_in || r.punch_in === 'Ab')).length;
@@ -315,9 +343,11 @@ export default function InOutSheetTable({
                       }
                     }
 
+                    const newDay = idx === 0 || records[idx - 1].attendance_date !== r.attendance_date;
                     return (
+                      <React.Fragment key={r.id || `rec-${idx}`}>
+                      {newDay && <DayHeading date={r.attendance_date} cols={14} count={dayCounts[r.attendance_date] || 0} />}
                       <tr
-                        key={r.id || `rec-${idx}`}
                         className={`hover:bg-purple-50/40 dark:hover:bg-slate-800/70 transition-colors ${
                           isAbsent ? 'bg-rose-50/20 dark:bg-rose-950/10' : idx % 2 === 1 ? 'bg-slate-50/30 dark:bg-slate-800/20' : ''
                         }`}
@@ -436,6 +466,7 @@ export default function InOutSheetTable({
                           </div>
                         </td>
                       </tr>
+                      </React.Fragment>
                     );
                   })}
                 </tbody>
@@ -528,9 +559,11 @@ export default function InOutSheetTable({
                       }
                     }
 
+                    const newDay = idx === 0 || records[idx - 1].attendance_date !== r.attendance_date;
                     return (
+                      <React.Fragment key={r.id || `rec-sheet-${idx}`}>
+                      {newDay && <DayHeading date={r.attendance_date} cols={20} count={dayCounts[r.attendance_date] || 0} />}
                       <tr
-                        key={r.id || `rec-sheet-${idx}`}
                         className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors ${
                           isAbsent ? 'bg-rose-50/30 dark:bg-rose-950/10' : idx % 2 === 1 ? 'bg-slate-50/40 dark:bg-slate-800/20' : ''
                         }`}
@@ -621,6 +654,7 @@ export default function InOutSheetTable({
                           </div>
                         </td>
                       </tr>
+                      </React.Fragment>
                     );
                   })}
                 </tbody>
