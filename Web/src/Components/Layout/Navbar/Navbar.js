@@ -19,6 +19,7 @@ import {
   LogOut,
   Sun,
   Moon,
+  Star,
   ChevronDown,
   Menu,
   X,
@@ -721,12 +722,39 @@ export function Sidebar() {
 
         {chat && !isPersonal() && (
           <>
+            {/* Starred chats first (star a chat from its header); they leave Channels / Direct messages while starred */}
+            {chat.starred.length > 0 && (
+              <div className="mt-4">
+                <SectionHeader title="Starred" open={isOpen('Starred')} onToggle={() => toggle('Starred')} />
+                {isOpen('Starred') && (
+                  <ul className="mt-0.5 space-y-px">
+                    {chat.starred.map((c) => {
+                      const active = String(chat.activeId) === String(c.id);
+                      const unread = Number(c.unread_count) > 0 && Number(c.is_muted) !== 1;
+                      const name = c.type === 'direct' ? convTitle(c) : convTitle(c).replace(/^[^\p{L}\p{N}]+/u, '');
+                      const Icon = c.type === 'broadcast' ? Megaphone : Hash;
+                      return (
+                        <li key={c.id}>
+                          <button type="button" onClick={() => chat.open(c.id)} className={rowCls(active, unread)} aria-current={active ? 'true' : undefined}>
+                            {c.type === 'direct'
+                              ? <DmAvatar name={name} online={chat.presence[c.other_user?.id]} ring={active ? 'ring-white dark:ring-brand-300' : 'ring-aub-side dark:ring-aub-darkSide'} />
+                              : <Icon size={15} aria-hidden="true" className="shrink-0 opacity-90" />}
+                            <span className="flex-1 truncate">{name}</span>
+                            {unread && <Badge n={Number(c.unread_count)} />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
             <div className={isCandidateUser() || hiddenSidebar.includes('Channels') ? 'hidden' : 'mt-4'}>
               <SectionHeader title="Channels" open={isOpen('Channels')} onToggle={() => toggle('Channels')}
                 onAdd={canCreateGroup ? () => chat.startNew('group') : undefined} addLabel="Create a channel" />
               {isOpen('Channels') && (
                 <ul className="mt-0.5 space-y-px">
-                  {chat.channels.map((c) => {
+                  {chat.channels.filter((c) => Number(c.is_starred) !== 1).map((c) => {
                     const active = String(chat.activeId) === String(c.id);
                     const unread = Number(c.unread_count) > 0 && Number(c.is_muted) !== 1;
                     const Icon = c.type === 'broadcast' ? Megaphone : Hash;
@@ -764,7 +792,7 @@ export function Sidebar() {
                       </button>
                     </li>
                   )}
-                  {chat.directs.filter((c) => !isHiddenPerson(c.other_user?.id))
+                  {chat.directs.filter((c) => !isHiddenPerson(c.other_user?.id) && Number(c.is_starred) !== 1)
                     // Preferences → Sidebar: which direct messages to list
                     .filter((c) => dmFilter === 'unread' ? Number(c.unread_count) > 0 || String(chat.activeId) === String(c.id)
                       : dmFilter === 'recent' ? Date.now() - new Date(c.last_message_time || c.date_created).getTime() < 30 * 86400000

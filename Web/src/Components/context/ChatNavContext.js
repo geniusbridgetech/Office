@@ -106,7 +106,7 @@ export function ChatNavProvider({ children }) {
   useEffect(() => {
     if (!socket) return undefined;
     const onUpdated = (u) => {
-      const viewing = onChatRef.current && String(u.conversation_id) === String(activeRef.current) && document.visibilityState === 'visible';
+      const viewing = onChatRef.current && String(u.conversation_id) === String(activeRef.current) && document.visibilityState === 'visible' && document.hasFocus();
       const mine = Number(u.sender_id) === myId();
       let known = false;
       setConversations((prev) => {
@@ -123,7 +123,26 @@ export function ChatNavProvider({ children }) {
       if (!mine) { clearTimeout(onUpdated.t); onUpdated.t = setTimeout(() => checkRef.current(), 1500); notifyChat(u); }
     };
     const onPresence = (d) => setPresence((p) => ({ ...p, [d.user_id]: !!d.online }));
-    const events = { chat_conversation_updated: onUpdated, presence_update: onPresence, chat_participants_updated: load, chat_group_invited: load };
+    // Back online (the computer slept, the network dropped, the app was asleep in the background): messages sent
+    // meanwhile never arrived live, so compare unread counts and alert for those chats now
+    let connectedBefore = socket.connected;
+    const onReconnect = async () => {
+      if (!connectedBefore) { connectedBefore = true; return; } // the first connection: nothing was missed
+      if (!backendRef.current) return;
+      const before = new Map(convsRef.current.map((c) => [String(c.id), Number(c.unread_count) || 0]));
+      const res = await backendRef.current.call('getChatConversations', {}).catch(() => null);
+      if (res?.error !== 'False') return;
+      const list = res.data || [];
+      setConversations(list);
+      list.filter((c) => (Number(c.unread_count) || 0) > (before.get(String(c.id)) ?? 0) && Number(c.last_message_sender_id) !== myId())
+        .slice(0, 3)
+        .forEach((c) => notifyChat({
+          conversation_id: c.id, conversation_type: c.type, sender_id: c.last_message_sender_id, sender_name: c.last_message_sender,
+          last_message: c.last_message, message_id: `missed-${c.id}-${c.unread_count}`, conversation_name: c.title || c.name,
+        }));
+      checkRef.current();
+    };
+    const events = { chat_conversation_updated: onUpdated, presence_update: onPresence, chat_participants_updated: load, chat_group_invited: load, connect: onReconnect };
     Object.entries(events).forEach(([e, fn]) => socket.on(e, fn));
     return () => Object.entries(events).forEach(([e, fn]) => socket.off(e, fn));
   }, [socket, load, notifyChat]);
@@ -202,13 +221,33 @@ export function ChatNavProvider({ children }) {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('gbt_mark_all_read', onAsk); };
   }, [askMarkAll]);
 
+  // Starred chats (personal): shown at the top of the sidebar. Changes show at once, then save.
+  const toggleStar = useCallback(async (id) => {
+    const cur = convsRef.current.find((c) => String(c.id) === String(id));
+    const next = Number(cur?.is_starred) === 1 ? 0 : 1;
+    const set = (v) => setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, is_starred: v } : c)));
+    set(next);
+    if (!backendRef.current) backendRef.current = await new Backend().init();
+    const res = await backendRef.current.call('starChatConversation', { conversation_id: id, is_starred: next }).catch(() => null);
+    if (res?.error !== 'False') set(next ? 0 : 1);
+    return res?.error === 'False' ? next : null;
+  }, []);
+  useEffect(() => {
+    if (!socket) return undefined;
+    const onStar = (d) => setConversations((prev) => prev.map((c) => (String(c.id) === String(d?.conversation_id) ? { ...c, is_starred: Number(d.is_starred) ? 1 : 0 } : c)));
+    socket.on('chat_starred_changed', onStar);
+    return () => { socket.off('chat_starred_changed', onStar); };
+  }, [socket]);
+
   const value = useMemo(() => {
+    const starred = conversations.filter((c) => Number(c.is_starred) === 1);
+    const isStarred = (id) => conversations.some((c) => String(c.id) === String(id) && Number(c.is_starred) === 1);
     const channels = conversations.filter((c) => c.type !== 'direct');
     const directs = conversations.filter((c) => c.type === 'direct');
     const unreadTotal = conversations.reduce((n, c) => n + (Number(c.is_muted) === 1 ? 0 : Number(c.unread_count) || 0), 0);
     const unreadDirect = directs.reduce((n, c) => n + (Number(c.unread_count) || 0), 0);
-    return { conversations, channels, directs, presence, activeId: onChat ? activeId : null, loaded, open, startNew, unreadTotal, unreadDirect, reload: load, markAllRead: askMarkAll };
-  }, [conversations, presence, activeId, onChat, loaded, open, startNew, load, askMarkAll]);
+    return { conversations, channels, directs, starred, isStarred, toggleStar, presence, activeId: onChat ? activeId : null, loaded, open, startNew, unreadTotal, unreadDirect, reload: load, markAllRead: askMarkAll };
+  }, [conversations, presence, activeId, onChat, loaded, open, startNew, load, askMarkAll, toggleStar]);
 
   return (
     <ChatNavContext.Provider value={value}>

@@ -1,4 +1,11 @@
-const { app, BrowserWindow, ipcMain, shell, Notification, nativeImage, session, powerMonitor, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Notification, nativeImage, session, powerMonitor, Menu, powerSaveBlocker } = require('electron');
+
+// Minimized or behind other windows, the app must keep its live connection, so messages and alerts still pop and sound.
+// Without this, Chromium slows background windows down and macOS App Nap / Windows efficiency mode put the app to sleep:
+// the connection drops and messages sent meanwhile never notify.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 const path = require('path');
 const { startWithUpdateCheck } = require('./updater.cjs');
 const workExtensions = require('./extensions.cjs');
@@ -47,7 +54,8 @@ function createWindow() {
       contextIsolation: true,
       sandbox: false,
       webSecurity: true,
-      webviewTag: true // the in-app work browser (see hardenWorkBrowser below)
+      webviewTag: true, // the in-app work browser (see hardenWorkBrowser below)
+      backgroundThrottling: false // keep the live connection (messages, alerts) running while minimized
     },
     icon: path.join(__dirname, '../public/icon.png')
   });
@@ -423,6 +431,9 @@ ipcMain.handle('get-app-version', () => {
 ipcMain.on('open-external', (event, url) => {
   if (url && (url.startsWith('http:') || url.startsWith('https:'))) {
     shell.openExternal(url);
+  } else if (/^mailto:/i.test(String(url || '')) && String(url).length < 4000) {
+    // Share by email: a new message in the computer's mail app
+    shell.openExternal(url);
   } else if (/^(tel|callto):\+?[0-9]{5,16}$/.test(String(url || ''))) {
     // Calling: hand a phone number to the calling app installed on this computer (digits only)
     shell.openExternal(url);
@@ -497,6 +508,8 @@ app.whenReady().then(() => {
 
 // macOS / Linux: the computer is shutting down
 app.whenReady().then(() => { try { powerMonitor.on('shutdown', () => { allowClose = true; }); } catch { /* not on this system */ } });
+// macOS App Nap would freeze the app while it is minimized or hidden (no messages, no alerts); the screen may still sleep
+app.whenReady().then(() => { try { powerSaveBlocker.start('prevent-app-suspension'); } catch { /* not on this system */ } });
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

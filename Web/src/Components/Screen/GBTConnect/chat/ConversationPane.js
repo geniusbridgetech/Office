@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useLayoutEffect, useState, useMemo } from 'react';
-import { ArrowLeft, Search, Info, Eye, EyeOff, Volume2, VolumeX, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon } from 'lucide-react';
+import { ArrowLeft, Search, Info, Eye, EyeOff, Volume2, VolumeX, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon, Star } from 'lucide-react';
+import { useChatNav } from '../../../context/ChatNavContext';
 import ThreadPanel from './ThreadPanel';
 import { isChatSoundOn, setChatSoundOn, playSound } from '../../../Sound/SoundManager';
 import { useCalls } from '../../../Calls/CallProvider';
@@ -37,6 +38,8 @@ export default function ConversationPane({
   const lastSeen = p?.last_seen_at ?? other?.last_seen_at;
   const pinned = messages.filter((m) => Number(m.is_pinned) === 1 && !Number(m.is_deleted));
   const isBroadcast = c.type === 'broadcast';
+  const chatNav = useChatNav();
+  const starredHere = !!chatNav?.isStarred?.(c.id);
   const calls = useCalls();
   const inThisCall = calls?.call?.conversation_id && String(calls.call.conversation_id) === String(c.id);
 
@@ -223,6 +226,13 @@ export default function ConversationPane({
             <span className="font-black text-[18px] text-slate-900 dark:text-white truncate">{c.type === 'direct' ? convTitle(c) : plainTitle}</span>
             <ChevronDown size={16} className="text-slate-500 shrink-0" aria-hidden="true" />
           </button>
+          {chatNav?.toggleStar && c.type !== 'broadcast' && (
+            <button type="button" onClick={() => chatNav.toggleStar(c.id)} aria-pressed={starredHere}
+              aria-label={starredHere ? 'Unstar this chat' : 'Star this chat (shows it at the top of the sidebar)'} title={starredHere ? 'Unstar' : 'Star'}
+              className={`shrink-0 w-8 h-8 -ml-1 flex items-center justify-center rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${starredHere ? 'text-amber-500' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'}`}>
+              <Star size={17} className={starredHere ? 'fill-current' : ''} />
+            </button>
+          )}
           <span className={`hidden md:block min-w-0 flex-1 truncate text-[13px] ${typingNames.length ? 'text-ok-600 dark:text-ok-500 font-bold' : 'text-slate-500'}`}>{subtitle}</span>
           <span className="md:hidden flex-1" />
           {isGroupLike && members.length > 0 && (

@@ -125,6 +125,8 @@ const ensureChatTablesRaw = async () => {
 
         // Replies, reactions and presence (added later; ignore "duplicate column" on existing installs)
         await excuteQuery("ALTER TABLE chat_messages ADD COLUMN reply_to_id INT NULL").catch(() => { });
+        // Starred chats: personal, listed at the top of the sidebar
+        await excuteQuery("ALTER TABLE chat_participants ADD COLUMN is_starred TINYINT(1) DEFAULT 0").catch(() => { });
         await excuteQuery(`
             CREATE TABLE IF NOT EXISTS chat_reactions (
                 id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -366,6 +368,7 @@ const GetChatConversations = async (req, reply) => {
                 cp.last_read_message_id,
                 cp.last_read_at,
                 cp.is_muted,
+                cp.is_starred,
                 (SELECT lm.id FROM chat_messages lm WHERE lm.conversation_id = c.id AND lm.is_deleted = 0 ORDER BY lm.id DESC LIMIT 1) AS last_message_id,
                 (SELECT lm.sender_id FROM chat_messages lm WHERE lm.conversation_id = c.id AND lm.is_deleted = 0 ORDER BY lm.id DESC LIMIT 1) AS last_message_sender_id,
                 (
@@ -1402,6 +1405,29 @@ const StarChatMessage = async (req, reply) => {
     }
 };
 
+/**
+ * Star / unstar a whole chat — personal to the caller; starred chats show at the top of the sidebar.
+ * { conversation_id, is_starred? } (no is_starred: toggle)
+ */
+const StarChatConversation = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        const user = getAuthUser(req);
+        const { conversation_id, is_starred } = req.body?.data || req.body || {};
+        const convId = parseInt(conversation_id, 10);
+        const [p] = await excuteQuery("SELECT is_starred FROM chat_participants WHERE conversation_id = ? AND user_id = ? LIMIT 1", [convId || 0, user.id]);
+        if (!p) return reply.status(200).send({ error: "True", status: 0, message: "Chat not found" });
+        const starred = is_starred === undefined || is_starred === null ? Number(p.is_starred) !== 1 : Boolean(is_starred);
+        await excuteQuery("UPDATE chat_participants SET is_starred = ? WHERE conversation_id = ? AND user_id = ?", [starred ? 1 : 0, convId, user.id]);
+        // your other open windows / devices move it too
+        if (global.io) global.io.to(`user_id_${user.id}`).emit("chat_starred_changed", { conversation_id: convId, is_starred: starred ? 1 : 0 });
+        return reply.status(200).send({ error: "False", status: 1, message: starred ? "Chat starred" : "Chat unstarred", data: { conversation_id: convId, is_starred: starred ? 1 : 0 } });
+    } catch (err) {
+        console.error("[GBTConnect] Error in StarChatConversation:", err);
+        return reply.status(200).send({ error: "True", status: 0, message: "Failed to star the chat. Please try again." });
+    }
+};
+
 /** Online presence is tracked by the Socket.io server in index.js (global.chatPresence). */
 const isOnline = (userId) => {
     const k = require("../../../Database/tenant").key(Number(userId));
@@ -1603,5 +1629,6 @@ module.exports = {
     GetDeletedChatMessage,
     PinChatMessage,
     StarChatMessage,
+    StarChatConversation,
     ensureChatTables
 };

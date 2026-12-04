@@ -47,6 +47,10 @@ const currentUser = () => {
 };
 
 /** GBTConnect — company messenger (direct chats, groups, announcements). */
+/** You are looking at the app: visible AND the window in front. (A minimized desktop app can still count as "visible"
+ *  because it keeps running in the background, so focus decides; new messages then sound and stay unread.) */
+const inFront = () => document.visibilityState === 'visible' && document.hasFocus();
+
 export default function GBTConnect() {
   const socket = useContext(SocketContext);
   const toast = useToast();
@@ -221,14 +225,14 @@ export default function GBTConnect() {
 
   // ---------- Read receipts ----------
   const markReadIfVisible = useCallback((convId, messageId) => {
-    if (document.visibilityState !== 'visible' || String(convId) !== String(activeIdRef.current)) return;
+    if (!inFront() || String(convId) !== String(activeIdRef.current)) return;
     if (getPrefs().startAt === 'newestUnread') return; // stays unread until you mark it (Esc)
     api('markChatRead', { conversation_id: convId, message_id: messageId });
   }, [api]);
 
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && activeIdRef.current && getPrefs().startAt !== 'newestUnread') {
+      if (inFront() && activeIdRef.current && getPrefs().startAt !== 'newestUnread') {
         api('markChatRead', { conversation_id: activeIdRef.current });
         setConversations((prev) => prev.map((c) => (String(c.id) === String(activeIdRef.current) ? { ...c, unread_count: 0 } : c)));
       }
@@ -275,7 +279,7 @@ export default function GBTConnect() {
 
     const onConvUpdated = (u) => {
       const mineMsg = Number(u.sender_id) === me.id;
-      const viewing = isActive(u.conversation_id) && document.visibilityState === 'visible';
+      const viewing = isActive(u.conversation_id) && inFront();
       let known = false;
       setConversations((prev) => {
         known = prev.some((c) => String(c.id) === String(u.conversation_id));

@@ -7,6 +7,7 @@ import Avatar from './Avatar';
 import RichText from './RichText';
 import { useCalls } from '../../../Calls/CallProvider';
 import LocationMap from './LocationMap';
+import ImageMenu from './ImageMenu';
 import { timeOf, nameColor, QUICK_REACTIONS, EMOJI_SET } from './format';
 
 export const fileUrl = (u) => (!u ? '' : /^https?:|^data:|^blob:/.test(u) ? u : `${window.API_BASE_URL || ''}${u}`);
@@ -28,6 +29,7 @@ export default function MessageBubble({
 }) {
   const calls = useCalls();
   const [menu, setMenu] = useState(false);
+  const [imgMenu, setImgMenu] = useState(null); // { x, y } where the image options open
   const [picker, setPicker] = useState(false);
   const [placement, setPlacement] = useState({ pickerDown: false, menuStyle: {} });
   const ref = useRef(null);
@@ -45,8 +47,9 @@ export default function MessageBubble({
     const left = Math.min(Math.max(8, box.right - MENU_W), window.innerWidth - MENU_W - 8);
     setPlacement({ pickerDown: area ? box.top - area.top < 70 : false, menuStyle: { position: 'fixed', top, left, width: MENU_W } });
   };
-  const openMenu = () => { measure(); setPicker(false); setMenu(true); };
-  const openPicker = () => { measure(); setMenu(false); setPicker(true); };
+  const openMenu = () => { measure(); setPicker(false); setImgMenu(null); setMenu(true); };
+  const openImgMenu = (at) => { setMenu(false); setPicker(false); setImgMenu(at); };
+  const openPicker = () => { measure(); setMenu(false); setImgMenu(null); setPicker(true); };
 
   useEffect(() => {
     if (!menu && !picker) return;
@@ -65,6 +68,16 @@ export default function MessageBubble({
       window.removeEventListener('resize', onScroll);
     };
   }, [menu, picker]);
+
+  // The image options stay where they opened: scrolling the messages closes them
+  useEffect(() => {
+    if (!imgMenu) return undefined;
+    const log = ref.current?.closest('[role="log"]');
+    const close = () => setImgMenu(null);
+    log?.addEventListener('scroll', close);
+    window.addEventListener('resize', close);
+    return () => { log?.removeEventListener('scroll', close); window.removeEventListener('resize', close); };
+  }, [imgMenu]);
 
   if (m.message_type === 'call') {
     let info = {};
@@ -185,10 +198,24 @@ export default function MessageBubble({
           ) : (
             <>
               {isImage && (
-                <button type="button" onClick={() => onOpenImage?.(fileUrl(m.attachment_url))} className="block my-1 cursor-zoom-in">
-                  <img src={fileUrl(m.attachment_url)} alt={m.attachment_name || 'Photo'} loading="lazy"
-                    className="rounded-md max-h-72 max-w-full sm:max-w-sm object-cover bg-slate-200 dark:bg-slate-700" />
-                </button>
+                <div className="relative inline-block my-1 group/img">
+                  <button type="button" onClick={() => onOpenImage?.(fileUrl(m.attachment_url))}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openImgMenu({ x: e.clientX, y: e.clientY }); }}
+                    className="block cursor-zoom-in">
+                    <img src={fileUrl(m.attachment_url)} alt={m.attachment_name || 'Photo'} loading="lazy"
+                      className="rounded-md max-h-72 max-w-full sm:max-w-sm object-cover bg-slate-200 dark:bg-slate-700" />
+                  </button>
+                  {/* the picture's options: Download, Share, Copy, Save, Open in, Details, Delete (right-click works too) */}
+                  <button type="button" data-img-menu={m.id} aria-label="Image options" title="More actions" aria-haspopup="menu" aria-expanded={!!imgMenu}
+                    onClick={(e) => { e.stopPropagation(); if (imgMenu) { setImgMenu(null); return; } const r = e.currentTarget.getBoundingClientRect(); openImgMenu({ x: r.left, y: r.bottom + 4 }); }}
+                    className={`absolute top-1.5 right-1.5 w-8 h-8 flex items-center justify-center rounded-md bg-white/95 dark:bg-slate-900/95 text-slate-700 dark:text-slate-200 shadow border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-white focus-visible:opacity-100 ${imgMenu ? 'opacity-100' : 'opacity-0 group-hover/img:opacity-100'}`}>
+                    <MoreVertical size={16} />
+                  </button>
+                  {imgMenu && (
+                    <ImageMenu at={imgMenu} message={m} url={fileUrl(m.attachment_url)} isSaved={isStarred}
+                      onClose={() => setImgMenu(null)} onShare={onForward} onSave={onStar} onDelete={onDelete} onOpenViewer={onOpenImage} />
+                  )}
+                </div>
               )}
               {isAudio && (
                 <audio controls preload="metadata" src={fileUrl(m.attachment_url)} className="h-10 w-60 max-w-full my-0.5" aria-label="Voice message" />

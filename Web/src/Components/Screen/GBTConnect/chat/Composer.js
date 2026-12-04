@@ -66,6 +66,19 @@ export default function Composer({
   const fileRef = useRef(null);
   const timerRef = useRef(null);
 
+  // Opening a chat (or switching to another one) puts the cursor in the message box, ready to type.
+  // Not on touch screens, where it would pop the keyboard up over the messages.
+  useEffect(() => {
+    if (disabled) return undefined;
+    if (window.matchMedia?.('(pointer: coarse)').matches) return undefined;
+    const t = setTimeout(() => {
+      const el = inputRef.current;
+      const busy = document.activeElement && document.activeElement !== document.body && document.activeElement.closest?.('[role="dialog"], input[type="search"]');
+      if (el && !busy) el.focus({ preventScroll: true });
+    }, 50);
+    return () => clearTimeout(t);
+  }, [disabled]);
+
   // Editing loads the message text; replying focuses the box
   useEffect(() => {
     if (editing) setText(editing.message || '');

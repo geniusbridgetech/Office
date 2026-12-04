@@ -12,6 +12,7 @@ function chatRoutes(fastify, options, done) {
     fastify.post("/getDeletedChatMessage", ChatController.GetDeletedChatMessage);
     fastify.post("/pinChatMessage", ChatController.PinChatMessage);
     fastify.post("/starChatMessage", ChatController.StarChatMessage);
+    fastify.post("/starChatConversation", ChatController.StarChatConversation);
     fastify.post("/reactChatMessage", ChatController.ReactChatMessage);
     fastify.post("/markChatRead", ChatController.MarkChatRead);
     fastify.post("/getChatPresence", ChatController.GetChatPresence);
