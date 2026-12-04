@@ -405,6 +405,11 @@ export default function Shifts() {
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
             Set start, end and break times, then assign people. {type === 1 ? 'You can assign HR, Managers and Users.' : 'You can assign Managers and Users.'}
           </p>
+          {data?.time_zone && (
+            <p className="text-xs font-semibold text-purple-700 dark:text-purple-300 mt-1">
+              All times here are in the company time zone: {String(data.time_zone).replace(/_/g, ' ')}. If the time zone is changed, shift times move with it.
+            </p>
+          )}
         </div>
         <button type="button" className={`${btnGhost} self-start`} onClick={load} disabled={loading}>
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh

@@ -1,6 +1,7 @@
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const { ROLES, canManageUserType } = require("../../../Utils/Security");
+const CompanyTime = require("../../../Utils/CompanyTime");
 
 /**
  * Shifts: a named day plan (start, end and any breaks) assigned to staff.
@@ -57,6 +58,23 @@ const ensureShiftTables = once(async () => {
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `).catch((e) => console.warn("shift_settings table notice:", e.message));
+    // The zone a shift's times were written in (empty = the office's first zone, CompanyTime.DEFAULT_TZ)
+    await excuteQuery("SELECT time_zone FROM shifts LIMIT 1").catch(async () => {
+        await excuteQuery("ALTER TABLE shifts ADD COLUMN time_zone VARCHAR(64) NULL").catch(() => { });
+        // Once, when this column is added: a shift saved AFTER the company zone was last changed was typed in
+        // that zone; older ones were typed in the office's first zone (left empty).
+        try {
+            const [z] = await excuteQuery("SELECT v, date_updated FROM office_settings WHERE k = 'company_time_zone' LIMIT 1");
+            if (z && CompanyTime.isValidTz(z.v) && z.v !== CompanyTime.DEFAULT_TZ) {
+                await excuteQuery("UPDATE shifts SET time_zone = ?, updated_at = updated_at WHERE updated_at > ?", [z.v, z.date_updated]);
+                const [d] = await excuteQuery("SELECT v FROM shift_settings WHERE k = 'default_shift' AND updated_at > ? LIMIT 1", [z.date_updated]);
+                const saved = d?.v ? JSON.parse(d.v) : null;
+                if (saved && !saved.time_zone) {
+                    await excuteQuery("UPDATE shift_settings SET v = ?, updated_at = updated_at WHERE k = 'default_shift'", [JSON.stringify({ ...saved, time_zone: z.v })]);
+                }
+            }
+        } catch { /* no company zone saved yet: every shift is in the office's first zone */ }
+    });
     await excuteQuery("SELECT shift_id FROM user LIMIT 1").catch(async () => {
         await excuteQuery("ALTER TABLE user ADD COLUMN shift_id INT NULL").catch(() => { });
     });
@@ -79,6 +97,35 @@ const shiftTargets = (shift) => {
     return { gross, breakMins, net: Math.max(0, gross - breakMins) };
 };
 
+// ---------- time zone ----------
+// Every shift remembers the zone its times were typed in. When the company zone is another one (the Admin
+// switched the CRM to US time, say), the times are moved to the company zone, so a shift is always read in the
+// same zone as the clock and the punches: 7:30 PM in India is shown and used as 9:00 AM in New York.
+const zoneOffsetMins = (tz, d) => {
+    const p = CompanyTime.partsIn(tz, d);
+    return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - d.getTime()) / 60000);
+};
+const moveTime = (t, delta) => {
+    const v = toMins(t);
+    if (v == null || !delta) return t;
+    const n = ((v + delta) % 1440 + 1440) % 1440;
+    return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+};
+/** A shift with its times moved from the zone they were written in to another zone. */
+const shiftInZone = (shift, toTz) => {
+    if (!shift) return shift;
+    const fromTz = CompanyTime.isValidTz(shift.time_zone) ? shift.time_zone : CompanyTime.DEFAULT_TZ;
+    const now = new Date();
+    const delta = fromTz === toTz ? 0 : zoneOffsetMins(toTz, now) - zoneOffsetMins(fromTz, now);
+    return {
+        ...shift,
+        start_time: moveTime(shift.start_time, delta),
+        end_time: moveTime(shift.end_time, delta),
+        breaks: (shift.breaks || []).map((b) => ({ ...b, start: moveTime(b.start, delta), end: moveTime(b.end, delta) })),
+        time_zone: toTz,
+    };
+};
+
 const parseBreaks = (raw) => {
     if (Array.isArray(raw)) return raw;
     try { const v = JSON.parse(raw || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
@@ -90,6 +137,7 @@ const rowToShift = (r) => r && ({
     end_time: r.end_time,
     grace_mins: Number(r.grace_mins) || 0,
     breaks: parseBreaks(r.breaks),
+    time_zone: r.time_zone || null,
     created_by: r.created_by,
     ...(r.created_by_name !== undefined ? { created_by_name: r.created_by_name } : {}),
 });
@@ -138,14 +186,18 @@ const validateShift = (d = {}) => {
 const getCustomDefaultShift = async () => {
     await ensureShiftTables();
     const [row] = await excuteQuery("SELECT v FROM shift_settings WHERE k = 'default_shift' LIMIT 1").catch(() => []);
-    if (!row?.v) return null;
+    const tz = await CompanyTime.companyTz();
+    // Never edited: the built-in plan, moved to the company zone when that is not the office's first zone
+    const builtIn = () => (tz === CompanyTime.DEFAULT_TZ ? null : { ...shiftInZone(DEFAULT_SHIFT, tz), customized: false });
+    if (!row?.v) return builtIn();
     try {
-        const { shift } = validateShift(JSON.parse(row.v));
-        return shift ? { ...shift, id: null, is_default: true, customized: true } : null;
-    } catch { return null; }
+        const saved = JSON.parse(row.v);
+        const { shift } = validateShift(saved);
+        return shift ? { ...shiftInZone({ ...shift, time_zone: saved.time_zone }, tz), id: null, is_default: true, customized: true } : builtIn();
+    } catch { return builtIn(); }
 };
-/** The default plan people with no shift follow (edited or built-in). */
-const getDefaultShift = async () => (await getCustomDefaultShift()) || { ...DEFAULT_SHIFT, customized: false };
+/** The default plan people with no shift follow (edited or built-in), in the company zone. */
+const getDefaultShift = async () => (await getCustomDefaultShift()) || { ...DEFAULT_SHIFT, customized: false, time_zone: CompanyTime.DEFAULT_TZ };
 
 /** The shift assigned to a user, or null (callers fall back to the default plan). */
 const getShiftForUser = async (userId) => {
@@ -154,7 +206,7 @@ const getShiftForUser = async (userId) => {
     const rows = await excuteQuery(
         "SELECT s.* FROM user u JOIN shifts s ON s.id = u.shift_id WHERE u.id = ? LIMIT 1", [userId]
     ).catch(() => []);
-    return rowToShift(rows?.[0]) || null;
+    return rows?.[0] ? shiftInZone(rowToShift(rows[0]), await CompanyTime.companyTz()) : null;
 };
 
 /** Map of user id → shift for many users (one query). */
@@ -166,7 +218,8 @@ const getShiftsForUsers = async (userIds) => {
     const rows = await excuteQuery(
         `SELECT u.id AS uid, s.* FROM user u JOIN shifts s ON s.id = u.shift_id WHERE u.id IN (${ids.map(() => "?").join(",")})`, ids
     ).catch(() => []);
-    for (const r of rows || []) map.set(Number(r.uid), rowToShift(r));
+    const tz = await CompanyTime.companyTz();
+    for (const r of rows || []) map.set(Number(r.uid), shiftInZone(rowToShift(r), tz));
     return map;
 };
 
@@ -184,7 +237,7 @@ const GetShifts = async (req, reply) => {
 
         if (!canEditShifts(type)) {
             const mine = await getShiftForUser(req.userdata.id);
-            return reply.send({ error: "False", data: { shifts: mine ? [mine] : [], can_edit: false, can_edit_default: false, default_shift: await getDefaultShift(), max_breaks: MAX_BREAKS } });
+            return reply.send({ error: "False", data: { shifts: mine ? [mine] : [], can_edit: false, can_edit_default: false, default_shift: await getDefaultShift(), max_breaks: MAX_BREAKS, time_zone: await CompanyTime.companyTz() } });
         }
 
         const rows = await excuteQuery(
@@ -196,13 +249,14 @@ const GetShifts = async (req, reply) => {
              WHERE shift_id IS NOT NULL AND (status != 2 OR status IS NULL) AND type IN (${visible.map(() => "?").join(",")})`,
             visible
         );
+        const tz = await CompanyTime.companyTz();
         const shifts = (rows || []).map((r) => {
-            const s = rowToShift(r);
+            const s = shiftInZone(rowToShift(r), tz);
             const users = (people || []).filter((p) => Number(p.shift_id) === Number(s.id))
                 .map(({ id, name, username, type: t, team }) => ({ id, name, username, type: t, team }));
             return { ...s, users, user_count: users.length, can_modify: type === ROLES.ADMIN || Number(s.created_by) === Number(req.userdata.id) };
         });
-        return reply.send({ error: "False", data: { shifts, can_edit: true, can_edit_default: type === ROLES.ADMIN, default_shift: await getDefaultShift(), max_breaks: MAX_BREAKS, assignable_types: visible } });
+        return reply.send({ error: "False", data: { shifts, can_edit: true, can_edit_default: type === ROLES.ADMIN, default_shift: await getDefaultShift(), max_breaks: MAX_BREAKS, assignable_types: visible, time_zone: tz } });
     } catch (err) {
         console.error("GetShifts error:", err);
         return reply.code(500).send({ error: "True", message: "Failed to load shifts" });
@@ -232,6 +286,7 @@ const SaveShift = async (req, reply) => {
         const d = req.body?.data || req.body || {};
         const { shift, error } = validateShift(d);
         if (error) return bad(reply, error);
+        const tz = await CompanyTime.companyTz(); // the times were typed in the company zone
 
         if (d.id !== undefined && d.id !== null && d.id !== "") {
             const id = Number(d.id);
@@ -242,15 +297,15 @@ const SaveShift = async (req, reply) => {
                 return deny(reply, "HR can only edit shifts they created.");
             }
             await excuteQuery(
-                "UPDATE shifts SET name = ?, start_time = ?, end_time = ?, grace_mins = ?, breaks = ? WHERE id = ?",
-                [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), id]
+                "UPDATE shifts SET name = ?, start_time = ?, end_time = ?, grace_mins = ?, breaks = ?, time_zone = ? WHERE id = ?",
+                [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), tz, id]
             );
             return reply.send({ error: "False", message: "Shift updated", data: { id, ...shift, targets: shiftTargets(shift) } });
         }
 
         const res = await excuteQuery(
-            "INSERT INTO shifts (name, start_time, end_time, grace_mins, breaks, created_by) VALUES (?, ?, ?, ?, ?, ?)",
-            [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), req.userdata.id]
+            "INSERT INTO shifts (name, start_time, end_time, grace_mins, breaks, time_zone, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), tz, req.userdata.id]
         );
         return reply.send({ error: "False", message: "Shift created", data: { id: res.insertId, ...shift, targets: shiftTargets(shift) } });
     } catch (err) {
@@ -270,14 +325,15 @@ const SaveDefaultShift = async (req, reply) => {
         const d = req.body?.data || req.body || {};
         if (d.reset === true) {
             await excuteQuery("DELETE FROM shift_settings WHERE k = 'default_shift'");
-            return reply.send({ error: "False", message: "Default shift reset", data: { ...DEFAULT_SHIFT, customized: false, targets: shiftTargets(DEFAULT_SHIFT) } });
+            const back = await getDefaultShift();
+            return reply.send({ error: "False", message: "Default shift reset", data: { ...back, customized: false, targets: shiftTargets(back) } });
         }
         const { shift, error } = validateShift({ ...d, name: d.name || DEFAULT_SHIFT.name });
         if (error) return bad(reply, error);
         await excuteQuery(
             `INSERT INTO shift_settings (k, v, updated_by) VALUES ('default_shift', ?, ?)
              ON DUPLICATE KEY UPDATE v = VALUES(v), updated_by = VALUES(updated_by)`,
-            [JSON.stringify(shift), req.userdata.id]
+            [JSON.stringify({ ...shift, time_zone: await CompanyTime.companyTz() }), req.userdata.id]
         );
         return reply.send({ error: "False", message: "Default shift updated", data: { ...shift, id: null, is_default: true, customized: true, targets: shiftTargets(shift) } });
     } catch (err) {

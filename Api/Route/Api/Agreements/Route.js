@@ -13,6 +13,9 @@ function agreementRoutes(fastify, options, done) {
     fastify.post("/saveCandidateAgreement", A.SaveCandidateAgreement);
     fastify.post("/sendCandidateAgreement", A.SendCandidateAgreement);
     fastify.post("/agreementSignatureFile", A.AgreementSignatureFile);
+    fastify.post("/uploadAgreementPdf", { bodyLimit: 16 * 1024 * 1024 }, A.UploadAgreementPdf);
+    fastify.post("/agreementPdfFile", A.AgreementPdfFile);
+    fastify.post("/removeAgreementPdf", A.RemoveAgreementPdf);
     fastify.post("/getCompanySignatures", A.GetCompanySignatures);
     fastify.post("/saveCompanySignature", A.SaveCompanySignature);
     fastify.post("/setDefaultCompanySignature", A.SetDefaultCompanySignature);

@@ -48,7 +48,9 @@ import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { playLogout, playSuccess, playSound } from '../../Sound/SoundManager';
 import MyDocumentsCard from './MyDocumentsCard';
-import Backend from '../../Backend/Backend';
+import MyIdCard from '../IdCards/MyIdCard';
+import { isPersonal } from '../../Utils/workspace';
+import Backend, { tellServerSignOut } from '../../Backend/Backend';
 import ConfirmationModal from '../../Utils/ConfirmationModal/ConfirmationModal';
 
 // Avatar theme gradients
@@ -396,6 +398,7 @@ export default function Profile() {
     };
 
     forgetPhonePush(); // phone app: stop chat pushes to this phone
+    tellServerSignOut(); // the sign-out time shows in Users → History
     localStorage.clear();
 
     Object.entries(preserved).forEach(([k, v]) => {
@@ -488,6 +491,8 @@ export default function Profile() {
         
         {/* ─── Left Sidebar / Identity Column (4 Cols on Desktop) ────────── */}
         <div className="lg:col-span-4 space-y-5">
+          {/* Your digital ID card (the design the Admin chose) */}
+          {!isPersonal() && <MyIdCard />}
           
           {/* 1. Hero Identity Card (phones use the card above) */}
           <div className="hidden sm:block relative overflow-hidden rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 space-y-4">

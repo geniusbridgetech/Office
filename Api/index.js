@@ -58,6 +58,7 @@ fastify.addHook("onRequest", require("./Middleware/Workspace").hook);
 fastify.register(require("./Route/Login/Route"));
 fastify.register(require("./Route/Website/Route")); // public website (geniusbridgetech.com)
 fastify.register(require("./Route/Api/Parents/Route").public); // parent consent links (no login)
+fastify.register(require("./Route/Api/IdCards/Route").public); // the page an ID card's QR code opens (no login)
 fastify.register(require("./Route/Api/Agreements/Route").public); // candidate agreement signing links (no login)
 fastify.register(require("./Route/Api/Route"));
 

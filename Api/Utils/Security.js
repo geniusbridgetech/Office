@@ -5,7 +5,8 @@ const md5 = require("md5");
 const BCRYPT_ROUNDS = 10;
 
 // User types used across the app
-const ROLES = { ADMIN: 1, SUPER: 2, MANAGER: 3, USER: 4, CANDIDATE: 5 };
+// CALLING: a phone-only login with one company number of their own (Route/Api/CloudVoice/CallingNumber.js)
+const ROLES = { ADMIN: 1, SUPER: 2, MANAGER: 3, USER: 4, CANDIDATE: 5, CALLING: 6 };
 
 const isBcryptHash = (hash) => typeof hash === "string" && /^\$2[aby]\$\d{2}\$/.test(hash);
 
@@ -50,17 +51,17 @@ const requireRole = (...allowed) => async (req, reply) => {
     }
 };
 
-const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "Recruiter", 5: "Candidate" };
+const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "Recruiter", 5: "Candidate", 6: "Calling" };
 
 /**
  * Company hierarchy — which user types each role can create, view, edit, activate and delete.
- *   Admin   → HR, Manager, User
+ *   Admin   → HR, Manager, User, Candidate, Calling (only an Admin gives out company numbers)
  *   HR      → Manager, User
  *   Manager → HR, User
  * To add a new role later: add it to ROLE_NAMES and list it here (and in Web/src/Components/Utils/roles.js).
  */
 const MANAGES = {
-    [ROLES.ADMIN]: [ROLES.SUPER, ROLES.MANAGER, ROLES.USER, ROLES.CANDIDATE],
+    [ROLES.ADMIN]: [ROLES.SUPER, ROLES.MANAGER, ROLES.USER, ROLES.CANDIDATE, ROLES.CALLING],
     [ROLES.SUPER]: [ROLES.MANAGER, ROLES.USER, ROLES.CANDIDATE],
     [ROLES.MANAGER]: [ROLES.SUPER, ROLES.USER, ROLES.CANDIDATE],
 };

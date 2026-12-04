@@ -17,6 +17,8 @@ const fail = (reply, message, code = 200) => reply.code(code).send({ error: "Tru
 
 /** The only API routes a Candidate may call. Everything else is refused before it runs. */
 const CANDIDATE_ROUTES = new Set([
+    // their own ID card (Profile)
+    "/getMyIdCard",
     // portal
     "/getMyApplication", "/getMyDocuments", "/uploadMyDocument", "/deleteMyDocument", "/getMyContacts",
     // their CVs: upload the original once, see it and the company's current CV

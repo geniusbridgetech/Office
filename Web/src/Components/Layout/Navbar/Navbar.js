@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef, useContext } from 'react';
 import { forgetPhonePush } from '../../Utils/PhonePush';
+import { tellServerSignOut } from '../../Backend/Backend';
 import WorkspaceMenu from './WorkspaceMenu';
 import { isInstalledApp } from '../../Utils/platform';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { appMode, appName, itemAllowed, suiteUrl, canUseSales } from '../../Utils/appMode';
+import { hasCloudVoice } from '../../Voice/voiceApi';
 import { openHelp } from '../../Utils/HelpTour/HelpTour';
 import {
   LayoutDashboard,
@@ -55,7 +57,6 @@ import {
   CalendarClock,
   ListTodo,
   Receipt,
-  PhoneCall,
   Wallet,
   Banknote,
   PanelLeftClose,
@@ -122,6 +123,7 @@ function useWorkspace() {
 
   const personal = isPersonal();
   const candidate = isCandidateUser();
+  const cloudVoice = hasCloudVoice();
   const sections = useMemo(() => (candidate ? [
     {
       title: 'Workspace',
@@ -193,7 +195,6 @@ function useWorkspace() {
         { label: 'Billing', path: '/Billing', icon: Receipt, title: 'Tax invoices (Admin only)', show: type === 1 },
         { label: 'Expenses', path: '/Expenses', icon: Wallet, title: 'Company expenses (Admin only)', show: type === 1 },
         { label: 'Payroll', path: '/Payroll', icon: Banknote, title: 'Pay slips from working days (Admin only)', show: type === 1 },
-        { label: 'Calling', path: '/Calling', icon: PhoneCall, title: 'Global Alliance calling (Admin only)', show: type === 1 },
         { label: 'Festivals', path: '/Festivals', icon: PartyPopper, title: 'Festival themes for India and the USA: logo, greeting and colours', show: type === 1 || type === 2 },
         { label: 'Shifts', path: '/Shifts', icon: Clock, title: 'Shift times and breaks, and who works which shift', show: type === 1 || type === 2 },
         { label: 'Cameras', path: '/Cameras', icon: Cctv, title: 'Office cameras, live (Admin only)', show: type === 1 },
@@ -201,7 +202,7 @@ function useWorkspace() {
         { label: 'System logs', path: '/Logs', icon: FileCode2, show: type === 1 },
       ],
     },
-  ]).map((s) => ({ ...s, items: s.items.filter((i) => i.show && itemAllowed(i.path)).map((i) => (i.children ? { ...i, children: i.children.filter((c) => itemAllowed(c.path)) } : i)) })).filter((s) => s.items.length), [type, team, personal, candidate]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]).map((s) => ({ ...s, items: s.items.filter((i) => i.show && itemAllowed(i.path)).map((i) => (i.children ? { ...i, children: i.children.filter((c) => itemAllowed(c.path)) } : i)) })).filter((s) => s.items.length), [type, team, personal, candidate, cloudVoice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderAvatar = (cls, rounded = 'rounded-md') => (avatar
     ? <img src={avatar} alt="" className={`${cls} ${rounded} object-cover shrink-0`} />
@@ -321,6 +322,7 @@ function useRailMode() {
   if (appMode()?.id === 'sales' && pathname.startsWith('/Dashboard')) return 'dashboard';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Billing')) return 'billing';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Calling')) return 'calling';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Phone')) return 'phone';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Expenses')) return 'expenses';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Payroll')) return 'payroll';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Cameras')) return 'cameras';
@@ -393,6 +395,9 @@ export function Rail({ onProfile }) {
   const calls = useCalls();
   const railStatus = shownStatus(prefs, !!calls?.call);
   const mailUnread = useMailUnread();
+  // Redraw when an Admin turns GBT Cloud Voice on or off for this person
+  const [, setVoiceTick] = useState(0);
+  useEffect(() => { const on = () => setVoiceTick((n) => n + 1); window.addEventListener('cloud_voice_changed', on); return () => window.removeEventListener('cloud_voice_changed', on); }, []);
   const [activityUnread, setActivityUnread] = useState(0);
   useEffect(() => {
     const on = (e) => setActivityUnread(Number(e.detail) || 0);
@@ -456,6 +461,7 @@ export function Rail({ onProfile }) {
     })[one.id],
     ...(one.id === 'sales' && Number(getCurrentUserType()) === 4 ? [{ id: 'candidates', label: 'Candidates', icon: GraduationCap, go: () => navigate('/MyCandidates') }] : []),
     ...(one.id === 'sales' ? [{ id: 'chat', label: 'Chat', icon: MessageCircle, badge: chat?.unreadTotal || 0, go: () => { saveMode('home'); navigate('/GBTConnect'); } }] : []),
+    // Phone: only for people an Admin gave GBT Cloud Voice to
     ...(one.id === 'sales' ? [{ id: 'attendance', label: 'Attendance', icon: UserCheck, go: () => navigate('/Attendance') }] : []),
     ...(one.id === 'sales' ? [{ id: 'hiring', label: 'Hiring', icon: BriefcaseBusiness, badge: hiringWaiting, go: () => navigate('/Hiring') }] : []),
     ...(one.id === 'sales' ? [{ id: 'reports', label: 'Reports', icon: ClipboardList, go: () => navigate('/Reports') }] : []),
@@ -467,7 +473,7 @@ export function Rail({ onProfile }) {
       { id: 'docs', label: 'Docs', icon: NotebookText, go: () => navigate('/Docs') },
       { id: 'sheets', label: 'Sheets', icon: SheetIcon, go: () => navigate('/Sheets') },
     ] : []),
-    ...(one.id === 'sales' && Number(getCurrentUserType()) === 1 ? [{ id: 'billing', label: 'Billing', icon: Receipt, go: () => navigate('/Billing') }, { id: 'expenses', label: 'Expenses', icon: Wallet, go: () => navigate('/Expenses') }, { id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }, { id: 'calling', label: 'Calling', icon: PhoneCall, go: () => navigate('/Calling') }, { id: 'cameras', label: 'Cameras', icon: Cctv, go: () => navigate('/Cameras') }] : []),
+    ...(one.id === 'sales' && Number(getCurrentUserType()) === 1 ? [{ id: 'billing', label: 'Billing', icon: Receipt, go: () => navigate('/Billing') }, { id: 'expenses', label: 'Expenses', icon: Wallet, go: () => navigate('/Expenses') }, { id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }, { id: 'cameras', label: 'Cameras', icon: Cctv, go: () => navigate('/Cameras') }] : []),
     ...(one.id === 'sales' && manageableTypes(getCurrentUserType()).length
       ? [{ id: 'users', label: 'Users', icon: Users, go: () => navigate('/Users') }] : [])].filter(Boolean)
       // only what this person's version of the app has (HR: no Sales, Users or Reports)
@@ -930,6 +936,7 @@ export default function Navbar() {
     Object.keys(localStorage).filter((k) => k.startsWith('prefs:')).forEach((k) => keysToPreserve.push(k));
     keysToPreserve.forEach((k) => { preserved[k] = localStorage.getItem(k); });
     forgetPhonePush(); // phone app: stop chat pushes to this phone
+    tellServerSignOut(); // the sign-out time shows in Users → History
     localStorage.clear();
     Object.entries(preserved).forEach(([k, v]) => { if (v !== null) localStorage.setItem(k, v); });
     localStorage.setItem('IsLoggedIn', '0');
@@ -942,7 +949,7 @@ export default function Navbar() {
   };
 
   const isChatRoute = ['/gbtconnect', '/chat', '/connect'].some((p) => location.pathname.toLowerCase().startsWith(p));
-  const currentPageLabel = ({ '/': 'Dashboard', '/Profile': 'My profile', '/MyCandidates': 'My candidates', '/Calendar': 'Calendar', '/Browser': 'Browser', '/Hiring': 'Hiring', '/Sales': 'Sales', '/Billing': 'Billing', '/Expenses': 'Expenses', '/Payroll': 'Payroll', '/Calling': 'Calling' })[location.pathname]
+  const currentPageLabel = ({ '/': 'Dashboard', '/Profile': 'My profile', '/MyCandidates': 'My candidates', '/Calendar': 'Calendar', '/Browser': 'Browser', '/Hiring': 'Hiring', '/Sales': 'Sales', '/Billing': 'Billing', '/Expenses': 'Expenses', '/Payroll': 'Payroll', '/Calling': 'Calling', '/Phone': 'Phone' })[location.pathname]
     || allItems.find((i) => isActivePath(location.pathname, i.path))?.label || appName();
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 
@@ -992,6 +999,7 @@ export default function Navbar() {
       <ProfileMenu open={isProfileMenuOpen} onClose={() => setIsProfileMenuOpen(false)} name={name} renderAvatar={renderAvatar}
         workspace={isPersonal() ? 'My space' : workspaceName()}
         onProfile={() => navigate('/Profile')} onPreferences={(sec) => setPrefsOpen(sec || 'availability')} onSignOut={() => setIsLogoutModalOpen(true)}
+        onIdCards={isManagementType(getCurrentUserType()) && !isPersonal() ? () => navigate('/IdCards') : null}
         onDownload={isInstalledApp() ? null : () => navigate('/Download')} />
       {prefsOpen && <Preferences section={prefsOpen} onClose={() => setPrefsOpen(null)} sidebarChoices={sidebarChoices} railTabs={currentRailTabs()} />}
 

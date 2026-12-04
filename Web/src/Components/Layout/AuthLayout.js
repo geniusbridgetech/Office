@@ -44,11 +44,31 @@ export default function AuthLayout({ children }) {
   useEffect(() => {
     if (!isPhoneApp() || !socket) return undefined;
     const on = (d) => {
+      if (d?.phone_chat === undefined) return;   // another switch changed (Cloud Voice)
       const v = d?.phone_chat ? '1' : '0';
       let old = null;
       try { old = localStorage.getItem('phoneChat'); localStorage.setItem('phoneChat', v); } catch { /* storage blocked */ }
       if (old !== v) setAccessTick((n) => n + 1);
     };
+    socket.on('app_access_changed', on);
+    return () => socket.off('app_access_changed', on);
+  }, [socket]);
+  // GBT Cloud Voice (every platform): does an Admin let me use the company phone? Asked on open, and live when it changes
+  useEffect(() => {
+    const save = (on, ready) => {
+      const v = on ? '1' : '0';
+      let old = null; let oldReady = null;
+      try {
+        old = localStorage.getItem('cloudVoice'); localStorage.setItem('cloudVoice', v);
+        oldReady = localStorage.getItem('cloudVoiceReady');
+        if (ready !== undefined) localStorage.setItem('cloudVoiceReady', ready ? '1' : '0');
+      } catch { /* storage blocked */ }
+      if (old !== v || (ready !== undefined && oldReady !== (ready ? '1' : '0'))) { setAccessTick((n) => n + 1); window.dispatchEvent(new Event('cloud_voice_changed')); }
+    };
+    // a server without Cloud Voice (or an older one) answers without cloud_voice_ready: Phone stays hidden
+    api('getMyAppAccess', {}).then((r) => { if (r?.error === 'False') save(!!r.data?.cloud_voice, !!r.data?.cloud_voice_ready); }).catch(() => {});
+    if (!socket) return undefined;
+    const on = (d) => { if (d?.cloud_voice !== undefined) save(!!d.cloud_voice); };
     socket.on('app_access_changed', on);
     return () => socket.off('app_access_changed', on);
   }, [socket]);

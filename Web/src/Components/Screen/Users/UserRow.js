@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Smartphone, Phone, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck, FileSignature, FileText, ClipboardList, CalendarClock, ListTodo } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { Smartphone, Phone, PhoneCall, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck, FileSignature, FileText, ClipboardList, CalendarClock, ListTodo, History } from 'lucide-react';
+import UserHistoryModal from './UserHistoryModal';
 import { useToast } from '../../context/ToastContext';
 import { teamLabel, getCurrentUserType, isManagementType, getCurrentUserTeam } from '../../Utils/roles';
 import AgreementModal from '../Agreements/AgreementModal';
@@ -8,6 +9,8 @@ import CredentialFormModal from '../Credentials/CredentialFormModal';
 import InterviewsModal from '../Interviews/InterviewsModal';
 import TasksModal from '../Interviews/TasksModal';
 import { api } from '../Office/officeCommon';
+import { cloudVoiceReady } from '../../Voice/voiceApi';
+import { pretty } from '../../Voice/phone';
 
 /** How an agreement button looks: not made / draft (grey), sent and waiting (yellow), signed (green with a tick). */
 const agreementState = (status) => {
@@ -20,6 +23,8 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
   // Admin: Chat in the phone app for this person (off unless allowed)
   const [phoneChat, setPhoneChat] = useState(Number(user.phone_chat) === 1);
   const [phoneChatBusy, setPhoneChatBusy] = useState(false);
+  const [cloudVoice, setCloudVoice] = useState(Number(user.cloud_voice) === 1);
+  const [cloudVoiceBusy, setCloudVoiceBusy] = useState(false);
   const toast = useToast();
   const [agreementOpen, setAgreementOpen] = useState(false);
   const [finalOpen, setFinalOpen] = useState(false);
@@ -27,6 +32,8 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
   const [credOpen, setCredOpen] = useState(false);
   const [ivOpen, setIvOpen] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const closeHistory = useCallback(() => setHistoryOpen(false), []);
   // Agreements: Compliance and management (not shown to Sales staff)
   const canAgreements = isManagementType(getCurrentUserType()) || ['COMPLIANCE'].includes(getCurrentUserTeam());
   // CVs: Compliance, the Resume team and management (not shown to Sales staff)
@@ -155,6 +162,12 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
               <div className="font-semibold text-slate-700 dark:text-slate-200 truncate">{user.assignees.map((a) => a.name).join(', ')}</div>
             </div>
           ) : <span className="text-slate-400">Not assigned</span>
+        ) : Number(user.type) === 6 ? (
+          // Calling user: the one company number they call from and answer
+          <div title="Calls only from this number and answers only its calls">
+            <div className="text-[10px] text-slate-400">Number</div>
+            <div className="font-semibold font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">{user.calling_number ? pretty(user.calling_number) : <span className="text-red-600 font-sans">None yet</span>}</div>
+          </div>
         ) : Number(user.type) === 4 ? teamLabel(user.team) : '—'}
       </td>
       {showShift && (
@@ -308,6 +321,20 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
                 <Smartphone size={12} /> Chat {phoneChat ? 'on' : 'off'}
               </button>
             )}
+            {[1, 2, 3, 4].includes(Number(user.type)) && getCurrentUserType() === 1 && cloudVoiceReady() && (
+              <button type="button" disabled={cloudVoiceBusy}
+                onClick={async () => {
+                  setCloudVoiceBusy(true);
+                  const r = await api('setCloudVoice', { user_id: user.id, on: !cloudVoice }).catch(() => null);
+                  setCloudVoiceBusy(false);
+                  if (r?.error === 'False') { setCloudVoice(!cloudVoice); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
+                }}
+                title={cloudVoice ? 'GBT Cloud Voice is on: this person has the Phone screen. Click to turn it off.' : 'GBT Cloud Voice is off. Click to give this person the company phone.'}
+                aria-pressed={cloudVoice}
+                className={`flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap disabled:opacity-50 ${cloudVoice ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-purple-400'}`}>
+                <PhoneCall size={12} /> Voice {cloudVoice ? 'on' : 'off'}
+              </button>
+            )}
             {Number(user.type) === 5 && [1, 3].includes(getCurrentUserType()) && (
               <button type="button" onClick={() => setIvOpen(true)} title="Job interviews: dates, times and meeting links the candidate sees"
                 className="flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-purple-400">
@@ -325,6 +352,18 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
             {credOpen && <CredentialFormModal candidateUserId={user.id} title={user.name || user.username} onClose={() => setCredOpen(false)} />}
             {cvOpen && <CvModal candidateUserId={user.id} title={user.name || user.username} onClose={() => { setCvOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
             {finalOpen && <AgreementModal kind="FINAL" candidateUserId={user.id} title={user.name || user.username} onClose={() => { setFinalOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+
+            {/* History: early end-of-day requests and sign-in / sign-out times (two tabs) */}
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="p-1 rounded text-slate-400 hover:text-[#3c267e] hover:bg-purple-50 dark:hover:bg-purple-950/40 transition-colors cursor-pointer"
+              title="History: End my day requests and sign-in / sign-out times"
+              aria-label={`History of ${user.name || user.username}`}
+            >
+              <History size={13} />
+            </button>
+            {historyOpen && <UserHistoryModal user={user} onClose={closeHistory} />}
 
             {/* Salary and KYC verification are for staff only, never for candidates */}
             {Number(user.type) !== 5 && (

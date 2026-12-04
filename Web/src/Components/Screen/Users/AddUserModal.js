@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Users, X, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { cloudVoiceReady } from '../../Voice/voiceApi';
 import { ROLES, TEAMS, manageableTypes, getCurrentUserType } from '../../Utils/roles';
+import CallingNumberField from './CallingNumberField';
 
 export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserType, preferredType }) {
   const toast = useToast();
@@ -25,6 +27,8 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
     status: 1,
     team: '',
     google_email: '',
+    cloud_voice: false,
+    calling_number: '',
   });
 
   // When modal opens or role changes, set appropriate default role
@@ -51,6 +55,12 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
       return;
     }
 
+    const isCalling = String(formData.userType) === '6';
+    if (isCalling && !formData.calling_number) {
+      toast.warning('Choose the phone number for this Calling user');
+      return;
+    }
+
     if (!creatableTypes.includes(parseInt(formData.userType))) {
       toast.warning('You are not allowed to create this type of account');
       return;
@@ -64,6 +74,10 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
       type: parseInt(formData.userType),
       team: String(formData.userType) === '4' ? (formData.team || null) : null,
       google_email: formData.google_email.trim() || undefined,
+      // Only an Admin gives the company phone, and never to a candidate (Users.js switches it on after the account exists)
+      // A Calling user has the phone through their own number, not through this switch
+      cloud_voice: effectiveUserType === 1 && !['5', '6'].includes(String(formData.userType)) && !!formData.cloud_voice,
+      calling_number: isCalling ? formData.calling_number : undefined,
       status: parseInt(formData.status),
       password: formData.password.trim(),
       linked_accounts: []
@@ -82,6 +96,10 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
           mobile: '',
           userType: defaultType,
           status: 1,
+          team: '',
+          google_email: '',
+          cloud_voice: false,
+          calling_number: '',
         });
       }
     } catch (err) {
@@ -246,6 +264,24 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
               />
               <p className="mt-1 text-[11px] text-slate-500">Lets them use “Continue with Google” with this Gmail or Google account.</p>
             </div>
+            {String(formData.userType) === '6' && (
+              <CallingNumberField value={formData.calling_number} onChange={(v) => setFormData((f) => ({ ...f, calling_number: v }))} id="add-calling-number" />
+            )}
+            {effectiveUserType === 1 && !['5', '6'].includes(String(formData.userType)) && cloudVoiceReady() && (
+              <label className="sm:col-span-2 flex items-start gap-2.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 cursor-pointer">
+                <input type="checkbox" className="mt-0.5 w-4 h-4 accent-purple-600" checked={!!formData.cloud_voice}
+                  onChange={(e) => setFormData({ ...formData, cloud_voice: e.target.checked })} />
+                <span>
+                  <span className="block text-[12px] font-bold text-slate-800 dark:text-slate-100">GBT Cloud Voice (company phone)</span>
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">Gives this person the Phone screen: call from the company number and answer calls. You can change it later in the list (Voice on / off).</span>
+                </span>
+              </label>
+            )}
+            {String(formData.userType) === '6' && (
+              <p className="sm:col-span-2 text-[12px] text-slate-600 dark:text-slate-400 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2">
+                A Calling user signs in to a simple phone app: Home with their missed and recent calls, and a Dialer. They call and answer only on the number above.
+              </p>
+            )}
             {String(formData.userType) === '5' && (
               <p className="sm:col-span-2 text-[12px] text-slate-600 dark:text-slate-400 rounded-lg bg-slate-50 dark:bg-slate-800 px-3 py-2">
                 A Candidate only sees their own application, documents, and chat with the staff working on it. Use the same email as their Pipeline record to link them.

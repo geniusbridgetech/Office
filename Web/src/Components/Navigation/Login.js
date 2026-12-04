@@ -8,6 +8,7 @@ import { GuestJoin } from "../Screen/Meet/GuestMeet";
 import DesktopSignIn from "../Screen/Login/DesktopSignIn";
 import Download from "../Screen/Download/Download";
 import ParentConsent from "../Screen/Parents/ParentConsent";
+import IdVerify from "../Screen/IdCards/IdVerify";
 import AgreementSign from "../Screen/Agreements/AgreementSign";
 
 export default function LoginAuth() {
@@ -19,6 +20,7 @@ export default function LoginAuth() {
             <Route path="/CPassword" element={<CPassword />} />
             <Route path="/Meet/:code" element={<GuestJoin />} />
             <Route path="/Consent/:token" element={<ParentConsent />} />
+            <Route path="/ID/:token" element={<IdVerify />} />
             <Route path="/Agreement/:token" element={<AgreementSign />} />
             <Route path="/DesktopSignIn" element={<DesktopSignIn />} />
             <Route path="/Download" element={<Download />} />

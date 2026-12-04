@@ -16,6 +16,9 @@ function userRoutes(fastify, options, done) {
     fastify.post("/signOutDevice", require("./MyDevices").SignOutDevice);
     fastify.post("/signOutOtherDevices", require("./MyDevices").SignOutOtherDevices);
     fastify.post("/upgradeSession", require("./MyDevices").UpgradeSession);
+    // Sign out (ends this device's session) and Users → History (end-day requests, sign-ins and sign-outs)
+    fastify.post("/signOut", require("./History").SignOut);
+    fastify.post("/getUserHistory", { preHandler: requireRole(1, 2, 3) }, require("./History").GetUserHistory);
     fastify.post("/createUser", UserController.CreateUser);
     fastify.post("/editUser", UserController.EditUser);
     fastify.post("/changeUserRole", require("./RoleChange").ChangeUserRole);

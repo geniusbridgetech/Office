@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
-import { Users as UsersIcon, UserPlus, Search, RefreshCw, Loader2, GraduationCap, UserCheck, Briefcase, ShieldCheck, Crown, X, TrendingUp } from 'lucide-react';
+import { Users as UsersIcon, UserPlus, Search, RefreshCw, Loader2, GraduationCap, UserCheck, Briefcase, ShieldCheck, Crown, X, TrendingUp, PhoneCall } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Backend from '../../Backend/Backend';
 import AddUserModal from './AddUserModal';
@@ -32,11 +32,12 @@ function FullUsers({ initialRoleFilter }) {
   // One tab per kind of account, shown separately: Candidates, Staff, HR, Managers (and Admins for an Admin)
   // 41 = the Sales team (recruiter accounts in the SALES team), shown apart from the other recruiters
   const SALES_TAB = 41;
-  const GROUP_ORDER = [5, SALES_TAB, 4, 2, 3, 1];
+  const GROUP_ORDER = [5, SALES_TAB, 4, 6, 2, 3, 1];
   const GROUP = {
     5: { label: 'Candidates', icon: GraduationCap, tone: 'text-amber-600 dark:text-amber-400' },
     [SALES_TAB]: { label: 'Sales', icon: TrendingUp, tone: 'text-sky-600 dark:text-sky-400' },
     4: { label: 'Recruiters', icon: UserCheck, tone: 'text-emerald-600 dark:text-emerald-400' },
+    6: { label: 'Calling', icon: PhoneCall, tone: 'text-teal-600 dark:text-teal-400' },
     2: { label: 'HR', icon: Briefcase, tone: 'text-purple-600 dark:text-purple-400' },
     3: { label: 'Managers', icon: ShieldCheck, tone: 'text-blue-600 dark:text-blue-400' },
     1: { label: 'Admins', icon: Crown, tone: 'text-rose-600 dark:text-rose-400' },
@@ -95,6 +96,10 @@ function FullUsers({ initialRoleFilter }) {
       const res = await backend.createUser(newUserData);
       if (res && res.error === 'False') {
         toast.success(res.message || `User @${newUserData.username} created successfully!`);
+        if (newUserData.cloud_voice && res.data?.id) {
+          const cv = await backend.call('setCloudVoice', { user_id: res.data.id, on: true }).catch(() => null);
+          if (cv?.error !== 'False') toast.error(cv?.message || 'The account was created, but Cloud Voice could not be switched on. Use "Voice off" in the list.');
+        }
         if (res.data) {
           setUsersList(prev => [res.data, ...prev.filter(u => u.username !== res.data.username && u.id !== res.data.id)]);
         }

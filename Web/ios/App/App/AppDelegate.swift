@@ -59,6 +59,7 @@ class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(AppPermissionsPlugin())
+        bridge?.registerPluginInstance(CallAudioPlugin())
         hideEdgeEffects()
     }
 
@@ -111,5 +112,36 @@ public class AppPermissionsPlugin: CAPPlugin, CAPBridgedPlugin {
         default: state = "prompt"
         }
         call.resolve(["camera": state])
+    }
+}
+
+
+/// Phone calls (Calling users' phone app): send the call's sound to the loudspeaker or back to the earpiece.
+/// Web pages cannot choose this on iPhone. JavaScript: registerPlugin('CallAudio').setSpeaker({ on: true }) → { speaker }
+@objc(CallAudioPlugin)
+public class CallAudioPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "CallAudioPlugin"
+    public let jsName = "CallAudio"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setSpeaker", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func setSpeaker(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                // A call: microphone and sound together, headsets and car Bluetooth allowed
+                if session.category != .playAndRecord {
+                    try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth, .allowBluetoothA2DP])
+                }
+                try session.overrideOutputAudioPort(on ? .speaker : .none)
+                try session.setActive(true)
+                let speaker = session.currentRoute.outputs.contains { $0.portType == .builtInSpeaker }
+                call.resolve(["speaker": speaker])
+            } catch {
+                call.reject("Could not change the speaker: \(error.localizedDescription)")
+            }
+        }
     }
 }

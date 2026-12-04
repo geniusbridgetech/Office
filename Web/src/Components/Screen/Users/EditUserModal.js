@@ -4,6 +4,7 @@ import { UserCog, X, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { TEAMS } from '../../Utils/roles';
 import { api } from '../Office/officeCommon';
+import CallingNumberField from './CallingNumberField';
 
 export default function EditUserModal({ isOpen, onClose, user, onEditUser, currentUserType }) {
   const toast = useToast();
@@ -38,6 +39,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
         status: user.status !== undefined ? user.status : 1,
         password: '',
         team: user.team || '',
+        calling_number: user.calling_number || '',
       });
     }
   }, [user, isOpen]);
@@ -55,6 +57,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
       case 2: return 'HR (Type 2)';
       case 3: return 'Manager (Type 3)';
       case 5: return 'Candidate (Type 5)';
+      case 6: return 'Calling (Type 6)';
       default: return 'Recruiter (Type 4)';
     }
   };
@@ -80,6 +83,12 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
       status: parseInt(formData.status),
     };
     if (String(formData.userType) === '4' && !roleChanged) updatedData.team = formData.team || null;
+    // A Calling user's number: only an Admin changes it (the server checks nobody else has it)
+    const isCalling = Number(user.type) === 6;
+    if (isCalling && effectiveUserType === 1) {
+      if (!formData.calling_number) { toast.warning('Choose the phone number for this Calling user'); return; }
+      if (formData.calling_number !== (user.calling_number || '')) updatedData.calling_number = formData.calling_number;
+    }
 
     if (formData.password && formData.password.trim() !== '') {
       updatedData.password = formData.password.trim();
@@ -229,6 +238,9 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser, curre
               {roleChanged && <p className="mt-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">They will be signed out once so their app shows the new role.</p>}
             </div>
 
+            {Number(user.type) === 6 && effectiveUserType === 1 && (
+              <CallingNumberField value={formData.calling_number} userId={user.id} onChange={(v) => setFormData((f) => ({ ...f, calling_number: v }))} id="edit-calling-number" />
+            )}
             {String(formData.userType) === '4' && !(canChangeRole && String(formData.team).toUpperCase() === 'SALES') && (
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">

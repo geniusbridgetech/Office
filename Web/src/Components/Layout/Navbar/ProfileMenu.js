@@ -212,7 +212,7 @@ const menuItems = (root) => [...(root?.querySelectorAll(':scope > [data-menu-lis
  * Profile menu, opened from your picture at the bottom of the rail.
  * The parent owns opening and closing; Preferences, Profile and Sign out come back through callbacks.
  */
-export default function ProfileMenu({ open, onClose, name, workspace, renderAvatar, onProfile, onPreferences, onSignOut, onDownload }) {
+export default function ProfileMenu({ open, onClose, name, workspace, renderAvatar, onProfile, onPreferences, onSignOut, onDownload, onIdCards }) {
   const p = usePrefs();
   const calls = useCalls();
   const ref = useRef(null);
@@ -334,6 +334,7 @@ export default function ProfileMenu({ open, onClose, name, workspace, renderAvat
             <button type="button" role="menuitem" onClick={run(onProfile, false)} className={itemCls}>Profile</button>
             <button type="button" role="menuitem" onClick={run(() => onPreferences(), false)} className={itemCls}>Preferences</button>
             <button type="button" role="menuitem" onClick={run(() => setDialog('devices'), false)} className={itemCls}>Devices</button>
+            {onIdCards && <button type="button" role="menuitem" onClick={run(onIdCards, false)} className={itemCls}>ID Card</button>}
             {onDownload && <button type="button" role="menuitem" onClick={run(onDownload)} className={itemCls}>Download the apps</button>}
             <div className="border-t border-slate-200 dark:border-slate-700 my-1.5" role="separator" />
             <button type="button" role="menuitem" onClick={run(onSignOut, false)} className={itemCls}>Sign out of {workspace}</button>

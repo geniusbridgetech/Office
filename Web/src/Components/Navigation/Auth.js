@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Terms, Privacy } from '../Screen/Legal/Legal';
 import Download from '../Screen/Download/Download';
@@ -33,6 +33,8 @@ import Parents from '../Screen/Parents/Parents';
 import FestivalsPage from '../Screen/Festivals/Festivals';
 import CamerasPage from '../Screen/Cameras/Cameras';
 import SecurityPage from '../Screen/Security/Security';
+import IdCards from '../Screen/IdCards/IdCards';
+import IdVerify from '../Screen/IdCards/IdVerify';
 import LinkedInLeads from '../Screen/Leads/LinkedInLeads';
 import LinkedInBot from '../Screen/Leads/LinkedInBot';
 import ParentConsent from '../Screen/Parents/ParentConsent';
@@ -52,6 +54,10 @@ import Payroll from '../Screen/Payroll/Payroll';
 import LiveScreens from '../Screen/Browser/LiveScreens';
 import BrowsingReport from '../Screen/Browser/BrowsingReport';
 import CallProvider from '../Calls/CallProvider';
+import VoiceProvider from '../Voice/VoiceProvider';
+import { hasCloudVoice, cloudVoiceReady } from '../Voice/voiceApi';
+import Phone from '../Screen/Phone/Phone';
+import CallingApp from '../Screen/Phone/CallingApp';
 import PersonalHome from '../Screen/Home/PersonalHome';
 import CandidateHome from '../Screen/Home/CandidateHome';
 import { GuestShell } from '../Screen/Meet/GuestMeet';
@@ -76,6 +82,13 @@ function AppUnavailable({ app }) {
 export default function Auth() {
   const userType = getCurrentUserType();
   const mgmt = isManagementType(userType);
+  // Cloud Voice can be switched on or off for me while I am signed in (AuthLayout announces it)
+  const [cloudVoice, setCloudVoice] = useState(hasCloudVoice());
+  useEffect(() => {
+    const sync = () => setCloudVoice(hasCloudVoice());
+    window.addEventListener('cloud_voice_changed', sync);
+    return () => window.removeEventListener('cloud_voice_changed', sync);
+  }, []);
 
   // Terms and Privacy are full pages of their own (no workspace frame)
   const { pathname } = useLocation();
@@ -84,6 +97,8 @@ export default function Auth() {
   if (pathname === '/Download') return <Download />;
   // A parent's consent link, opened on a device where someone is signed in: the same page, nothing of the account
   if (pathname.startsWith('/Consent/')) return <ParentConsent />;
+  // An ID card's QR code, scanned on a device where someone is signed in: the same page
+  if (pathname.startsWith('/ID/')) return <IdVerify />;
   // A candidate's agreement link, the same way
   if (pathname.startsWith('/Agreement/')) return <AgreementSign />;
   // The desktop app opens this page in the browser, where someone may already be signed in
@@ -129,6 +144,16 @@ export default function Auth() {
     );
   }
 
+  // Calling users (type 6): only their phone app, Home and Dialer, on the one number an Admin gave them.
+  // No menus, rail or other apps (so no Phone or Calling entries either).
+  if (userType === 6) {
+    return (
+      <VoiceProvider enabled fullScreen>
+        <CallingApp />
+      </VoiceProvider>
+    );
+  }
+
   // Personal spaces: just Docs, Sheets, Mail and the profile (no chat, calls or company pages)
   if (isPersonal()) {
     return (
@@ -153,6 +178,8 @@ export default function Auth() {
   return (
     <AuthLayout>
       <CallProvider>
+      {/* GBT Cloud Voice: the company phone, for the people an Admin gave it to (the call box shows on every screen) */}
+      <VoiceProvider enabled={cloudVoice}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/Home" element={<Home />} />
@@ -187,6 +214,7 @@ export default function Auth() {
         <Route path="/Expenses" element={userType === 1 ? <Expenses /> : <Navigate to="/" replace />} />
         <Route path="/Payroll" element={userType === 1 ? <Payroll /> : <Navigate to="/" replace />} />
         <Route path="/Calling" element={userType === 1 ? <Calling /> : <Navigate to="/" replace />} />
+        <Route path="/Phone" element={cloudVoice || (getCurrentUserType() === 1 && cloudVoiceReady()) ? <Phone /> : <Navigate to="/" replace />} />
         <Route path="/LiveScreens" element={[1, 3].includes(userType) ? <LiveScreens /> : <Navigate to="/" replace />} />
         <Route path="/Hiring" element={[1, 2, 3].includes(userType) ? <Hiring /> : <Navigate to="/" replace />} />
         <Route path="/Agents" element={<Agents />} />
@@ -216,11 +244,13 @@ export default function Auth() {
         {(userType === 1 || userType === 2) && <Route path="/Festivals" element={<FestivalsPage />} />}
         {userType === 1 && <Route path="/Cameras" element={<CamerasPage />} />}
         {userType === 1 && <Route path="/Security" element={<SecurityPage />} />}
+        {mgmt && <Route path="/IdCards" element={<IdCards />} />}
         {userType === 1 && <Route path="/Logs" element={<SystemLogs />} />}
         {userType === 1 && <Route path="/SystemLogs" element={<SystemLogs />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <KeptBrowser />
+      </VoiceProvider>
       </CallProvider>
     </AuthLayout>
   );

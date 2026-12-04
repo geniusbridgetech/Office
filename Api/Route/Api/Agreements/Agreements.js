@@ -174,6 +174,9 @@ const ensureTablesExtra = async () => {
     if (!col?.length) await excuteQuery("ALTER TABLE candidate_agreements ADD COLUMN company_signature_id INT NULL");
     const kcol = await excuteQuery("SHOW COLUMNS FROM candidate_agreements LIKE 'kind'");
     if (!kcol?.length) await excuteQuery("ALTER TABLE candidate_agreements ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'JOINING', ADD COLUMN extra TEXT NULL");
+    // An agreement the candidate already signed on paper / elsewhere, uploaded as a PDF
+    const ucol = await excuteQuery("SHOW COLUMNS FROM candidate_agreements LIKE 'upload_file'");
+    if (!ucol?.length) await excuteQuery("ALTER TABLE candidate_agreements ADD COLUMN upload_file VARCHAR(100) NULL, ADD COLUMN upload_name VARCHAR(255) NULL, ADD COLUMN upload_size INT NULL, ADD COLUMN uploaded_by_name VARCHAR(255) NULL");
 };
 const ensureTables = once(ensureTablesExtra);
 
@@ -201,6 +204,8 @@ const defaultSignatureId = async () => (await excuteQuery("SELECT id FROM compan
 /* ------------------------------------------------------------------ private signature files */
 const PRIVATE_ROOT = process.env.PRIVATE_DIR || path.join(__dirname, "..", "..", "..", "private");
 const dirFor = () => path.join(PRIVATE_ROOT, "agreements", `w${parseInt(tenant.current().id, 10) || 1}`);
+const safePdf = (name) => (/^a\d+-[a-f0-9]{24}\.pdf$/.test(String(name || "")) ? path.join(dirFor(), name) : null);
+const MAX_PDF = 15 * 1024 * 1024;
 const safeFile = (name) => (/^a\d+-[a-f0-9]{24}\.png$/.test(String(name || "")) ? path.join(dirFor(), name) : null);
 
 /** What staff see. The link itself is never sent back once made (only whether there is one). */
@@ -218,6 +223,7 @@ const view = (a) => ({
     link_expires: a.token_expires,
     signed_name: a.signed_name || "", signed_at: a.signed_at, signed_ip: a.signed_ip || "", signed_hash: a.signed_hash || "",
     has_signature: !!a.signature_file,
+    uploaded: !!a.upload_file, upload_name: a.upload_name || "", upload_size: a.upload_size || 0, uploaded_by_name: a.uploaded_by_name || "",
 });
 
 /** The pipeline record and Sales entry behind a request ({ pipeline_id } or { sale_id }). */
@@ -424,6 +430,103 @@ const AgreementSignatureFile = async (req, reply) => {
     }
 };
 
+/* ------------------------------------------------------------------ an already-signed PDF */
+/** The pipeline record's "signed" mark for this kind of agreement (on = 1 signed today, 0 = not signed). */
+const markPipeline = async (a, on) => {
+    if (!a.pipeline_id) return;
+    const final = kindOf(a.kind) === "FINAL";
+    const col = final ? "placement_agreement_signed" : "agreement_signed";
+    await excuteQuery(`UPDATE pipeline_candidates SET ${col} = ?, ${col}_on = ${on ? await CT.sqlToday() : "NULL"} WHERE id = ?`, [on ? 1 : 0, a.pipeline_id]).catch(() => { });
+};
+
+/**
+ * Upload an agreement the candidate has already signed (multipart: fields `kind` and `pipeline_id` | `sale_id` |
+ * `candidate_user_id`, then the PDF). The agreement becomes SIGNED with the PDF as its copy. A newer PDF replaces
+ * an earlier upload; an agreement signed online through the link cannot be replaced.
+ */
+const UploadAgreementPdf = async (req, reply) => {
+    const g = guard(req, reply); if (g) return g;
+    try {
+        await ensureTables();
+        if (!req.isMultipart || !req.isMultipart()) return fail(reply, "Send the agreement as a PDF file");
+        const part = await req.file({ limits: { fileSize: MAX_PDF, files: 1 } });
+        if (!part) return fail(reply, "No file was sent");
+        const f = Object.fromEntries(Object.entries(part.fields || {}).map(([k, v]) => [k, v?.value]));
+        let buf;
+        try { buf = await part.toBuffer(); } catch { return fail(reply, "The PDF is larger than 15 MB"); }
+        if (part.file?.truncated) return fail(reply, "The PDF is larger than 15 MB");
+        if (!buf || buf.length < 100 || buf.subarray(0, 5).toString() !== "%PDF-") return fail(reply, "Upload a PDF file");
+        const a = await ensureDraft({ kind: f.kind, pipeline_id: f.pipeline_id, sale_id: f.sale_id, candidate_user_id: f.candidate_user_id }, req.userdata);
+        if (!a) return fail(reply, "This candidate is not linked to a Sales entry or pipeline record yet.");
+        if (a.status === "SIGNED" && !a.upload_file) return fail(reply, "The candidate already signed this agreement online. It cannot be replaced.");
+        await fs.promises.mkdir(dirFor(), { recursive: true, mode: 0o700 });
+        const file = `a${a.id}-${crypto.randomBytes(12).toString("hex")}.pdf`;
+        await fs.promises.writeFile(path.join(dirFor(), file), buf, { mode: 0o600 });
+        const original = String(part.filename || "agreement.pdf").replace(/[^\w .()-]+/g, "_").slice(0, 200);
+        const me = req.userdata || {};
+        const who = me.name || me.username || null;
+        const title = KINDS[kindOf(a.kind)].title;
+        const note = `<p><b>${esc(title)}</b> signed outside the app and uploaded as a PDF (${esc(original)}) by ${esc(who || "staff")}.</p>`;
+        const hash = crypto.createHash("sha256").update(buf).digest("hex");
+        await excuteQuery(
+            `UPDATE candidate_agreements SET status = 'SIGNED', upload_file = ?, upload_name = ?, upload_size = ?, uploaded_by_name = ?,
+                signed_html = ?, signed_hash = ?, signed_name = candidate_name, signed_at = NOW(), signed_ip = NULL, signed_device = 'Uploaded PDF',
+                token = NULL, token_expires = NULL WHERE id = ?`,
+            [file, original, buf.length, who, note, hash, a.id]);
+        // The earlier upload (if any) is replaced
+        const old = safePdf(a.upload_file);
+        if (old) await fs.promises.unlink(old).catch(() => { });
+        await markPipeline(a, true);
+        if (a.pipeline_id) await excuteQuery("INSERT INTO pipeline_events (candidate_id, event, note, user_id, user_name) VALUES (?, 'NOTE', ?, ?, ?)",
+            [a.pipeline_id, `${title} uploaded as a signed PDF (${original})`, me.id || null, who || "System"]).catch(() => { });
+        const [fresh] = await excuteQuery("SELECT * FROM candidate_agreements WHERE id = ?", [a.id]);
+        return ok(reply, view(await prep(fresh)), "Signed PDF uploaded");
+    } catch (e) {
+        console.error("[Agreements] upload pdf", e.message);
+        return fail(reply, "Could not upload the PDF");
+    }
+};
+
+/** The uploaded PDF (staff only): { id }. */
+const AgreementPdfFile = async (req, reply) => {
+    const g = guard(req, reply); if (g) return g;
+    try {
+        await ensureTables();
+        const [a] = await excuteQuery("SELECT upload_file, upload_name FROM candidate_agreements WHERE id = ?", [parseInt(body(req).id, 10) || 0]);
+        const p = safePdf(a?.upload_file);
+        if (!p || !fs.existsSync(p)) return fail(reply, "Not found", 404);
+        return reply.header("Content-Type", "application/pdf").header("Cache-Control", "private, no-store").header("X-Content-Type-Options", "nosniff")
+            .header("Content-Disposition", `inline; filename="${String(a.upload_name || "agreement.pdf").replace(/["\\\r\n]/g, "")}"`).send(fs.createReadStream(p));
+    } catch (e) {
+        console.error("[Agreements] pdf", e.message);
+        return fail(reply, "Could not open the PDF");
+    }
+};
+
+/** Remove an uploaded PDF (a wrong file): the agreement goes back to a draft. { id } */
+const RemoveAgreementPdf = async (req, reply) => {
+    const g = guard(req, reply); if (g) return g;
+    try {
+        await ensureTables();
+        const [a] = await excuteQuery("SELECT * FROM candidate_agreements WHERE id = ?", [parseInt(body(req).id, 10) || 0]);
+        if (!a || !a.upload_file) return fail(reply, "There is no uploaded PDF on this agreement");
+        await excuteQuery(
+            `UPDATE candidate_agreements SET status = 'DRAFT', upload_file = NULL, upload_name = NULL, upload_size = NULL, uploaded_by_name = NULL,
+                signed_html = NULL, signed_hash = NULL, signed_name = NULL, signed_at = NULL, signed_device = NULL WHERE id = ?`, [a.id]);
+        const p = safePdf(a.upload_file);
+        if (p) await fs.promises.unlink(p).catch(() => { });
+        await markPipeline(a, false);
+        const me = req.userdata || {};
+        if (a.pipeline_id) await excuteQuery("INSERT INTO pipeline_events (candidate_id, event, note, user_id, user_name) VALUES (?, 'NOTE', ?, ?, ?)",
+            [a.pipeline_id, `Uploaded ${KINDS[kindOf(a.kind)].title} PDF removed`, me.id || null, me.name || me.username || "System"]).catch(() => { });
+        const [fresh] = await excuteQuery("SELECT * FROM candidate_agreements WHERE id = ?", [a.id]);
+        return ok(reply, view(await prep(fresh)), "Uploaded PDF removed");
+    } catch (e) {
+        console.error("[Agreements] remove pdf", e.message);
+        return fail(reply, "Could not remove the PDF");
+    }
+};
+
 /* ------------------------------------------------------------------ company signatures */
 /** Saved signatures for the "By:" line (with the pictures). */
 const GetCompanySignatures = async (req, reply) => {
@@ -569,6 +672,7 @@ const AgreementSign = async (req, reply) => {
 module.exports = {
     ensureTables, ensureDraft, sanitize, render, view,
     GetCandidateAgreement, SaveCandidateAgreement, SendCandidateAgreement, AgreementSignatureFile,
+    UploadAgreementPdf, AgreementPdfFile, RemoveAgreementPdf,
     GetCompanySignatures, SaveCompanySignature, SetDefaultCompanySignature,
     AgreementInfo, AgreementSign,
 };

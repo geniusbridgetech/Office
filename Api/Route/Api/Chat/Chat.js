@@ -966,6 +966,8 @@ const GetChatUsers = async (req, reply) => {
         // Candidates see only the staff assigned to them; staff see only the candidates assigned to them (management sees all)
         const me = getAuthUser(req);
         let list = users || [];
+        // Calling users (type 6, phone-only) are listed for Admins only
+        if (Number(me?.type) !== 1) list = list.filter((u) => Number(u.type) !== 6);
         if (isCand(me)) {
             const allowed = new Set(await Portal.contactIdsOf(me.id));
             list = list.filter((u) => allowed.has(Number(u.id))).map(({ email, mobile, last_login_date, ...rest }) => rest);

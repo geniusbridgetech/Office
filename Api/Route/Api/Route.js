@@ -6,6 +6,7 @@ function itemRoutes(fastify, options, done) {
     // Modular Feature Routers (Cleanly separated components)
     fastify.register(require("./Home/Route"));
     fastify.register(require("./User/Route"));
+    fastify.register(require("./CloudVoice/Route"));
     fastify.register(require("./Salary/Route"));
     fastify.register(require("./Attendance/Route"));
     fastify.register(require("./Shift/Route"));
@@ -42,6 +43,7 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Festivals/Route"));
     fastify.register(require("./Cameras/Route"));
     fastify.register(require("./Security/Route"));
+    fastify.register(require("./IdCards/Route"));
 
     // The bell in the top bar: everyone's saved alerts
     const Notify = require("../../Utils/Notify");

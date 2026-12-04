@@ -154,6 +154,69 @@
         "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2120 npx vite --port 5185 --strictPort"
       ],
       "port": 5185
+    },
+    {
+      "name": "cloudvoice-api",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/CloudVoice/Api && PORT=2200 HOST=127.0.0.1 node index.js"
+      ],
+      "port": 2200
+    },
+    {
+      "name": "cloudvoice-web",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/CloudVoice/Web && npx vite --port 5200 --strictPort"
+      ],
+      "port": 5200
+    },
+    {
+      "name": "api-local",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Api && node index.js"
+      ],
+      "port": 2100
+    },
+    {
+      "name": "cloudvoice-api-lan",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/CloudVoice/Api && node index.js"
+      ],
+      "port": 2200
+    },
+    {
+      "name": "api-local-phone",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Api && CLOUD_VOICE_PUBLIC_URL=http://192.168.29.94:2200 node index.js"
+      ],
+      "port": 2100
+    },
+    {
+      "name": "api-test-idcards",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Api && DB_DATABASE=gbt_test PORT=2131 HOST=127.0.0.1 node index.js"
+      ],
+      "port": 2131
+    },
+    {
+      "name": "web-test-idcards",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2131 npx vite --port 5187 --strictPort"
+      ],
+      "port": 5187
     }
   ]
 }

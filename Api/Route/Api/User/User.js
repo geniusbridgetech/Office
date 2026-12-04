@@ -15,6 +15,7 @@ const workspaces = require("../../../Database/workspaces");
 const once = require("../../../Utils/once");
 const SalaryApi = require("../Salary/Salary");
 const AttendanceApi = require("../Attendance/Attendance");
+const Calling = require("../CloudVoice/CallingNumber");
 
 /**
  * Helper to determine the authenticated/logged-in user type
@@ -99,7 +100,7 @@ const GetUsers = async (req, reply) => {
                 COALESCE(doc.other_certificate, '') AS other_certificate,
                 COALESCE(doc.experience_letter, '') AS experience_letter,
                 COALESCE(doc.is_verified, 0) AS is_verified, 
-                u.type, u.status, u.department, u.team, COALESCE(u.phone_chat, 0) AS phone_chat,
+                u.type, u.status, u.department, u.team, COALESCE(u.phone_chat, 0) AS phone_chat, COALESCE(u.cloud_voice, 0) AS cloud_voice, u.calling_number,
                 u.date_created, u.date_updated, u.last_login_date,
                 u.esi_number, u.bank_account, u.bank_ifsc, u.linked_accounts
             FROM user u
@@ -252,6 +253,7 @@ const GetUsers = async (req, reply) => {
 const CreateUser = async (req, reply) => {
     try {
         if (isSalesStaff(req.userdata)) return salesReadOnly(reply);
+        await require("./AppAccess").ensureAppAccess(); // the calling_number column the insert writes
         const loggedInUserType = getLoggedInUserType(req);
 
         if (manageableTypes(req.userdata).length === 0) {
@@ -321,6 +323,13 @@ const CreateUser = async (req, reply) => {
             return reply.send({ error: "True", message: `Username @${cleanUsername} is already taken. Please choose another username.` });
         }
 
+        // A Calling user gets one company number of their own, which nobody else may have
+        let callingNumber = null;
+        if (userType === Calling.CALLING) {
+            try { callingNumber = await Calling.checkNumber((req.body?.data || req.body || {}).calling_number, null); }
+            catch (e) { return reply.send({ error: "True", message: e.message }); }
+        }
+
         const encryptedPass = await hashPassword(password);
 
         // Map department based on role type
@@ -329,6 +338,7 @@ const CreateUser = async (req, reply) => {
         else if (userType === 2) deptName = 'Human Resources';
         else if (userType === 3) deptName = 'Management';
         else if (userType === 5) deptName = 'Candidate';
+        else if (userType === Calling.CALLING) deptName = 'Calling';
 
         const insertQuery = `
             INSERT INTO user SET 
@@ -343,6 +353,7 @@ const CreateUser = async (req, reply) => {
                 department = ?,
                 team = ?,
                 linked_accounts = ?,
+                calling_number = ?,
                 date_created = NOW()
         `;
 
@@ -356,10 +367,17 @@ const CreateUser = async (req, reply) => {
             userStatus,
             deptName,
             cleanTeam(team, userType),
-            linkedAccountsStr
+            linkedAccountsStr,
+            callingNumber
         ];
 
-        const result = await excuteQuery(insertQuery, queryParams);
+        let result;
+        try { result = await excuteQuery(insertQuery, queryParams); }
+        catch (e) {
+            if (e.code === "ER_DUP_ENTRY" && callingNumber && /calling_number/.test(e.message)) return reply.send({ error: "True", message: "This number was just given to someone else. Choose another number." });
+            throw e;
+        }
+        if (callingNumber) await Calling.tellCloudVoice(result.insertId);
         // Optional Google account (Gmail or Google Workspace address) this person signs in with
         const gmail = String((req.body?.data || {}).google_email || "").trim().toLowerCase();
         if (gmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmail)) await excuteQuery("UPDATE user SET google_email = ? WHERE id = ?", [gmail, result.insertId]).catch(() => { });
@@ -388,6 +406,7 @@ const CreateUser = async (req, reply) => {
                 status: userStatus,
                 department: deptName,
                 team: cleanTeam(team, userType),
+                calling_number: callingNumber,
                 linked_accounts: linkedAccountsStr,
                 pipeline_id: linkedPipeline,
                 date_created: new Date().toISOString()
@@ -534,6 +553,19 @@ const EditUser = async (req, reply) => {
             params.push(g || null);
         }
 
+        // A Calling user's number: only an Admin changes it, and only to a number nobody else has
+        const cnEdit = (req.body?.data || req.body || {}).calling_number;
+        let numberChanged = false;
+        if (cnEdit !== undefined && Number(targetUser.type) === Calling.CALLING) {
+            if (loggedInUserType !== 1) return reply.code(403).send({ error: "True", message: "Only an Admin can change a Calling user's number." });
+            let number;
+            try { number = await Calling.checkNumber(cnEdit, targetUser.id); }
+            catch (e) { return reply.send({ error: "True", message: e.message }); }
+            updateFields.push("calling_number = ?");
+            params.push(number);
+            numberChanged = true;
+        }
+
         if (linked_accounts !== undefined) {
             const linkedAccountsStr = typeof linked_accounts === 'object' ? JSON.stringify(linked_accounts) : linked_accounts;
             updateFields.push("linked_accounts = ?");
@@ -551,7 +583,12 @@ const EditUser = async (req, reply) => {
         params.push(id);
 
         const updateQuery = `UPDATE user SET ${updateFields.join(", ")} WHERE id = ?`;
-        await excuteQuery(updateQuery, params);
+        try { await excuteQuery(updateQuery, params); }
+        catch (e) {
+            if (e.code === "ER_DUP_ENTRY" && /calling_number/.test(e.message)) return reply.send({ error: "True", message: "This number was just given to someone else. Choose another number." });
+            throw e;
+        }
+        if (numberChanged) await Calling.tellCloudVoice(id);
         if (!tenant.isMain()) {
             const [u] = await excuteQuery("SELECT id, username, email, google_email, name FROM user WHERE id = ?", [id]);
             if (u) await workspaces.register(tenant.current(), u, { verified: true });
@@ -657,6 +694,8 @@ const DeleteUser = async (req, reply) => {
             "UPDATE user SET status = 2, date_updated = NOW() WHERE id = ?",
             [id]
         );
+        // A deleted Calling user's number is free again
+        if (Number(targetRows[0].type) === Calling.CALLING) await Calling.releaseNumber(id).catch(() => { });
         await workspaces.unregister(tenant.current(), id).catch(() => { });
 
         return reply.status(200).send({

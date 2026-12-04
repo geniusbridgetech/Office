@@ -4,9 +4,11 @@
 <head>
   <meta charset="UTF-8" />
   <link rel="icon" type="image/png" href="/logo.png" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <!-- In a browser (Safari, Home Screen) the page stays clear of the clock and home bar by itself.
+       The iPhone / Android apps switch to edge-to-edge (viewport-fit=cover) at start-up: src/main.jsx -->
+  <meta id="app-viewport" name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>GeniusBridgeTech | Innovate, Build & Scale</title>
   <meta name="description"
     content="GeniusBridgeTech - High performance web development, cloud architecture, and next-generation digital technology solutions." />

@@ -1,7 +1,7 @@
 import { companyYmd } from '../../Utils/companyTime';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FileSignature, X, Loader2, Send, Save, Copy, Check, Printer, Eye, PenLine, CheckCircle2, Clock, Bold, Italic, Underline, List } from 'lucide-react';
+import { FileSignature, X, Loader2, Send, Save, Copy, Check, Printer, Eye, PenLine, CheckCircle2, Clock, Bold, Italic, Underline, List, Upload, FileText, Trash2, ExternalLink, Download } from 'lucide-react';
 import { api, apiBase } from '../Office/officeCommon';
 import appConfig from '../../config/appConfig';
 import { meetBase } from '../../Utils/appMode';
@@ -34,6 +34,18 @@ async function fetchSignature(id) {
   } catch { return ''; }
 }
 
+const authHeaders = () => ({ token: localStorage.getItem('token') || '', id: localStorage.getItem('id') || '', username: localStorage.getItem('username') || '', EntryKey: appConfig.ENTRYKEY });
+
+/** The uploaded, already-signed PDF (private file, fetched with the login). */
+async function fetchPdf(id) {
+  try {
+    const r = await fetch(`${apiBase()}/agreementPdfFile`, { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { id } }) });
+    if (!r.ok) return '';
+    const b = await r.blob();
+    return URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
+  } catch { return ''; }
+}
+
 export default function AgreementModal({ saleId, pipelineId, candidateUserId, kind = 'JOINING', title, onClose, onChanged }) {
   const isFinal = kind === 'FINAL';
   const kindTitle = isFinal ? 'Final Agreement of Payment' : 'Joining Agreement';
@@ -49,6 +61,8 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
   const editor = useRef(null);
   const [sigs, setSigs] = useState({ list: [], canManage: false }); // company signatures for the "By:" line
   const sigFile = useRef(null);
+  const pdfFile = useRef(null);
+  const [pdfUrl, setPdfUrl] = useState('');
   const loadSigs = async () => {
     const r = await api('getCompanySignatures', {});
     if (r?.error === 'False') setSigs({ list: r.data.signatures || [], canManage: !!r.data.can_manage });
@@ -76,6 +90,14 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
     fetchSignature(a.id).then((u) => { url = u; setSig(u); });
     return () => { if (url) URL.revokeObjectURL(url); };
   }, [a?.id, a?.status, a?.has_signature]);
+  // An uploaded signed PDF: shown in place of the text
+  useEffect(() => {
+    if (!a?.uploaded) { setPdfUrl(''); return undefined; }
+    let url = '';
+    let alive = true;
+    fetchPdf(a.id).then((u) => { url = u; if (alive) setPdfUrl(u); else if (u) URL.revokeObjectURL(u); });
+    return () => { alive = false; if (url) URL.revokeObjectURL(url); };
+  }, [a?.id, a?.uploaded, a?.signed_hash]);
   // The editor is filled once per open of the Edit tab (typing must not reset the cursor)
   useEffect(() => { if (tab === 'edit' && editor.current && form) editor.current.innerHTML = form.body; }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -108,6 +130,45 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
     if (r.data.emailed) toast.success(r.message); else toast.warning(r.message);
     onChanged?.(r.data);
   };
+  // Upload an agreement the candidate already signed (PDF): it becomes the signed copy
+  const uploadPdf = async (file) => {
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast.error('Choose a PDF file'); return; }
+    if (file.size > 15 * 1024 * 1024) { toast.error('The PDF is larger than 15 MB'); return; }
+    const fd = new FormData();
+    fd.append('kind', kind);
+    if (saleId) fd.append('sale_id', String(saleId));
+    if (pipelineId) fd.append('pipeline_id', String(pipelineId));
+    if (candidateUserId) fd.append('candidate_user_id', String(candidateUserId));
+    fd.append('file', file, file.name);
+    setBusy('upload');
+    let r = null;
+    try { r = await (await fetch(`${apiBase()}/uploadAgreementPdf`, { method: 'POST', headers: authHeaders(), body: fd })).json(); } catch { r = null; }
+    setBusy('');
+    if (r?.error !== 'False') { toast.error(r?.message || 'Could not upload the PDF'); return; }
+    take(r.data);
+    setSent(null);
+    toast.success(r.message || 'Signed PDF uploaded');
+    onChanged?.(r.data);
+  };
+  const removePdf = async () => {
+    if (!window.confirm('Remove the uploaded PDF? The agreement goes back to a draft.')) return;
+    setBusy('remove');
+    const r = await api('removeAgreementPdf', { id: a.id });
+    setBusy('');
+    if (r?.error !== 'False') { toast.error(r?.message || 'Could not remove the PDF'); return; }
+    take(r.data);
+    toast.success(r.message || 'Uploaded PDF removed');
+    onChanged?.(r.data);
+  };
+  const savePdf = () => {
+    if (!pdfUrl) return;
+    const l = document.createElement('a');
+    l.href = pdfUrl; l.download = a?.upload_name || 'agreement.pdf';
+    document.body.appendChild(l); l.click(); l.remove();
+  };
+  // The desktop app has no PDF pop-up: there "Open" saves the file
+  const openPdf = () => { if (!pdfUrl) return; if (window.electronAPI) savePdf(); else window.open(pdfUrl, '_blank', 'noopener'); };
   // Add a company signature (management): PNG or JPG
   const addSignature = async (file) => {
     if (!file) return;
@@ -135,6 +196,7 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
     try { await navigator.clipboard.writeText(sent.link); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ }
   };
   const print = () => {
+    if (a?.uploaded) { openPdf(); return; }
     const f = document.createElement('iframe');
     f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
     document.body.appendChild(f);
@@ -162,7 +224,9 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
               <p className="text-[12px] text-slate-500 truncate">
                 <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold ${st.tone}`}><StIcon size={12} aria-hidden="true" /> {st.label}</span>
                 {a.status === 'SENT' && <> · sent to {a.sent_to} {when(a.sent_at)}{a.sent_by_name ? ` by ${a.sent_by_name}` : ''}</>}
-                {signed && <> · by {a.signed_name}, {when(a.signed_at)}</>}
+                {signed && (a.uploaded
+                  ? <> · PDF uploaded {when(a.signed_at)}{a.uploaded_by_name ? ` by ${a.uploaded_by_name}` : ''}</>
+                  : <> · by {a.signed_name}, {when(a.signed_at)}</>)}
               </p>
             )}
           </div>
@@ -241,7 +305,21 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
                 </div>
               )}
 
-              {signed && (
+              {signed && a.uploaded && (
+                <div className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 p-3 text-[12px] space-y-1.5">
+                  <p className="font-bold text-emerald-900 dark:text-emerald-100 inline-flex items-center gap-1"><FileText size={14} aria-hidden="true" /> Signed PDF uploaded</p>
+                  <p className="break-all">{a.upload_name}{a.upload_size ? ` · ${Math.max(1, Math.round(a.upload_size / 1024))} KB` : ''}</p>
+                  <p className="text-slate-500">{when(a.signed_at)}{a.uploaded_by_name ? ` by ${a.uploaded_by_name}` : ''}</p>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5">
+                    <button type="button" onClick={openPdf} disabled={!pdfUrl} className="inline-flex items-center gap-1 font-bold text-purple-700 dark:text-purple-300 hover:underline cursor-pointer disabled:opacity-50"><ExternalLink size={13} /> Open</button>
+                    <button type="button" onClick={savePdf} disabled={!pdfUrl} className="inline-flex items-center gap-1 font-bold text-purple-700 dark:text-purple-300 hover:underline cursor-pointer disabled:opacity-50"><Download size={13} /> Download</button>
+                    <button type="button" onClick={() => pdfFile.current?.click()} disabled={!!busy} className="inline-flex items-center gap-1 font-bold text-purple-700 dark:text-purple-300 hover:underline cursor-pointer disabled:opacity-50">{busy === 'upload' ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} Replace</button>
+                    <button type="button" onClick={removePdf} disabled={!!busy} className="inline-flex items-center gap-1 font-bold text-rose-700 dark:text-rose-300 hover:underline cursor-pointer disabled:opacity-50"><Trash2 size={13} /> Remove</button>
+                  </div>
+                </div>
+              )}
+
+              {signed && !a.uploaded && (
                 <div className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 p-3 text-[12px] space-y-1">
                   <p className="font-bold text-emerald-900 dark:text-emerald-100">Signed by {a.signed_name}</p>
                   <p>{when(a.signed_at)}</p>
@@ -268,9 +346,16 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
                   <button type="button" onClick={() => save(false)} disabled={!!busy} className="w-full h-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[13px] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60">
                     {busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save draft
                   </button>
+                  <div className="pt-2 mt-1 border-t border-slate-200 dark:border-slate-800">
+                    <p className="text-[11px] text-slate-500 mb-1.5">Already signed on paper or by email? Upload the signed PDF instead.</p>
+                    <button type="button" onClick={() => pdfFile.current?.click()} disabled={!!busy} className="w-full h-9 rounded-lg border border-purple-300 dark:border-purple-800 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 font-bold text-[13px] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60">
+                      {busy === 'upload' ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Upload signed PDF
+                    </button>
+                  </div>
                   {a.status === 'SENT' && <p className="text-[11px] text-slate-500">Changing it after sending stops the old link. Send again so the candidate signs the new version.</p>}
                 </div>
               )}
+              <input ref={pdfFile} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { uploadPdf(e.target.files?.[0]); e.target.value = ''; }} />
             </aside>
 
             {/* Text */}
@@ -295,6 +380,18 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
                   )}
                 </div>
               )}
+              {a.uploaded ? (
+                <div className="flex-1 min-h-0 bg-slate-100 dark:bg-slate-950">
+                  {pdfUrl && navigator.pdfViewerEnabled === false ? (
+                    <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
+                      <FileText size={40} className="text-purple-600" aria-hidden="true" />
+                      <p className="text-[13px] text-slate-600 dark:text-slate-300">The signed PDF can't be shown inside the app here. Download it to open it.</p>
+                      <button type="button" onClick={savePdf} className="h-9 px-4 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-[13px] inline-flex items-center gap-1.5 cursor-pointer"><Download size={14} /> Download {a.upload_name || 'PDF'}</button>
+                    </div>
+                  ) : pdfUrl ? <iframe title={`${kindTitle} PDF`} src={pdfUrl} className="w-full h-full border-0" />
+                    : <div className="h-full flex items-center justify-center gap-2 text-slate-500"><Loader2 className="animate-spin" size={18} /> Opening the PDF…</div>}
+                </div>
+              ) : (
               <div className="flex-1 min-h-0 overflow-y-auto bg-slate-100 dark:bg-slate-950 p-3 sm:p-5">
                 <div className="mx-auto max-w-[780px] bg-white rounded-lg shadow-sm p-6 sm:p-10">
                   {tab === 'edit' && !signed ? (
@@ -310,6 +407,7 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
                   )}
                 </div>
               </div>
+              )}
             </section>
           </div>
         )}

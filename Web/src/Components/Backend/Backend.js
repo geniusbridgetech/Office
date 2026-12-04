@@ -13,6 +13,21 @@ export const localLogout = (reason = "") => {
   window.dispatchEvent(new Event("auth_state_changed"));
 };
 
+/**
+ * Pressing Sign out: tell the server so this device's session ends and its sign-out time shows in Users → History.
+ * Reads the session now (before the app clears it) and does not wait for the answer.
+ */
+export const tellServerSignOut = () => {
+  try {
+    const headers = {
+      token: localStorage.getItem("token") || "", id: localStorage.getItem("id") || "", username: localStorage.getItem("username") || "",
+      EntryKey: appConfig.ENTRYKEY, "Content-Type": "application/json", accept: "application/json",
+    };
+    if (!headers.token || !headers.id) return;
+    fetch(`${appConfig.API_BASE_URL}/signOut`, { method: "POST", headers, body: JSON.stringify({ data: {} }), keepalive: true }).catch(() => {});
+  } catch { /* signing out still works on this device */ }
+};
+
 // Parse every API response; if the server says the session is invalid/expired, log out locally.
 const handleResponse = async (response) => {
   const data = await response.json();

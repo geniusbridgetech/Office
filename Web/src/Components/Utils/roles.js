@@ -12,10 +12,11 @@ export const ROLES = {
   3: { label: 'Manager', desc: 'Operations Manager' },
   4: { label: 'Recruiter', desc: 'Staff' },
   5: { label: 'Candidate', desc: 'Signs in to see their own application' },
+  6: { label: 'Calling', desc: 'Phone only, on one company number' },
 };
 
 export const MANAGES = {
-  1: [2, 3, 4, 5],
+  1: [2, 3, 4, 5, 6], // only an Admin creates Calling users (they get a company number)
   2: [3, 4, 5],
   3: [2, 4, 5], // Managers also create and manage HR accounts
 };
@@ -30,6 +31,9 @@ export const manageableTypes = (actorType) => {
   return MANAGES[Number(actorType)] || [];
 };
 export const isCandidateUser = () => getCurrentUserType() === 5;
+/** Calling users (type 6) only have the phone app, on the one number an Admin gave them. */
+export const CALLING_TYPE = 6;
+export const isCallingUser = () => getCurrentUserType() === CALLING_TYPE;
 
 export const canManageType = (actorType, targetType) =>
   manageableTypes(actorType).includes(Number(targetType));
