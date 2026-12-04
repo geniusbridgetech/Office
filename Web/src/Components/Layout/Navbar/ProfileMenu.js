@@ -10,6 +10,7 @@ import Devices from './Devices';
 import { useTheme } from '../../context/ThemeContext';
 import SocketContext from '../../context/SocketContext';
 import { useCalls } from '../../Calls/CallProvider';
+import { companyTimeZone, onCompanyZoneChange } from '../../Utils/companyTime';
 
 /**
  * Puts your preferences into effect on every screen: page classes (underline links, animations, compact messages),
@@ -203,6 +204,29 @@ function CustomPauseDialog({ onClose }) {
   );
 }
 
+/** The time now in the time zone set in Preferences, ticking every second: "1:15:42 AM · Sat 5 Dec · Asia/Kolkata (GMT+5:30)". */
+function LiveClock() {
+  const [tz, setTz] = useState(companyTimeZone());
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => onCompanyZoneChange(setTz), []);
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
+  let time = '', day = '', off = '';
+  try {
+    time = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(now);
+    day = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }).format(now);
+    off = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(now).find((x) => x.type === 'timeZoneName')?.value || '';
+  } catch { time = now.toLocaleTimeString(); }
+  return (
+    <div className="px-6 pt-2.5 pb-1 text-slate-500 dark:text-slate-400" title="Time in your time zone (Preferences)">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[16px] font-bold tabular-nums whitespace-nowrap text-slate-900 dark:text-slate-100">{time}</span>
+        <span className="text-[13px] whitespace-nowrap">{day}</span>
+      </div>
+      <div className="text-[12px] truncate">{tz.replace(/_/g, ' ')}{off ? ` · ${off}` : ''}</div>
+    </div>
+  );
+}
+
 const itemCls = 'w-full flex items-center gap-2 text-left px-6 h-9 text-[15px] cursor-pointer outline-none hover:bg-brand-700 hover:text-white focus:bg-brand-700 focus:text-white';
 
 /** Menu items in a list, in order, for arrow-key moves. */
@@ -339,6 +363,8 @@ export default function ProfileMenu({ open, onClose, name, workspace, renderAvat
             <div className="border-t border-slate-200 dark:border-slate-700 my-1.5" role="separator" />
             <button type="button" role="menuitem" onClick={run(onSignOut, false)} className={itemCls}>Sign out of {workspace}</button>
           </div>
+          <div className="border-t border-slate-200 dark:border-slate-700 mt-1.5" role="separator" />
+          <LiveClock />
         </div>
       )}
       {dialog === 'status' && <StatusDialog onClose={() => setDialog(null)} />}
