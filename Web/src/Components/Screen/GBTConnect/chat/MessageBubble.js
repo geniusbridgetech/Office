@@ -38,16 +38,23 @@ export default function MessageBubble({
   // Menus are positioned against the window (fixed) wherever they fit, so they are never clipped
   const MENU_W = 192;
   const MENU_H = 340;
-  const measure = () => {
+  const measure = (at) => {
     const box = (bubbleRef.current || ref.current)?.getBoundingClientRect();
     const area = ref.current?.closest('[role="log"]')?.getBoundingClientRect();
     if (!box) return;
+    // Right-click / two-finger tap: open right where you clicked (kept on screen)
+    if (at) {
+      const top = at.y + MENU_H + 8 <= window.innerHeight ? at.y : Math.max(8, at.y - MENU_H);
+      const left = Math.min(Math.max(8, at.x), window.innerWidth - MENU_W - 8);
+      setPlacement({ pickerDown: area ? box.top - area.top < 70 : false, menuStyle: { position: 'fixed', top, left, width: MENU_W } });
+      return;
+    }
     const below = window.innerHeight - box.bottom;
     const top = below >= MENU_H + 8 ? box.bottom + 4 : Math.max(8, Math.min(box.top - MENU_H - 4, window.innerHeight - MENU_H - 8));
     const left = Math.min(Math.max(8, box.right - MENU_W), window.innerWidth - MENU_W - 8);
     setPlacement({ pickerDown: area ? box.top - area.top < 70 : false, menuStyle: { position: 'fixed', top, left, width: MENU_W } });
   };
-  const openMenu = () => { measure(); setPicker(false); setImgMenu(null); setMenu(true); };
+  const openMenu = (at) => { measure(at && Number.isFinite(at.x) ? at : undefined); setPicker(false); setImgMenu(null); setMenu(true); };
   const openImgMenu = (at) => { setMenu(false); setPicker(false); setImgMenu(at); };
   const openPicker = () => { measure(); setMenu(false); setImgMenu(null); setPicker(true); };
 
@@ -149,7 +156,7 @@ export default function MessageBubble({
       id={`msg-${m.id}`}
       ref={ref}
       className={`msg-row group relative flex gap-2 ${compact ? 'px-4' : 'px-5'} ${showName ? 'mt-2 pt-1.5' : ''} pb-0.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] ${menu || picker ? 'bg-slate-50 dark:bg-white/[0.04]' : ''} ${highlighted ? 'bg-amber-50 dark:bg-amber-900/20' : ''}`}
-      onContextMenu={(e) => { if (!deleted) { e.preventDefault(); openMenu(); } }}
+      onContextMenu={(e) => { if (!deleted) { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }); } }}
     >
       {/* Avatar on the first message of a run; the time on hover for the rest */}
       <div className="msg-gutter w-9 shrink-0 flex justify-center">
