@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { IdCard, Search, Printer, Camera, Pencil, Loader2, ChevronLeft, ChevronRight, Trash2, Check, Plus, ZoomIn, ZoomOut } from 'lucide-react';
 import { api, Modal, Btn, cx } from '../Office/officeCommon';
 import { useToast } from '../../context/ToastContext';
+import ShareButton from '../../Utils/ShareButton';
+import { nodeToCanvas, canvasToBlob, stackCanvases } from '../../Utils/nodeImage';
 import { teamLabel, TEAMS } from '../../Utils/roles';
 import { DESIGNS, designById, BANDS, bandById, BAND_WIDTHS, CardFront, CardBack, Band, cardSize, mm } from './designs';
 
@@ -378,6 +380,18 @@ export default function IdCards() {
   const focusUser = chosen.find((u) => u.id === focus) || chosen[0] || null;
   const focusIndex = focusUser ? chosen.indexOf(focusUser) : -1;
   const previewPerson = toPerson(focusUser || SAMPLE, settings, focusUser ? photos[focusUser.id] : '', wsId);
+  // Share: a picture of the card (front and back, one under the other), drawn from a copy kept off screen
+  const shareRef = useRef(null);
+  const shareCard = useCallback(async () => {
+    const el = shareRef.current;
+    if (!el) throw new Error('Choose a person first.');
+    const sides = [...el.querySelectorAll('[data-side]')].map((x) => x.firstElementChild).filter(Boolean);
+    const canvases = [];
+    for (const node of sides) canvases.push(await nodeToCanvas(node, { scale: 4 }));
+    return canvasToBlob(canvases.length > 1 ? stackCanvases(canvases, { gap: 60, pad: 60, background: '#ffffff' }) : canvases[0]);
+  }, []);
+  const shareText = focusUser ? `${previewPerson.name} · ${previewPerson.role}${company.name ? ` · ${company.name}` : ''} · ID ${previewPerson.idNo}` : '';
+
 
   // photos of the chosen people, fetched when needed
   const asked = useRef(new Set());
@@ -455,12 +469,22 @@ export default function IdCards() {
 
   return (
     <div className="w-full">
+      {/* the card at real size, off screen: what "Share" turns into a picture */}
+      {focusUser && (
+        <div ref={shareRef} aria-hidden="true" style={{ position: 'fixed', left: -20000, top: 0, pointerEvents: 'none' }}>
+          <div data-side="front"><CardFront design={design} person={previewPerson} company={company} /></div>
+          {settings.backs !== 'none' && <div data-side="back" style={{ marginTop: 20 }}><CardBack design={design} person={previewPerson} company={company} /></div>}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><IdCard size={22} /></span>
         <div className="flex-1 min-w-[220px]">
           <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">ID Cards</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">Choose people, a card design and a lanyard band, then print. Each card prints at 86 × 54 mm.</p>
         </div>
+        <ShareButton getBlob={shareCard} text={shareText} link={focusUser ? previewPerson.qr : ''}
+          fileName={`ID card - ${previewPerson.name}.png`.replace(/[\\/:*?"<>|]+/g, ' ')}
+          disabled={!focusUser} title={focusUser ? `Share ${previewPerson.name}'s ID card` : 'Tick a person to share their card'} />
         <Btn onClick={() => print('band')} disabled={printing}><Printer size={16} /> Print band</Btn>
         <Btn onClick={() => print('single')} disabled={printing || !chosen.length} title="One card on each page, for an ID card printer"><Printer size={16} /> One card per page</Btn>
         <Btn primary onClick={() => print('a4')} disabled={printing || !chosen.length}>{printing ? <Loader2 size={16} className="animate-spin" /> : <Printer size={16} />} Print {chosen.length || ''} on A4</Btn>

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
+import { SHARE_TO, openOutside } from '../../../Utils/share';
 
 /** Save a file from a URL under its own name (works for files on another address too). */
 async function downloadFrom(url, name) {
@@ -28,21 +29,6 @@ async function copyImage(url) {
   }
   await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': png })]);
 }
-
-/** Share a picture's link outside the app. Instagram has no share link: the picture is copied to paste there. */
-const SHARE_TO = [
-  { id: 'whatsapp', label: 'WhatsApp', color: '#25D366', url: (u, t) => `https://wa.me/?text=${encodeURIComponent(`${t} ${u}`)}` },
-  { id: 'telegram', label: 'Telegram', color: '#229ED9', url: (u, t) => `https://t.me/share/url?url=${encodeURIComponent(u)}&text=${encodeURIComponent(t)}` },
-  { id: 'instagram', label: 'Instagram', color: '#E1306C', url: () => 'https://www.instagram.com/' },
-  { id: 'facebook', label: 'Facebook', color: '#1877F2', url: (u) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}` },
-  { id: 'x', label: 'X (Twitter)', color: '#111111', url: (u, t) => `https://twitter.com/intent/tweet?url=${encodeURIComponent(u)}&text=${encodeURIComponent(t)}` },
-  { id: 'linkedin', label: 'LinkedIn', color: '#0A66C2', url: (u) => `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(u)}` },
-  { id: 'email', label: 'Email', color: '#64748b', url: (u, t) => `mailto:?subject=${encodeURIComponent(t)}&body=${encodeURIComponent(u)}` },
-];
-const openOutside = (href) => {
-  if (window.electronAPI?.openExternal) window.electronAPI.openExternal(href);
-  else window.open(href, '_blank', 'noopener');
-};
 
 const fmtSize = (v) => {
   const n = Number(v);
