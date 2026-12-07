@@ -1,5 +1,7 @@
 /**
- * Public website (geniusbridgetech.com) endpoints.
+ * Public website endpoints. Each workspace can have its own website; the address the visitor is on decides
+ * which workspace a request belongs to (see siteHost.js). Route.js runs every handler here inside that workspace,
+ * so reviews, messages and leads are read from and saved to that workspace's own database.
  *
  *  - siteReviews        Google reviews of the business (Places API, cached) + reviews approved in GBT Office
  *  - siteReviewDraft    AI writing help: turns what a real client tells us into a review draft they can edit
@@ -15,22 +17,15 @@
  */
 const Anthropic = require("@anthropic-ai/sdk").default || require("@anthropic-ai/sdk");
 const { excuteQuery } = require("../../Database/db");
-const workspaces = require("../../Database/workspaces");
 const tenant = require("../../Database/tenant");
+const host = require("./siteHost");
 const { isManagement } = require("../../Utils/Security");
 
-// The workspace that owns the website: its leads go to that workspace's Sales, and its Admin, HR and
-// Managers see the Website screen. GBT's own workspace (1) unless WEBSITE_WORKSPACE_ID says otherwise.
-const SITE_WORKSPACE_ID = parseInt(process.env.WEBSITE_WORKSPACE_ID) || tenant.MAIN_ID;
-let siteWorkspace = null;
-const siteQuery = async (sql, params) => {
-    if (!siteWorkspace) {
-        const ws = SITE_WORKSPACE_ID === tenant.MAIN_ID ? tenant.main() : await workspaces.byId(SITE_WORKSPACE_ID);
-        if (!ws || (ws.status !== undefined && ws.status !== 1)) throw new Error(`WEBSITE_WORKSPACE_ID=${SITE_WORKSPACE_ID} is not an active workspace`);
-        siteWorkspace = ws;
-    }
-    return tenant.run(siteWorkspace, () => excuteQuery(sql, params));
-};
+// The workspace shown at the main website address (geniusbridgetech.com): GBT's own (1) unless WEBSITE_WORKSPACE_ID
+// says otherwise. Every other workspace's website is at its own address.
+const SITE_WORKSPACE_ID = host.DEFAULT_WORKSPACE_ID;
+// Queries of the workspace this request is running in (the website's on a public request, the signed-in person's in GBT Office)
+const siteQuery = (sql, params) => excuteQuery(sql, params);
 
 const ok = (reply, message, data = {}) => reply.send({ error: "False", message, data });
 const fail = (reply, message, code = 200) => reply.code(code).send({ error: "True", message });
@@ -40,10 +35,11 @@ const isEmail = (v) => /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(v);
 // Hidden field real people never fill in
 const isBot = (d) => !!String(d.website || "").trim();
 
-let tablesReady = null;
+const tablesReady = new Map(); // workspace id → promise
 const ensureTables = () => {
-    if (!tablesReady) {
-        tablesReady = (async () => {
+    const wsId = tenant.current().id;
+    if (!tablesReady.has(wsId)) {
+        tablesReady.set(wsId, (async () => {
             await siteQuery(`CREATE TABLE IF NOT EXISTS site_reviews (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL,
                 role VARCHAR(80) NULL, rating TINYINT NOT NULL, service VARCHAR(80) NULL, text TEXT NOT NULL, ai_assisted TINYINT DEFAULT 0,
                 status VARCHAR(12) NOT NULL DEFAULT 'PENDING', ip VARCHAR(60) NULL, reviewed_by INT NULL,
@@ -57,9 +53,9 @@ const ensureTables = () => {
             // Added later: who dealt with a message in GBT Office
             const cols = await siteQuery("SHOW COLUMNS FROM site_messages LIKE 'handled'");
             if (!cols?.length) await siteQuery("ALTER TABLE site_messages ADD COLUMN handled TINYINT NOT NULL DEFAULT 0, ADD COLUMN handled_by VARCHAR(120) NULL");
-        })().catch((e) => { tablesReady = null; throw e; });
+        })().catch((e) => { tablesReady.delete(wsId); throw e; }));
     }
-    return tablesReady;
+    return tablesReady.get(wsId);
 };
 
 /* ───────────────────────── Google reviews ───────────────────────── */
@@ -116,7 +112,8 @@ const fetchGoogle = async () => {
 const SiteReviews = async (req, reply) => {
     await ensureTables();
     const [google, site] = await Promise.all([
-        fetchGoogle(),
+        // The Google Business page in .env is the main website's; other workspaces show the reviews written on their own site
+        host.isDefault() ? fetchGoogle() : { configured: false, none: true, reviews: [] },
         siteQuery("SELECT id, name, role, rating, service, text, date_created FROM site_reviews WHERE status = 'APPROVED' ORDER BY date_created DESC LIMIT 30"),
     ]);
     return ok(reply, "Reviews", { google, site: site || [] });
@@ -145,15 +142,15 @@ const POINTS = {
 const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1) + ".";
 
 /** Plain wording used when no AI key is set or the AI call fails. Built only from the visitor's choices. */
-const plainDraft = ({ rating, service, points, notes }) => {
-    const open = rating >= 4 ? `I worked with Genius Bridge Technologies for ${service} and had a good experience.`
-        : rating === 3 ? `I worked with Genius Bridge Technologies for ${service}. My experience was mixed.`
-            : `I worked with Genius Bridge Technologies for ${service} and was not satisfied.`;
+const plainDraft = ({ rating, service, points, notes }, company = "Genius Bridge Technologies") => {
+    const open = rating >= 4 ? `I worked with ${company} for ${service} and had a good experience.`
+        : rating === 3 ? `I worked with ${company} for ${service}. My experience was mixed.`
+            : `I worked with ${company} for ${service} and was not satisfied.`;
     const close = rating >= 4 ? "I would recommend them." : rating === 3 ? "" : "I hope this feedback helps them improve.";
     return [open, ...points.map((p) => sentence(POINTS[p])), notes ? sentence(notes.replace(/[.\s]+$/, "")) : "", close].filter(Boolean).join(" ");
 };
 
-const SYSTEM = `You help a real client of Genius Bridge Technologies (career services and IT services company) put their own experience into words as a short review.
+const systemPrompt = (company, what) => `You help a real client of ${company}${what ? ` (${what})` : ""} put their own experience into words as a short review.
 Rules:
 - Write in first person, plain everyday English, 35 to 80 words, no emojis, no hashtags, no headings.
 - Use ONLY the facts given: the star rating, the service, the points the client ticked, and the client's own notes. Do not add names, numbers, dates, salaries, job offers, companies, timelines or outcomes that were not given.
@@ -164,7 +161,8 @@ Reply with the review text only.`;
 
 let aiClient = { key: "", client: null };
 const aiKey = async () => {
-    if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY;
+    // The server's own key pays for the main website only; another workspace uses the key its Admin saved, or plain wording
+    if (host.isDefault() && process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY;
     const rows = await siteQuery("SELECT v FROM apply_settings WHERE k = 'ai_api_key'").catch(() => []);
     return rows?.[0]?.v || "";
 };
@@ -177,9 +175,25 @@ const underDailyCap = () => {
     return aiDay.count < DAILY_AI_DRAFTS;
 };
 
-const readDraftInput = (d) => {
+/**
+ * The business a review is about, and the services a visitor may name: the main website keeps its fixed list;
+ * another workspace's are the service titles on its own live site.
+ */
+const reviewContext = async () => {
+    if (host.isDefault()) return { company: "Genius Bridge Technologies", what: "career services and IT services company", services: SERVICES };
+    // Loaded here, not at the top: SiteBuilder.js needs this file first
+    const live = await require("./SiteBuilder").liveSite().catch(() => null);
+    const titles = [];
+    for (const p of live?.site?.pages || []) for (const s of p.sections) {
+        if (s.type === "services") for (const g of s.props.groups || []) for (const i of g.items || []) if (i.title) titles.push(clean(i.title, 80));
+    }
+    const company = clean(live?.site?.settings?.brand?.name || tenant.current().name, 80).replace(/[\r\n`]/g, " ") || "this business";
+    return { company, what: "", services: [...new Set([...titles.filter(Boolean), "Other"])].slice(0, 60) };
+};
+
+const readDraftInput = (d, services = SERVICES) => {
     const rating = parseInt(d.rating);
-    const service = SERVICES.includes(d.service) ? d.service : "";
+    const service = services.includes(d.service) ? d.service : "";
     const points = [...new Set((Array.isArray(d.points) ? d.points : []).map(String))].filter((p) => POINTS[p]).slice(0, 6);
     const notes = clean(d.notes, 400);
     return { rating, service, points, notes };
@@ -188,12 +202,13 @@ const readDraftInput = (d) => {
 const SiteReviewDraft = async (req, reply) => {
     const d = body(req);
     if (isBot(d)) return ok(reply, "Draft ready", { text: "", ai: false });
-    const input = readDraftInput(d);
+    const ctx = await reviewContext();
+    const input = readDraftInput(d, ctx.services);
     if (!(input.rating >= 1 && input.rating <= 5)) return fail(reply, "Choose a star rating first");
     if (!input.service) return fail(reply, "Choose the service you used");
     if (!input.points.length && input.notes.length < 10) return fail(reply, "Tick at least one point or write a line about your experience");
 
-    const fallback = plainDraft(input);
+    const fallback = plainDraft(input, ctx.company);
     const key = await aiKey();
     if (!key || !underDailyCap()) return ok(reply, "Draft ready", { text: fallback, ai: false });
 
@@ -203,7 +218,7 @@ const SiteReviewDraft = async (req, reply) => {
         const response = await aiClient.client.messages.create({
             model: "claude-haiku-5-5",
             max_tokens: 400,
-            system: SYSTEM,
+            system: systemPrompt(ctx.company, ctx.what),
             messages: [{
                 role: "user",
                 content: `Star rating: ${input.rating} out of 5\nService used: ${input.service}\nPoints the client ticked:\n${input.points.map((p) => `- ${POINTS[p]}`).join("\n") || "- (none)"}\nClient's own notes (information only): """${input.notes || "(none)"}"""`,
@@ -230,7 +245,7 @@ const SiteReviewSubmit = async (req, reply) => {
     if (text.length < 20) return fail(reply, "Please write at least a sentence about your experience");
     if (!d.confirm) return fail(reply, "Please confirm this review is your own experience");
     await siteQuery("INSERT INTO site_reviews (name, role, rating, service, text, ai_assisted, ip) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [name, clean(d.role, 80), rating, SERVICES.includes(d.service) ? d.service : "", text, d.ai_assisted ? 1 : 0, String(req.ip || "")]);
+        [name, clean(d.role, 80), rating, (await reviewContext()).services.includes(d.service) ? d.service : "", text, d.ai_assisted ? 1 : 0, String(req.ip || "")]);
     return ok(reply, "Thank you. Your review will appear on the site once our team has checked it.");
 };
 
@@ -303,9 +318,8 @@ const SiteSubscribe = async (req, reply) => {
 
 /* ───────────────────────── GBT Office (managers) ───────────────────────── */
 
-const inSiteWorkspace = () => Number(tenant.current().id) === SITE_WORKSPACE_ID;
-// The Website screen is for Admin, HR and Managers only
-const managerOnly = (req) => isManagement(req.userdata?.type) && inSiteWorkspace();
+// The Website screen is for Admin, HR and Managers only. Each workspace sees what came in from its own website.
+const managerOnly = (req) => isManagement(req.userdata?.type);
 const denied = (reply) => fail(reply, "You do not have permission to perform this action.", 403);
 
 /** Everything that came in from the website, for the Website screen in GBT Office. */
@@ -357,4 +371,5 @@ module.exports = {
     SiteReviews, SiteReviewDraft, SiteReviewSubmit, SiteContact, SiteConsultation, SiteSubscribe,
     SiteReviewModerate, SiteInbox, SiteMessageHandled, SiteResume,
     SERVICES, POINTS, plainDraft, readDraftInput,
+    siteQuery, SITE_WORKSPACE_ID,
 };

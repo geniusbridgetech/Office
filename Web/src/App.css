@@ -200,6 +200,41 @@
   .gbt-anim { animation: none !important; }
 }
 
+/* ---- Motion layer -------------------------------------------------------------------------------
+   Adds movement to the existing design; nothing here changes how a screen looks at rest.
+   `.gbt-motion` is on the page area of every normal page (not chat, mail, documents or the browser).
+   All of it is inside "no-preference", so people who turned on Reduce motion get none of it. */
+@keyframes gbtRiseIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* cards, tiles and form fields laid out in a grid arrive one after another */
+  .gbt-motion .grid > * { animation: gbtRiseIn 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .gbt-motion .grid > *:nth-child(2) { animation-delay: 45ms; }
+  .gbt-motion .grid > *:nth-child(3) { animation-delay: 90ms; }
+  .gbt-motion .grid > *:nth-child(4) { animation-delay: 135ms; }
+  .gbt-motion .grid > *:nth-child(5) { animation-delay: 180ms; }
+  .gbt-motion .grid > *:nth-child(6) { animation-delay: 225ms; }
+  .gbt-motion .grid > *:nth-child(7) { animation-delay: 270ms; }
+  .gbt-motion .grid > *:nth-child(n+8) { animation-delay: 300ms; }
+  /* big grids (a month of days, a wide sheet) come in together, not as a long wave */
+  .gbt-motion .grid.grid-cols-7 > * { animation-duration: 0.22s; animation-delay: 0ms; }
+  /* table rows and list rows fade in as they load or are added */
+  .gbt-motion tbody > tr, .gbt-motion ul.divide-y > li { animation: gbtFadeIn 0.28s ease-out backwards; }
+  .gbt-motion tbody > tr:nth-child(2), .gbt-motion ul.divide-y > li:nth-child(2) { animation-delay: 30ms; }
+  .gbt-motion tbody > tr:nth-child(3), .gbt-motion ul.divide-y > li:nth-child(3) { animation-delay: 60ms; }
+  .gbt-motion tbody > tr:nth-child(4), .gbt-motion ul.divide-y > li:nth-child(4) { animation-delay: 90ms; }
+  .gbt-motion tbody > tr:nth-child(n+5), .gbt-motion ul.divide-y > li:nth-child(n+5) { animation-delay: 120ms; }
+  /* a pressed button gives a little */
+  .gbt-motion button:not(:disabled):active, .gbt-motion a[role="button"]:active { scale: 0.97; }
+  /* tiles lift a touch under the pointer; their icon tips */
+  .gbt-lift { transition: translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease; }
+  .gbt-lift:hover { translate: 0 -2px; box-shadow: 0 6px 16px -8px rgb(15 23 42 / 0.25); }
+  .gbt-lift .gbt-lift-icon { transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .gbt-lift:hover .gbt-lift-icon { transform: rotate(-6deg) scale(1.08); }
+}
+
 @keyframes shrinkWidth {
   from {
     width: 100%;

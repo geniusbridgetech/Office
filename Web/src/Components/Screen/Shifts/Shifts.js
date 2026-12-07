@@ -35,6 +35,13 @@ const targets = (s) => {
   const brk = (s.breaks || []).reduce((t, b) => t + span(b.start, b.end), 0);
   return { gross, brk, net: Math.max(0, gross - brk) };
 };
+/** The auto close time is after the shift's end and before its next start. */
+const autoCloseOk = (s) => {
+  const a = toMins(s.auto_close); const st = toMins(s.start_time); const en = toMins(s.end_time);
+  if (a == null || st == null || en == null) return false;
+  const wrap = (x, y) => ((y - x) % 1440 + 1440) % 1440;
+  return wrap(st, a) >= wrap(st, en) && wrap(st, a) > 0;
+};
 const crossesMidnight = (s) => toMins(s.end_time) != null && toMins(s.end_time) <= toMins(s.start_time);
 
 const inputCls = 'w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-purple-500';
@@ -73,10 +80,11 @@ function ShiftEditor({ initial, isDefault = false, maxBreaks, onClose, onSaved }
 
   const save = async () => {
     if (!form.name.trim()) { toast.warning('Give the shift a name.'); return; }
+    if (form.auto_close && !autoCloseOk(form)) { toast.warning(`Auto close must be after the shift ends (${fmt12(form.end_time)}) and before it starts again.`); return; }
     setSaving(true);
     try {
       const backend = await new Backend().init();
-      const body = { name: form.name, start_time: form.start_time, end_time: form.end_time, grace_mins: Number(form.grace_mins), breaks: form.breaks };
+      const body = { name: form.name, start_time: form.start_time, end_time: form.end_time, grace_mins: Number(form.grace_mins), breaks: form.breaks, auto_close: form.auto_close || '' };
       const res = isDefault
         ? await backend.saveDefaultShift(body)
         : await backend.saveShift({ ...(initial?.id ? { id: initial.id } : {}), ...body });
@@ -142,6 +150,23 @@ function ShiftEditor({ initial, isDefault = false, maxBreaks, onClose, onSaved }
           </label>
         </div>
         {crossesMidnight(form) && <p className="text-[11px] text-indigo-600 dark:text-indigo-400">Overnight shift: ends the next morning at {fmt12(form.end_time)}.</p>}
+
+        <div>
+          <label className="block" htmlFor="shift-auto-close">
+            <span className="font-semibold text-slate-600 dark:text-slate-300">Auto close <span className="font-normal text-slate-400">(optional)</span></span>
+          </label>
+          <div className="mt-1 flex items-center gap-2">
+            <input id="shift-auto-close" type="time" className={`${inputCls} w-40`} value={form.auto_close || ''} onChange={(e) => set('auto_close', e.target.value)} aria-describedby="shift-auto-close-help" />
+            {form.auto_close && <button type="button" onClick={() => set('auto_close', '')} className="text-purple-600 dark:text-purple-400 font-bold hover:underline cursor-pointer">Turn off</button>}
+          </div>
+          <p id="shift-auto-close-help" className={`mt-1.5 text-[11px] ${form.auto_close && !autoCloseOk(form) ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-400'}`}>
+            {form.auto_close
+              ? (autoCloseOk(form)
+                ? `Anyone on this shift who has not pressed “End my day” by ${fmt12(form.auto_close)} is ended automatically. Their day is recorded as ending at ${fmt12(form.end_time)}, or at their last punch if that was later.`
+                : `Pick a time after the shift ends (${fmt12(form.end_time)}) and before it starts again (${fmt12(form.start_time)}).`)
+              : 'Set a time after the shift ends, for example 5:00 AM. Anyone who forgot to end their day is ended automatically at that time.'}
+          </p>
+        </div>
 
         <div>
           <div className="flex items-center justify-between">
@@ -352,7 +377,7 @@ export default function Shifts() {
           ))}
         </div>
         <div className="flex items-center justify-between gap-2 mt-3 text-[11px] text-slate-500 dark:text-slate-400">
-          <span>Work target <b className="text-slate-700 dark:text-slate-200">{fmtDur(t.net)}</b> · late after {s.grace_mins} min</span>
+          <span>Work target <b className="text-slate-700 dark:text-slate-200">{fmtDur(t.net)}</b> · late after {s.grace_mins} min{s.auto_close ? <> · auto close <b className="text-slate-700 dark:text-slate-200">{fmt12(s.auto_close)}</b></> : null}</span>
           {isDefault ? (
             <span>{unassigned} with no shift</span>
           ) : (

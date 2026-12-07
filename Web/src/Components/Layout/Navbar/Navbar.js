@@ -4,6 +4,7 @@ import { tellServerSignOut } from '../../Backend/Backend';
 import WorkspaceMenu from './WorkspaceMenu';
 import { isInstalledApp } from '../../Utils/platform';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { NavPill } from '../../Utils/Motion/Motion';
 import { appMode, appName, itemAllowed, suiteUrl, canUseSales } from '../../Utils/appMode';
 import { hasCloudVoice } from '../../Voice/voiceApi';
 import { openHelp } from '../../Utils/HelpTour/HelpTour';
@@ -66,6 +67,7 @@ import {
   Bot,
   Settings,
   ShieldAlert,
+  Share2,
 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api as officeApi } from '../../Screen/Office/officeCommon';
@@ -178,6 +180,7 @@ function useWorkspace() {
       items: [
         { label: 'Candidate updates', path: '/CandidateUpdates', icon: UserRoundCheck, title: 'Daily candidate update: interviews, calls, screenings, prospects', show: true },
         { label: 'Website', path: '/Website', icon: Globe, title: 'Leads, job applications and reviews from geniusbridgetech.com', show: mgmt },
+        { label: 'Social', path: '/Social', icon: Share2, title: 'Connect your social accounts and post to all of them from one place', show: mgmt || staff },
         { label: 'Sales', path: '/Sales', icon: TrendingUp, show: inTeam('SALES') },
         { label: 'LinkedIn leads', path: '/LinkedInLeads', icon: LinkedInIcon, title: 'Connection requests from the GBT Sales Helper, and who joined', show: inTeam('SALES') },
         { label: 'LinkedIn Bot', path: '/LinkedInBot', icon: Bot, title: 'Automated LinkedIn outreach, 10 approach messages & live seat tracker', show: isSalesUser() },
@@ -501,7 +504,8 @@ export function Rail({ onProfile }) {
             <li key={it.id} className="w-full flex justify-center">
               <button type="button" onClick={it.go} data-tour={`rail-${it.id}`} title={showLabels ? undefined : it.label} aria-label={it.label} aria-current={active ? 'page' : undefined}
                 className="group flex flex-col items-center cursor-pointer w-full px-1">
-                <span className={`relative ${big ? 'w-10 h-10 rounded-xl' : 'w-8 h-8 rounded-lg'} flex items-center justify-center transition-all duration-300 ease-out motion-reduce:transition-none ${active ? 'bg-white/25' : 'group-hover:bg-white/15'}`}>
+                <span className={`relative ${big ? 'w-10 h-10 rounded-xl' : 'w-8 h-8 rounded-lg'} isolate flex items-center justify-center transition-all duration-300 ease-out motion-reduce:transition-none ${active ? '' : 'group-hover:bg-white/15'}`}>
+                  <NavPill show={active} id="rail-pill" className="rounded-[inherit] bg-white/25" />
                   <Icon strokeWidth={active ? 2.3 : 1.9} aria-hidden="true"
                     className={`${big ? 'w-[21px] h-[21px]' : 'w-[17px] h-[17px]'} transition-all duration-300 ease-out motion-reduce:transition-none ${active ? '' : 'group-hover:scale-110'}`} />
                   {prefs.railIconsOnly && it.badge > 0
@@ -557,8 +561,8 @@ function SectionHeader({ title, open, onToggle, onAdd, addLabel }) {
   );
 }
 
-const rowCls = (active, unread) => `w-full flex items-center gap-2 h-7 pl-4 pr-2 rounded-md text-[15px] text-left cursor-pointer transition-colors ${active
-  ? 'bg-white text-aub-side font-bold dark:bg-brand-300 dark:text-brand-950'
+const rowCls = (active, unread) => `relative isolate w-full flex items-center gap-2 h-7 pl-4 pr-2 rounded-md text-[15px] text-left cursor-pointer transition-colors ${active
+  ? 'text-aub-side font-bold dark:text-brand-950'
   : unread ? 'text-white font-black hover:bg-white/10' : 'text-white/75 hover:bg-white/10 hover:text-white'}`;
 
 /** Sidebar (large screens). Home: pages, channels and direct messages. DMs: every direct message with a preview. */
@@ -664,6 +668,7 @@ export function Sidebar() {
         <li key={item.path}>
           <div className="flex items-center gap-0.5">
             <NavLink to={item.path} data-tour={`nav-${item.path.slice(1)}`} title={item.title || item.label} aria-current={active ? 'page' : undefined} className={`${rowCls(active, false)} flex-1 min-w-0`}>
+              <NavPill show={active} />
               <Icon size={16} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
               <span className="truncate flex-1">{item.label}</span>
             </NavLink>
@@ -681,6 +686,7 @@ export function Sidebar() {
                 return (
                   <li key={c.path}>
                     <NavLink to={c.path} title={c.title || c.label} aria-current={on ? 'page' : undefined} className={rowCls(on, false)}>
+                      <NavPill show={on} />
                       <CIcon size={15} strokeWidth={on ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
                       <span className="truncate flex-1">{c.label}</span>
                     </NavLink>
@@ -695,6 +701,7 @@ export function Sidebar() {
     return (
       <li key={item.path}>
         <NavLink to={item.path} data-tour={`nav-${item.path.slice(1)}`} title={item.title || item.label} aria-current={active ? 'page' : undefined} className={rowCls(active, false)}>
+          <NavPill show={active} />
           <Icon size={16} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
           <span className="truncate flex-1">{item.label}</span>
           {item.badge === 'mail' && <Badge n={mailUnread} />}
@@ -761,6 +768,7 @@ export function Sidebar() {
                     return (
                       <li key={c.id}>
                         <button type="button" onClick={() => chat.open(c.id)} className={rowCls(active, unread)} aria-current={active ? 'true' : undefined}>
+                          <NavPill show={active} />
                           <Icon size={15} aria-hidden="true" className="shrink-0 opacity-90" />
                           <span className="flex-1 truncate">{convTitle(c).replace(/^[^\p{L}\p{N}]+/u, '')}</span>
                           {unread && <Badge n={Number(c.unread_count)} />}
@@ -804,6 +812,7 @@ export function Sidebar() {
                     return (
                       <li key={c.id}>
                         <button type="button" onClick={() => chat.open(c.id)} className={rowCls(active, unread)} aria-current={active ? 'true' : undefined}>
+                          <NavPill show={active} />
                           <DmAvatar name={name} online={chat.presence[c.other_user?.id]} ring={active ? 'ring-white dark:ring-brand-300' : 'ring-aub-side dark:ring-aub-darkSide'} />
                           <span className="flex-1 truncate">{name}</span>
                           {unread && <Badge n={Number(c.unread_count)} />}
@@ -822,6 +831,25 @@ export function Sidebar() {
             </div>
           </>
         )}
+
+        {/* Website designer (Admin only): design the public website and put it live */}
+        {getCurrentUserType() === 1 && !isPersonal() && (() => {
+          const active = pathname === '/Website' && window.location.hash.includes('view=design');
+          return (
+            <div className="mt-4">
+              <p className="px-2 h-7 flex items-center text-[13px] font-bold text-white/60">Website</p>
+              <ul className="mt-0.5 space-y-px">
+                <li>
+                  <NavLink to="/Website?view=design" title="Design your public website and put it live" aria-current={active ? 'page' : undefined} className={rowCls(active, false)}>
+                    <NavPill show={active} />
+                    <Globe size={16} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
+                    <span className="truncate flex-1">Website design</span>
+                  </NavLink>
+                </li>
+              </ul>
+            </div>
+          );
+        })()}
       </nav>
     </aside>
   );

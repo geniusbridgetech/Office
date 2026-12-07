@@ -20,6 +20,9 @@ function attendanceRoutes(fastify, options, done) {
     fastify.post("/getEarlyEndRequests", EarlyEnd.GetEarlyEndRequests);
     fastify.post("/decideEarlyEnd", EarlyEnd.DecideEarlyEnd);
 
+    // A shift's auto close time: the server ends days nobody ended (checked once a minute)
+    require("./AutoClose").start();
+
     // Google Sheet / Excel Import
     fastify.post("/importAttendanceSheet", AttendanceController.ImportAttendanceSheet);
 

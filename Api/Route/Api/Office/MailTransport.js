@@ -24,6 +24,15 @@
  */
 const env = (k, d = "") => (process.env[k] ?? d);
 
+// A self-hosted mail server (BillionMail) answers on mail.<domain> but shows the certificate issued for
+// <domain>. MAIL_TLS_NAME=<domain> accepts that: the certificate must still be a trusted one, and must
+// still belong to that name. Without the setting, the certificate has to match the host as usual.
+const tlsOptions = () => {
+    const name = env("MAIL_TLS_NAME").trim();
+    if (!name) return undefined;
+    return { checkServerIdentity: (_host, cert) => require("tls").checkServerIdentity(name, cert) };
+};
+
 let smtp = null;
 const canSend = () => !!(env("SMTP_HOST") && env("SMTP_USER") && env("SMTP_PASS"));
 const canReceive = () => !!(env("IMAP_HOST") && env("IMAP_USER") && env("IMAP_PASS"));
@@ -36,6 +45,7 @@ const smtpTransport = () => {
             port: Number(env("SMTP_PORT", "587")),
             secure: env("SMTP_SECURE") === "true",
             auth: { user: env("SMTP_USER"), pass: env("SMTP_PASS") },
+            tls: tlsOptions(),
             pool: true,
             maxConnections: 3,
         });
@@ -87,7 +97,7 @@ const pollOnce = async () => {
     const { saveUpload } = require("./common");
     const client = new ImapFlow({
         host: env("IMAP_HOST"), port: Number(env("IMAP_PORT", "993")), secure: env("IMAP_SECURE", "true") !== "false",
-        auth: { user: env("IMAP_USER"), pass: env("IMAP_PASS") }, logger: false,
+        auth: { user: env("IMAP_USER"), pass: env("IMAP_PASS") }, logger: false, tls: tlsOptions(),
     });
     try {
         await client.connect();

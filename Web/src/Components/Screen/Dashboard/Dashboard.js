@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { CountUp } from '../../Utils/Motion/Motion';
 import { useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Clock, ClipboardCheck, Globe, CalendarDays, Users, Send, PhoneCall, CalendarCheck, TrendingUp, DollarSign,
@@ -33,11 +34,11 @@ function Tile({ icon: Icon, label, value, sub, tone = 'slate', onClick }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag type={onClick ? 'button' : undefined} onClick={onClick}
-      className={cx(card, 'p-3 text-left flex items-start gap-3 min-w-0', onClick && 'hover:border-[#2563c9] hover:shadow-sm cursor-pointer')}>
-      <span className={cx('w-9 h-9 rounded-lg flex items-center justify-center shrink-0', TONE[tone])}><Icon size={18} aria-hidden="true" /></span>
+      className={cx(card, 'gbt-lift p-3 text-left flex items-start gap-3 min-w-0', onClick && 'hover:border-[#2563c9] hover:shadow-sm cursor-pointer')}>
+      <span className={cx('gbt-lift-icon w-9 h-9 rounded-lg flex items-center justify-center shrink-0', TONE[tone])}><Icon size={18} aria-hidden="true" /></span>
       <span className="min-w-0">
         <span className="block text-[12.5px] font-bold text-slate-500 dark:text-slate-400 truncate">{label}</span>
-        <span className="block text-[22px] leading-tight font-black text-slate-900 dark:text-white tabular-nums truncate">{value}</span>
+        <span className="block text-[22px] leading-tight font-black text-slate-900 dark:text-white tabular-nums truncate"><CountUp value={value} /></span>
         {sub && <span className="block text-[12px] text-slate-500 truncate">{sub}</span>}
       </span>
     </Tag>

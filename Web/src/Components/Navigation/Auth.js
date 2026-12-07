@@ -31,6 +31,7 @@ import CandidateUpdates from '../Screen/Progress/CandidateUpdates';
 import WebsiteInbox from '../Screen/Website/Website';
 import Parents from '../Screen/Parents/Parents';
 import FestivalsPage from '../Screen/Festivals/Festivals';
+import SocialPage from '../Screen/Social/Social';
 import CamerasPage from '../Screen/Cameras/Cameras';
 import SecurityPage from '../Screen/Security/Security';
 import IdCards from '../Screen/IdCards/IdCards';
@@ -202,6 +203,7 @@ export default function Auth() {
         <Route path="/Calendar" element={<CalendarPage />} />
         <Route path="/Reports" element={<WorkReports />} />
         <Route path="/Website" element={<WebsiteInbox />} />
+        {[1, 2, 3, 4].includes(userType) && <Route path="/Social" element={<SocialPage />} />}
         <Route path="/Parents" element={<Parents />} />
         <Route path="/LinkedInLeads" element={<LinkedInLeads />} />
         <Route path="/LinkedInBot" element={getCurrentUserType() === 4 && String(JSON.parse(localStorage.getItem('userdata') || '{}')?.team || '').toUpperCase() === 'SALES' ? <LinkedInBot /> : <Navigate to="/" replace />} />

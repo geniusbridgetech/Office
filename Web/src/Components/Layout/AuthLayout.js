@@ -1,4 +1,5 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { usePageEnter } from '../Utils/Motion/Motion';
 import SocketContext from '../context/SocketContext';
 import { api } from '../Screen/Office/officeCommon';
 import { isPhoneApp } from '../Utils/platform';
@@ -72,6 +73,9 @@ export default function AuthLayout({ children }) {
     socket.on('app_access_changed', on);
     return () => socket.off('app_access_changed', on);
   }, [socket]);
+  // Motion: a short entrance when a different page opens (not while moving inside chat, mail, a document…)
+  const pageRef = useRef(null);
+  usePageEnter(pageRef, location.pathname.split('/')[1] || 'home', !isFullScreenApp);
   // Compact form fields across the signed-in app (index.css: body.app-compact), also inside pop-ups
   useEffect(() => {
     document.body.classList.add('app-compact');
@@ -93,7 +97,7 @@ export default function AuthLayout({ children }) {
         <Sidebar />
         <main className={`flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#16151c] lg:mr-1.5 lg:mb-1.5 lg:rounded-r-lg ${sidebarHidden ? 'lg:rounded-l-lg' : ''} lg:border lg:border-black/5 dark:lg:border-white/10 lg:shadow-sm ${isFullScreenApp ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
           {!isFullScreenApp && <FestivalBanner />}
-          <div className={`flex-1 w-full flex flex-col min-h-0 ${isFullScreenApp ? 'h-full max-w-none' : 'max-w-7xl mx-auto p-3 sm:p-6 lg:p-8'}`}>
+          <div ref={pageRef} className={`flex-1 w-full flex flex-col min-h-0 ${isFullScreenApp ? 'h-full max-w-none' : 'gbt-motion max-w-7xl mx-auto p-3 sm:p-6 lg:p-8'}`}>
             {/* a crashing screen shows a card, never a white window */}
             <ErrorBoundary name={location.pathname} resetKey={location.pathname}>{children}</ErrorBoundary>
           </div>

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Globe, Mail, Phone, Download, Check, RotateCcw, Loader2, Star, RefreshCw, Sparkles, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { api, Btn, cx, downloadBlob, safeName } from '../Office/officeCommon';
 import { useToast } from '../../context/ToastContext';
+import { getCurrentUserType } from '../../Utils/roles';
+import Design from './Design';
 
 /**
  * Website: everything that comes in from geniusbridgetech.com.
@@ -79,7 +81,40 @@ function ReviewCard({ r, onModerate, busy }) {
   );
 }
 
+/**
+ * The Website screen. Admin, HR and Managers see the inbox. An Admin also gets "Design", where the public
+ * website is designed and made live (see Design.js); the API refuses the design calls for everyone else.
+ */
 export default function Website() {
+  const [params, setParams] = useSearchParams();
+  const admin = getCurrentUserType() === 1;
+  const view = admin && params.get('view') === 'design' ? 'design' : 'inbox';
+  if (!admin) return <WebsiteInbox />;
+  return (
+    <div className="w-full">
+      <div className="mb-4 inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800" role="tablist" aria-label="Website">
+        {[['inbox', 'Inbox'], ['design', 'Design']].map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setParams(k === 'design' ? { view: 'design' } : {}, { replace: true })}
+            className={cx('h-9 px-4 rounded-lg text-[14px] font-bold cursor-pointer', view === k ? 'bg-white dark:bg-[#1e1c26] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300')}>{label}</button>
+        ))}
+      </div>
+      {view === 'design' ? (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><Globe size={22} /></span>
+            <div className="flex-1 min-w-[200px]">
+              <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">Website design</h1>
+              <p className="text-[14px] text-slate-600 dark:text-slate-400">Choose a design, change anything on it by hand, and put it live when you are happy with it.</p>
+            </div>
+          </div>
+          <Design />
+        </>
+      ) : <WebsiteInbox />}
+    </div>
+  );
+}
+
+function WebsiteInbox() {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [problem, setProblem] = useState('');

@@ -25,7 +25,7 @@ const APPS = {
 // Sales only: while this is true, staff on the full Office address (and the desktop app) see only the Sales,
 // Chat and Users screens. Candidates and personal accounts are not affected. Set it to false to bring every screen back.
 export const SALES_ONLY = true;
-const SALES_APP = { id: 'sales', name: 'GBT Sales', label: 'Sales', home: '/Dashboard', paths: ['/Dashboard', '/Sales', '/MyCandidates', '/Users', '/GBTConnect', '/Activity', '/Attendance', '/Calendar', '/Browser', '/BrowsingReport', '/Reports', '/Mail', '/Meet', '/Docs', '/Sheets', '/Agents', '/Bot', '/Phone'], rail: ['dashboard', 'sales', 'candidates', 'chat', 'attendance', 'reports', 'browser', 'mail', 'meet', 'docs', 'sheets', 'users'], tagline: 'Sales, chat and users' };
+const SALES_APP = { id: 'sales', name: 'GBT Sales', label: 'Sales', home: '/Dashboard', paths: ['/Dashboard', '/Sales', '/MyCandidates', '/Users', '/GBTConnect', '/Activity', '/Attendance', '/Calendar', '/Browser', '/BrowsingReport', '/Reports', '/Mail', '/Meet', '/Docs', '/Sheets', '/Agents', '/Bot', '/Phone', '/Social'], rail: ['dashboard', 'sales', 'candidates', 'chat', 'attendance', 'reports', 'browser', 'mail', 'meet', 'docs', 'sheets', 'users'], tagline: 'Sales, chat and users' };
 const ALIASES = { sheets: 'excel', sheet: 'excel', connect: 'chat', meeting: 'meet', email: 'mail', doc: 'docs' };
 // Pages every address keeps: your profile and the legal / sign-in helper pages
 const ALWAYS = ['/Profile', '/Terms', '/Privacy', '/DesktopSignIn', '/Download', '/Consent', '/Agreement', '/ID'];
@@ -64,7 +64,7 @@ const MGMT_APP = { ...SALES_APP, paths: [...SALES_APP.paths, '/Hiring', '/LiveSc
 // The Sales team's own recruiters: no "My candidates" screen (that is for recruiters outside Sales)
 const SALES_TEAM_APP = { ...SALES_APP, paths: SALES_APP.paths.filter((p) => p !== '/MyCandidates'), rail: SALES_APP.rail.filter((r) => r !== 'candidates') };
 // Admin only: Billing (tax invoices), Expenses, Payroll, Calling and Cameras (office CCTV)
-const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Billing', '/Expenses', '/Payroll', '/Calling', '/Cameras', '/Security', '/Shifts'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'cameras', 'users'] };
+const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Billing', '/Expenses', '/Payroll', '/Calling', '/Cameras', '/Security', '/Shifts', '/Website'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'cameras', 'users'] };
 // Phone app (iPhone / Android) for recruiters, Sales, HR and Managers: only Attendance, Calendar and Profile.
 // Everything else is on the computer (desktop app or website).
 const PHONE_STAFF_APP = { id: 'phonestaff', name: 'GBT Office', label: 'Attendance', home: '/Attendance', paths: ['/Attendance', '/Calendar', '/Parents'], rail: ['attendance'], tagline: 'Attendance, parents, calendar and profile' };

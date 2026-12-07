@@ -75,6 +75,10 @@ const ensureShiftTables = once(async () => {
             }
         } catch { /* no company zone saved yet: every shift is in the office's first zone */ }
     });
+    // Auto close: a time after the shift ends when a day nobody ended is closed by the server (AutoClose.js)
+    await excuteQuery("SELECT auto_close FROM shifts LIMIT 1").catch(async () => {
+        await excuteQuery("ALTER TABLE shifts ADD COLUMN auto_close VARCHAR(5) NULL").catch(() => { });
+    });
     await excuteQuery("SELECT shift_id FROM user LIMIT 1").catch(async () => {
         await excuteQuery("ALTER TABLE user ADD COLUMN shift_id INT NULL").catch(() => { });
     });
@@ -122,6 +126,7 @@ const shiftInZone = (shift, toTz) => {
         start_time: moveTime(shift.start_time, delta),
         end_time: moveTime(shift.end_time, delta),
         breaks: (shift.breaks || []).map((b) => ({ ...b, start: moveTime(b.start, delta), end: moveTime(b.end, delta) })),
+        auto_close: shift.auto_close ? moveTime(shift.auto_close, delta) : null,
         time_zone: toTz,
     };
 };
@@ -137,6 +142,7 @@ const rowToShift = (r) => r && ({
     end_time: r.end_time,
     grace_mins: Number(r.grace_mins) || 0,
     breaks: parseBreaks(r.breaks),
+    auto_close: toMins(r.auto_close) == null ? null : r.auto_close,
     time_zone: r.time_zone || null,
     created_by: r.created_by,
     ...(r.created_by_name !== undefined ? { created_by_name: r.created_by_name } : {}),
@@ -174,8 +180,14 @@ const validateShift = (d = {}) => {
     for (let i = 1; i < breaks.length; i++) {
         if (breaks[i]._o < breaks[i - 1]._e) return { error: `${breaks[i - 1].name} and ${breaks[i].name} overlap.` };
     }
+    // Auto close (optional): after the shift ends and before it starts again
+    const auto_close = String(d.auto_close || "").trim() || null;
+    if (auto_close) {
+        if (toMins(auto_close) == null) return { error: "Auto close time must be in HH:MM (24-hour) format." };
+        if (offset(start_time, auto_close) < length) return { error: `Auto close time must be after the shift ends (${end_time}) and before it starts again (${start_time}).` };
+    }
     return {
-        shift: { name, start_time, end_time, grace_mins: grace, breaks: breaks.map(({ name: n, start, end }) => ({ name: n, start, end })) },
+        shift: { name, start_time, end_time, grace_mins: grace, breaks: breaks.map(({ name: n, start, end }) => ({ name: n, start, end })), auto_close },
     };
 };
 
@@ -297,15 +309,15 @@ const SaveShift = async (req, reply) => {
                 return deny(reply, "HR can only edit shifts they created.");
             }
             await excuteQuery(
-                "UPDATE shifts SET name = ?, start_time = ?, end_time = ?, grace_mins = ?, breaks = ?, time_zone = ? WHERE id = ?",
-                [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), tz, id]
+                "UPDATE shifts SET name = ?, start_time = ?, end_time = ?, grace_mins = ?, breaks = ?, auto_close = ?, time_zone = ? WHERE id = ?",
+                [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), shift.auto_close, tz, id]
             );
             return reply.send({ error: "False", message: "Shift updated", data: { id, ...shift, targets: shiftTargets(shift) } });
         }
 
         const res = await excuteQuery(
-            "INSERT INTO shifts (name, start_time, end_time, grace_mins, breaks, time_zone, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), tz, req.userdata.id]
+            "INSERT INTO shifts (name, start_time, end_time, grace_mins, breaks, auto_close, time_zone, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), shift.auto_close, tz, req.userdata.id]
         );
         return reply.send({ error: "False", message: "Shift created", data: { id: res.insertId, ...shift, targets: shiftTargets(shift) } });
     } catch (err) {

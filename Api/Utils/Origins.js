@@ -15,11 +15,16 @@ const PATTERNS = [
     /^https?:\/\/(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/, // office LAN
 ];
 
+// A workspace's own website domain (Website → Design → "Use your own domain"), once it is verified
+const ownDomain = (o) => {
+    try { return /^https:\/\//i.test(o) && require("../Route/Website/siteDomains").allows(new URL(o).hostname); } catch { return false; }
+};
+
 const isAllowedOrigin = (origin) => {
     // No Origin header (native apps, server-to-server) or "null" (Electron file://)
     if (!origin || origin === "null") return true;
     const o = origin.replace(/\/$/, "");
-    return extra.includes(o) || PATTERNS.some((re) => re.test(o));
+    return extra.includes(o) || PATTERNS.some((re) => re.test(o)) || ownDomain(o);
 };
 
 module.exports = { isAllowedOrigin };

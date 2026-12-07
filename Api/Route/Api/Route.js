@@ -44,6 +44,7 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Cameras/Route"));
     fastify.register(require("./Security/Route"));
     fastify.register(require("./IdCards/Route"));
+    fastify.register(require("./Social/Route"));
 
     // The bell in the top bar: everyone's saved alerts
     const Notify = require("../../Utils/Notify");
