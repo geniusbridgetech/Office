@@ -41,15 +41,15 @@ export default function TasksModal({ candidate, onClose }) {
   const save = async (e) => { e.preventDefault(); if (await call('saveCandidateTask', { ...target, ...form })) setForm(null); };
 
   return createPortal(
-    <div className="fixed inset-0 z-[900] flex justify-end bg-black/40" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <aside role="dialog" aria-modal="true" aria-label={`Tasks: ${candidate.name}`} className="w-full max-w-2xl h-full bg-[#f8f8f8] dark:bg-[#16151c] shadow-2xl flex flex-col">
-        <header className="flex items-center gap-3 px-5 h-16 bg-white dark:bg-[#1e1c26] border-b border-slate-200 dark:border-slate-700 shrink-0">
+    <div className="pop fixed inset-0 z-[900] flex justify-end bg-black/40" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <aside role="dialog" aria-modal="true" aria-label={`Tasks: ${candidate.name}`} className="pop-panel w-full max-w-2xl h-full bg-[#f8f8f8] dark:bg-[#16151c] shadow-2xl flex flex-col">
+        <header className="pop-head flex items-center gap-3 px-5 h-16 bg-white dark:bg-[#1e1c26] border-b border-slate-200 dark:border-slate-700 shrink-0">
           <span className="w-10 h-10 rounded-xl bg-[#3c267e] text-white flex items-center justify-center"><ListTodo size={19} /></span>
           <div className="flex-1 min-w-0">
             <h2 className="text-[17px] font-black text-slate-900 dark:text-white truncate">Tasks · {candidate.name}</h2>
-            <p className="text-[12.5px] text-slate-500">The candidate answers these in their portal under Pending tasks.</p>
+            <p className="pop-sub text-[12.5px] text-slate-500">The candidate answers these in their portal under Pending tasks.</p>
           </div>
-          {!form && data && !data.error && <button type="button" onClick={() => setForm({ kind: 'AVAILABILITY', title: QUICK[0].title, details: '', due_date: '' })} className="h-9 px-3 rounded-lg bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer"><Plus size={15} /> New task</button>}
+          {!form && data && !data.error && <button type="button" onClick={() => setForm({ kind: 'AVAILABILITY', title: QUICK[0].title, details: '', due_date: '' })} className="pop-act h-9 px-3 rounded-lg bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer"><Plus size={15} /> New task</button>}
           <button type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"><X size={19} /></button>
         </header>
         <div className="flex-1 overflow-y-auto p-5 space-y-3">

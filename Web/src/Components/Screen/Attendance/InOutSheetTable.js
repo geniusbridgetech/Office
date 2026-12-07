@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { api } from '../Office/officeCommon';
+import { useServerNow, hhmmOf } from './serverClock';
 import { CheckinViewer } from './CheckinCamera';
 import {
   Camera as CameraIcon,
@@ -13,10 +15,29 @@ import {
   Table as TableIcon,
   TableProperties,
   Coffee,
-  Sparkles
+  Sparkles,
+  X,
+  ChevronRight,
+  LogIn,
+  LogOut
 } from 'lucide-react';
 
 
+// Phone cards: "18:30" → "6:30 PM", minutes → "8h 20m"
+const time12 = (t) => {
+  const mt = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+  if (!mt || /[ap]m/i.test(String(t))) return t || '—';
+  const h = Number(mt[1]);
+  return `${((h + 11) % 12) + 1}:${mt[2]} ${h < 12 ? 'AM' : 'PM'}`;
+};
+const hm = (mins) => {
+  const v = Math.max(0, Math.round(Number(mins) || 0));
+  return v >= 60 ? `${Math.floor(v / 60)}h ${String(v % 60).padStart(2, '0')}m` : `${v}m`;
+};
+const rupees = (n) => `₹${(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+const minsOf = (t) => { const mt = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return mt ? Number(mt[1]) * 60 + Number(mt[2]) : null; };
+// Minutes from a to b; a night shift runs past midnight
+const spanMins = (a, b) => { const x = minsOf(a), y = minsOf(b); if (x == null || y == null) return 0; return y - x < 0 ? y - x + 1440 : y - x; };
 const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** A heading row where a new date starts: "Thursday, 4 Dec 2026 · Today · 12 entries". */
@@ -42,6 +63,168 @@ function DayHeading({ date, cols, count }) {
   );
 }
 
+const Line = ({ label, value, strong }) => (
+  <div className="flex items-center justify-between gap-3 py-2.5 border-t border-slate-100 dark:border-slate-800 first:border-t-0">
+    <span className="text-[13.5px] text-slate-500 dark:text-slate-400">{label}</span>
+    <span className={`text-[14px] tabular-nums text-right ${strong ? 'font-black text-[#3c267e] dark:text-purple-200' : 'font-bold text-slate-900 dark:text-white'}`}>{value}</span>
+  </div>
+);
+
+/** Phones: everything about one day, in a sheet that slides over the list (opened by tapping a day). */
+function DayDetail({ r, personal, status, onClose, onEdit, onPhoto }) {
+  const isAbsent = r.status === 'Absent' || !r.punch_in || r.punch_in === 'Ab' || r.punch_in === '--:--';
+  const ended = r.punch_out && r.punch_out !== '--:--';
+  const [y, m, d] = String(r.attendance_date || '').slice(0, 10).split('-').map(Number);
+  const day = y && m && d ? new Date(y, m - 1, d) : null;
+  const dateText = day ? day.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : (r.attendance_date || 'No date');
+  const breaks = [1, 2, 3, 4, 5].filter((n) => r[`break${n}_out`]).map((n) => ({ n, out: r[`break${n}_out`], back: r[`break${n}_in`], mins: r[`break${n}_mins`] }));
+  const due = parseFloat(r.due_mins);
+  const note = r.notes || r.remarks || r.note || '';
+  const target = Number(r.shift_hours_mins) || 465;
+  // A day still running: time worked up to now (server clock), breaks taken out
+  const nowHHMM = hhmmOf(useServerNow());
+  const breakSoFar = breaks.reduce((t, b) => t + spanMins(b.out, b.back || nowHHMM), 0);
+  const workedNow = isAbsent ? 0 : ended ? Number(r.actual_work_mins) || 0 : Math.max(0, spanMins(r.punch_in, nowHHMM) - breakSoFar);
+  const leftMins = Math.max(0, target - workedNow);
+  // My own pay for this day (the server only ever returns the signed-in person's)
+  const [pay, setPay] = useState(null);
+  useEffect(() => {
+    if (!personal) return undefined;
+    let alive = true;
+    api('getMyEarnings', { date: String(r.attendance_date || '').slice(0, 10) })
+      .then((res) => { if (alive) setPay(res?.error === 'False' ? res.data : { failed: true }); })
+      .catch(() => { if (alive) setPay({ failed: true }); });
+    return () => { alive = false; };
+  }, [personal, r.attendance_date]);
+  const soFar = pay?.has_salary ? Math.round(pay.per_day * Math.min(1, target ? workedNow / target : 0)) : 0;
+  const box = 'rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200/80 dark:border-slate-700/70 px-4';
+  return (
+    <div className="fixed inset-0 z-[1000] flex items-end bg-black/45" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={`Details for ${dateText}`}
+        className="w-full max-h-[92vh] flex flex-col rounded-t-3xl overflow-hidden bg-slate-50 dark:bg-[#15131c] shadow-2xl">
+        <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-4 pt-4 pb-4">
+          <span className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/10" aria-hidden="true" />
+          <div className="relative flex items-start gap-2">
+            <div className="flex-1 min-w-0">
+              <p className="text-[12.5px] font-bold text-white/70">{personal ? 'My day' : r.name}</p>
+              <h2 className="mt-0.5 text-[20px] leading-tight font-black">{dateText}</h2>
+            </div>
+            <button type="button" onClick={onClose} aria-label="Close"
+              className="w-9 h-9 rounded-xl bg-white/10 active:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"><X size={17} /></button>
+          </div>
+          <div className="relative mt-3 grid grid-cols-3 gap-2">
+            {[['In', isAbsent ? '—' : time12(r.punch_in)], ['Out', isAbsent ? '—' : ended ? time12(r.punch_out) : 'now'], ['Worked', isAbsent ? '—' : hm(workedNow)]].map(([k, v]) => (
+              <div key={k} className="rounded-2xl bg-white/10 px-3 py-2">
+                <div className="text-[11.5px] font-bold text-white/70">{k}</div>
+                <div className="mt-0.5 text-[16px] font-black tabular-nums">{v}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3 space-y-3" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
+          <div className={box}>
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <span className="text-[13.5px] text-slate-500 dark:text-slate-400">Status</span>
+              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-bold border ${status.bg}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />{status.label}
+              </span>
+            </div>
+            {isAbsent
+              ? <Line label="Entry" value={r.status === 'On Leave' ? 'On leave' : r.status === 'Holiday' ? 'Holiday' : 'No entry for this day'} />
+              : <>
+                <Line label="Shift target" value={hm(r.shift_hours_mins || 465)} />
+                {ended && <Line label="Time at work" value={hm(r.total_work_mins)} />}
+                <Line label="Breaks taken" value={breaks.length ? `${breaks.length} · ${hm(r.total_break_mins)}` : 'None'} />
+                <Line label="Worked" value={ended ? hm(r.actual_work_mins) : `${hm(workedNow)} so far`} strong />
+                {!ended && <Line label="Left to reach target" value={leftMins ? hm(leftMins) : 'Target reached'} />}
+                {!ended && <Line label="On breaks so far" value={hm(breakSoFar)} />}
+                {ended && !isNaN(due) && <Line label={due < 0 ? 'Extra time' : due > 0 ? 'Short by' : 'Against target'} value={due === 0 ? 'Exact' : hm(Math.abs(due))} />}
+              </>}
+            {r.source && <Line label="Recorded from" value={String(r.source).replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())} />}
+            {r.updated_at && <Line label="Last changed" value={new Date(r.updated_at).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} />}
+          </div>
+
+          {personal && (
+            <div className={box}>
+              <h3 className="pt-3 pb-1 text-[15px] font-black text-slate-900 dark:text-white">My pay</h3>
+              {!pay ? <p className="pb-3 text-[13.5px] text-slate-500 dark:text-slate-400">Loading…</p>
+                : pay.failed ? <p className="pb-3 text-[13.5px] text-slate-500 dark:text-slate-400">Could not load your pay. Close and open this day again.</p>
+                  : !pay.has_salary ? <p className="pb-3 text-[13.5px] text-slate-500 dark:text-slate-400">Your salary is not set in the app yet. Ask your Admin to add it.</p>
+                    : <>
+                      <div className="flex items-end justify-between gap-3 py-2">
+                        <div>
+                          <div className="text-[13.5px] text-slate-500 dark:text-slate-400">{!isAbsent && !ended ? 'Earned so far today' : 'Pay for this day'}</div>
+                          <div className="text-[12px] text-slate-500 dark:text-slate-400">{!isAbsent && !ended ? `${hm(workedNow)} of ${hm(target)} worked` : pay.day.kind}</div>
+                        </div>
+                        <div className="text-[26px] leading-none font-black text-emerald-700 dark:text-emerald-400 tabular-nums">{rupees(!isAbsent && !ended ? soFar : pay.day.pay)}</div>
+                      </div>
+                      {!isAbsent && !ended && <Line label="Full day's pay" value={rupees(pay.per_day)} />}
+                      <Line label="Pay per day" value={`${rupees(pay.per_day)} · ${rupees(pay.monthly_gross)} ÷ ${pay.divisor} days`} />
+                      <Line label="Pay per hour" value={rupees(target ? pay.per_day / (target / 60) : 0)} />
+                      <Line label={`${pay.month}: paid days`} value={`${pay.paid_days}${Number(pay.lop_days) > 0 ? ` · ${pay.lop_days} without pay` : ''}`} />
+                      <Line label="Month pay, before deductions" value={rupees(pay.total_earnings)} />
+                      {Number(pay.total_deductions) > 0 && <Line label="Deductions" value={`− ${rupees(pay.total_deductions)}`} />}
+                      <Line label="Month take-home (expected)" value={rupees(pay.net_pay)} strong />
+                      <p className="pb-3 pt-1 text-[12px] text-slate-500 dark:text-slate-400">An estimate from your salary and attendance. Days still to come are counted as paid; your pay slip is final.</p>
+                    </>}
+            </div>
+          )}
+
+          {!isAbsent && (
+            <div className={box}>
+              <h3 className="pt-3 pb-1 text-[15px] font-black text-slate-900 dark:text-white">Timeline</h3>
+              <div className="flex items-center gap-3 py-2.5">
+                <LogIn size={16} className="text-emerald-600 shrink-0" aria-hidden="true" />
+                <span className="flex-1 text-[14px] font-bold text-slate-900 dark:text-white">Started day</span>
+                <span className="text-[13.5px] text-slate-600 dark:text-slate-300 tabular-nums">{time12(r.punch_in)}</span>
+              </div>
+              {breaks.map((b) => (
+                <div key={b.n} className="flex items-center gap-3 py-2.5 border-t border-slate-100 dark:border-slate-800">
+                  <Coffee size={16} className="text-amber-600 shrink-0" aria-hidden="true" />
+                  <span className="flex-1 text-[14px] font-bold text-slate-900 dark:text-white">Break {b.n}</span>
+                  <span className="text-[13.5px] text-slate-600 dark:text-slate-300 tabular-nums text-right">
+                    {time12(b.out)} – {b.back ? time12(b.back) : 'now'}{b.back && Number(b.mins) > 0 ? ` · ${hm(b.mins)}` : ''}
+                  </span>
+                </div>
+              ))}
+              <div className="flex items-center gap-3 py-2.5 border-t border-slate-100 dark:border-slate-800">
+                <LogOut size={16} className={`shrink-0 ${ended ? 'text-rose-600' : 'text-slate-400'}`} aria-hidden="true" />
+                <span className={`flex-1 text-[14px] font-bold ${ended ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>Ended day</span>
+                <span className="text-[13.5px] text-slate-600 dark:text-slate-300 tabular-nums">{ended ? time12(r.punch_out) : 'Not yet'}</span>
+              </div>
+            </div>
+          )}
+
+          {note && (
+            <div className={`${box} py-3`}>
+              <h3 className="text-[15px] font-black text-slate-900 dark:text-white">Note</h3>
+              <p className="mt-1 text-[13.5px] text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{note}</p>
+            </div>
+          )}
+
+          {(Number(r.checkins) > 0 || (!personal && onEdit)) && (
+            <div className="flex gap-2">
+              {Number(r.checkins) > 0 && (
+                <button type="button" onClick={onPhoto}
+                  className="flex-1 h-12 rounded-xl bg-[#3c267e]/[0.07] dark:bg-purple-400/15 text-[#3c267e] dark:text-purple-200 text-[14.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer">
+                  <CameraIcon size={17} /> Start photo
+                </button>
+              )}
+              {!personal && onEdit && (
+                <button type="button" onClick={onEdit}
+                  className="flex-1 h-12 rounded-xl bg-[#3c267e] text-white text-[14.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer">
+                  <Edit3 size={16} /> Edit this day
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function InOutSheetTable({
   emptyHint,
   records = [],
@@ -49,10 +232,12 @@ export default function InOutSheetTable({
   selectedMonth,
   selectedYear,
   onEdit,
-  onDelete
+  onDelete,
+  personal = false   // the signed-in person's own days: phone cards lead with the date and have no edit button
 }) {
   // Layout mode: 'compact' (Single row - zero horizontal scroll) | 'spreadsheet' (20 columns full sheet view)
   const [tableLayout, setTableLayout] = useState('compact');
+  const [detail, setDetail] = useState(null);         // phones: the day whose details sheet is open
   const [checkinOf, setCheckinOf] = useState(null);   // { user_id, date, name } — phone check-in being looked at
 
   const formatMins = (mins) => {
@@ -166,11 +351,16 @@ export default function InOutSheetTable({
   const leaveCount = records.filter((r) => r.status === 'On Leave').length;
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden flex flex-col">
+    <div className="bg-white dark:bg-slate-900 max-sm:dark:bg-[#1e1c26] rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
       {checkinOf && <CheckinViewer person={checkinOf} onClose={() => setCheckinOf(null)} />}
+      {detail && !checkinOf && (
+        <DayDetail r={detail} personal={personal} status={getStatusBadge(detail.status)} onClose={() => setDetail(null)}
+          onEdit={onEdit ? () => { const rec = detail; setDetail(null); onEdit(rec); } : undefined}
+          onPhoto={() => setCheckinOf({ user_id: detail.user_id, date: detail.attendance_date, name: detail.name })} />
+      )}
       
       {/* ─── Unified Card Header & Toolbar ─────────────────────────── */}
-      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900">
+      <div className="px-4 py-3 max-sm:pt-3.5 max-sm:pb-2.5 border-b max-sm:border-b-0 border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900 max-sm:dark:bg-transparent">
         
         {/* Left: Table Title & Month Info */}
         <div className="flex items-center gap-2.5 flex-wrap">
@@ -180,7 +370,7 @@ export default function InOutSheetTable({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold text-slate-900 dark:text-white">
-                <span className="sm:hidden">My days</span><span className="hidden sm:inline">In - Out Attendance Sheet</span>
+                <span className="sm:hidden text-[15px] font-black">{personal ? 'My days' : 'Days'}</span><span className="hidden sm:inline">In - Out Attendance Sheet</span>
               </span>
               <span className="hidden sm:inline text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 border border-purple-200 dark:border-purple-800 px-2 py-0.5 rounded-md font-mono">
                 {monthLabel}
@@ -201,7 +391,7 @@ export default function InOutSheetTable({
               onClick={() => setTableLayout('compact')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
                 tableLayout === 'compact'
-                  ? 'bg-purple-600 text-white shadow-xs'
+                  ? 'bg-[#3c267e] text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -213,7 +403,7 @@ export default function InOutSheetTable({
               onClick={() => setTableLayout('spreadsheet')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
                 tableLayout === 'spreadsheet'
-                  ? 'bg-purple-600 text-white shadow-xs'
+                  ? 'bg-[#3c267e] text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -269,8 +459,51 @@ export default function InOutSheetTable({
           {/* ────────────────────────────────────────────────────────────────────────
               LAYOUT A: COMPACT SINGLE ROW (Fits 100% width, Zero X-Scroll)
               ──────────────────────────────────────────────────────────────────────── */}
+          {/* ─── Phones: one row per day, like the lists on the Home screen (the tables below are for wider screens) ─── */}
+          <ul className="sm:hidden">
+            {records.map((r, idx) => {
+              const isAbsent = r.status === 'Absent' || !r.punch_in || r.punch_in === 'Ab' || r.punch_in === '--:--';
+              const offWord = offWordOf(r);
+              const statusBadge = getStatusBadge(r.status);
+              const due = parseFloat(r.due_mins);
+              const [y, m, d] = String(r.attendance_date || '').slice(0, 10).split('-').map(Number);
+              const day = y && m && d ? new Date(y, m - 1, d) : null;
+              const dateText = day ? day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }) : (r.attendance_date || 'No date');
+              const ended = r.punch_out && r.punch_out !== '--:--';
+              const breaks = [1, 2, 3, 4, 5].filter((n) => r[`break${n}_out`]).length;
+              return (
+                <li key={r.id || `card-${idx}`} className="border-t border-slate-100 dark:border-slate-800 flex items-center">
+                  <button type="button" onClick={() => setDetail(r)} aria-label={`Details for ${personal ? dateText : `${r.name}, ${dateText}`}`}
+                    className="flex-1 min-w-0 px-4 py-3 flex items-center gap-3 text-left cursor-pointer active:bg-slate-50 dark:active:bg-white/5">
+                  <span className="w-11 h-11 rounded-2xl bg-[#3c267e]/[0.07] dark:bg-purple-400/15 text-[#3c267e] dark:text-purple-200 flex flex-col items-center justify-center shrink-0 leading-none" aria-hidden="true">
+                    <span className="text-[15px] font-black tabular-nums">{day ? day.getDate() : '–'}</span>
+                    <span className="mt-0.5 text-[9.5px] font-bold uppercase">{day ? day.toLocaleDateString('en-US', { weekday: 'short' }) : ''}</span>
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <b className="flex-1 min-w-0 truncate text-[14px] text-slate-900 dark:text-white">{personal ? dateText : r.name}</b>
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${statusBadge.bg}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`} />{statusBadge.label}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[12.5px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                      {isAbsent
+                        ? (offWord === 'Leave' ? 'On leave' : offWord === 'Holiday' ? 'Holiday' : 'No entry for this day')
+                        : <>{time12(r.punch_in)} – {ended ? time12(r.punch_out) : 'now'} · <b className="text-slate-700 dark:text-slate-200">{ended ? hm(r.actual_work_mins) : 'ongoing'}</b>{breaks ? ` · ${breaks} ${breaks === 1 ? 'break' : 'breaks'}` : ''}</>}
+                    </p>
+                    {!isAbsent && ended && !isNaN(due) && due !== 0 && (
+                      <p className={`mt-0.5 text-[12px] font-bold ${due < 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>{hm(Math.abs(due))} {due < 0 ? 'extra' : 'short'}</p>
+                    )}
+                  </div>
+                  <ChevronRight size={17} className="shrink-0 text-slate-400" aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
           {tableLayout === 'compact' && (
-            <div className="w-full overflow-x-auto">
+            <div className="hidden sm:block w-full overflow-x-auto">
               <table className="mobile-cards w-full table-fixed text-left border-collapse text-[10.5px] select-text">
                 <thead className="bg-slate-100/90 dark:bg-slate-800 text-[10px] uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
                   <tr>
@@ -478,7 +711,7 @@ export default function InOutSheetTable({
               LAYOUT B: SPREADSHEET VIEW (Full 20-Column Google Sheet Mirror)
               ──────────────────────────────────────────────────────────────────────── */}
           {tableLayout === 'spreadsheet' && (
-            <div className="overflow-x-auto custom-scrollbar">
+            <div className="hidden sm:block overflow-x-auto custom-scrollbar">
               <table className="mobile-cards w-full text-left border-collapse text-xs select-text">
                 <thead className="bg-slate-100/90 dark:bg-slate-800 text-[10.5px] font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
                   <tr>

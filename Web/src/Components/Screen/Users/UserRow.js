@@ -19,7 +19,7 @@ const agreementState = (status) => {
   return { word: 'agreement', hint: status === 'DRAFT' ? 'draft, not sent yet' : 'not made yet. Prepare and send it', tone: 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700' };
 };
 
-export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true, showRole = true, showShift = true, onAgreementsChanged }) {
+export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true, showRole = true, showShift = true, onAgreementsChanged, card = false }) {
   // Admin: Chat in the phone app for this person (off unless allowed)
   const [phoneChat, setPhoneChat] = useState(Number(user.phone_chat) === 1);
   const [phoneChatBusy, setPhoneChatBusy] = useState(false);
@@ -87,6 +87,151 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
     } catch (e) {
       linkedAccounts = [];
     }
+  }
+
+  // Phone: one card per person with labelled buttons (Users.js shows cards under 768px)
+  if (card) {
+    const who = user.name || user.username;
+    const isCand = Number(user.type) === 5;
+    const active = Number(user.status) === 1;
+    const me = getCurrentUserType();
+    const round = 'w-10 h-10 rounded-full bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 cursor-pointer active:bg-[#3c267e]/20';
+    const chip = 'inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[13px] font-bold whitespace-nowrap cursor-pointer disabled:opacity-50';
+    const plain = 'bg-white dark:bg-[#16151c] border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200';
+    const onTone = 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
+    const statusPill = `px-2.5 py-1 rounded-full text-[12px] font-black whitespace-nowrap ${active ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'}`;
+    const dept = user.department ? (/^staff \/ user$/i.test(user.department) ? 'Recruiter' : user.department) : '';
+    const facts = isCand
+      ? [['Assigned to', (user.assignees || []).length ? user.assignees.map((a) => a.name).join(', ') : 'Not assigned']]
+      : Number(user.type) === 6
+        ? [['Number', user.calling_number ? pretty(user.calling_number) : 'None yet']]
+        : [...(Number(user.type) === 4 ? [['Department', teamLabel(user.team)]] : []), ...(showShift ? [['Shift', user.shift_name ? `${user.shift_name}${user.shift_time ? ` · ${user.shift_time}` : ''}` : 'Default']] : [])];
+    return (
+      <article className={`rounded-2xl border bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-4 border-slate-200/80 dark:border-slate-700/70 ${active ? '' : 'opacity-80'}`}>
+        <div className="flex items-start gap-3">
+          <span className="w-11 h-11 rounded-full bg-[#3c267e] text-white flex items-center justify-center text-[16px] font-black uppercase shrink-0" aria-hidden="true">{(who || 'U').charAt(0)}</span>
+          <div className="flex-1 min-w-0">
+            <h3 className="text-[16px] font-black text-slate-900 dark:text-white flex items-center gap-1.5 min-w-0">
+              <span className="truncate">{who}</span>
+              {isVerified && <CheckCircle2 size={15} className="text-emerald-500 shrink-0" aria-label="KYC verified" />}
+            </h3>
+            <p className="text-[13.5px] text-slate-500 truncate">@{user.username}{dept ? ` · ${dept}` : ''}</p>
+          </div>
+          {canEdit
+            ? <button type="button" onClick={() => onToggleStatus(user.id, user.status)} className={`${statusPill} cursor-pointer`} aria-label={`${active ? 'Active' : 'Disabled'}: tap to change`}>{active ? 'Active' : 'Disabled'}</button>
+            : <span className={statusPill}>{active ? 'Active' : 'Disabled'}</span>}
+        </div>
+
+        {/* contact */}
+        <div className="mt-3 flex items-center gap-2">
+          <div className="flex-1 min-w-0">
+            <p className="text-[15px] font-bold text-slate-800 dark:text-slate-200 tabular-nums truncate">{user.mobile || 'No phone number'}</p>
+            <p className="text-[13px] text-slate-500 truncate">{user.email || 'No email'}</p>
+          </div>
+          {user.mobile && (
+            <>
+              <a href={`tel:${user.mobile}`} aria-label={`Call ${who}`} className={round}><Phone size={18} /></a>
+              <a href={`https://wa.me/${String(user.mobile).replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" aria-label="WhatsApp" className={round}><MessageSquare size={18} /></a>
+            </>
+          )}
+          {user.email && <a href={`mailto:${user.email}`} aria-label={`Email ${who}`} className={round}><Mail size={18} /></a>}
+        </div>
+
+        {facts.length > 0 && (
+          <dl className="mt-3 grid gap-1.5 rounded-xl bg-slate-50 dark:bg-white/5 px-3 py-2.5">
+            {facts.map(([k, v]) => (
+              <div key={k} className="flex items-baseline gap-3">
+                <dt className="text-[12.5px] font-bold text-slate-500 shrink-0">{k}</dt>
+                <dd className="flex-1 min-w-0 text-right text-[14px] font-bold text-slate-800 dark:text-slate-200 truncate">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+
+        {linkedAccounts.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {linkedAccounts.map((acc, i) => (
+              <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white">
+                <span className="opacity-70">{acc.platform ? acc.platform.slice(0, 2) : 'ID'}:</span><b className="truncate max-w-[150px]">{acc.handle}</b>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* actions */}
+        {canEdit ? (
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/70 flex flex-wrap gap-2">
+            {onAssignCandidates && [2, 3, 4].includes(Number(user.type)) && active && (
+              <button type="button" onClick={() => onAssignCandidates(user)} className={`${chip} border-[#3c267e]/30 bg-[#3c267e]/10 text-[#3c267e] dark:text-white dark:bg-white/10`}><UserCheck size={15} /> Assign</button>
+            )}
+            {onAssignStaff && isCand && (
+              <button type="button" onClick={() => onAssignStaff(user)} className={`${chip} border-[#3c267e]/30 bg-[#3c267e]/10 text-[#3c267e] dark:text-white dark:bg-white/10`}><UserCheck size={15} /> Assign{(user.assignees || []).length ? ` (${user.assignees.length})` : ''}</button>
+            )}
+            {isCand && canAgreements && (
+              <button type="button" onClick={() => setAgreementOpen(true)} className={`${chip} ${agreementState(user.joining_agreement_status).tone}`}>
+                {user.joining_agreement_status === 'SIGNED' ? <CheckCircle2 size={15} /> : <FileSignature size={15} />} Joining {agreementState(user.joining_agreement_status).word}
+              </button>
+            )}
+            {isCand && canAgreements && (
+              <button type="button" onClick={() => setFinalOpen(true)} className={`${chip} ${agreementState(user.final_agreement_status).tone}`}>
+                {user.final_agreement_status === 'SIGNED' ? <CheckCircle2 size={15} /> : <FileSignature size={15} />} Final {agreementState(user.final_agreement_status).word}
+              </button>
+            )}
+            {isCand && canCvs && (
+              <button type="button" onClick={() => setCvOpen(true)} className={`${chip} ${plain}`}><FileText size={15} /> CVs{user.cv_versions ? ` · v${user.cv_versions}` : ''}{user.has_original_cv ? ' ✓' : ''}</button>
+            )}
+            {isCand && canCredentials && (
+              <button type="button" onClick={() => setCredOpen(true)} className={`${chip} ${plain}`}><ClipboardList size={15} /> Credentials</button>
+            )}
+            {isCand && [1, 3].includes(me) && (
+              <button type="button" onClick={() => setIvOpen(true)} className={`${chip} ${plain}`}><CalendarClock size={15} /> Interviews</button>
+            )}
+            {isCand && [1, 3].includes(me) && (
+              <button type="button" onClick={() => setTaskOpen(true)} className={`${chip} ${plain}`}><ListTodo size={15} /> Tasks</button>
+            )}
+            {[2, 3, 4].includes(Number(user.type)) && me === 1 && (
+              <button type="button" disabled={phoneChatBusy} aria-pressed={phoneChat} className={`${chip} ${phoneChat ? onTone : plain}`}
+                onClick={async () => {
+                  setPhoneChatBusy(true);
+                  const r = await api('setPhoneChat', { user_id: user.id, on: !phoneChat }).catch(() => null);
+                  setPhoneChatBusy(false);
+                  if (r?.error === 'False') { setPhoneChat(!phoneChat); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
+                }}><Smartphone size={15} /> Chat {phoneChat ? 'on' : 'off'}</button>
+            )}
+            {[1, 2, 3, 4].includes(Number(user.type)) && me === 1 && cloudVoiceReady() && (
+              <button type="button" disabled={cloudVoiceBusy} aria-pressed={cloudVoice} className={`${chip} ${cloudVoice ? onTone : plain}`}
+                onClick={async () => {
+                  setCloudVoiceBusy(true);
+                  const r = await api('setCloudVoice', { user_id: user.id, on: !cloudVoice }).catch(() => null);
+                  setCloudVoiceBusy(false);
+                  if (r?.error === 'False') { setCloudVoice(!cloudVoice); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
+                }}><PhoneCall size={15} /> Voice {cloudVoice ? 'on' : 'off'}</button>
+            )}
+            <button type="button" onClick={() => onOpenLinkedAccounts && onOpenLinkedAccounts(user)} className={`${chip} ${plain}`}><Share2 size={15} /> Accounts{linkedAccounts.length ? ` (${linkedAccounts.length})` : ''}</button>
+            <button type="button" onClick={() => setHistoryOpen(true)} className={`${chip} ${plain}`}><History size={15} /> History</button>
+            {!isCand && (
+              <>
+                <button type="button" onClick={() => onOpenSalary && onOpenSalary(user)} className={`${chip} ${plain}`}><IndianRupee size={15} className="text-emerald-600 dark:text-emerald-400" /> Salary</button>
+                <button type="button" onClick={() => onVerify && onVerify(user)} className={`${chip} ${isVerified ? onTone : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200'}`}>
+                  {isVerified ? <ShieldCheck size={15} /> : <ShieldAlert size={15} />} {isVerified ? 'KYC verified' : 'Verify KYC'}
+                </button>
+              </>
+            )}
+            <button type="button" onClick={() => onEdit(user)} className={`${chip} ml-auto border-[#3c267e] bg-[#3c267e] text-white`}><Edit3 size={15} /> Edit</button>
+          </div>
+        ) : (
+          <p className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/70 text-[13px] font-bold text-slate-500">View only</p>
+        )}
+
+        {agreementOpen && <AgreementModal candidateUserId={user.id} title={who} onClose={() => { setAgreementOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+        {finalOpen && <AgreementModal kind="FINAL" candidateUserId={user.id} title={who} onClose={() => { setFinalOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+        {cvOpen && <CvModal candidateUserId={user.id} title={who} onClose={() => { setCvOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+        {credOpen && <CredentialFormModal candidateUserId={user.id} title={who} onClose={() => setCredOpen(false)} />}
+        {ivOpen && <InterviewsModal candidate={{ id: user.id, name: who }} onClose={() => setIvOpen(false)} />}
+        {taskOpen && <TasksModal candidate={{ id: user.id, name: who }} onClose={() => setTaskOpen(false)} />}
+        {historyOpen && <UserHistoryModal user={user} onClose={closeHistory} />}
+      </article>
+    );
   }
 
   return (

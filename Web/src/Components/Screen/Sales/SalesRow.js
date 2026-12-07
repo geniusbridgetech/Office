@@ -9,7 +9,7 @@ import { daysUntil, whenText, followUpTone, prettyDate, ALERT_DAYS } from './Fol
 
 const STEP_LABEL = { SALES: 'Sales', COMPLIANCE: 'Compliance', RESUME: 'Resume', MARKETING: 'Marketing', PLACED: 'Placed', COMPLETED: 'Completed', DROPPED: 'Dropped' };
 
-export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdit, onPaymentReceived, onAgreementChanged, canEdit = true, canEditClosed = false, showPaperwork = true, pipelineStage }) {
+export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdit, onPaymentReceived, onAgreementChanged, canEdit = true, canEditClosed = false, showPaperwork = true, pipelineStage, card = false }) {
   const toast = useToast();
   const [viewProof, setViewProof] = useState(false);
   const [agreementOpen, setAgreementOpen] = useState(false);
@@ -95,6 +95,126 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
   const caller = sale.callBy || sale.call_by || '';
   const linkedIn = sale.linkedInUrl || ((sale.linkedInId || sale.linkedin_id) ? `https://linkedin.com/in/${sale.linkedInId || sale.linkedin_id}` : '');
   const iconBtn = 'p-1 rounded text-slate-400 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 transition-colors cursor-pointer';
+
+  // Phone: one card per lead, with big buttons (Sales.js shows cards under 768px)
+  if (card) {
+    const round = 'w-10 h-10 rounded-full bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 cursor-pointer active:bg-[#3c267e]/20';
+    const chipBtn = 'inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[13px] font-bold whitespace-nowrap cursor-pointer';
+    const agTone = (st) => (st === 'SIGNED' ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+      : st === 'SENT' ? 'border-amber-300 text-amber-800 dark:text-amber-200' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200');
+    const stage = sale.feedback || 'Voice Mail> Call Reschedule';
+    return (
+      <article className={`rounded-2xl border bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-4 ${payPending ? 'border-orange-300 dark:border-orange-800 shadow-[inset_4px_0_0_#f97316]' : 'border-slate-200/80 dark:border-slate-700/70'}`}>
+        <div className="flex items-start gap-3">
+          <span className="w-11 h-11 rounded-full bg-[#3c267e] text-white flex items-center justify-center text-[16px] font-black shrink-0" aria-hidden="true">{candidateName.charAt(0).toUpperCase()}</span>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h3 className="text-[16px] font-black text-slate-900 dark:text-white uppercase truncate">{candidateName}</h3>
+              <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold border shrink-0 ${getVisaBadge(sale.visa)}`}>{sale.visa || 'USC'}</span>
+            </div>
+            <p className="text-[14px] text-slate-600 dark:text-slate-300 truncate">{sale.jobRole || sale.service || 'Candidate'}</p>
+            <p className="text-[12.5px] text-slate-500 truncate">{[rep, caller && caller !== rep ? `call: ${caller}` : '', sale.date || sale.lead_date].filter(Boolean).join(' · ')}</p>
+          </div>
+          <div className="text-right shrink-0">
+            <p className="text-[18px] font-black text-slate-900 dark:text-white tabular-nums leading-tight">{sale.amount || '$200'}</p>
+            {pipelineStage && (
+              <span className={`inline-block mt-1 text-[11.5px] font-bold px-2 py-0.5 rounded-full ${pipelineStage === 'DROPPED' ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400' : 'bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white'}`}>{STEP_LABEL[pipelineStage] || pipelineStage}</span>
+            )}
+          </div>
+        </div>
+
+        {(payPending || payReceived) && (
+          <p className={`mt-3 flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13.5px] font-bold ${payPending ? 'bg-orange-50 text-orange-800 dark:bg-orange-950/40 dark:text-orange-200' : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'}`}>
+            {payPending ? <CircleDollarSign size={16} aria-hidden="true" className="shrink-0" /> : <Check size={16} aria-hidden="true" className="shrink-0" />}
+            <span className="min-w-0 truncate">
+              {payPending ? `Payment pending ${sale.paymentAmount || ''}` : `Paid ${sale.paymentAmount || ''}`}
+              {payPending && sale.paymentDate ? ` · pays ${prettyDate(sale.paymentDate)}${payDays !== null && payDays <= ALERT_DAYS ? ` (${whenText(payDays).toLowerCase()})` : ''}` : ''}
+            </span>
+          </p>
+        )}
+
+        {/* contact */}
+        <div className="mt-3 flex items-center gap-2">
+          <span className="flex-1 min-w-0 text-[15px] font-bold text-slate-800 dark:text-slate-200 tabular-nums truncate">{phone || 'No phone number'}</span>
+          {phone && (
+            <>
+              <a href={`tel:${phone}`} aria-label={`Call ${candidateName}`} className={round}><Phone size={18} /></a>
+              <a href={`https://wa.me/${phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" aria-label="WhatsApp" className={round}><MessageSquare size={18} /></a>
+              <button type="button" onClick={() => { navigator.clipboard.writeText(phone); toast.success(`Copied phone: ${phone}`); }} aria-label="Copy phone" className={round}><Copy size={17} /></button>
+            </>
+          )}
+          {linkedIn && <a href={linkedIn} target="_blank" rel="noreferrer" aria-label="Open LinkedIn profile" className={round}><ExternalLink size={17} /></a>}
+          {sale.email && <a href={`mailto:${sale.email}`} aria-label={`Email ${sale.email}`} className={round}><Mail size={18} /></a>}
+        </div>
+
+        {/* stage */}
+        <p className="mt-3 mb-1 text-[12px] font-black uppercase tracking-wide text-slate-500">Stage</p>
+        {signedDeal && !canEditClosed ? (
+          <p className={`flex items-center gap-2 h-11 px-3 rounded-xl text-[14.5px] font-bold border ${statusStyle.bg}`}><Lock size={15} aria-hidden="true" className="shrink-0" /><span className="truncate">{sale.feedback}</span></p>
+        ) : canEdit ? (
+          <select value={stage} onChange={(e) => onStatusChange(sale.id, e.target.value)} aria-label={`Stage of ${candidateName}`}
+            className={`keep-size w-full h-11 px-3 rounded-xl border text-[15px] font-bold outline-none cursor-pointer ${statusStyle.bg}`}>
+            {(sale.feedback && !feedbackOptions.includes(sale.feedback) ? [sale.feedback, ...feedbackOptions] : feedbackOptions).map((opt) => (
+              <option key={opt} value={opt} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-normal">{opt}</option>
+            ))}
+          </select>
+        ) : (
+          <p className={`flex items-center gap-2 h-11 px-3 rounded-xl text-[14.5px] font-bold border ${statusStyle.bg}`}><span className={`w-2 h-2 rounded-full shrink-0 ${statusStyle.dot}`} /><span className="truncate">{stage}</span></p>
+        )}
+
+        {/* follow-up */}
+        {!signedDeal && (
+          <div className="mt-3 flex items-center gap-3">
+            <div className="shrink-0">
+              <p className="text-[12px] font-black uppercase tracking-wide text-slate-500">Follow-up</p>
+              {followDays !== null && followDays <= ALERT_DAYS && <p className={`text-[12.5px] font-bold ${followDays < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-300'}`}>{whenText(followDays)}</p>}
+            </div>
+            {canEdit && onFollowUpChange ? (
+              <input type="date" value={sale.followUpDate || ''} onChange={(e) => onFollowUpChange(sale.id, e.target.value)} aria-label={`Follow-up date for ${candidateName}`}
+                className={`keep-size flex-1 min-w-0 h-11 px-3 rounded-xl border text-[15px] outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20 ${followDays !== null && followDays <= ALERT_DAYS
+                  ? `${followUpTone(followDays)} font-bold` : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-slate-900 dark:text-white'}`} />
+            ) : (
+              <span className="flex-1 text-right text-[15px] font-bold text-slate-800 dark:text-slate-200">{sale.followUpDate ? prettyDate(sale.followUpDate) : 'Not set'}</span>
+            )}
+          </div>
+        )}
+
+        {/* actions */}
+        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/70 flex flex-wrap items-center gap-2">
+          {sale.hasPaymentProof && (
+            <button type="button" onClick={() => setViewProof(true)} className={`${chipBtn} border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300`}>
+              <Paperclip size={14} aria-hidden="true" /> Proof{sale.paymentProofCount > 1 ? ` (${sale.paymentProofCount})` : ''}
+            </button>
+          )}
+          {showPaperwork && (signedDeal || sale.agreementStatus) && (
+            <button type="button" onClick={() => setAgreementOpen(true)} className={`${chipBtn} ${agTone(sale.agreementStatus)}`}>
+              <FileSignature size={14} aria-hidden="true" /> {sale.agreementStatus === 'SIGNED' ? 'Joining signed' : sale.agreementStatus === 'SENT' ? 'Joining sent' : 'Joining agreement'}
+            </button>
+          )}
+          {showPaperwork && (signedDeal || sale.finalAgreementStatus) && (
+            <button type="button" onClick={() => setFinalOpen(true)} className={`${chipBtn} ${agTone(sale.finalAgreementStatus)}`}>
+              <FileSignature size={14} aria-hidden="true" /> {sale.finalAgreementStatus === 'SIGNED' ? 'Final signed' : sale.finalAgreementStatus === 'SENT' ? 'Final sent' : 'Final agreement'}
+            </button>
+          )}
+          {showPaperwork && signedDeal && (
+            <button type="button" onClick={() => setCvOpen(true)} className={`${chipBtn} border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200`}><FileText size={14} aria-hidden="true" /> CVs</button>
+          )}
+          <span className="flex-1" />
+          {canEdit && payPending && onPaymentReceived && (
+            <button type="button" onClick={() => onPaymentReceived(sale)} className="h-10 px-4 rounded-xl bg-emerald-600 text-white text-[14px] font-black whitespace-nowrap cursor-pointer">Payment received</button>
+          )}
+          {canEdit && onEdit && (!signedDeal || canEditClosed) && (
+            <button type="button" onClick={() => onEdit(sale)} aria-label={`Edit ${candidateName}`}
+              className="h-10 px-4 rounded-xl bg-[#3c267e] text-white text-[14px] font-black inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"><Pencil size={15} aria-hidden="true" /> Edit</button>
+          )}
+        </div>
+        {viewProof && <ProofViewer sale={sale} onClose={() => setViewProof(false)} />}
+        {agreementOpen && <AgreementModal saleId={sale.id} title={candidateName} onClose={() => setAgreementOpen(false)} onChanged={(ag) => onAgreementChanged && onAgreementChanged(sale.id, ag.status)} />}
+        {finalOpen && <AgreementModal kind="FINAL" saleId={sale.id} title={candidateName} onClose={() => setFinalOpen(false)} onChanged={(ag) => onAgreementChanged && onAgreementChanged(sale.id, ag.status, 'FINAL')} />}
+        {cvOpen && <CvModal saleId={sale.id} title={candidateName} onClose={() => setCvOpen(false)} />}
+      </article>
+    );
+  }
 
   // One compact line per entry, so many entries fit on the screen
   return (

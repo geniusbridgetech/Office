@@ -135,13 +135,13 @@ export default function CvModal({ saleId, pipelineId, candidateUserId, title, on
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Candidate CVs" className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden text-[13px]">
-        <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
+    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label="Candidate CVs" className="pop-panel w-full max-w-2xl max-h-[92vh] flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden text-[13px]">
+        <div className="pop-head flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
           <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><FileText size={18} aria-hidden="true" /></span>
           <div className="flex-1 min-w-0">
             <h2 className="text-[15px] font-bold text-slate-900 dark:text-white truncate">CVs · {title}</h2>
-            <p className="text-[12px] text-slate-500">{data?.original_hidden ? 'The CV prepared by our team, with every version.' : 'The original never changes. Every change to the company CV is kept as a new version.'}</p>
+            <p className="pop-sub text-[12px] text-slate-500">{data?.original_hidden ? 'The CV prepared by our team, with every version.' : 'The original never changes. Every change to the company CV is kept as a new version.'}</p>
           </div>
           <button type="button" onClick={onClose} disabled={!!busy} className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer" aria-label="Close"><X size={17} /></button>
         </div>

@@ -33,6 +33,8 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Credentials/Route"));
     fastify.register(require("./AppLock/Route"));
     fastify.register(require("./Hiring/Route"));
+    fastify.register(require("./Hr/Route"));
+    fastify.register(require("./Work/Route"));
     fastify.register(require("./Dashboard/Route"));
     fastify.register(require("./Interviews/Route"));
     fastify.register(require("./Billing/Route"));

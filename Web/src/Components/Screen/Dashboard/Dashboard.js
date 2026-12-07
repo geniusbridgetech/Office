@@ -3,7 +3,7 @@ import { CountUp } from '../../Utils/Motion/Motion';
 import { useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Clock, ClipboardCheck, Globe, CalendarDays, Users, Send, PhoneCall, CalendarCheck, TrendingUp, DollarSign,
-  Hourglass, BriefcaseBusiness, UserCheck, UserX, Plane, MonitorPlay, ShieldCheck, ChevronRight, Loader2, RefreshCw, PartyPopper, GraduationCap,
+  Hourglass, BriefcaseBusiness, UserCheck, UserX, Plane, MonitorPlay, ShieldCheck, ChevronRight, Loader2, RefreshCw, PartyPopper, GraduationCap, Play, CircleDot, MessagesSquare, Mail,
 } from 'lucide-react';
 import { api, cx } from '../Office/officeCommon';
 import MobileDashboard from './MobileDashboard';
@@ -14,7 +14,7 @@ import MobileDashboard from './MobileDashboard';
  *   Recruiter: my candidates and their numbers.  Sales: my sales, money and follow-ups.
  *   HR: hiring.  Manager / Admin: the team today, recruiters' numbers, sales, hiring.
  */
-const card = 'rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26]';
+const card = 'rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
 const usd = (n) => `$${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 const dur = (sec) => { const m = Math.round((Number(sec) || 0) / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
 const ROLE = { ADMIN: 'Admin', HR: 'HR', MANAGER: 'Manager', SALES: 'Sales', RECRUITER: 'Recruiter' };
@@ -56,6 +56,45 @@ function Panel({ title, icon: Icon, action, onAction, children, className = '' }
     </section>
   );
 }
+/* The same pieces as the phone Home screen: stat card with a colour dot, list card with rows */
+const DOT = { purple: 'bg-[#6d4fc7]', sky: 'bg-[#3b9be0]', green: 'bg-[#34b27b]', amber: 'bg-amber-500', slate: 'bg-slate-400' };
+function Stat({ label, value, sub, dot = 'purple', onClick }) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag type={onClick ? 'button' : undefined} onClick={onClick} className={cx(card, 'gbt-lift px-[18px] py-4 text-left min-w-0', onClick && 'hover:border-[#2563c9] cursor-pointer')}>
+      <span className="flex items-center gap-2 text-[14px] font-bold text-slate-600 dark:text-slate-300 truncate"><span className={cx('w-2 h-2 rounded-full shrink-0', DOT[dot])} />{label}</span>
+      <span className="block mt-1.5 text-[28px] leading-none font-black text-slate-900 dark:text-white tabular-nums truncate"><CountUp value={value} /></span>
+      {sub && <span className="block mt-1.5 text-[13px] text-slate-500 dark:text-slate-400 truncate">{sub}</span>}
+    </Tag>
+  );
+}
+function ListCard({ title, note, action, onAction, children }) {
+  return (
+    <section className={cx(card, 'min-w-0 overflow-hidden')}>
+      <div className="flex items-center gap-2 px-5 pt-4 pb-3">
+        <h2 className="flex-1 min-w-0 text-[16px] font-black text-slate-900 dark:text-white truncate">{title}{note && <span className="font-bold text-slate-500 dark:text-slate-400"> · {note}</span>}</h2>
+        {action && <button type="button" onClick={onAction} className="text-[14px] font-bold text-[#2563c9] dark:text-sky-300 hover:underline inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer">{action} <ChevronRight size={15} /></button>}
+      </div>
+      {children}
+    </section>
+  );
+}
+const rowCls = 'flex items-center gap-3 px-5 py-[11px] border-t border-slate-100 dark:border-slate-700/60';
+const chipCls = 'w-9 h-9 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 text-[13px] font-black';
+const pillCls = 'text-[12px] font-black px-2.5 py-0.5 rounded-full whitespace-nowrap';
+const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const stageName = (st) => String(st || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (ch) => ch.toUpperCase());
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function Bar({ label, value, max }) {
+  return (
+    <div className={rowCls}>
+      <b className="w-28 shrink-0 text-[14px] text-slate-900 dark:text-white">{label}</b>
+      <span className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><span className="block h-full rounded-full bg-[#3c267e] dark:bg-purple-400" style={{ width: `${max ? Math.round((value / max) * 100) : 0}%` }} /></span>
+      <span className="w-10 text-right text-[15px] font-black text-slate-900 dark:text-white tabular-nums">{value}</span>
+    </div>
+  );
+}
+
 const Grid = ({ children, cols = 'lg:grid-cols-4' }) => <div className={cx('grid grid-cols-2 gap-3', cols)}>{children}</div>;
 const Empty = ({ children }) => <p className="text-[13.5px] text-slate-500">{children}</p>;
 const People = ({ list }) => (
@@ -85,61 +124,116 @@ export default function Dashboard() {
   const report = me.report || {};
   const mgmt = ['MANAGER', 'ADMIN'].includes(d.kind);
 
+  const rm = d.kind === 'RECRUITER' && d.recruiter ? d.recruiter.month : null;
+  const rmMax = rm ? Math.max(rm.applications || 0, rm.screenings || 0, rm.interviews || 0) : 0;
+  const monthCard = d.kind === 'ADMIN' ? null : (
+    <ListCard title="This month" note={d.month_label} action="Attendance" onAction={() => nav('/Attendance')}>
+      <div className={cx(rowCls, 'flex-wrap')}>
+        <b className="flex-1 text-[14px] text-slate-900 dark:text-white whitespace-nowrap">Days present</b>
+        <span className={cx(pillCls, TONE.green)}>{plural(month.worked || 0, 'day')}</span>
+        <span className={cx(pillCls, month.late ? TONE.amber : TONE.slate)}>{month.late || 0} late</span>
+        <span className={cx(pillCls, TONE.slate)}>{month.leave || 0} leave</span>
+        <span className={cx(pillCls, month.absent ? TONE.rose : TONE.slate)}>{month.absent || 0} absent</span>
+      </div>
+      {rm && <><Bar label="Applications" value={rm.applications || 0} max={rmMax} /><Bar label="Screenings" value={rm.screenings || 0} max={rmMax} /><Bar label="Interviews" value={rm.interviews || 0} max={rmMax} /></>}
+    </ListCard>
+  );
+  const holidayCard = (
+    <ListCard title="Next holidays" action="Calendar" onAction={() => nav('/Calendar')}>
+      {!(me.holidays || []).length ? <p className={cx(rowCls, 'text-[14px] text-slate-500')}>No holidays coming up.</p>
+        : me.holidays.map((h) => (
+          <div key={h.id} className={rowCls}>
+            <span className={chipCls}>{new Date(`${String(h.date_from).slice(0, 10)}T00:00:00`).getDate() || ''}</span>
+            <span className="flex-1 min-w-0">
+              <b className="block text-[14px] text-slate-900 dark:text-white truncate">{h.title}</b>
+              <span className="block text-[13px] text-slate-500 dark:text-slate-400 truncate">{niceDay(h.date_from)}{h.date_to !== h.date_from ? ` – ${niceDay(h.date_to)}` : ''}</span>
+            </span>
+          </div>
+        ))}
+    </ListCard>
+  );
+
   return (
     <>
     {/* phones: a layout made for one column (MobileDashboard.js); tablets and computers: the grid below */}
     <div className="md:hidden"><MobileDashboard d={d} nav={nav} load={load} /></div>
-    <div className="hidden md:block w-full space-y-4">
-      {/* hello */}
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><LayoutDashboard size={22} /></span>
-        <div className="flex-1 min-w-[220px]">
-          <h1 className="text-[24px] leading-tight font-black text-slate-900 dark:text-white">{hello()}, {String(d.name || '').split(' ')[0] || 'there'}</h1>
-          <p className="text-[14px] text-slate-600 dark:text-slate-400">{niceDay(d.today)} · <span className="font-bold">{ROLE[d.kind]}</span> dashboard</p>
+    <div className="hidden md:block w-full max-w-[1180px] mx-auto space-y-4">
+      {/* hello: the purple card from the phone Home screen, with my day and my report inside */}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-8 py-7 shadow-lg shadow-[#3c267e]/20">
+        <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
+        <span aria-hidden="true" className="pointer-events-none absolute -bottom-36 right-44 w-[200px] h-[200px] rounded-full bg-white/[0.08]" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[13px] font-bold uppercase tracking-wide text-white/70">{niceDay(d.today)} · {ROLE[d.kind]}</p>
+            <h1 className="mt-1 text-[30px] leading-tight font-black truncate">{hello()}, {String(d.name || '').split(' ')[0] || 'there'}</h1>
+          </div>
+          <button type="button" onClick={load} aria-label="Refresh" title="Refresh" className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"><RefreshCw size={17} /></button>
         </div>
-        <button type="button" onClick={load} aria-label="Refresh" title="Refresh" className="w-9 h-9 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"><RefreshCw size={15} /></button>
+        {d.kind !== 'ADMIN' && (
+          <div className="relative mt-5 grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-3.5">
+            <div className="rounded-2xl bg-white/10 px-[18px] py-4 flex items-center gap-4 min-w-0">
+              <span className="w-12 h-12 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><Clock size={22} /></span>
+              <div className="flex-1 min-w-0">
+                <p className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-white/70"><span className={cx('w-2 h-2 rounded-full', !day.started ? 'bg-amber-400' : day.ended ? 'bg-slate-300' : 'bg-emerald-400')} />My day</p>
+                <p className="mt-0.5 text-[21px] leading-tight font-black truncate">{!day.started ? 'Not started' : day.ended ? 'Day ended' : 'Working'}</p>
+                <p className="text-[13px] text-white/75 truncate">{day.started ? `Started ${day.punch_in}${day.punch_out ? ` · ended ${day.punch_out}` : ''}${day.status && day.status !== 'Present' ? ` · ${day.status}` : ''}` : 'Press start when you begin work'}</p>
+              </div>
+              <button type="button" onClick={() => nav('/Attendance')} className="h-11 px-5 rounded-xl bg-white text-[#3c267e] text-[15px] font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 hover:bg-white/90 cursor-pointer">
+                {!day.started ? <Play size={17} /> : <CircleDot size={17} />} {!day.started ? 'Start my day' : day.ended ? 'See my day' : 'Breaks & end of day'}
+              </button>
+            </div>
+            <div className="rounded-2xl bg-white/10 px-[18px] py-4 flex items-center gap-4 min-w-0">
+              <span className="w-12 h-12 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><ClipboardCheck size={22} /></span>
+              <div className="flex-1 min-w-0">
+                <p className="text-[12px] font-bold uppercase tracking-wide text-white/70">Today's report</p>
+                <p className="mt-0.5 text-[21px] leading-tight font-black truncate">{report.submitted ? 'Submitted' : 'Not yet'}</p>
+                <p className="text-[13px] text-white/75 truncate">{report.submitted ? 'Thank you' : 'Submit it before you leave'}</p>
+              </div>
+              <button type="button" onClick={() => nav('/Reports')} className={cx('h-11 px-5 rounded-xl text-[15px] font-black inline-flex items-center whitespace-nowrap shrink-0 cursor-pointer', report.submitted ? 'bg-white/10 hover:bg-white/20 text-white' : 'bg-[#f4c145] hover:bg-[#f0b72b] text-[#3b2a00]')}>{report.submitted ? 'Open' : 'Submit'}</button>
+            </div>
+          </div>
+        )}
+        <div className="relative mt-[18px] flex flex-wrap gap-2.5">
+          {[['Attendance', '/Attendance', UserCheck], ...(d.kind === 'RECRUITER' ? [['My candidates', '/MyCandidates', GraduationCap]] : []), ['Chat', '/GBTConnect', MessagesSquare], ['Mail', '/Mail', Mail], ['Calendar', '/Calendar', CalendarDays]].map(([t, to, Icon]) => (
+            <button key={to} type="button" onClick={() => nav(to)} className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-[14px] font-bold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"><Icon size={16} /> {t}</button>
+          ))}
+        </div>
+      </section>
+
+      {/* today's numbers: Recruiter gets theirs; everyone gets browser time */}
+      <h2 className="pt-2 text-[16px] font-black text-slate-900 dark:text-white">My numbers <span className="font-bold text-slate-500 dark:text-slate-400">· today</span></h2>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {d.kind === 'RECRUITER' && d.recruiter && (
+          <>
+            <Stat dot="purple" label="Applications" value={d.recruiter.today.applications} sub={`${d.recruiter.today.long_applications} long · ${d.recruiter.today.short_applications} short`} />
+            <Stat dot="sky" label="Screenings" value={d.recruiter.today.screenings} sub="today" />
+            <Stat dot="green" label="Interviews" value={d.recruiter.today.interviews} sub="today" />
+          </>
+        )}
+        <Stat dot="amber" label="Browser time" value={dur(me.browser?.seconds)} sub={plural(me.browser?.sites || 0, 'website')} onClick={() => nav('/Browser')} />
       </div>
 
-      {/* my day: everyone except Admin (Admin does not punch in or send a report) */}
-      <Grid>
-        {d.kind !== 'ADMIN' && <Tile icon={Clock} tone={day.started ? (day.ended ? 'slate' : 'green') : 'amber'} label="My day"
-          value={!day.started ? 'Not started' : day.ended ? 'Day ended' : 'Working'}
-          sub={day.started ? `Started ${day.punch_in}${day.punch_out ? ` · ended ${day.punch_out}` : ''}${day.status && day.status !== 'Present' ? ` · ${day.status}` : ''}` : 'Press Start my day in Attendance'}
-          onClick={() => nav('/Attendance')} />}
-        {d.kind !== 'ADMIN' && <Tile icon={ClipboardCheck} tone={report.submitted ? 'green' : 'amber'} label="Today's report" value={report.submitted ? 'Submitted' : 'Not yet'} sub={report.submitted ? 'Thank you' : 'Submit it before you leave'} onClick={() => nav('/Reports')} />}
-        <Tile icon={Globe} tone="sky" label="Browser today" value={dur(me.browser?.seconds)} sub={`${me.browser?.sites || 0} websites`} onClick={() => nav('/Browser')} />
-        {d.kind !== 'ADMIN' && <Tile icon={CalendarDays} tone="purple" label={`My ${d.month_label}`} value={`${month.worked || 0} days`} sub={`${month.late || 0} late · ${month.leave || 0} leave · ${month.absent || 0} absent`} onClick={() => nav('/Calendar')} />}
-      </Grid>
-
-      {/* recruiter */}
+      {/* recruiter: my candidates beside my month and the holidays */}
       {d.kind === 'RECRUITER' && d.recruiter && (
-        <>
-          <Grid>
-            <Tile icon={Send} tone="purple" label="Applications today" value={d.recruiter.today.applications} sub={`${d.recruiter.today.long_applications} long · ${d.recruiter.today.short_applications} short`} />
-            <Tile icon={PhoneCall} tone="sky" label="Screenings today" value={d.recruiter.today.screenings} />
-            <Tile icon={CalendarCheck} tone="green" label="Interviews today" value={d.recruiter.today.interviews} />
-            <Tile icon={TrendingUp} tone="slate" label={`This month`} value={d.recruiter.month.applications} sub={`applications · ${d.recruiter.month.screenings} screenings · ${d.recruiter.month.interviews} interviews`} />
-          </Grid>
-          <Panel title={`My candidates (${(d.recruiter.candidates || []).length})`} icon={GraduationCap} action="Open" onAction={() => nav('/MyCandidates')}>
-            {!(d.recruiter.candidates || []).length ? <Empty>No candidates are assigned to you yet.</Empty> : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-[13.5px]">
-                  <thead><tr className="text-left text-[11.5px] uppercase tracking-wide text-slate-500"><th className="py-1.5 font-bold">Candidate</th><th className="py-1.5 font-bold text-right">Applications today</th><th className="py-1.5 font-bold text-right">Screenings</th><th className="py-1.5 font-bold text-right">Interviews</th></tr></thead>
-                  <tbody>
-                    {d.recruiter.candidates.map((c) => (
-                      <tr key={c.id} className="border-t border-slate-100 dark:border-slate-800">
-                        <td className="py-1.5 font-bold text-slate-900 dark:text-white">{c.name}</td>
-                        <td className="py-1.5 text-right tabular-nums">{c.today.applications || <span className="text-slate-400">0</span>}</td>
-                        <td className="py-1.5 text-right tabular-nums">{c.today.screenings || <span className="text-slate-400">0</span>}</td>
-                        <td className="py-1.5 text-right tabular-nums">{c.today.interviews || <span className="text-slate-400">0</span>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
-        </>
+        <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-3.5 items-start pt-2">
+          <ListCard title={`My candidates (${(d.recruiter.candidates || []).length})`} action="Open all" onAction={() => nav('/MyCandidates')}>
+            {!(d.recruiter.candidates || []).length ? <p className={cx(rowCls, 'text-[14px] text-slate-500')}>No candidates are assigned to you yet.</p>
+              : d.recruiter.candidates.map((c) => {
+                const bits = [c.today.applications && plural(c.today.applications, 'application'), c.today.screenings && plural(c.today.screenings, 'screening'), c.today.interviews && plural(c.today.interviews, 'interview')].filter(Boolean);
+                return (
+                  <button key={c.id} type="button" onClick={() => nav('/MyCandidates')} className={cx(rowCls, 'w-full text-left hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer')}>
+                    <span className={chipCls}>{initials(c.name)}</span>
+                    <span className="flex-1 min-w-0">
+                      <b className="block text-[14px] text-slate-900 dark:text-white truncate">{c.name}</b>
+                      <span className="block text-[13px] text-slate-500 dark:text-slate-400 truncate">{bits.length ? `${bits.join(' · ')} today` : 'Nothing reported today'}</span>
+                    </span>
+                    {c.stage && <span className={cx(pillCls, TONE.sky)}>{stageName(c.stage)}</span>}
+                  </button>
+                );
+              })}
+          </ListCard>
+          <div className="space-y-3.5 min-w-0">{monthCard}{holidayCard}</div>
+        </div>
       )}
 
       {/* sales (Sales: mine; Manager / Admin: everyone's) */}
@@ -234,19 +328,8 @@ export default function Dashboard() {
         </>
       )}
 
-      {/* holidays: everyone */}
-      <Panel title="Next holidays" icon={PartyPopper} action="Calendar" onAction={() => nav('/Calendar')}>
-        {!(me.holidays || []).length ? <Empty>No holidays coming up.</Empty> : (
-          <ul className="flex flex-wrap gap-2">
-            {me.holidays.map((h) => (
-              <li key={h.id} className="h-8 px-3 rounded-full bg-purple-50 dark:bg-purple-950/40 text-[13px] inline-flex items-center gap-2">
-                <b className="text-purple-900 dark:text-purple-200">{h.title}</b>
-                <span className="text-purple-700/80 dark:text-purple-300/80">{niceDay(h.date_from)}{h.date_to !== h.date_from ? ` – ${niceDay(h.date_to)}` : ''}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+      {/* my month and holidays: Recruiter has them beside the candidates */}
+      {d.kind !== 'RECRUITER' && <div className={cx('grid grid-cols-1 gap-3.5 items-start', d.kind !== 'ADMIN' && 'lg:grid-cols-2')}>{monthCard}{holidayCard}</div>}
     </div>
     </>
   );

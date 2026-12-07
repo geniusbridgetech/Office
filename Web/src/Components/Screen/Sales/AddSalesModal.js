@@ -1,7 +1,7 @@
 import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { TrendingUp, X, User, Phone, Mail, Globe, DollarSign, Calendar, FileText, CheckCircle2, Share2, Sparkles, Edit3, AlertTriangle } from 'lucide-react';
+import { TrendingUp, X, User, Phone, Mail, Globe, DollarSign, Calendar, FileText, CheckCircle2, Share2, Sparkles, Edit3, AlertTriangle, Users, StickyNote } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Backend from '../../Backend/Backend';
 import { ProofPicker } from './PaymentProof';
@@ -348,539 +348,262 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
     }
   });
 
+  // One look for every field: tall enough to tap, 16px text so the iPhone does not zoom in
+  const F = 'keep-size w-full h-12 px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[16px] text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20';
+  const L = 'block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-1.5';
+  const CARD = 'rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-4';
+  const HEAD = 'flex items-center gap-2 text-[16px] font-black text-slate-900 dark:text-white mb-3';
+  const HEAD_ICON = 'w-8 h-8 rounded-lg bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0';
+  const SWAP = 'text-[13px] font-bold text-[#3c267e] dark:text-brand-300 whitespace-nowrap cursor-pointer';
+  const set = (k) => (e) => setFormData({ ...formData, [k]: e.target.value });
+  const staffSelect = (k, emptyText) => (availableUsers.length > 0 ? (
+    <select value={formData[k]} onChange={set(k)} className={`${F} cursor-pointer`}>
+      {formData[k] && !availableUsers.some((u) => (u.name || u.username) === formData[k]) && <option value={formData[k]}>{formData[k]} (not in Sales team)</option>}
+      {availableUsers.map((u) => <option key={u.id} value={u.name || u.username}>{u.name} (@{u.username})</option>)}
+    </select>
+  ) : (
+    <input type="text" required placeholder={emptyText} value={formData[k]} onChange={set(k)} className={F} />
+  ));
+
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3 sm:p-4 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
-        
-        {/* Modal Header */}
-        <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-purple-600 text-white shadow-md ">
-              <TrendingUp size={18} />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">{editing ? `Edit ${sale.candidateName || 'Sales Record'}` : 'Add New Sales Record'}</h3>
-              <p className="text-[11px] text-slate-400">{editing ? 'Change any detail and save' : 'Record outreach details matching company sales roster'}</p>
-            </div>
+    <div className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center bg-black/60 sm:p-4 animate-in fade-in duration-150">
+      <div className="relative w-full sm:max-w-2xl h-full sm:h-auto sm:max-h-[92vh] bg-slate-50 dark:bg-[#16151c] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+
+        {/* Header */}
+        <div className="relative overflow-hidden shrink-0 bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-4 sm:px-5 py-4 flex items-center gap-3">
+          <span aria-hidden="true" className="pointer-events-none absolute -top-24 -right-10 w-[220px] h-[220px] rounded-full bg-white/[0.08]" />
+          <span className="relative w-11 h-11 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><TrendingUp size={22} aria-hidden="true" /></span>
+          <div className="relative flex-1 min-w-0">
+            <h3 className="text-[19px] leading-tight font-black truncate">{editing ? `Edit ${sale.candidateName || 'sale'}` : 'Add sale'}</h3>
+            <p className="text-[13px] text-white/75 truncate" title={editing ? 'The date and month sheet of this entry' : 'A new sale is always saved for today, in this month’s sheet'}>{formData.date} · {formData.month} sheet</p>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          >
-            <X size={16} />
-          </button>
+          <button type="button" onClick={onClose} aria-label="Close" className="relative w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"><X size={19} /></button>
         </div>
 
-        {/* Modal Form */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-3.5 overflow-y-auto custom-scrollbar flex-1 text-xs">
-          
-          {/* Row 1: Date & Month */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                <Calendar size={12} className="text-purple-500" />
-                <span>Sales Date (M/D/YYYY) *</span>
-              </label>
-              <input
-                type="text"
-                readOnly
-                aria-readonly="true"
-                value={formData.date}
-                title={editing ? 'The date the entry was added' : 'Always today'}
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold cursor-not-allowed"
-              />
-            </div>
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-3 sm:p-5 space-y-3">
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Month Sheet Tab *
-              </label>
-              <input
-                type="text"
-                readOnly
-                aria-readonly="true"
-                value={formData.month}
-                title={editing ? 'The month sheet the entry is in' : 'Always this month'}
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold cursor-not-allowed"
-              />
-            </div>
-          </div>
-
-          {/* Row 2: Sales Rep / Lead By, Call By, LinkedIn ID (Linked outreach account) */}
-          <div className="p-3 rounded-xl bg-purple-50/40 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-800/40 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-purple-900 dark:text-purple-300 uppercase tracking-wider">
-                Sales Rep & Outreach Account Mapping
-              </span>
-              <span className="text-[10px] text-purple-600 dark:text-purple-400 font-medium">
-                {availableUsers.length} Sales staff
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {/* Sales Rep / Lead By */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Sales Rep (Staff) *
-                </label>
-                {availableUsers.length > 0 ? (
-                  <select
-                    value={formData.leadBy}
-                    onChange={(e) => setFormData({ ...formData, leadBy: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold outline-none text-xs cursor-pointer focus:ring-1 focus:ring-purple-500"
-                  >
-                    {formData.leadBy && !availableUsers.some(u => (u.name || u.username) === formData.leadBy) && (
-                      <option value={formData.leadBy}>{formData.leadBy} (not in Sales team)</option>
-                    )}
-                    {availableUsers.map(u => (
-                      <option key={u.id} value={u.name || u.username}>
-                        {u.name} (@{u.username})
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    required
-                    placeholder="Enter Staff Name"
-                    value={formData.leadBy}
-                    onChange={(e) => setFormData({ ...formData, leadBy: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold outline-none text-xs"
-                  />
-                )}
-              </div>
-
-              {/* Call By */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Call By (Caller) *
-                </label>
-                {availableUsers.length > 0 ? (
-                  <select
-                    value={formData.callBy}
-                    onChange={(e) => setFormData({ ...formData, callBy: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold outline-none text-xs cursor-pointer focus:ring-1 focus:ring-purple-500"
-                  >
-                    {formData.callBy && !availableUsers.some(u => (u.name || u.username) === formData.callBy) && (
-                      <option value={formData.callBy}>{formData.callBy} (not in Sales team)</option>
-                    )}
-                    {availableUsers.map(u => (
-                      <option key={u.id} value={u.name || u.username}>
-                        {u.name} (@{u.username})
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    required
-                    placeholder="Enter Caller Name"
-                    value={formData.callBy}
-                    onChange={(e) => setFormData({ ...formData, callBy: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-bold outline-none text-xs"
-                  />
-                )}
-              </div>
-
-              {/* LinkedIn ID / Outreach Account */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[10px] font-bold text-slate-700 dark:text-slate-300">
-                    LinkedIn ID / Handle *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setIsCustomHandle(!isCustomHandle)}
-                    className="text-[9px] text-purple-600 dark:text-purple-400 hover:underline font-semibold flex items-center gap-0.5"
-                  >
-                    {isCustomHandle ? 'Choose from list' : '+ Custom'}
-                  </button>
-                </div>
-
-                {isCustomHandle ? (
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. outreach_handle"
-                    value={formData.linkedInId}
-                    onChange={(e) => setFormData({ ...formData, linkedInId: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-purple-400 dark:border-purple-600 text-purple-700 dark:text-purple-300 font-mono font-bold outline-none text-xs"
-                  />
-                ) : (
-                  <select
-                    value={formData.linkedInId}
-                    onChange={(e) => {
-                      if (e.target.value === '__custom__') {
-                        setIsCustomHandle(true);
-                      } else {
-                        setFormData({ ...formData, linkedInId: e.target.value });
-                      }
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-purple-600 dark:text-purple-400 font-mono font-bold outline-none text-xs cursor-pointer focus:ring-1 focus:ring-purple-500"
-                  >
-                    {selectedUserLinkedAccounts.length > 0 && (
-                      <optgroup label={`${formData.leadBy || 'Staff'}'s Linked Accounts`}>
-                        {selectedUserLinkedAccounts.map((acc, i) => (
-                          <option key={`staff-${i}`} value={acc.handle}>
-                            [{acc.platform}] {acc.handle}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-
-                    {availableUsers.length > 0 && (
-                      <optgroup label="User Handles & Outreaches">
-                        {availableUsers.map(u => (
-                          <option key={`user-${u.id}`} value={u.username || u.name}>
-                            @{u.username} ({u.name})
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-
-                    {allUserLinkedAccounts.length > 0 && (
-                      <optgroup label="All Company Social Accounts">
-                        {allUserLinkedAccounts.map((acc, i) => (
-                          <option key={`all-${i}`} value={acc.handle}>
-                            [{acc.platform}] {acc.handle} ({acc.userName})
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-
-                    <option value="__custom__">+ Enter Custom Handle...</option>
-                  </select>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Row 3: Candidate Name & Job Role */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Candidate Name *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. HOULTON O LOSAH"
-                value={formData.candidateName}
-                onChange={(e) => setFormData({ ...formData, candidateName: e.target.value })}
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-bold uppercase"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label htmlFor="sale-job-role" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                  Job Role / Domain *
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isCustomRole) { setIsCustomRole(false); if (!formData.jobRole.trim()) setFormData({ ...formData, jobRole: 'Scrum Master' }); }
-                    else { setIsCustomRole(true); setFormData({ ...formData, jobRole: '' }); }
-                  }}
-                  className="text-[10px] text-purple-600 dark:text-purple-400 hover:underline font-semibold"
-                >
-                  {isCustomRole ? 'Choose from list' : '+ Custom'}
-                </button>
-              </div>
-              {isCustomRole ? (
-                <input
-                  id="sale-job-role"
-                  type="text"
-                  required
-                  autoFocus
-                  maxLength={80}
-                  placeholder="Type the job role, e.g. Salesforce Admin"
-                  value={formData.jobRole}
-                  onChange={(e) => setFormData({ ...formData, jobRole: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-purple-400 dark:border-purple-600 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-bold"
-                />
-              ) : (
-                <select
-                  id="sale-job-role"
-                  value={formData.jobRole}
-                  onChange={(e) => {
-                    if (e.target.value === '__custom__') { setIsCustomRole(true); setFormData({ ...formData, jobRole: '' }); }
-                    else setFormData({ ...formData, jobRole: e.target.value });
-                  }}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-bold cursor-pointer"
-                >
-                  {otherRole && <option value={otherRole}>{otherRole}</option>}
-                  <optgroup label="Job roles">
-                    {jobRoles.map(r => <option key={r} value={r}>{r}</option>)}
-                  </optgroup>
-                  {customRoleList.length > 0 && (
-                    <optgroup label="Custom roles you added">
-                      {customRoleList.map(r => <option key={r} value={r}>{r}</option>)}
-                    </optgroup>
-                  )}
-                  <option value="__custom__">+ Add custom role…</option>
-                </select>
-              )}
-            </div>
-          </div>
-
-          {/* Row 4: Visa Status & Contact Number */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Visa Status *
-              </label>
-              <select
-                value={formData.visa}
-                onChange={(e) => setFormData({ ...formData, visa: e.target.value })}
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-bold cursor-pointer"
-              >
-                {visaOptions.map(v => (
-                  <option key={v} value={v}>{v}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                <Phone size={12} className="text-emerald-500" />
-                <span>Contact Number *</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. 843-862-7182"
-                value={formData.contactNumber}
-                onChange={(e) => setFormData({ ...formData, contactNumber: e.target.value })}
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-mono font-semibold"
-              />
-            </div>
-          </div>
-
-          {/* Row 5: Feedback / Status Stage & Quoted Amount */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label htmlFor="sale-stage" className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                  Feedback / Pipeline Stage *
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isCustomStage) { setIsCustomStage(false); if (!formData.feedback.trim()) setFormData({ ...formData, feedback: 'Voice Mail> Call Reschedule' }); }
-                    else { setIsCustomStage(true); setFormData({ ...formData, feedback: '' }); }
-                  }}
-                  className="text-[10px] text-purple-600 dark:text-purple-400 hover:underline font-semibold"
-                >
-                  {isCustomStage ? 'Choose from list' : '+ Custom'}
-                </button>
-              </div>
-              {isCustomStage ? (
-                <input
-                  id="sale-stage"
-                  type="text"
-                  required
-                  autoFocus
-                  maxLength={120}
-                  placeholder="Type the feedback, e.g. Asked to call after 5 pm"
-                  value={formData.feedback}
-                  onChange={(e) => setFormData({ ...formData, feedback: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-purple-400 dark:border-purple-600 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-bold"
-                />
-              ) : (
-                <select
-                  id="sale-stage"
-                  value={formData.feedback}
-                  onChange={(e) => {
-                    if (e.target.value === '__custom__') { setIsCustomStage(true); setFormData({ ...formData, feedback: '' }); }
-                    else setFormData({ ...formData, feedback: e.target.value });
-                  }}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-bold cursor-pointer"
-                >
-                  {otherStage && <option value={otherStage}>{otherStage}</option>}
-                  <optgroup label="Stages">
-                    {feedbackOptions.map(f => <option key={f} value={f}>{f}</option>)}
-                  </optgroup>
-                  {customStageList.length > 0 && (
-                    <optgroup label="Custom feedback you added">
-                      {customStageList.map(f => <option key={f} value={f}>{f}</option>)}
-                    </optgroup>
-                  )}
-                  <option value="__custom__">+ Add custom feedback…</option>
-                </select>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                <DollarSign size={12} className="text-emerald-500" />
-                <span>Quoted Amount / Budget</span>
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. $200, $300/$500"
-                value={formData.amount}
-                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-mono font-bold"
-              />
-            </div>
-          </div>
-
-          {/* Row 6: LinkedIn Profile URL & Email */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                <Globe size={12} className="text-blue-500" />
-                <span>LinkedIn Profile URL</span>
-              </label>
-              <input
-                type="text"
-                placeholder="https://www.linkedin.com/in/candidate-profile"
-                value={formData.linkedInUrl}
-                onChange={(e) => setFormData({ ...formData, linkedInUrl: e.target.value })}
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-medium"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                <Mail size={12} className="text-pink-500" />
-                <span>Candidate Email Address</span>
-              </label>
-              <input
-                type="email"
-                placeholder="candidate@gmail.com"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-medium"
-              />
-            </div>
-          </div>
-
-          {/* Next follow-up date: from 3 days before it, the entry goes to the top of Sales and shows on Home (not for a closed deal) */}
-          {!isDealClosed(formData.feedback) && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="sale-follow-up" className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                <Calendar size={12} className="text-amber-500" />
-                <span>Next Follow-up Date</span>
-              </label>
-              <input
-                id="sale-follow-up"
-                type="date"
-                value={formData.followUpDate}
-                onChange={(e) => setFormData({ ...formData, followUpDate: e.target.value })}
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-medium"
-              />
-            </div>
-            <p className="self-end text-[11px] text-slate-500 dark:text-slate-400 pb-1.5">
-              3 days before this date the entry moves to the top of Sales and a reminder shows on your dashboard.
-            </p>
-          </div>
-          )}
-
-          {/* Payment: nothing yet, pending (promised amount and date) or received */}
-          <fieldset className={`rounded-xl border p-3 ${formData.paymentStatus === 'PENDING' ? 'border-orange-300 bg-orange-50 dark:border-orange-700 dark:bg-orange-950/30' : formData.paymentStatus === 'RECEIVED' ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30' : 'border-slate-200 dark:border-slate-700'}`}>
-            <legend className="px-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-              <DollarSign size={12} className="text-orange-500" /> Payment
-            </legend>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Payment">
-              {[['', 'No payment yet'], ['PENDING', 'Payment pending'], ['RECEIVED', 'Payment received']].map(([v, label]) => {
-                const on = formData.paymentStatus === v;
-                const tone = v === 'PENDING' ? 'bg-orange-500 border-orange-500' : v === 'RECEIVED' ? 'bg-emerald-600 border-emerald-600' : 'bg-slate-700 border-slate-700';
-                return (
-                  <button key={v || 'none'} type="button" role="radio" aria-checked={on}
-                    onClick={() => setFormData({
-                      ...formData,
-                      paymentStatus: v,
-                      paymentAmount: v && !formData.paymentAmount ? (formData.amount || '') : formData.paymentAmount,
-                      paymentDate: v === 'RECEIVED' && !formData.paymentDate ? companyYmd() : formData.paymentDate,
-                    })}
-                    className={`px-3 py-1.5 rounded-lg border text-[12px] font-bold cursor-pointer transition-colors ${on ? `${tone} text-white` : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400'}`}>
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-            {formData.paymentStatus && (
-              <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="sale-pay-amount" className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {formData.paymentStatus === 'PENDING' ? 'Amount they will pay *' : 'Amount received *'}
-                  </label>
-                  <input id="sale-pay-amount" type="text" placeholder="$300" value={formData.paymentAmount}
-                    onChange={(e) => setFormData({ ...formData, paymentAmount: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-mono font-bold" />
+            {/* Candidate */}
+            <section className={CARD}>
+              <h4 className={HEAD}><span className={HEAD_ICON}><User size={17} aria-hidden="true" /></span> Candidate</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className={L} htmlFor="sale-name">Name *</label>
+                  <input id="sale-name" type="text" required placeholder="Full name" value={formData.candidateName} onChange={set('candidateName')} className={`${F} font-bold uppercase placeholder:normal-case placeholder:font-normal`} />
                 </div>
                 <div>
-                  <label htmlFor="sale-pay-date" className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {formData.paymentStatus === 'PENDING' ? 'They will pay on *' : 'Received on'}
-                  </label>
-                  <input id="sale-pay-date" type="date" value={formData.paymentDate}
-                    onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })}
-                    className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none font-medium" />
+                  <label className={L} htmlFor="sale-phone">Phone number *</label>
+                  <input id="sale-phone" type="tel" inputMode="tel" required placeholder="843-862-7182" value={formData.contactNumber} onChange={set('contactNumber')} className={`${F} tabular-nums`} />
                 </div>
-                {formData.paymentStatus === 'PENDING' && (
-                  <p className="sm:col-span-2 text-[11px] text-orange-800 dark:text-orange-200">3 days before this date a payment reminder shows on Sales and your dashboard.</p>
-                )}
-                {formData.paymentStatus === 'RECEIVED' && (
-                  <div className="sm:col-span-2">
-                    <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Proof of payment</p>
-                    <ProofPicker file={proofFile} onChange={setProofFile} existing={!!sale?.hasPaymentProof} />
+                <div>
+                  <label className={L} htmlFor="sale-email">Email <span className="font-normal text-slate-500">(optional)</span></label>
+                  <input id="sale-email" type="email" inputMode="email" autoCapitalize="none" placeholder="candidate@gmail.com" value={formData.email} onChange={set('email')} className={F} />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label htmlFor="sale-job-role" className="text-[14px] font-bold text-slate-800 dark:text-slate-200">Job role *</label>
+                    <button type="button" className={SWAP}
+                      onClick={() => {
+                        if (isCustomRole) { setIsCustomRole(false); if (!formData.jobRole.trim()) setFormData({ ...formData, jobRole: 'Scrum Master' }); }
+                        else { setIsCustomRole(true); setFormData({ ...formData, jobRole: '' }); }
+                      }}>{isCustomRole ? 'Pick from list' : '+ Type my own'}</button>
+                  </div>
+                  {isCustomRole ? (
+                    <input id="sale-job-role" type="text" required autoFocus maxLength={80} placeholder="e.g. Salesforce Admin" value={formData.jobRole} onChange={set('jobRole')} className={F} />
+                  ) : (
+                    <select id="sale-job-role" value={formData.jobRole} className={`${F} cursor-pointer`}
+                      onChange={(e) => {
+                        if (e.target.value === '__custom__') { setIsCustomRole(true); setFormData({ ...formData, jobRole: '' }); }
+                        else setFormData({ ...formData, jobRole: e.target.value });
+                      }}>
+                      {otherRole && <option value={otherRole}>{otherRole}</option>}
+                      <optgroup label="Job roles">{jobRoles.map((r) => <option key={r} value={r}>{r}</option>)}</optgroup>
+                      {customRoleList.length > 0 && <optgroup label="Roles you added">{customRoleList.map((r) => <option key={r} value={r}>{r}</option>)}</optgroup>}
+                      <option value="__custom__">+ Add another role…</option>
+                    </select>
+                  )}
+                </div>
+                <div>
+                  <label className={L} htmlFor="sale-visa">Visa *</label>
+                  <select id="sale-visa" value={formData.visa} onChange={set('visa')} className={`${F} cursor-pointer`}>
+                    {visaOptions.map((v) => <option key={v} value={v}>{v}</option>)}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className={L} htmlFor="sale-li-url">LinkedIn profile link <span className="font-normal text-slate-500">(optional)</span></label>
+                  <input id="sale-li-url" type="url" inputMode="url" autoCapitalize="none" placeholder="https://www.linkedin.com/in/…" value={formData.linkedInUrl} onChange={set('linkedInUrl')} className={F} />
+                </div>
+              </div>
+            </section>
+
+            {/* Deal */}
+            <section className={CARD}>
+              <h4 className={HEAD}><span className={HEAD_ICON}><TrendingUp size={17} aria-hidden="true" /></span> Deal</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label htmlFor="sale-stage" className="text-[14px] font-bold text-slate-800 dark:text-slate-200">Stage *</label>
+                    <button type="button" className={SWAP}
+                      onClick={() => {
+                        if (isCustomStage) { setIsCustomStage(false); if (!formData.feedback.trim()) setFormData({ ...formData, feedback: 'Voice Mail> Call Reschedule' }); }
+                        else { setIsCustomStage(true); setFormData({ ...formData, feedback: '' }); }
+                      }}>{isCustomStage ? 'Pick from list' : '+ Type my own'}</button>
+                  </div>
+                  {isCustomStage ? (
+                    <input id="sale-stage" type="text" required autoFocus maxLength={120} placeholder="e.g. Asked to call after 5 pm" value={formData.feedback} onChange={set('feedback')} className={F} />
+                  ) : (
+                    <select id="sale-stage" value={formData.feedback} className={`${F} cursor-pointer`}
+                      onChange={(e) => {
+                        if (e.target.value === '__custom__') { setIsCustomStage(true); setFormData({ ...formData, feedback: '' }); }
+                        else setFormData({ ...formData, feedback: e.target.value });
+                      }}>
+                      {otherStage && <option value={otherStage}>{otherStage}</option>}
+                      <optgroup label="Stages">{feedbackOptions.map((f) => <option key={f} value={f}>{f}</option>)}</optgroup>
+                      {customStageList.length > 0 && <optgroup label="Stages you added">{customStageList.map((f) => <option key={f} value={f}>{f}</option>)}</optgroup>}
+                      <option value="__custom__">+ Add another stage…</option>
+                    </select>
+                  )}
+                </div>
+                <div>
+                  <label className={L} htmlFor="sale-amount">Quoted amount</label>
+                  <input id="sale-amount" type="text" placeholder="$200" value={formData.amount} onChange={set('amount')} className={`${F} font-bold tabular-nums`} />
+                </div>
+                {/* Follow-up date: from 3 days before it the entry goes to the top of Sales and shows on Home (not for a closed deal) */}
+                {!isDealClosed(formData.feedback) && (
+                  <div>
+                    <label className={L} htmlFor="sale-follow-up">Next follow-up <span className="font-normal text-slate-500">(optional)</span></label>
+                    <input id="sale-follow-up" type="date" value={formData.followUpDate} onChange={set('followUpDate')} className={F} />
                   </div>
                 )}
+                {!isDealClosed(formData.feedback) && (
+                  <p className="sm:col-span-2 -mt-1 text-[13px] text-slate-500 dark:text-slate-400">You get a reminder 3 days before the follow-up date.</p>
+                )}
+              </div>
+            </section>
+
+            {/* Payment: nothing yet, pending (promised amount and date) or received */}
+            <section className={`${CARD} ${formData.paymentStatus === 'PENDING' ? '!border-orange-300 dark:!border-orange-700' : formData.paymentStatus === 'RECEIVED' ? '!border-emerald-300 dark:!border-emerald-800' : ''}`}>
+              <h4 className={HEAD}><span className={HEAD_ICON}><DollarSign size={17} aria-hidden="true" /></span> Payment</h4>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-white/5" role="radiogroup" aria-label="Payment">
+                {[['', 'Not yet'], ['PENDING', 'Pending'], ['RECEIVED', 'Received']].map(([v, label]) => {
+                  const on = formData.paymentStatus === v;
+                  const tone = v === 'PENDING' ? 'bg-orange-500 text-white' : v === 'RECEIVED' ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-[#1e1c26] text-slate-900 dark:text-white shadow-sm';
+                  return (
+                    <button key={v || 'none'} type="button" role="radio" aria-checked={on}
+                      onClick={() => setFormData({
+                        ...formData,
+                        paymentStatus: v,
+                        paymentAmount: v && !formData.paymentAmount ? (formData.amount || '') : formData.paymentAmount,
+                        paymentDate: v === 'RECEIVED' && !formData.paymentDate ? companyYmd() : formData.paymentDate,
+                      })}
+                      className={`h-11 rounded-lg text-[14.5px] font-black whitespace-nowrap cursor-pointer transition-colors ${on ? tone : 'text-slate-600 dark:text-slate-300'}`}>
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              {formData.paymentStatus && (
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="sale-pay-amount" className={L}>{formData.paymentStatus === 'PENDING' ? 'Amount they will pay *' : 'Amount received *'}</label>
+                    <input id="sale-pay-amount" type="text" placeholder="$300" value={formData.paymentAmount} onChange={set('paymentAmount')} className={`${F} font-bold tabular-nums`} />
+                  </div>
+                  <div>
+                    <label htmlFor="sale-pay-date" className={L}>{formData.paymentStatus === 'PENDING' ? 'They will pay on *' : 'Received on'}</label>
+                    <input id="sale-pay-date" type="date" value={formData.paymentDate} onChange={set('paymentDate')} className={F} />
+                  </div>
+                  {formData.paymentStatus === 'PENDING' && (
+                    <p className="sm:col-span-2 -mt-1 text-[13px] text-orange-800 dark:text-orange-200">You get a payment reminder 3 days before this date.</p>
+                  )}
+                  {formData.paymentStatus === 'RECEIVED' && (
+                    <div className="sm:col-span-2">
+                      <p className={L}>Proof of payment</p>
+                      <ProofPicker file={proofFile} onChange={setProofFile} existing={!!sale?.hasPaymentProof} />
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* Who worked on it */}
+            <section className={CARD}>
+              <h4 className={HEAD}><span className={HEAD_ICON}><Users size={17} aria-hidden="true" /></span> Who worked on it</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={L}>Sales rep *</label>
+                  {staffSelect('leadBy', 'Staff name')}
+                </div>
+                <div>
+                  <label className={L}>Called by *</label>
+                  {staffSelect('callBy', 'Caller name')}
+                </div>
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[14px] font-bold text-slate-800 dark:text-slate-200">LinkedIn account used *</label>
+                    <button type="button" onClick={() => setIsCustomHandle(!isCustomHandle)} className={SWAP}>{isCustomHandle ? 'Pick from list' : '+ Type my own'}</button>
+                  </div>
+                  {isCustomHandle ? (
+                    <input type="text" required autoCapitalize="none" placeholder="e.g. outreach_handle" value={formData.linkedInId} onChange={set('linkedInId')} className={F} />
+                  ) : (
+                    <select value={formData.linkedInId} className={`${F} cursor-pointer`}
+                      onChange={(e) => {
+                        if (e.target.value === '__custom__') setIsCustomHandle(true);
+                        else setFormData({ ...formData, linkedInId: e.target.value });
+                      }}>
+                      {selectedUserLinkedAccounts.length > 0 && (
+                        <optgroup label={`${formData.leadBy || 'Staff'}'s accounts`}>
+                          {selectedUserLinkedAccounts.map((acc, i) => <option key={`staff-${i}`} value={acc.handle}>[{acc.platform}] {acc.handle}</option>)}
+                        </optgroup>
+                      )}
+                      {availableUsers.length > 0 && (
+                        <optgroup label="Staff">
+                          {availableUsers.map((u) => <option key={`user-${u.id}`} value={u.username || u.name}>@{u.username} ({u.name})</option>)}
+                        </optgroup>
+                      )}
+                      {allUserLinkedAccounts.length > 0 && (
+                        <optgroup label="All company accounts">
+                          {allUserLinkedAccounts.map((acc, i) => <option key={`all-${i}`} value={acc.handle}>[{acc.platform}] {acc.handle} ({acc.userName})</option>)}
+                        </optgroup>
+                      )}
+                      <option value="__custom__">+ Type another account…</option>
+                    </select>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* Notes */}
+            <section className={CARD}>
+              <label className={HEAD} htmlFor="sale-notes"><span className={HEAD_ICON}><StickyNote size={17} aria-hidden="true" /></span> Notes <span className="text-[13px] font-normal text-slate-500">(optional)</span></label>
+              <textarea id="sale-notes" rows="3" placeholder="What you talked about, what happens next…" value={formData.notes} onChange={set('notes')}
+                className={`${F} h-auto min-h-[96px] py-3`} />
+            </section>
+
+            {duplicates.length > 0 && (
+              <div role="alert" className="rounded-2xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-4 text-[14px] text-amber-900 dark:text-amber-100">
+                <p className="flex items-center gap-2 font-black text-[15px]"><AlertTriangle size={18} aria-hidden="true" className="shrink-0" /> This person is already in Sales</p>
+                <ul className="mt-2 space-y-1.5">
+                  {duplicates.map((d) => (
+                    <li key={d.id}>
+                      <b>{d.candidateName}</b> · same {d.samePhone && d.sameEmail ? 'phone and email' : d.samePhone ? 'phone number' : 'email'}
+                      {' · '}<b>{d.month || '—'}</b> sheet · {d.date || 'no date'} · added by {d.leadBy || 'staff'}
+                      {d.feedback ? <> · <span className="opacity-80">{d.feedback}</span></> : null}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 opacity-80">{editing ? 'Check this is not the same person before saving.' : 'Open that entry instead, or press “Add anyway” if this really is a different person.'}</p>
               </div>
             )}
-          </fieldset>
-
-          {/* Row 7: Additional Notes */}
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Call Feedback & Discussion Notes
-            </label>
-            <textarea
-              rows="2"
-              placeholder="Candidate background, meeting outcome, next follow up details..."
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-1 focus:ring-purple-500 outline-none"
-            ></textarea>
           </div>
 
-          {duplicates.length > 0 && (
-            <div role="alert" className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 text-[12px] text-amber-900 dark:text-amber-100">
-              <p className="flex items-center gap-1.5 font-bold text-[13px]">
-                <AlertTriangle size={15} aria-hidden="true" /> This person is already in Sales
-              </p>
-              <ul className="mt-1.5 space-y-1">
-                {duplicates.map((d) => (
-                  <li key={d.id}>
-                    <b>{d.candidateName}</b> · same {d.samePhone && d.sameEmail ? 'phone and email' : d.samePhone ? 'phone number' : 'email'}
-                    {' · '}<b>{d.month || '—'}</b> sheet · {d.date || 'no date'} · added by {d.leadBy || 'staff'}
-                    {d.feedback ? <> · <span className="opacity-80">{d.feedback}</span></> : null}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-1.5 opacity-80">{editing ? 'Check this is not the same person before saving.' : 'Open that entry instead, or press “Add anyway” if this really is a different person.'}</p>
-            </div>
-          )}
-
-          {/* Actions */}
-          <div className="flex gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className={`flex-1 py-2 rounded-xl text-white font-bold shadow-md cursor-pointer transition-all flex items-center justify-center gap-1.5 disabled:opacity-60 ${duplicates.length && !editing ? 'bg-amber-600 hover:bg-amber-700' : 'bg-purple-600 hover:bg-purple-700'}`}
-            >
-              {duplicates.length && !editing ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
-              <span>{saving ? 'Saving…' : editing ? 'Save Changes' : duplicates.length ? 'Add anyway' : 'Save Sales Record'}</span>
+          {/* Actions: always on screen */}
+          <div className="shrink-0 flex gap-2.5 px-3 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26]" style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)' }}>
+            <button type="button" onClick={onClose}
+              className="h-12 px-5 rounded-xl border border-slate-300 dark:border-slate-600 text-[15px] font-black text-slate-800 dark:text-white whitespace-nowrap cursor-pointer">Cancel</button>
+            <button type="submit" disabled={saving}
+              className={`flex-1 h-12 px-5 rounded-xl text-white text-[16px] font-black whitespace-nowrap cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 ${duplicates.length && !editing ? 'bg-amber-600' : 'bg-[#3c267e] hover:bg-[#4a2f9c]'}`}>
+              {duplicates.length && !editing ? <AlertTriangle size={18} /> : <CheckCircle2 size={18} />}
+              <span>{saving ? 'Saving…' : editing ? 'Save changes' : duplicates.length ? 'Add anyway' : 'Save sale'}</span>
             </button>
           </div>
         </form>

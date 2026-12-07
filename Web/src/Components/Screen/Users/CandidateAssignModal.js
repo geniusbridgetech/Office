@@ -82,12 +82,12 @@ export default function CandidateAssignModal({ candidate, staff, onClose, onSave
   const history = info?.history || [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50" onMouseDown={onClose}>
-      <div className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl"
+    <div className="pop fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/50" onMouseDown={onClose}>
+      <div className="pop-panel w-full max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl"
         onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label={`Assign ${cname} to recruiters`}>
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-          <div className="min-w-0">
+        <div className="pop-head flex items-start justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="min-w-0 flex-1">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">Assign {cname}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               {info?.candidate?.stage ? <>Pipeline step: <b>{stageById(info.candidate.stage).label}</b> · </> : null}

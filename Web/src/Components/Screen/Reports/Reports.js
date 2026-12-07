@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ClipboardList, Send, CheckCircle2, Loader2, ChevronLeft, ChevronRight, AlertTriangle, Users, Pencil, CalendarDays } from 'lucide-react';
 import { api, Btn, Modal, cx, iconBtn } from '../Office/officeCommon';
 import { useToast } from '../../context/ToastContext';
+import PageHero from '../../Utils/PageHero';
 
 /**
  * Daily work reports.
@@ -12,7 +13,7 @@ const input = 'w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-s
 const inputAuto = input.replace('w-full', 'w-auto');
 const area = input.replace('h-10', 'py-2 min-h-[84px]');
 const label = 'block text-[13px] font-bold text-slate-700 dark:text-slate-300 mb-1';
-const card = 'rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26]';
+const card = 'rounded-xl sm:rounded-2xl border border-slate-200 sm:border-slate-200/80 dark:border-slate-700 bg-white dark:bg-[#1e1c26] sm:shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
 const nice = (s) => new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 const short = (s) => new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const shift = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -160,92 +161,127 @@ function MyReport() {
   const fields = data.form?.fields || [];
   const rep = data.report;
 
+  const field = 'w-full px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[16px] text-slate-900 dark:text-white outline-none placeholder:text-slate-400 focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20';
+  const soft = 'rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
+  const head = 'text-[16px] font-black text-slate-900 dark:text-white';
+  const stepNum = (k, d) => setNumbers((n) => ({ ...n, [k]: String(Math.max(0, (Number(n[k]) || 0) + d)) }));
+
   return (
     <>
-      <section className={cx(card, 'mt-4 p-4 sm:p-5')} aria-labelledby="my-report-h">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id="my-report-h" className="text-[18px] font-black text-slate-900 dark:text-white">My report</h2>
-          <span className={cx('text-[12px] font-black px-2 py-0.5 rounded', TEAM_TONE[data.team] || TEAM_TONE.OTHER)}>{data.form?.label}</span>
-          <span className="flex-1" />
-          {/* Always today's report (the day cannot be changed) */}
-          <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-slate-100 dark:bg-white/5 text-[13px] font-bold text-[#3c267e] dark:text-white">
-            <CalendarDays size={15} className="text-slate-500" aria-hidden="true" /> Today · {short(date)}
-          </span>
+      {/* today's status: which department, which day, sent or not */}
+      <section className={cx(soft, 'mt-4 p-4 flex items-center gap-3')} aria-labelledby="my-report-h">
+        <span className={cx('w-11 h-11 rounded-xl flex items-center justify-center shrink-0', rep && !editing ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white')}>
+          {rep && !editing ? <CheckCircle2 size={22} /> : <ClipboardList size={22} />}
+        </span>
+        <div className="flex-1 min-w-0">
+          <h2 id="my-report-h" className="text-[17px] font-black text-slate-900 dark:text-white truncate">{rep ? (editing ? 'Correct my report' : 'Report sent') : 'My report'}</h2>
+          <p className="text-[13px] text-slate-500 truncate flex items-center gap-1.5"><CalendarDays size={14} aria-hidden="true" className="shrink-0" /> Today · {short(date)}</p>
         </div>
+        <span className={cx('text-[12px] font-black px-2.5 py-1 rounded-full whitespace-nowrap', TEAM_TONE[data.team] || TEAM_TONE.OTHER)}>{data.form?.label}</span>
+      </section>
 
-        {rep && !editing ? (
-          <>
-            <p className="mt-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 px-3 py-2 text-[15px] font-bold flex items-center gap-2"><CheckCircle2 size={18} /> Submitted for {nice(date)}.</p>
-            <div className="mt-3"><ReportCard r={rep} fields={fields} showName={false} /></div>
-            <Btn className="mt-3" onClick={() => setEditing(true)}><Pencil size={15} /> Correct this report</Btn>
-          </>
-        ) : (
-          <>
-            {fields.length > 0 && (
-              <div className={`mt-4 grid grid-cols-2 sm:grid-cols-3 ${fields.length > 5 ? 'lg:grid-cols-6' : 'lg:grid-cols-5'} gap-3`}>
+      {rep && !editing ? (
+        <>
+          <div className="mt-3"><ReportCard r={rep} fields={fields} showName={false} /></div>
+          <button type="button" onClick={() => setEditing(true)}
+            className="mt-3 w-full sm:w-auto h-12 px-5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-black text-slate-800 dark:text-white inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer">
+            <Pencil size={16} /> Correct this report
+          </button>
+        </>
+      ) : (
+        <>
+          {fields.length > 0 && (
+            <section className={cx(soft, 'mt-3')} aria-label="Today's numbers">
+              <h3 className={cx(head, 'px-4 pt-4')}>Today's numbers</h3>
+              <p className="px-4 text-[13px] text-slate-500">Tap + for each one, or type the number.</p>
+              <ul className="mt-2 grid sm:grid-cols-2 sm:gap-x-6 px-4 pb-2 divide-y sm:divide-y-0 divide-slate-100 dark:divide-slate-700/70">
                 {fields.map((f) => (
-                  <div key={f.key}>
-                    <label className={label} htmlFor={`n-${f.key}`}>{f.label}{f.money ? ' ($)' : ''}</label>
-                    <input id={`n-${f.key}`} type="number" min="0" step={f.money ? '0.01' : '1'} inputMode={f.money ? 'decimal' : 'numeric'} className={input}
-                      value={numbers[f.key] ?? ''} placeholder="0" onChange={(e) => setNumbers((n) => ({ ...n, [f.key]: e.target.value }))} />
-                  </div>
+                  <li key={f.key} className="flex items-center gap-3 py-2.5">
+                    <label className="flex-1 min-w-0 text-[15px] font-bold text-slate-800 dark:text-slate-200 leading-snug" htmlFor={`n-${f.key}`}>{f.label}</label>
+                    {f.money ? (
+                      <div className="relative w-[132px] shrink-0">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[16px] font-bold text-slate-400" aria-hidden="true">$</span>
+                        <input id={`n-${f.key}`} type="number" min="0" step="0.01" inputMode="decimal" className={cx(field, 'keep-size h-11 pl-7 text-right font-black tabular-nums')}
+                          value={numbers[f.key] ?? ''} placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => setNumbers((n) => ({ ...n, [f.key]: e.target.value }))} />
+                      </div>
+                    ) : (
+                      <div className="flex items-center shrink-0 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] overflow-hidden">
+                        <button type="button" onClick={() => stepNum(f.key, -1)} disabled={!(Number(numbers[f.key]) > 0)} aria-label={`One less: ${f.label}`}
+                          className="w-11 h-11 text-[22px] font-bold text-slate-500 active:bg-slate-100 dark:active:bg-white/10 disabled:opacity-30 cursor-pointer">−</button>
+                        <input id={`n-${f.key}`} type="number" min="0" step="1" inputMode="numeric"
+                          className="keep-size w-12 h-11 text-center text-[18px] font-black tabular-nums bg-transparent text-slate-900 dark:text-white outline-none placeholder:text-slate-400 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                          value={numbers[f.key] ?? ''} placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => setNumbers((n) => ({ ...n, [f.key]: e.target.value }))} />
+                        <button type="button" onClick={() => stepNum(f.key, 1)} aria-label={`One more: ${f.label}`}
+                          className="w-11 h-11 text-[22px] font-bold bg-[#3c267e] text-white active:bg-[#4a2f9c] cursor-pointer">+</button>
+                      </div>
+                    )}
+                  </li>
                 ))}
+              </ul>
+            </section>
+          )}
+
+          {data.my_candidates?.length > 0 && (
+            <section className={cx(soft, 'mt-3 p-4')} aria-label="My candidates">
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <h3 className={head}>My candidates</h3>
+                <span className="text-[13px] text-slate-500">{data.my_candidates.length}</span>
+                <span className="flex-1" />
+                <TotalChips list={Object.values(cands)} />
               </div>
-            )}
-            {data.my_candidates?.length > 0 && (
-              <section className="mt-5" aria-label="My candidates">
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <h3 className="text-[15px] font-black text-slate-900 dark:text-white">My candidates</h3>
-                  <span className="text-[13px] text-slate-500">{data.my_candidates.length} · numbers for {nice(date)}</span>
-                  <span className="flex-1" />
-                  <TotalChips list={Object.values(cands)} />
-                </div>
-                <div className="grid gap-2.5">
-                  {data.my_candidates.map((c) => {
-                    const v = cands[c.pipeline_id] || {};
-                    const set = (k, val) => setCands((all) => ({ ...all, [c.pipeline_id]: { ...(all[c.pipeline_id] || {}), [k]: val } }));
-                    const busyRow = CF.some(([k]) => Number(v[k]) > 0);
-                    return (
-                      <div key={c.pipeline_id} className={cx('rounded-xl border p-3 transition-colors', busyRow ? 'border-[#2563c9]/40 bg-sky-50/40 dark:bg-sky-950/20' : 'border-slate-200 dark:border-slate-700')}>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                          <div className="flex items-center gap-2.5 min-w-[180px] flex-1">
-                            <span className="w-9 h-9 rounded-full bg-[#3c267e] text-white flex items-center justify-center text-[14px] font-black shrink-0">{(c.name || '?').charAt(0)}</span>
-                            <div className="min-w-0">
-                              <p className="text-[15px] font-bold text-slate-900 dark:text-white truncate">{c.name}</p>
-                              {c.job_role && <p className="text-[12px] text-slate-500 truncate">{c.job_role}</p>}
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {CF.map(([k, l]) => <Counter key={k} field={k} label={l} tone={CF_TONE[k]} value={v[k]} onChange={(val) => set(k, val)} who={c.name} />)}
+              <div className="grid gap-2.5">
+                {data.my_candidates.map((c) => {
+                  const v = cands[c.pipeline_id] || {};
+                  const set = (k, val) => setCands((all) => ({ ...all, [c.pipeline_id]: { ...(all[c.pipeline_id] || {}), [k]: val } }));
+                  const busyRow = CF.some(([k]) => Number(v[k]) > 0);
+                  return (
+                    <div key={c.pipeline_id} className={cx('rounded-xl border p-3 transition-colors', busyRow ? 'border-[#3c267e]/40 bg-[#3c267e]/[0.04] dark:bg-white/5' : 'border-slate-200 dark:border-slate-700')}>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                        <div className="flex items-center gap-2.5 min-w-[180px] flex-1">
+                          <span className="w-9 h-9 rounded-full bg-[#3c267e] text-white flex items-center justify-center text-[14px] font-black shrink-0">{(c.name || '?').charAt(0)}</span>
+                          <div className="min-w-0">
+                            <p className="text-[15px] font-bold text-slate-900 dark:text-white truncate">{c.name}</p>
+                            {c.job_role && <p className="text-[12px] text-slate-500 truncate">{c.job_role}</p>}
                           </div>
                         </div>
-                        <input aria-label={`Note for ${c.name}`} className="mt-2.5 w-full h-9 px-3 rounded-lg border border-transparent bg-slate-50 dark:bg-white/5 text-[14px] text-slate-900 dark:text-white outline-none placeholder:text-slate-400 focus:bg-white dark:focus:bg-[#16151c] focus:border-[#2563c9] focus:ring-2 focus:ring-[#2563c9]/20"
-                          value={v.note || ''} maxLength={300} onChange={(e) => set('note', e.target.value)} placeholder="Add a note (optional), e.g. Interview with Acme on Friday" />
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto">
+                          {CF.map(([k, l]) => <Counter key={k} field={k} label={l} tone={CF_TONE[k]} value={v[k]} onChange={(val) => set(k, val)} who={c.name} />)}
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-            <label className={cx(label, 'mt-4')} htmlFor="rep-summary">What did you do today?</label>
-            <textarea id="rep-summary" className={cx(area, 'min-h-[120px]')} value={summary} maxLength={5000} onChange={(e) => setSummary(e.target.value)} placeholder="The main things you worked on, candidates or clients you spoke to, results…" />
-            <div className="mt-3 grid sm:grid-cols-2 gap-3">
+                      <input aria-label={`Note for ${c.name}`} className="mt-2.5 w-full h-10 px-3 rounded-lg border border-transparent bg-slate-50 dark:bg-white/5 text-[15px] text-slate-900 dark:text-white outline-none placeholder:text-slate-400 focus:bg-white dark:focus:bg-[#16151c] focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20"
+                        value={v.note || ''} maxLength={300} onChange={(e) => set('note', e.target.value)} placeholder="Add a note (optional)" />
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <section className={cx(soft, 'mt-3 p-4')} aria-label="About your day">
+            <label className={cx(head, 'block')} htmlFor="rep-summary">What did you do today?</label>
+            <p className="text-[13px] text-slate-500 mb-2">A few lines are enough.</p>
+            <textarea id="rep-summary" className={cx(field, 'keep-size py-3 min-h-[120px]')} value={summary} maxLength={5000} onChange={(e) => setSummary(e.target.value)} placeholder="The main things you worked on, who you spoke to, results…" />
+            <div className="mt-4 grid sm:grid-cols-2 gap-4">
               <div>
-                <label className={label} htmlFor="rep-issues">Any problems? <span className="font-normal text-slate-500">(optional)</span></label>
-                <textarea id="rep-issues" className={area} value={issues} maxLength={3000} onChange={(e) => setIssues(e.target.value)} placeholder="Anything that slowed you down or needs help" />
+                <label className="block text-[14px] font-black text-slate-900 dark:text-white mb-1.5" htmlFor="rep-issues">Any problems? <span className="font-normal text-slate-500">(optional)</span></label>
+                <textarea id="rep-issues" className={cx(field, 'keep-size py-3 min-h-[84px]')} value={issues} maxLength={3000} onChange={(e) => setIssues(e.target.value)} placeholder="Anything that slowed you down or needs help" />
               </div>
               <div>
-                <label className={label} htmlFor="rep-tomorrow">Plan for the next day <span className="font-normal text-slate-500">(optional)</span></label>
-                <textarea id="rep-tomorrow" className={area} value={tomorrow} maxLength={3000} onChange={(e) => setTomorrow(e.target.value)} placeholder="What you will start with" />
+                <label className="block text-[14px] font-black text-slate-900 dark:text-white mb-1.5" htmlFor="rep-tomorrow">Plan for the next day <span className="font-normal text-slate-500">(optional)</span></label>
+                <textarea id="rep-tomorrow" className={cx(field, 'keep-size py-3 min-h-[84px]')} value={tomorrow} maxLength={3000} onChange={(e) => setTomorrow(e.target.value)} placeholder="What you will start with" />
               </div>
             </div>
-            <div className="mt-4 flex gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
-              <Btn primary onClick={submit} disabled={busy}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {rep ? 'Save correction' : 'Submit report'}</Btn>
-              {rep && <Btn onClick={() => load(date)}>Cancel</Btn>}
-            </div>
-          </>
-        )}
-      </section>
+          </section>
+
+          <div className="mt-4 flex gap-2">
+            {rep && <button type="button" onClick={() => load(date)} className="h-12 px-5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-black text-slate-800 dark:text-white whitespace-nowrap cursor-pointer">Cancel</button>}
+            <button type="button" onClick={submit} disabled={busy}
+              className="flex-1 sm:flex-none sm:min-w-[220px] h-12 px-6 rounded-xl bg-[#3c267e] hover:bg-[#4a2f9c] text-white text-[16px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60">
+              {busy ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />} {rep ? 'Save correction' : 'Submit report'}
+            </button>
+          </div>
+        </>
+      )}
 
       {data.recent.length > 0 && (
         <section className="mt-5">
@@ -376,14 +412,8 @@ export default function Reports() {
   }, []);
 
   return (
-    <div className="w-full">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="hidden sm:flex w-11 h-11 rounded-xl bg-[#3c267e] text-white items-center justify-center shrink-0"><ClipboardList size={22} /></span>
-        <div className="flex-1 min-w-[200px]">
-          <h1 className="hidden sm:block text-[26px] leading-tight font-black text-slate-900 dark:text-white">Work reports</h1>
-          <p className="text-[14px] text-slate-600 dark:text-slate-400">{info?.can_see_all ? (info.all_teams ? 'What each person did today, by department, and who has not submitted.' : 'What each person in your department did today, and who has not submitted.') : 'After your work is done, submit today’s report.'}</p>
-        </div>
-      </div>
+    <div className="w-full max-w-[1180px] mx-auto">
+      <PageHero icon={ClipboardList} eyebrow={new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' })} title="Work reports" text={info?.can_see_all ? (info.all_teams ? 'What each person did today, by department, and who has not submitted.' : 'What each person in your department did today, and who has not submitted.') : 'After your work is done, submit today’s report.'} />
       {!info && <p className="mt-6 text-sm text-slate-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading…</p>}
       {info && info.can_see_all && info.can_submit && (
         <div className="mt-4 inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800" role="tablist">

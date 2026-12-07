@@ -44,6 +44,8 @@ import MyCandidates from '../Screen/Recruiter/MyCandidates';
 import KeptBrowser from '../Screen/Browser/KeptBrowser';
 import ProfileWindow from '../Screen/Browser/ProfileWindow';
 import Hiring from '../Screen/Hiring/Hiring';
+import HrDesk from '../Screen/Hr/HrDesk';
+import Voice from '../Screen/Voice/Voice';
 import Dashboard from '../Screen/Dashboard/Dashboard';
 import MyInterviews from '../Screen/Interviews/MyInterviews';
 import MyDailyReport from '../Screen/Interviews/MyDailyReport';
@@ -205,6 +207,9 @@ export default function Auth() {
         <Route path="/Website" element={<WebsiteInbox />} />
         {[1, 2, 3, 4].includes(userType) && <Route path="/Social" element={<SocialPage />} />}
         <Route path="/Parents" element={<Parents />} />
+        {[1, 2, 3, 4].includes(userType) && <Route path="/Voice" element={<Voice />} />}
+        {[1, 2, 3, 4].includes(userType) && <Route path="/HR" element={<HrDesk />} />}
+        {[1, 2, 3, 4].includes(userType) && <Route path="/HR/:view" element={<HrDesk />} />}
         <Route path="/LinkedInLeads" element={<LinkedInLeads />} />
         <Route path="/LinkedInBot" element={getCurrentUserType() === 4 && String(JSON.parse(localStorage.getItem('userdata') || '{}')?.team || '').toUpperCase() === 'SALES' ? <LinkedInBot /> : <Navigate to="/" replace />} />
         <Route path="/CandidateUpdates" element={<CandidateUpdates />} />

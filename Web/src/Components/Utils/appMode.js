@@ -25,7 +25,7 @@ const APPS = {
 // Sales only: while this is true, staff on the full Office address (and the desktop app) see only the Sales,
 // Chat and Users screens. Candidates and personal accounts are not affected. Set it to false to bring every screen back.
 export const SALES_ONLY = true;
-const SALES_APP = { id: 'sales', name: 'GBT Sales', label: 'Sales', home: '/Dashboard', paths: ['/Dashboard', '/Sales', '/MyCandidates', '/Users', '/GBTConnect', '/Activity', '/Attendance', '/Calendar', '/Browser', '/BrowsingReport', '/Reports', '/Mail', '/Meet', '/Docs', '/Sheets', '/Agents', '/Bot', '/Phone', '/Social'], rail: ['dashboard', 'sales', 'candidates', 'chat', 'attendance', 'reports', 'browser', 'mail', 'meet', 'docs', 'sheets', 'users'], tagline: 'Sales, chat and users' };
+const SALES_APP = { id: 'sales', name: 'GBT Sales', label: 'Sales', home: '/Dashboard', paths: ['/Dashboard', '/Sales', '/MyCandidates', '/Users', '/GBTConnect', '/Activity', '/Attendance', '/Calendar', '/Browser', '/BrowsingReport', '/Reports', '/Mail', '/Meet', '/Docs', '/Sheets', '/Agents', '/Bot', '/Phone', '/Social', '/HR', '/Voice'], rail: ['dashboard', 'sales', 'candidates', 'chat', 'attendance', 'reports', 'browser', 'mail', 'meet', 'docs', 'sheets', 'users'], tagline: 'Sales, chat and users' };
 const ALIASES = { sheets: 'excel', sheet: 'excel', connect: 'chat', meeting: 'meet', email: 'mail', doc: 'docs' };
 // Pages every address keeps: your profile and the legal / sign-in helper pages
 const ALWAYS = ['/Profile', '/Terms', '/Privacy', '/DesktopSignIn', '/Download', '/Consent', '/Agreement', '/ID'];
@@ -65,9 +65,9 @@ const MGMT_APP = { ...SALES_APP, paths: [...SALES_APP.paths, '/Hiring', '/LiveSc
 const SALES_TEAM_APP = { ...SALES_APP, paths: SALES_APP.paths.filter((p) => p !== '/MyCandidates'), rail: SALES_APP.rail.filter((r) => r !== 'candidates') };
 // Admin only: Billing (tax invoices), Expenses, Payroll, Calling and Cameras (office CCTV)
 const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Billing', '/Expenses', '/Payroll', '/Calling', '/Cameras', '/Security', '/Shifts', '/Website'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'cameras', 'users'] };
-// Phone app (iPhone / Android) for recruiters, Sales, HR and Managers: only Attendance, Calendar and Profile.
+// Phone app (iPhone / Android) for recruiters, Sales, HR and Managers: only Attendance, Calendar, Profile and GBT Bot.
 // Everything else is on the computer (desktop app or website).
-const PHONE_STAFF_APP = { id: 'phonestaff', name: 'GBT Office', label: 'Attendance', home: '/Attendance', paths: ['/Attendance', '/Calendar', '/Parents'], rail: ['attendance'], tagline: 'Attendance, parents, calendar and profile' };
+const PHONE_STAFF_APP = { id: 'phonestaff', name: 'GBT Office', label: 'Attendance', home: '/Attendance', paths: ['/Attendance', '/Calendar', '/Browser', '/Parents', '/Bot', '/HR', '/Hiring', '/Voice'], rail: ['attendance'], tagline: 'Attendance, parents, calendar and profile' };
 const phoneStaff = () => {
   try {
     const t = parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '0', 10) || 0;
@@ -78,8 +78,16 @@ const userTypeNow = () => { try { return parseInt(localStorage.getItem('userType
 // Worked out on each call: who is signed in can change without a reload
 // Chat on the phone only when an Admin has turned it on for this person (AuthLayout stores it as phoneChat)
 export const phoneChatAllowed = () => { try { return localStorage.getItem('phoneChat') === '1'; } catch { return false; } };
-const PHONE_STAFF_CHAT_APP = { ...PHONE_STAFF_APP, paths: [...PHONE_STAFF_APP.paths, '/GBTConnect', '/Activity'], rail: [...PHONE_STAFF_APP.rail, 'chat'] };
-const current = () => DETECTED || (phoneStaff() ? (phoneChatAllowed() ? PHONE_STAFF_CHAT_APP : PHONE_STAFF_APP) : null) || (salesOnly() ? (userTypeNow() === 2 ? HR_APP : userTypeNow() === 1 ? ADMIN_APP : userTypeNow() === 3 ? MGMT_APP : canUseSales() ? (userTypeNow() === 4 ? SALES_TEAM_APP : SALES_APP) : NO_SALES_APP) : null);
+// Recruiters and Sales (type 4) also get their daily work on the phone: dashboard, today's report and their candidates
+const PHONE_WORK_PATHS = ['/Dashboard', '/Reports', '/MyCandidates', '/CandidateUpdates', '/Sales'];
+const phoneStaffApp = () => {
+  // Managers do everyone's work (HR, recruiter, Sales), so on the phone they get every page they have on the computer.
+  // Chat stays an Admin switch per person.
+  const mgr = userTypeNow() === 3 ? MGMT_APP.paths.filter((p) => !['/GBTConnect', '/Activity'].includes(p)) : [];
+  const paths = [...new Set([...PHONE_STAFF_APP.paths, ...(userTypeNow() === 4 ? PHONE_WORK_PATHS : []), ...mgr, ...(phoneChatAllowed() ? ['/GBTConnect', '/Activity'] : [])])];
+  return { ...PHONE_STAFF_APP, paths, rail: phoneChatAllowed() ? [...PHONE_STAFF_APP.rail, 'chat'] : PHONE_STAFF_APP.rail };
+};
+const current = () => DETECTED || (phoneStaff() ? phoneStaffApp() : null) || (salesOnly() ? (userTypeNow() === 2 ? HR_APP : userTypeNow() === 1 ? ADMIN_APP : userTypeNow() === 3 ? MGMT_APP : canUseSales() ? (userTypeNow() === 4 ? SALES_TEAM_APP : SALES_APP) : NO_SALES_APP) : null);
 
 /** The single app this address is for, or null on the full Office address. */
 export const appMode = () => current();
@@ -120,6 +128,9 @@ export const meetBase = () => {
   // The desktop app (and a local copy) talking to the live server: outside people need the public Office address
   let liveApi = false;
   try { liveApi = new URL(window.API_BASE_URL || '').hostname.toLowerCase().endsWith(SUITE_DOMAIN); } catch { /* no API address */ }
-  if (window.location.protocol === 'file:' || (local && liveApi)) return `https://office.${SUITE_DOMAIN}/`;
+  // The phone app's own address (capacitor://localhost) opens nowhere else: outside people always get the public Office address
+  let phone = window.location.protocol === 'capacitor:';
+  try { phone = phone || !!window.Capacitor?.isNativePlatform?.(); } catch { /* not the phone app */ }
+  if (window.location.protocol === 'file:' || phone || (local && liveApi)) return `https://office.${SUITE_DOMAIN}/`;
   return `${window.location.origin}${window.location.pathname}`;
 };

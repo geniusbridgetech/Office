@@ -350,7 +350,7 @@ export default function Composer({
           onSend={async (loc) => { setLocationOpen(false); await onSendLocation?.(loc); }} />
       )}
 
-      <div className="relative rounded-lg border border-slate-300 dark:border-slate-600 focus-within:border-slate-500 dark:focus-within:border-slate-400 focus-within:shadow-md bg-white dark:bg-[#1e1c26] transition-shadow">
+      <div className="relative rounded-lg max-sm:rounded-2xl border border-slate-300 max-sm:border-slate-200/80 dark:border-slate-600 max-sm:shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus-within:border-slate-500 max-sm:focus-within:border-[#3c267e] dark:focus-within:border-slate-400 focus-within:shadow-md bg-white dark:bg-[#1e1c26] transition-shadow">
         {(replyTo || editing) && (
           <div className="flex items-center gap-3 mx-2 mt-2 px-3 py-1.5 rounded-md bg-slate-50 dark:bg-slate-800 border-l-4 border-brand-500">
             {editing ? <Pencil size={15} className="text-brand-600 shrink-0" aria-hidden="true" /> : <ReplyIcon size={15} className="text-brand-600 shrink-0" aria-hidden="true" />}
@@ -508,7 +508,7 @@ export default function Composer({
                 className="h-7 px-3 rounded-md bg-ok-600 hover:bg-[#148567] text-white text-[13px] font-bold cursor-pointer">Save</button>
             ) : (
               <button type="button" onClick={submit} aria-label="Send" disabled={!canSend} title="Send (Enter)"
-                className={`w-9 h-7 rounded-md flex items-center justify-center transition-colors ${canSend ? 'bg-ok-600 hover:bg-[#148567] text-white cursor-pointer' : 'text-slate-400 dark:text-slate-500 cursor-default'}`}>
+                className={`w-9 h-7 max-sm:w-10 max-sm:h-9 rounded-md max-sm:rounded-xl flex items-center justify-center transition-colors ${canSend ? 'bg-ok-600 hover:bg-[#148567] max-sm:bg-[#3c267e] text-white cursor-pointer' : 'text-slate-400 dark:text-slate-500 max-sm:bg-slate-100 max-sm:dark:bg-slate-800 cursor-default'}`}>
                 <Send size={15} />
               </button>
             )}

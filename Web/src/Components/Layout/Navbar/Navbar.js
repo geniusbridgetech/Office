@@ -68,6 +68,8 @@ import {
   Settings,
   ShieldAlert,
   Share2,
+  Mic,
+  PhoneCall,
 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api as officeApi } from '../../Screen/Office/officeCommon';
@@ -170,14 +172,17 @@ function useWorkspace() {
             { label: 'Live screens', path: '/LiveScreens', icon: MonitorPlay, title: 'A live mini screen of each person’s work browser' },
           ] : null },
         { label: 'Work reports', path: '/Reports', icon: ClipboardList, title: 'Daily work report: submit yours, or read your team’s', show: true },
+        { label: mgmt ? 'HR desk' : 'Leave and exit', path: '/HR', icon: mgmt ? BriefcaseBusiness : CalendarClock, title: mgmt ? 'Leave, resignations, warnings, salary, documents and the daily HR report' : 'Ask for leave, read notices from HR, or resign', show: true },
         { label: 'Parents', path: '/Parents', icon: HeartHandshake, title: 'Consent from parents (video and signature) before a trip or event', show: true },
         { label: 'Playbooks', path: '/Playbooks', icon: ListChecks, title: 'Step-by-step routines the app walks you through', show: true },
+        { label: 'Voice assistant', path: '/Voice', icon: Mic, title: 'Ask GBT Bot by voice, in Hindi or English', show: type !== 5 },
         { label: 'AI Hub', path: '/Agents', icon: Bot, title: 'AI assistants (Claude, ChatGPT), automations and connections', show: type !== 5 },
       ],
     },
     {
       title: 'Candidates',
       items: [
+        { label: 'My candidates', path: '/MyCandidates', icon: GraduationCap, title: 'The candidates assigned to you', show: staff },
         { label: 'Candidate updates', path: '/CandidateUpdates', icon: UserRoundCheck, title: 'Daily candidate update: interviews, calls, screenings, prospects', show: true },
         { label: 'Website', path: '/Website', icon: Globe, title: 'Leads, job applications and reviews from geniusbridgetech.com', show: mgmt },
         { label: 'Social', path: '/Social', icon: Share2, title: 'Connect your social accounts and post to all of them from one place', show: mgmt || staff },
@@ -217,7 +222,7 @@ function useWorkspace() {
   return { username, name, role, sections, renderAvatar };
 }
 
-const isActivePath = (pathname, path) => pathname === path || (path === '/Home' && pathname === '/') || (['/Meet', '/Docs', '/Sheets', '/Mail'].includes(path) && pathname.startsWith(`${path}/`));
+const isActivePath = (pathname, path) => pathname === path || (path === '/HR' && pathname.startsWith('/HR/')) || (path === '/Home' && pathname === '/') || (['/Meet', '/Docs', '/Sheets', '/Mail'].includes(path) && pathname.startsWith(`${path}/`));
 
 const RAIL_KEY = 'railMode';
 const readMode = () => { try { return localStorage.getItem(RAIL_KEY) || 'home'; } catch { return 'home'; } };
@@ -247,7 +252,7 @@ export function useSidebarHidden() {
 const WIDTH_KEY = 'sidebarWidth';
 const WIDTH_MIN = 200;
 const WIDTH_MAX = 480;
-const WIDTH_DEFAULT = 260;
+const WIDTH_DEFAULT = 284;
 const clampWidth = (w) => Math.round(Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Number(w) || WIDTH_DEFAULT)));
 const readWidth = () => { try { return clampWidth(localStorage.getItem(WIDTH_KEY)); } catch { return WIDTH_DEFAULT; } };
 function useSidebarWidth() {
@@ -366,14 +371,14 @@ export function useMailUnread() {
 }
 
 const Badge = ({ n, className = '' }) => (n > 0
-  ? <span className={`min-w-[18px] h-[18px] px-1 rounded-full bg-[#cd2553] text-white text-[11px] font-bold leading-[18px] text-center ${className}`}>{n > 99 ? '99+' : n}</span>
+  ? <span className={`min-w-[18px] h-[18px] px-1 rounded-full bg-[#f4c145] text-[#3b2a00] text-[11px] font-black leading-[18px] text-center ${className}`}>{n > 99 ? '99+' : n}</span>
   : null);
 
 /** Small square avatar with an online dot, for direct messages in the sidebar. */
-function DmAvatar({ name, online, size = 'w-5 h-5 text-[9px]', ring = 'ring-aub-side dark:ring-aub-darkSide' }) {
+function DmAvatar({ name, online, size = 'w-6 h-6 text-[10px]', ring = 'ring-aub-side dark:ring-aub-darkSide' }) {
   return (
     <span className="relative inline-flex shrink-0">
-      <span className={`${size} rounded-[5px] flex items-center justify-center font-bold select-none ${avatarColor(name)}`} aria-hidden="true">{chatInitials(name)}</span>
+      <span className={`${size} rounded-lg flex items-center justify-center font-bold select-none ${avatarColor(name)}`} aria-hidden="true">{chatInitials(name)}</span>
       <span className={`absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full ring-2 ${ring} ${online ? 'bg-ok-500' : 'bg-transparent border-[1.5px] border-white/60'}`}
         aria-label={online ? 'online' : 'away'} />
     </span>
@@ -496,25 +501,28 @@ export function Rail({ onProfile }) {
         <FestivalLogo className="w-full h-full" />
       </WorkspaceMenu>
       {/* scrolls when the window is too short for every item; the buttons below always stay in view */}
-      <ul className={`flex-1 flex flex-col items-center ${big ? 'gap-2' : 'gap-1'} pt-1 min-h-0 w-full overflow-y-auto rail-scroll transition-[gap] duration-300`}>
+      <ul className={`flex-1 flex flex-col items-center ${big ? 'gap-1' : 'gap-1.5'} pt-1 min-h-0 w-full overflow-y-auto rail-scroll transition-[gap] duration-300`}>
         {railItems.map((it) => {
           const Icon = it.icon;
           const active = mode === it.id;
           return (
             <li key={it.id} className="w-full flex justify-center">
               <button type="button" onClick={it.go} data-tour={`rail-${it.id}`} title={showLabels ? undefined : it.label} aria-label={it.label} aria-current={active ? 'page' : undefined}
-                className="group flex flex-col items-center cursor-pointer w-full px-1">
-                <span className={`relative ${big ? 'w-10 h-10 rounded-xl' : 'w-8 h-8 rounded-lg'} isolate flex items-center justify-center transition-all duration-300 ease-out motion-reduce:transition-none ${active ? '' : 'group-hover:bg-white/15'}`}>
-                  <NavPill show={active} id="rail-pill" className="rounded-[inherit] bg-white/25" />
-                  <Icon strokeWidth={active ? 2.3 : 1.9} aria-hidden="true"
-                    className={`${big ? 'w-[21px] h-[21px]' : 'w-[17px] h-[17px]'} transition-all duration-300 ease-out motion-reduce:transition-none ${active ? '' : 'group-hover:scale-110'}`} />
-                  {prefs.railIconsOnly && it.badge > 0
-                    ? <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#cd2553] ring-2 ring-aub-rail dark:ring-aub-darkRail" aria-hidden="true" />
-                    : <Badge n={it.badge} className="absolute -top-1.5 -right-2" />}
-                </span>
-                <span aria-hidden="true"
-                  className={`block max-w-full truncate text-[11px] leading-[13px] overflow-hidden transition-all duration-300 ease-out motion-reduce:transition-none ${showLabels ? 'max-h-4 mt-1 opacity-100' : 'max-h-0 mt-0 opacity-0'} ${active ? 'font-bold' : 'font-semibold text-white/80'}`}>
-                  {it.label}
+                className="group flex justify-center cursor-pointer w-full px-1">
+                <span className={`relative isolate flex flex-col items-center justify-center transition-all duration-300 ease-out motion-reduce:transition-none ${showLabels ? 'w-[64px] py-1.5 rounded-2xl' : big ? 'w-11 h-11 rounded-xl' : 'w-9 h-9 rounded-xl'} ${active ? '' : 'group-hover:bg-white/10'}`}>
+                  <NavPill show={active} id="rail-pill" className="rounded-[inherit] bg-white/[0.16]" />
+                  {active && <span className="absolute -left-[5px] top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-[#f4c145]" aria-hidden="true" />}
+                  <span className="relative flex">
+                    <Icon strokeWidth={active ? 2.3 : 1.9} aria-hidden="true"
+                      className={`${big ? 'w-[21px] h-[21px]' : 'w-[17px] h-[17px]'} transition-all duration-300 ease-out motion-reduce:transition-none ${active ? '' : 'group-hover:scale-110'}`} />
+                    {prefs.railIconsOnly && it.badge > 0
+                      ? <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#f4c145] ring-2 ring-aub-rail dark:ring-aub-darkRail" aria-hidden="true" />
+                      : <Badge n={it.badge} className="absolute -top-2 -right-3" />}
+                  </span>
+                  <span aria-hidden="true"
+                    className={`block max-w-full px-0.5 truncate text-[11px] leading-[13px] overflow-hidden transition-all duration-300 ease-out motion-reduce:transition-none ${showLabels ? 'max-h-4 mt-1 opacity-100' : 'max-h-0 mt-0 opacity-0'} ${active ? 'font-black' : 'font-bold text-white/70'}`}>
+                    {it.label}
+                  </span>
                 </span>
               </button>
             </li>
@@ -527,14 +535,14 @@ export function Rail({ onProfile }) {
           <LayoutDashboard size={19} aria-hidden="true" />
         </a>}
         {!personal && (!one || one.id === 'chat' || one.id === 'sales') && <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
-          className="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer">
-          <Plus size={20} aria-hidden="true" />
+          className={`${big ? 'w-10 h-10 rounded-[14px]' : 'w-9 h-9 rounded-xl'} bg-white/[0.12] hover:bg-white/25 flex items-center justify-center cursor-pointer transition-all duration-300`}>
+          <Plus size={big ? 20 : 18} aria-hidden="true" />
         </button>}
         <button type="button" id="rail-profile" data-tour="profile" onClick={(e) => { e.stopPropagation(); onProfile(); }} aria-haspopup="menu"
           aria-label={`Your profile, status and preferences (${prefs.away ? 'away' : 'active'})`}
           title={railStatus ? `${railStatus.emoji} ${railStatus.text}`.trim() : undefined}
-          className="relative rounded-lg hover:ring-2 hover:ring-white/40 focus-visible:ring-2 focus-visible:ring-white/70 outline-none cursor-pointer">
-          {renderAvatar('w-9 h-9 text-xs', 'rounded-lg')}
+          className={`relative ${big ? 'rounded-[14px]' : 'rounded-xl'} hover:ring-2 hover:ring-white/40 focus-visible:ring-2 focus-visible:ring-white/70 outline-none cursor-pointer`}>
+          {renderAvatar(big ? 'w-10 h-10 text-sm' : 'w-9 h-9 text-xs', big ? 'rounded-[14px]' : 'rounded-xl')}
           <span className={`absolute -right-1 -bottom-1 w-3.5 h-3.5 rounded-full border-[3px] border-aub-rail dark:border-aub-darkRail ${prefs.away ? 'bg-aub-rail dark:bg-aub-darkRail ring-[1.5px] ring-inset ring-white/80' : 'bg-ok-500'}`} aria-hidden="true" />
           {railStatus?.emoji && <span className="absolute -left-1.5 -top-1.5 text-[13px] leading-none" aria-hidden="true">{railStatus.emoji}</span>}
         </button>
@@ -543,17 +551,19 @@ export function Rail({ onProfile }) {
   );
 }
 
+const labelCls = 'text-[11.5px] font-black uppercase tracking-[0.08em] text-white/50';
+
 function SectionHeader({ title, open, onToggle, onAdd, addLabel }) {
   return (
     <div className="group flex items-center pr-1">
       <button type="button" onClick={onToggle} aria-expanded={open}
-        className="flex-1 flex items-center gap-1 px-2 h-7 rounded-md text-[15px] text-white/75 hover:bg-white/10 cursor-pointer">
-        <ChevronDown size={15} className={`transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
+        className={`flex-1 min-w-0 flex items-center gap-1.5 px-2 h-7 rounded-lg hover:text-white/80 cursor-pointer ${labelCls}`}>
         <span className="truncate">{title}</span>
+        <ChevronDown size={13} className={`shrink-0 transition-all ${open ? 'opacity-0 group-hover:opacity-100' : '-rotate-90'}`} aria-hidden="true" />
       </button>
       {onAdd && (
         <button type="button" onClick={onAdd} aria-label={addLabel} title={addLabel}
-          className="w-6 h-6 rounded-md flex items-center justify-center text-white/70 hover:bg-white/15 opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer">
+          className="w-6 h-6 rounded-lg flex items-center justify-center text-white/60 hover:bg-white/15 hover:text-white cursor-pointer">
           <Plus size={15} aria-hidden="true" />
         </button>
       )}
@@ -561,17 +571,22 @@ function SectionHeader({ title, open, onToggle, onAdd, addLabel }) {
   );
 }
 
-const rowCls = (active, unread) => `relative isolate w-full flex items-center gap-2 h-7 pl-4 pr-2 rounded-md text-[15px] text-left cursor-pointer transition-colors ${active
-  ? 'text-aub-side font-bold dark:text-brand-950'
-  : unread ? 'text-white font-black hover:bg-white/10' : 'text-white/75 hover:bg-white/10 hover:text-white'}`;
+const rowCls = (active, unread) => `relative isolate w-full flex items-center gap-2.5 h-9 px-2.5 rounded-xl text-[14.5px] text-left cursor-pointer transition-colors ${active
+  ? 'text-aub-side font-black dark:text-brand-950'
+  : unread ? 'text-white font-black hover:bg-white/[0.08]' : 'text-white/80 font-bold hover:bg-white/[0.08] hover:text-white'}`;
+const asideCls = 'relative hidden lg:flex shrink-0 flex-col min-h-0 text-white/80 bg-white/[0.07] dark:bg-white/[0.04] border border-white/10 rounded-[20px] mb-1.5 mr-1.5 overflow-hidden';
+const chipCls = (active) => `w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${active ? 'bg-aub-side/10' : 'bg-white/10'}`;
+// Pages of the first group that are tools, not daily work
+const TOOL_PATHS = ['/Mail', '/Docs', '/Sheets', '/Browser', '/Agents', '/Playbooks', '/Voice'];
 
 /** Sidebar (large screens). Home: pages, channels and direct messages. DMs: every direct message with a preview. */
 export function Sidebar() {
   const { pathname } = useLocation();
   const mode = useRailMode();
   const chat = useChatNav();
-  const { sections } = useWorkspace();
-  const { hiddenSidebar, dmFilter } = usePrefs(); // also re-draws when people are hidden (Preferences → Privacy)
+  const { sections, name: myName, role: myRole, renderAvatar } = useWorkspace();
+  const prefs = usePrefs();
+  const { hiddenSidebar, dmFilter } = prefs; // also re-draws when people are hidden (Preferences → Privacy)
   const mailUnread = useMailUnread();
   const sidebarHidden = useSidebarHidden();
   const [width, setWidth] = useSidebarWidth();
@@ -588,15 +603,35 @@ export function Sidebar() {
   });
   const isOpen = (t) => !closed.includes(t);
   const header = (title, sub) => (
-    <div className="flex items-center gap-2 h-12 px-4 shrink-0">
+    <div className="flex items-center gap-2.5 px-4 pt-4 pb-3 shrink-0">
       <div className="min-w-0 flex-1">
         <p className="text-[18px] font-black text-white leading-tight truncate">{title}</p>
-        {sub && <p className="text-[11px] text-white/55 leading-tight truncate">{sub}</p>}
+        {sub && <p className="text-[12.5px] text-white/60 leading-tight truncate mt-0.5">{sub}</p>}
       </div>
       {!isPersonal() && <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
-        className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer">
-        <SquarePen size={16} aria-hidden="true" />
+        className="h-9 px-3 rounded-xl bg-white text-aub-side dark:text-brand-950 hover:bg-white/90 flex items-center gap-1.5 text-[13.5px] font-black whitespace-nowrap shrink-0 cursor-pointer">
+        <SquarePen size={15} aria-hidden="true" />New
       </button>}
+    </div>
+  );
+  const status = shownStatus(prefs, false);
+  const footer = (
+    <div className="mx-2.5 mb-2.5 p-2 rounded-2xl bg-white/[0.08] flex items-center gap-2.5 shrink-0">
+      <button type="button" onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new Event('gbt_toggle_profile')); }} aria-haspopup="menu"
+        title="Your profile and status" className="flex-1 min-w-0 flex items-center gap-2.5 text-left rounded-xl cursor-pointer">
+        {renderAvatar('w-9 h-9 text-xs', 'rounded-xl')}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-black text-white leading-tight">{myName}</span>
+          <span className="flex items-center gap-1.5 text-[12px] text-white/65 leading-tight mt-0.5">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${prefs.away ? 'bg-white/40' : 'bg-ok-500'}`} aria-hidden="true" />
+            <span className="truncate">{status?.text || `${myRole} · ${prefs.away ? 'Away' : 'Active'}`}</span>
+          </span>
+        </span>
+      </button>
+      <button type="button" onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('gbt_open_prefs')); }} title="Preferences" aria-label="Preferences"
+        className="w-8 h-8 rounded-xl flex items-center justify-center text-white/70 hover:bg-white/15 hover:text-white shrink-0 cursor-pointer">
+        <Settings size={17} aria-hidden="true" />
+      </button>
     </div>
   );
 
@@ -606,20 +641,20 @@ export function Sidebar() {
     const q = dmQuery.trim().toLowerCase();
     const list = (chat?.directs || []).filter((c) => !isHiddenPerson(c.other_user?.id) && (!q || convTitle(c).toLowerCase().includes(q)));
     return (
-      <aside style={{ width }} className="relative hidden lg:flex shrink-0 flex-col min-h-0 text-white/80 bg-aub-side/60 dark:bg-white/[0.03] rounded-l-lg mb-1.5" aria-label="Direct messages">
+      <aside style={{ width }} className={asideCls} aria-label="Direct messages">
         <SidebarResizer width={width} onWidth={setWidth} />
         {header('Direct messages')}
         <div className="px-3 pb-2 shrink-0">
           <label className="relative block">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white/50" aria-hidden="true" />
             <input value={dmQuery} onChange={(e) => setDmQuery(e.target.value)} placeholder="Find a DM" aria-label="Find a direct message"
-              className="w-full h-8 pl-8 pr-2 rounded-md bg-white/10 border border-white/10 text-[14px] text-white placeholder-white/50 outline-none focus:bg-white/15" />
+              className="w-full h-[38px] pl-8 pr-2 rounded-xl bg-white/[0.08] border border-transparent text-[14px] text-white placeholder-white/50 outline-none focus:bg-white/15" />
           </label>
         </div>
         <ul className="flex-1 overflow-y-auto sidebar-scroll px-2 pb-3 space-y-px">
           {botAllowed() && (!q || 'gbt bot'.includes(q)) && (
             <li>
-              <button type="button" onClick={() => openBot()} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left cursor-pointer hover:bg-white/10">
+              <button type="button" onClick={() => openBot()} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left cursor-pointer hover:bg-white/[0.08]">
                 <BotFace size={36} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-bold text-white">GBT Bot</span>
@@ -636,7 +671,7 @@ export function Sidebar() {
             return (
               <li key={c.id}>
                 <button type="button" onClick={() => chat.open(c.id)} aria-current={active ? 'true' : undefined}
-                  className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg text-left cursor-pointer ${active ? 'bg-white/90 text-aub-side dark:bg-brand-300 dark:text-brand-950' : 'hover:bg-white/10'}`}>
+                  className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-left cursor-pointer ${active ? 'bg-white text-aub-side dark:bg-brand-300 dark:text-brand-950' : 'hover:bg-white/[0.08]'}`}>
                   <DmAvatar name={name} online={chat.presence[c.other_user?.id]} size="w-9 h-9 text-xs" ring={active ? 'ring-white dark:ring-brand-300' : 'ring-aub-side dark:ring-aub-darkSide'} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
@@ -653,6 +688,7 @@ export function Sidebar() {
             );
           })}
         </ul>
+        {footer}
       </aside>
     );
   }
@@ -669,17 +705,17 @@ export function Sidebar() {
           <div className="flex items-center gap-0.5">
             <NavLink to={item.path} data-tour={`nav-${item.path.slice(1)}`} title={item.title || item.label} aria-current={active ? 'page' : undefined} className={`${rowCls(active, false)} flex-1 min-w-0`}>
               <NavPill show={active} />
-              <Icon size={16} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
+              <Icon size={18} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
               <span className="truncate flex-1">{item.label}</span>
             </NavLink>
             <button type="button" onClick={() => setOpenSubs((o) => (o.includes(item.path) ? o.filter((x) => x !== item.path) : [...o, item.path]))}
               aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} ${item.label} options`} title={`${item.label} options`}
-              className="w-7 h-7 shrink-0 rounded-md flex items-center justify-center text-white/70 hover:bg-white/10 hover:text-white cursor-pointer">
+              className="w-8 h-9 shrink-0 rounded-xl flex items-center justify-center text-white/70 hover:bg-white/10 hover:text-white cursor-pointer">
               <ChevronDown size={15} className={`transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
             </button>
           </div>
           {open && (
-            <ul className="mt-px ml-5 pl-2 border-l border-white/15 space-y-px">
+            <ul className="mt-0.5 ml-5 pl-2 border-l border-white/15 space-y-0.5">
               {item.children.map((c) => {
                 const CIcon = c.icon;
                 const on = isActivePath(pathname, c.path);
@@ -702,7 +738,7 @@ export function Sidebar() {
       <li key={item.path}>
         <NavLink to={item.path} data-tour={`nav-${item.path.slice(1)}`} title={item.title || item.label} aria-current={active ? 'page' : undefined} className={rowCls(active, false)}>
           <NavPill show={active} />
-          <Icon size={16} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
+          <Icon size={18} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
           <span className="truncate flex-1">{item.label}</span>
           {item.badge === 'mail' && <Badge n={mailUnread} />}
         </NavLink>
@@ -713,17 +749,37 @@ export function Sidebar() {
   const pageSections = sections.map((s) => ({ ...s, items: s.items.filter((i) => !['/GBTConnect', '/Meet'].includes(i.path)) })).filter((s) => s.items.length);
   const [topSection, ...allRest] = pageSections;
   const restSections = allRest.filter((s) => !hiddenSidebar.includes(s.title)); // Preferences → Home
+  const workItems = (topSection?.items || []).filter((i) => !TOOL_PATHS.includes(i.path));
+  const toolItems = (topSection?.items || []).filter((i) => TOOL_PATHS.includes(i.path));
 
   return (
-    <aside style={{ width }} className="relative hidden lg:flex shrink-0 flex-col min-h-0 text-white/80 bg-aub-side/60 dark:bg-white/[0.03] rounded-l-lg mb-1.5" aria-label="Workspace">
+    <aside style={{ width }} className={asideCls} aria-label="Workspace">
       <SidebarResizer width={width} onWidth={setWidth} />
       {header(isPersonal() ? 'My space' : workspaceName(), isPersonal() ? 'Personal' : isCandidateUser() ? 'Candidate portal' : 'GBT Office')}
-      <nav className="flex-1 overflow-y-auto px-2 pb-4 sidebar-scroll">
-        {topSection && <ul className="space-y-px mt-1">{topSection.items.map(pageItem)}</ul>}
+      <div className="px-3 pb-1.5 shrink-0">
+        <button type="button" onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new Event('gbt_open_switcher')); }}
+          className="w-full h-[38px] px-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.13] flex items-center gap-2 text-[14px] text-white/60 text-left cursor-pointer">
+          <Search size={15} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">Find a page or person</span>
+        </button>
+      </div>
+      <nav className="flex-1 overflow-y-auto px-2.5 pb-3 sidebar-scroll">
+        {workItems.length > 0 && (
+          <>
+            <p className={`px-2 pt-2.5 pb-1.5 ${labelCls}`}>My work</p>
+            <ul className="space-y-0.5">{workItems.map(pageItem)}</ul>
+          </>
+        )}
+        {toolItems.length > 0 && (
+          <>
+            <p className={`px-2 pt-4 pb-1.5 ${labelCls}`}>Tools</p>
+            <ul className="space-y-0.5">{toolItems.map(pageItem)}</ul>
+          </>
+        )}
         {restSections.map((s) => (
-          <div key={s.title} className="mt-4">
+          <div key={s.title} className="mt-3">
             <SectionHeader title={s.title} open={isOpen(s.title)} onToggle={() => toggle(s.title)} />
-            {isOpen(s.title) && <ul className="mt-0.5 space-y-px">{s.items.map(pageItem)}</ul>}
+            {isOpen(s.title) && <ul className="mt-0.5 space-y-0.5">{s.items.map(pageItem)}</ul>}
           </div>
         ))}
 
@@ -731,10 +787,10 @@ export function Sidebar() {
           <>
             {/* Starred chats first (star a chat from its header); they leave Channels / Direct messages while starred */}
             {chat.starred.length > 0 && (
-              <div className="mt-4">
+              <div className="mt-3">
                 <SectionHeader title="Starred" open={isOpen('Starred')} onToggle={() => toggle('Starred')} />
                 {isOpen('Starred') && (
-                  <ul className="mt-0.5 space-y-px">
+                  <ul className="mt-0.5 space-y-0.5">
                     {chat.starred.map((c) => {
                       const active = String(chat.activeId) === String(c.id);
                       const unread = Number(c.unread_count) > 0 && Number(c.is_muted) !== 1;
@@ -745,7 +801,7 @@ export function Sidebar() {
                           <button type="button" onClick={() => chat.open(c.id)} className={rowCls(active, unread)} aria-current={active ? 'true' : undefined}>
                             {c.type === 'direct'
                               ? <DmAvatar name={name} online={chat.presence[c.other_user?.id]} ring={active ? 'ring-white dark:ring-brand-300' : 'ring-aub-side dark:ring-aub-darkSide'} />
-                              : <Icon size={15} aria-hidden="true" className="shrink-0 opacity-90" />}
+                              : <span className={chipCls(active)}><Icon size={14} aria-hidden="true" /></span>}
                             <span className="flex-1 truncate">{name}</span>
                             {unread && <Badge n={Number(c.unread_count)} />}
                           </button>
@@ -756,11 +812,11 @@ export function Sidebar() {
                 )}
               </div>
             )}
-            <div className={isCandidateUser() || hiddenSidebar.includes('Channels') ? 'hidden' : 'mt-4'}>
+            <div className={isCandidateUser() || hiddenSidebar.includes('Channels') ? 'hidden' : 'mt-3'}>
               <SectionHeader title="Channels" open={isOpen('Channels')} onToggle={() => toggle('Channels')}
                 onAdd={canCreateGroup ? () => chat.startNew('group') : undefined} addLabel="Create a channel" />
               {isOpen('Channels') && (
-                <ul className="mt-0.5 space-y-px">
+                <ul className="mt-0.5 space-y-0.5">
                   {chat.channels.filter((c) => Number(c.is_starred) !== 1).map((c) => {
                     const active = String(chat.activeId) === String(c.id);
                     const unread = Number(c.unread_count) > 0 && Number(c.is_muted) !== 1;
@@ -769,7 +825,7 @@ export function Sidebar() {
                       <li key={c.id}>
                         <button type="button" onClick={() => chat.open(c.id)} className={rowCls(active, unread)} aria-current={active ? 'true' : undefined}>
                           <NavPill show={active} />
-                          <Icon size={15} aria-hidden="true" className="shrink-0 opacity-90" />
+                          <span className={chipCls(active)}><Icon size={14} aria-hidden="true" /></span>
                           <span className="flex-1 truncate">{convTitle(c).replace(/^[^\p{L}\p{N}]+/u, '')}</span>
                           {unread && <Badge n={Number(c.unread_count)} />}
                         </button>
@@ -779,7 +835,7 @@ export function Sidebar() {
                   {canCreateGroup && (
                     <li>
                       <button type="button" onClick={() => chat.startNew('group')} className={rowCls(false, false)}>
-                        <span className="w-4 h-4 rounded bg-white/15 flex items-center justify-center shrink-0"><Plus size={12} aria-hidden="true" /></span>
+                        <span className={chipCls(false)}><Plus size={13} aria-hidden="true" /></span>
                         Add a channel
                       </button>
                     </li>
@@ -787,15 +843,15 @@ export function Sidebar() {
                 </ul>
               )}
             </div>
-            <div className={hiddenSidebar.includes('Direct messages') ? 'hidden' : 'mt-4'}>
+            <div className={hiddenSidebar.includes('Direct messages') ? 'hidden' : 'mt-3'}>
               <SectionHeader title="Direct messages" open={isOpen('Direct messages')} onToggle={() => toggle('Direct messages')}
                 onAdd={() => chat.startNew('direct')} addLabel="New direct message" />
               {isOpen('Direct messages') && (
-                <ul className="mt-0.5 space-y-px">
+                <ul className="mt-0.5 space-y-0.5">
                   {botAllowed() && (
                     <li>
                       <button type="button" onClick={() => openBot()} className={rowCls(false, false)} title="GBT Bot: your AI assistant">
-                        <BotFace size={20} />
+                        <BotFace size={24} />
                         <span className="flex-1 truncate">GBT Bot</span>
                       </button>
                     </li>
@@ -822,7 +878,7 @@ export function Sidebar() {
                   })}
                   <li>
                     <button type="button" onClick={() => chat.startNew('direct')} className={rowCls(false, false)}>
-                      <span className="w-5 h-5 rounded-[5px] bg-white/15 flex items-center justify-center shrink-0"><Plus size={13} aria-hidden="true" /></span>
+                      <span className={chipCls(false)}><Plus size={13} aria-hidden="true" /></span>
                       Message a colleague
                     </button>
                   </li>
@@ -836,9 +892,9 @@ export function Sidebar() {
         {getCurrentUserType() === 1 && !isPersonal() && (() => {
           const active = pathname === '/Website' && window.location.hash.includes('view=design');
           return (
-            <div className="mt-4">
-              <p className="px-2 h-7 flex items-center text-[13px] font-bold text-white/60">Website</p>
-              <ul className="mt-0.5 space-y-px">
+            <div className="mt-3">
+              <p className={`px-2 h-7 flex items-center ${labelCls}`}>Website</p>
+              <ul className="mt-0.5 space-y-0.5">
                 <li>
                   <NavLink to="/Website?view=design" title="Design your public website and put it live" aria-current={active ? 'page' : undefined} className={rowCls(active, false)}>
                     <NavPill show={active} />
@@ -851,6 +907,7 @@ export function Sidebar() {
           );
         })()}
       </nav>
+      {footer}
     </aside>
   );
 }
@@ -918,6 +975,8 @@ export default function Navbar() {
   const sidebarHidden = useSidebarHidden();
   const toast = useToast();
   const { username, name, role, sections, renderAvatar } = useWorkspace();
+  // Call someone and the voice assistant: staff only, and only in apps that have those pages
+  const staffTools = [1, 2, 3, 4].includes(Number(getCurrentUserType())) && itemAllowed('/HR') && itemAllowed('/Voice');
 
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -942,10 +1001,10 @@ export default function Navbar() {
 
   useEffect(() => {
     const handleClickOutside = (e) => {
+      // iPhone sends an extra click on the page itself (<html>) before the real one: it is not a tap outside
+      if (e.target === document.documentElement || e.target === document.body) return;
       if (!e.target.closest('#profile-dropdown-container') && !e.target.closest('#rail-profile')) setIsProfileMenuOpen(false);
-      if (!e.target.closest('#mobile-menu-container') && !e.target.closest('#mobile-menu-toggle') && !e.target.closest('[data-menu-toggle]')) {
-        setIsMobileMenuOpen(false);
-      }
+      // the slide-in menu closes from its own dark backdrop, its X and its items (no outside-click rule needed)
     };
     const onKey = (e) => {
       // Preferences → Advanced: Ctrl/⌘+K opens Jump to; Ctrl/⌘+F searches the open chat, or the app
@@ -963,6 +1022,8 @@ export default function Navbar() {
     const toggleProfile = () => setIsProfileMenuOpen((v) => !v);
     window.addEventListener('open_app_menu', openMenu);
     window.addEventListener('gbt_toggle_profile', toggleProfile);
+    const openSwitcher = () => setSwitcherOpen(true);
+    window.addEventListener('gbt_open_switcher', openSwitcher);
     const openPrefs = (e) => setPrefsOpen(e?.detail || 'availability');
     window.addEventListener('gbt_open_prefs', openPrefs);
     return () => {
@@ -971,6 +1032,7 @@ export default function Navbar() {
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('open_app_menu', openMenu);
       window.removeEventListener('gbt_toggle_profile', toggleProfile);
+      window.removeEventListener('gbt_open_switcher', openSwitcher);
     };
   }, []);
 
@@ -1012,40 +1074,49 @@ export default function Navbar() {
   return (
     <>
       {/* ─── Large screens: top bar with back / forward, search and theme ─── */}
-      <header className="hidden lg:flex h-11 shrink-0 items-center gap-2 px-2 text-white">
+      <header className="hidden lg:flex h-[52px] shrink-0 items-center gap-2 px-2 text-white">
         <div className={`${railWidth(!sidebarHidden)} shrink-0 transition-[width] duration-300 ease-out`} />
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-white/[0.08] shrink-0">
           <button type="button" onClick={toggleSidebar} hidden={noSidebar()}
             aria-label={sidebarHidden ? 'Show sidebar' : 'Hide sidebar'} aria-pressed={!sidebarHidden}
             title={`${sidebarHidden ? 'Show' : 'Hide'} sidebar (${isMac ? '⌘' : 'Ctrl'}+\\)`}
-            className="w-7 h-7 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 cursor-pointer">
-            {sidebarHidden ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            className="w-8 h-8 flex items-center justify-center rounded-[10px] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer">
+            {sidebarHidden ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
           </button>
           <button type="button" onClick={() => navigate(-1)} aria-label="Back" title="Back"
-            className="w-7 h-7 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 cursor-pointer"><ArrowLeft size={16} /></button>
+            className="w-8 h-8 flex items-center justify-center rounded-[10px] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"><ArrowLeft size={17} /></button>
           <button type="button" onClick={() => navigate(1)} aria-label="Forward" title="Forward"
-            className="w-7 h-7 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 cursor-pointer"><ArrowRight size={16} /></button>
+            className="w-8 h-8 flex items-center justify-center rounded-[10px] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"><ArrowRight size={17} /></button>
         </div>
-        <div className="flex-1 max-w-[760px] mx-auto flex items-center gap-1.5 min-w-0">
+        <div className="flex-1 max-w-[760px] mx-auto flex items-center gap-2 min-w-0">
           <button type="button" onClick={() => setSwitcherOpen(true)} data-tour="search"
-            className="flex-1 min-w-0 h-7 flex items-center gap-2 px-3 rounded-md bg-white/15 hover:bg-white/25 border border-white/10 text-[13px] text-white/85 cursor-pointer">
-            <Search size={14} aria-hidden="true" />
+            className="flex-1 min-w-0 h-9 flex items-center gap-2.5 pl-3.5 pr-2 rounded-xl bg-white/[0.1] hover:bg-white/[0.16] text-[14px] text-white/75 cursor-pointer transition-colors">
+            <Search size={16} aria-hidden="true" className="shrink-0" />
             <span className="flex-1 text-left truncate">Search {appName()}</span>
-            <kbd className="text-[11px] text-white/60">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+            <kbd className="shrink-0 h-6 px-2 rounded-lg bg-white/10 flex items-center text-[11px] font-bold font-sans text-white/70 whitespace-nowrap">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
           {/* GBT Bot, right after search */}
-          <BotButton className="w-7 h-7 shrink-0" />
+          <BotButton className="w-9 h-9 shrink-0 !rounded-xl bg-white/[0.1]" />
+          {/* staff: call a person to your desk, and the voice assistant */}
+          {staffTools && (
+            <>
+              <button type="button" onClick={() => navigate('/HR/call')} title="Call someone" aria-label="Call someone"
+                className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-white/[0.1] text-white/85 hover:bg-white/[0.18] hover:text-white cursor-pointer"><PhoneCall size={17} /></button>
+              <button type="button" onClick={() => navigate('/Voice')} title="Voice assistant" aria-label="Voice assistant"
+                className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-[#f4c145] text-[#3b2a00] hover:brightness-105 cursor-pointer"><Mic size={17} /></button>
+            </>
+          )}
         </div>
-        <div className={`${railWidth(!sidebarHidden).replace('w-', 'min-w-')} flex items-center justify-end shrink-0`}>
-          <NotificationBell />
+        <div className={`${railWidth(!sidebarHidden).replace('w-', 'min-w-')} flex items-center justify-end gap-1.5 shrink-0 pr-1`}>
+          <NotificationBell className="w-9 h-9 rounded-xl bg-white/[0.08]" size={18} />
           <button type="button" onClick={openHelp} data-tour="help"
-            className="w-8 h-8 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 cursor-pointer" title="Help and tour" aria-label="Help and tour">
-            <CircleHelp size={17} />
+            className="w-9 h-9 flex items-center justify-center rounded-xl bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer" title="Help and tour" aria-label="Help and tour">
+            <CircleHelp size={18} />
           </button>
           <button type="button" onClick={toggleTheme}
-            className="w-8 h-8 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 cursor-pointer"
+            className="w-9 h-9 flex items-center justify-center rounded-xl bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"
             title={themeName === 'light' ? 'Dark mode' : 'Light mode'} aria-label={themeName === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}>
-            {themeName === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+            {themeName === 'light' ? <Moon size={17} /> : <Sun size={17} />}
           </button>
         </div>
       </header>
@@ -1062,29 +1133,39 @@ export default function Navbar() {
       {/* ─── Phones & tablets: app bar (hidden on the phone chat screen, which has its own header) ─── */}
       {/* no top safe-area padding here: the app wrapper (App.jsx, .safe-area-top) already leaves room for the phone's status bar */}
       <header className={`sticky top-0 z-40 w-full bg-aub-side dark:bg-aub-darkSide text-white lg:hidden ${isChatRoute ? 'hidden md:block' : ''}`}>
-        <div className="h-14 px-3 sm:px-4 flex items-center gap-3">
-          <NavLink to={appMode() ? appMode().home : '/Home'} className="shrink-0" aria-label={`${appName()} home`}>
+        {/* phones: the page name must never be cut off, so Help lives in the menu and the menu button is the avatar alone */}
+        <div className={`h-14 px-3 sm:px-4 flex items-center sm:gap-3 ${staffTools ? 'gap-1.5' : 'gap-2.5'}`}>
+          {/* staff phones carry two more buttons (Call, Voice), so the logo gives its room to the page name; Home is in the bottom bar */}
+          <NavLink to={appMode() ? appMode().home : '/Home'} className={`shrink-0 ${staffTools ? 'hidden sm:block' : ''}`} aria-label={`${appName()} home`}>
             <FestivalLogo className="w-8 h-8 rounded-lg bg-white p-0.5" />
           </NavLink>
           <div className="min-w-0 flex-1">
-            <p className="text-[17px] font-black truncate leading-tight">{currentPageLabel}</p>
+            <p className={`${staffTools ? 'text-[16px] sm:text-[17px]' : 'text-[17px]'} font-black truncate leading-tight`}>{currentPageLabel}</p>
             <p className="text-xs text-white/60 truncate leading-tight">{appName()}</p>
           </div>
           <button type="button" onClick={() => setSwitcherOpen(true)}
-            className="w-10 h-10 flex items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer" aria-label="Search pages">
+            className="w-9 h-9 sm:w-10 sm:h-10 -mr-1.5 sm:mr-0 shrink-0 flex items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer" aria-label="Search pages">
             <Search size={19} />
           </button>
-          <BotButton className="w-10 h-10 rounded-full" />
-          <NotificationBell className="w-10 h-10 rounded-full" size={20} />
+          <BotButton className="w-9 h-9 sm:w-10 sm:h-10 -mr-1.5 sm:mr-0 shrink-0 rounded-full" />
+          {staffTools && (
+            <>
+              <button type="button" onClick={() => navigate('/HR/call')} aria-label="Call someone"
+                className="w-9 h-9 sm:w-10 sm:h-10 -mr-1.5 sm:mr-0 shrink-0 flex items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer"><PhoneCall size={19} /></button>
+              <button type="button" onClick={() => navigate('/Voice')} aria-label="Voice assistant"
+                className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full bg-[#f4c145] text-[#3b2a00] cursor-pointer"><Mic size={17} /></button>
+            </>
+          )}
+          <NotificationBell className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full" size={20} />
           <button type="button" onClick={openHelp}
-            className="w-10 h-10 flex items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer" aria-label="Help and tour">
+            className="hidden sm:flex w-10 h-10 items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer" aria-label="Help and tour">
             <CircleHelp size={20} />
           </button>
           <button id="mobile-menu-toggle" type="button" onClick={() => setIsMobileMenuOpen((v) => !v)}
-            className="flex items-center gap-2 pl-1 pr-2.5 h-10 rounded-full bg-white/10 hover:bg-white/20 cursor-pointer"
+            className="shrink-0 flex items-center gap-2 sm:pl-1 sm:pr-2.5 h-10 rounded-full sm:bg-white/10 sm:hover:bg-white/20 cursor-pointer"
             aria-label="Open menu" aria-expanded={isMobileMenuOpen}>
             {renderAvatar('w-8 h-8 text-xs', 'rounded-full')}
-            <Menu size={18} />
+            <Menu size={18} className="hidden sm:block" />
           </button>
         </div>
       </header>
@@ -1115,7 +1196,7 @@ export default function Navbar() {
                     const Icon = item.icon;
                     const active = isActivePath(location.pathname, item.path);
                     return (
-                      <NavLink key={item.path} to={item.path}
+                      <NavLink key={item.path} to={item.path} onClick={() => setIsMobileMenuOpen(false)}
                         className={`flex items-center gap-3.5 ${item.sub ? 'pl-9 pr-3' : 'px-3'} h-11 rounded-lg text-[16px] ${active ? 'bg-white text-aub-side font-bold dark:bg-brand-300 dark:text-brand-950' : 'text-white/85 hover:bg-white/10'}`}>
                         <Icon size={20} aria-hidden="true" />
                         <span>{item.label}</span>
@@ -1126,7 +1207,7 @@ export default function Navbar() {
               ))}
             </nav>
             <div className="border-t border-white/10 p-2 space-y-1">
-              <NavLink to="/Profile" className="flex items-center gap-3.5 px-3 h-11 rounded-lg text-[16px] text-white/85 hover:bg-white/10">
+              <NavLink to="/Profile" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3.5 px-3 h-11 rounded-lg text-[16px] text-white/85 hover:bg-white/10">
                 <User size={20} aria-hidden="true" /> My profile
               </NavLink>
               <button type="button" onClick={() => { setIsMobileMenuOpen(false); setPrefsOpen('notifications'); }} className="w-full flex items-center gap-3.5 px-3 h-11 rounded-lg text-[16px] text-white/85 hover:bg-white/10 cursor-pointer">

@@ -19,6 +19,7 @@ const { excuteQuery } = require("../../../Database/db");
 const tenant = require("../../../Database/tenant");
 const once = require("../../../Utils/once");
 const A = require("./Agents");
+const Checkin = require("../Attendance/Checkin");
 
 const body = (req) => req.body?.data || req.body || {};
 const ok = (reply, data, message = "OK") => reply.send({ error: "False", status: 1, message, data });
@@ -237,6 +238,18 @@ const TOOLS = [
         run: async (ctx) => callApi(ctx, "getMyDashboard"),
     },
     {
+        name: "list_my_tasks", label: "Looked at your tasks",
+        description: "The user's open project tasks (title, project, due date, status) and the projects they can see.",
+        schema: S({}),
+        run: async (ctx) => { const d = await callApi(ctx, "getProjects"); return { my_tasks: d.my_tasks, projects: d.projects }; },
+    },
+    {
+        name: "get_checklist", label: "Looked at your checklist",
+        description: "The user's daily checklist for today: each item and whether it is ticked.",
+        schema: S({}),
+        run: async (ctx) => callApi(ctx, "getMyChecklist"),
+    },
+    {
         name: "read_mail", label: "Looked at your mail",
         description: "The user's GBT Mail: list threads in a folder (inbox, sent, drafts, starred, spam, trash), optionally matching a search.",
         schema: S({ folder: { type: "string", description: "inbox (default), sent, drafts, starred, spam or trash" }, query: { type: "string" } }),
@@ -346,6 +359,20 @@ const TOOLS = [
         },
     },
     {
+        name: "set_task_status", write: true,
+        description: "Mark one of the user's project tasks as TODO, DOING or DONE. Find the task with list_my_tasks first.",
+        schema: S({ task_id: { type: "integer" }, title: { type: "string" }, status: { type: "string", enum: ["TODO", "DOING", "DONE"] } }, ["task_id", "status"]),
+        describe: async (ctx, i) => `Mark the task “${String(i.title || `number ${i.task_id}`).slice(0, 200)}” as ${i.status === "DONE" ? "done" : i.status === "DOING" ? "being worked on" : "to do"}.`,
+        run: async (ctx, i) => { await callApi(ctx, "setTaskStatus", { id: i.task_id, status: i.status }); return { saved: true }; },
+    },
+    {
+        name: "call_someone", write: true,
+        description: "Call a colleague to come or to call back: a pop-up with a chime on their screen. Find the person with search_people first. message is short, e.g. 'Please come here'.",
+        schema: S({ user_id: { type: "integer" }, message: { type: "string" } }, ["user_id"]),
+        describe: async (ctx, i) => `Call ${await nameOf(ctx, i.user_id)}: “${String(i.message || "Please come here").slice(0, 200)}”.`,
+        run: async (ctx, i) => { await callApi(ctx, "callSomeone", { user_ids: [i.user_id], message: i.message || "Please come here" }); return { called: true }; },
+    },
+    {
         name: "complete_reminder", write: true,
         description: "Mark one of the user's to-dos as done.",
         schema: S({ reminder_id: { type: "integer" } }, ["reminder_id"]),
@@ -386,6 +413,10 @@ const TOOLS = [
         schema: S({ action: { type: "string", enum: ["punch_in", "punch_out", "break1_out", "break1_in", "break2_out", "break2_in", "break3_out", "break3_in"] } }, ["action"]),
         describe: async (ctx, i) => ({ punch_in: "Punch you in now.", punch_out: "Punch you out now." }[i.action] || `Record ${String(i.action || "").replace(/_/g, " ")} now.`),
         run: async (ctx, i) => {
+            // Phone app: "Start my day" needs a live photo and location, which only the Attendance screen takes
+            if (ctx.phoneApp && Checkin.needsCheckin(ctx.user?.type, String(i.action || ""), "ios")) {
+                throw new ToolError("In the phone app, start your day from the Attendance screen: it takes your photo and location. I can record your breaks and the end of your day here.");
+            }
             const d = await callApi(ctx, "punchAttendance", { action: String(i.action || ""), platform: "web" });
             return { done: true, record: d };
         },
@@ -436,7 +467,7 @@ const runTool = async (ctx, call) => {
 };
 
 // ---------- the model ----------
-const systemPrompt = (user) => {
+const systemPrompt = (user, voice) => {
     const ws = user.workspace?.name || "GeniusBridgeTech";
     const d = new Date();
     return [
@@ -451,6 +482,8 @@ const systemPrompt = (user) => {
         "When a message contains \"Attached file\", the whole file text is right there in the message: read it and answer from it directly (count, sum, summarise, rewrite). Do not say you need to open or load it.",
         "Talk like a helpful colleague, never like a program. Never mention tools, functions, APIs, code, JSON, databases or ids (user id, reminder id, file id, conversation id) in your reply.",
         "Instead of saying how you would do something, offer it in plain words, for example: 'Want me to submit it?' or 'Shall I send it?'.",
+        "Answer in the language the user used: Hindi in Devanagari for Hindi, Hinglish for Hinglish, English for English.",
+        ...(voice ? ["This conversation is by voice: your reply is read aloud. Answer in one to three short spoken sentences. No lists, no symbols, no links, no markdown. Say times the way people say them."] : []),
     ].join("\n");
 };
 
@@ -549,7 +582,7 @@ const openaiMessages = (system, turns) => {
 /** One model call. Returns { text, calls:[{id,name,input}], raw, usage }. */
 const modelStep = async (ctx, rows) => {
     const turns = toTurns(rows);
-    const system = systemPrompt(ctx.user);
+    const system = systemPrompt(ctx.user, ctx.voice);
     if (ctx.agent === "claude") {
         const client = A.claudeClient(ctx.key);
         const params = {
@@ -695,11 +728,17 @@ const settlePending = async (ctx, reason) => {
     }
 };
 
+/** Is this request from the iPhone / Android app? Its pages are served from capacitor://localhost (iPhone) or https://localhost (Android). */
+const fromPhoneApp = (req) => {
+    const origin = String(req.headers?.origin || "").toLowerCase();
+    const platform = String(body(req).platform || "").toLowerCase();
+    return origin.startsWith("capacitor://") || origin === "https://localhost" || origin === "http://localhost" || platform === "ios" || platform === "android";
+};
 const context = async (req) => {
     server = server || req.server;
     const user = req.userdata;
     const a = await botAgent(user);
-    return { user, headers: authHeaders(req), thread: await threadOf(user.id, body(req).thread), ...a };
+    return { user, headers: authHeaders(req), phoneApp: fromPhoneApp(req), thread: await threadOf(user.id, body(req).thread), ...a };
 };
 
 // ---------- endpoints ----------
@@ -739,6 +778,7 @@ const AskBot = async (req, reply) => {
         const ctx = await context(req);
         if (!ctx.agent) return fail(reply, ctx.reason);
         const text = String(body(req).text || "").trim();
+        ctx.voice = !!body(req).voice; // asked by voice: the answer is read aloud, so it must be short and plain
         if (!text) return fail(reply, "Type a message first.");
         if (text.length > MAX_TEXT) return fail(reply, `That message is too long (${MAX_TEXT.toLocaleString()} characters at most).`);
         if (busy.has(busyKey(ctx.user.id))) return fail(reply, "GBT Bot is still working on your last message.");
@@ -766,6 +806,7 @@ const ConfirmBot = async (req, reply) => {
         if (busy.has(busyKey(ctx.user.id))) return fail(reply, "GBT Bot is still working.");
         const data = parse(row.data, {}) || {};
         ctx.thread = row.thread;
+        ctx.voice = !!d.voice;
         // take the row first so a double click cannot run it twice
         const took = await excuteQuery("UPDATE ai_bot_messages SET status = 'RUNNING' WHERE id = ? AND status = 'CONFIRM'", [row.id]);
         if (!took.affectedRows) return fail(reply, "This request was already answered.");

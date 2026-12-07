@@ -8,6 +8,8 @@ function payrollRoutes(fastify, options, done) {
     fastify.post("/reopenPayslip", P.ReopenPayslip);
     fastify.post("/markPayslipPaid", P.MarkPayslipPaid);
     fastify.post("/savePayrollSettings", P.SavePayrollSettings);
+    // Staff: their own pay for a day (the attendance day details on the phone)
+    fastify.post("/getMyEarnings", P.GetMyEarnings);
     done();
 }
 

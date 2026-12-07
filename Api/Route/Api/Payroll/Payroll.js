@@ -385,4 +385,55 @@ const SavePayrollSettings = async (req, reply) => {
     }
 };
 
-module.exports = { GetPayroll, SavePayslip, FinaliseMonth, ReopenPayslip, MarkPayslipPaid, SavePayrollSettings, _test: { countDays, computeSlip, DEFAULTS } };
+/** One day's share of a day's pay, by the same rules as countDays (1 = full day paid, 0.5 = half, 0 = no pay). */
+const dayShare = (id, day, facts, settings, todayStr) => {
+    const key = `${id}|${day}`;
+    const dow = new Date(`${day}T00:00:00Z`).getUTCDay();
+    const st = (facts.att.get(key) || "").toLowerCase();
+    const lv = facts.leave.get(key);
+    if (new Set(settings.week_offs).has(dow)) return { kind: "Weekly off (paid)", share: 1 };
+    if (facts.hol.has(key) || st === "holiday") return { kind: "Holiday (paid)", share: 1 };
+    if (lv) return /unpaid/i.test(lv) ? { kind: "Unpaid leave", share: 0 } : { kind: /half/i.test(lv) ? "Half-day leave (paid)" : "Paid leave", share: 1 };
+    if (st === "present" || st === "late") return { kind: st === "late" ? "Worked (late)" : "Worked", share: 1 };
+    if (st === "half day") return { kind: "Half day", share: 0.5 };
+    if (st === "absent") return { kind: "Absent", share: 0 };
+    if (st === "on leave") return { kind: "Unpaid leave", share: 0 };
+    if (st) return { kind: "Worked", share: 1 };
+    if (day > todayStr) return { kind: "Not happened yet", share: 1 };
+    return settings.unmarked === "LOP" ? { kind: "No attendance", share: 0 } : { kind: "Counted as worked", share: 1 };
+};
+
+/**
+ * POST /getMyEarnings { date } — the signed-in person's OWN pay for one day and their month so far.
+ * Never anyone else's: the user id comes from the sign-in, not from the request.
+ */
+const GetMyEarnings = async (req, reply) => {
+    try {
+        await ensureTables();
+        const me = req.userdata || {};
+        const d = body(req);
+        const today = ymdLocal(new Date());
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(String(d.date || "")) ? String(d.date) : today;
+        const mon = monthOf({ year: date.slice(0, 4), month: date.slice(5, 7) });
+        if (!STAFF_TYPES.includes(Number(me.type))) return ok(reply, { has_salary: false, month: mon.label });
+        const { settings, rows } = await buildMonth(mon, Number(me.id));
+        const slip = rows[0];
+        if (!slip || !slip.has_salary) return ok(reply, { has_salary: false, month: mon.label });
+        const facts = await loadMonth([Number(me.id)], mon);
+        const day = dayShare(Number(me.id), date, facts, settings, today);
+        return ok(reply, {
+            has_salary: true, month: mon.label, status: slip.status,
+            per_day: slip.per_day, divisor: slip.divisor, monthly_gross: slip.monthly_gross,
+            day: { date, kind: day.kind, share: day.share, pay: round2(slip.per_day * day.share) },
+            paid_days: slip.paid_days, lop_days: slip.lop_days, lop_amount: slip.lop_amount,
+            earned_gross: slip.earned_gross, total_earnings: slip.total_earnings,
+            total_deductions: slip.total_deductions, net_pay: slip.net_pay,
+        });
+    } catch (e) {
+        console.error("GetMyEarnings Error:", e);
+        return fail(reply, "Could not load your pay", 500);
+    }
+};
+
+
+module.exports = { GetPayroll, SavePayslip, FinaliseMonth, ReopenPayslip, MarkPayslipPaid, SavePayrollSettings, GetMyEarnings, _test: { countDays, computeSlip, DEFAULTS } };

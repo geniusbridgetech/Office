@@ -85,7 +85,29 @@ function SessionsTab({ sessions }) {
       {sessions.rows.length === 0 ? (
         <p className="py-10 text-center text-[13px] text-slate-500">No sign-ins recorded yet.</p>
       ) : (
-        <div className="rounded-xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 overflow-x-auto">
+        <>
+        {/* Phones: one card per sign-in instead of a wide table */}
+        <ul className="md:hidden space-y-2.5">
+          {sessions.rows.map((s) => {
+            const Dev = deviceIcon(s.platform);
+            return (
+              <li key={s.id} className="rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200/80 dark:border-slate-700/70 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[15px] font-black text-slate-900 dark:text-white">{fmtDate(s.signed_in)}</span>
+                  <span className="text-[13px] font-bold text-slate-500 whitespace-nowrap">{s.signed_out ? span(s.signed_in, s.signed_out) : span(s.signed_in, s.last_active)}</span>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 text-[14px] text-slate-800 dark:text-slate-100">
+                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2"><LogIn size={15} className="text-emerald-600 shrink-0" />{fmtTime(s.signed_in)}</span>
+                  {s.signed_out
+                    ? <span className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 px-3 py-2"><LogOut size={15} className="text-rose-500 shrink-0" />{fmtTime(s.signed_out)}</span>
+                    : <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2 font-bold text-emerald-700 dark:text-emerald-400"><span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />Signed in</span>}
+                </div>
+                <p className="mt-2 flex items-start gap-1.5 text-[13px] text-slate-500"><Dev size={15} className="text-slate-400 mt-0.5 shrink-0" /><span className="min-w-0 break-words">{s.device}{s.ip ? ` · ${s.ip}` : ''}</span></p>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden md:block rounded-xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 overflow-x-auto">
           <table className="w-full text-left text-[12.5px]">
             <thead className="bg-slate-50 dark:bg-white/5 text-[11px] uppercase text-slate-500">
               <tr><th className="px-3 py-2">Date</th><th className="px-3 py-2">Signed in</th><th className="px-3 py-2">Signed out</th><th className="px-3 py-2">Time</th><th className="px-3 py-2">Device</th></tr>
@@ -110,6 +132,7 @@ function SessionsTab({ sessions }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
       <p className="text-[11.5px] text-slate-400">Sign-outs are recorded when the person presses Sign out or a device is signed out from Devices. Sign-ins from before this update may not show.</p>
     </div>
@@ -136,9 +159,9 @@ export default function UserHistoryModal({ user, onClose }) {
     ['sessions', LogIn, 'Sign-in & sign-out', data?.sessions.summary.total],
   ];
   return createPortal(
-    <div className="fixed inset-0 z-[900] flex justify-end bg-black/40" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside role="dialog" aria-modal="true" aria-label={`History: ${user.name || user.username}`} className="w-full max-w-2xl h-full bg-[#f8f8f8] dark:bg-[#16151c] shadow-2xl flex flex-col">
-        <header className="flex items-center gap-3 px-5 h-16 bg-white dark:bg-[#1e1c26] border-b border-slate-200 dark:border-slate-700 shrink-0">
+    <div className="pop fixed inset-0 z-[900] flex justify-end bg-black/40" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside role="dialog" aria-modal="true" aria-label={`History: ${user.name || user.username}`} className="pop-panel w-full max-w-2xl h-full bg-[#f8f8f8] dark:bg-[#16151c] shadow-2xl flex flex-col">
+        <header className="pop-head flex items-center gap-3 px-5 h-16 bg-white dark:bg-[#1e1c26] border-b border-slate-200 dark:border-slate-700 shrink-0">
           <span className="w-10 h-10 rounded-xl bg-[#3c267e] text-white flex items-center justify-center"><History size={19} /></span>
           <div className="flex-1 min-w-0">
             <h2 className="text-[17px] font-black text-slate-900 dark:text-white truncate">History · {user.name || user.username}</h2>
@@ -146,16 +169,16 @@ export default function UserHistoryModal({ user, onClose }) {
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"><X size={19} /></button>
         </header>
-        <div role="tablist" aria-label="History" className="flex gap-1 px-5 pt-3 bg-white dark:bg-[#1e1c26] border-b border-slate-200 dark:border-slate-700 shrink-0">
+        <div role="tablist" aria-label="History" className="flex gap-1 px-3 sm:px-5 pt-3 bg-white dark:bg-[#1e1c26] border-b border-slate-200 dark:border-slate-700 shrink-0">
           {tabs.map(([k, Icon, label, n]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={`inline-flex items-center gap-1.5 px-3 pb-2.5 pt-1 -mb-px border-b-2 text-[13.5px] font-bold cursor-pointer ${tab === k ? 'border-[#3c267e] text-[#3c267e] dark:border-brand-300 dark:text-brand-200' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}>
+              className={`pop-keep flex-1 sm:flex-none justify-center whitespace-nowrap inline-flex items-center gap-1.5 px-1 sm:px-3 pb-2.5 pt-1 -mb-px border-b-2 text-[13.5px] font-bold cursor-pointer ${tab === k ? 'border-[#3c267e] text-[#3c267e] dark:border-brand-300 dark:text-brand-200' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'}`}>
               <Icon size={15} />{label}
               {n != null && <span className={`ml-0.5 min-w-[20px] px-1.5 rounded-full text-[11px] ${tab === k ? 'bg-[#3c267e] text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'}`}>{n}</span>}
             </button>
           ))}
         </div>
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-5">
           {error ? <p role="alert" className="py-10 text-center text-[13px] font-bold text-rose-600">{error}</p>
             : !data ? <div className="py-16 flex justify-center text-slate-400"><Loader2 className="animate-spin" /></div>
               : tab === 'early' ? <EarlyTab early={data.early} /> : <SessionsTab sessions={data.sessions} />}

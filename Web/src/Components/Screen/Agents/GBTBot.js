@@ -4,6 +4,7 @@ import { X, Loader2, Check, Search, FilePlus2, CalendarClock, ShieldCheck, ListT
 import { api, cx, myName } from '../Office/officeCommon';
 import { useToast } from '../../context/ToastContext';
 import { getCurrentUserType, roleLabel } from '../../Utils/roles';
+import { pathAllowed } from '../../Utils/appMode';
 
 /**
  * GBT Bot: the assistant people message (top-bar button, and "GBT Bot" at the top of Direct messages).
@@ -1021,7 +1022,8 @@ export function BotPanel() {
 
 /** Top-bar button. */
 export function BotButton({ className = '' }) {
-  if (!botAllowed()) return null;
+  // Not where the Bot page is switched off (the staff phone app): a button that goes nowhere looks broken
+  if (!botAllowed() || !pathAllowed('/Bot')) return null;
   return (
     <button type="button" onClick={() => openBot()} title="Ask GBT Bot" aria-label="Open GBT Bot"
       className={cx('flex items-center justify-center rounded-md hover:bg-white/15 cursor-pointer', className)}>

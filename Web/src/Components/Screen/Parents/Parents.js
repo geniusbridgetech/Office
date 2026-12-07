@@ -1,8 +1,9 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   HeartHandshake, Plus, Loader2, CheckCircle2, XCircle, Clock, Video, PenLine, Copy, ExternalLink, RefreshCw, Pencil, Trash2,
-  MapPin, CalendarDays, Users, Undo2, Search, AlertTriangle,
+  MapPin, CalendarDays, Users, Undo2, Search, AlertTriangle, Send, X,
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { api, apiBase, Btn, Modal, cx } from '../Office/officeCommon';
 import appConfig from '../../config/appConfig';
 import SocketContext from '../../context/SocketContext';
@@ -19,7 +20,9 @@ import { roleLabel, teamLabel } from '../../Utils/roles';
 const input = 'w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[15px] text-slate-900 dark:text-white outline-none focus:border-[#2563c9] focus:ring-2 focus:ring-[#2563c9]/25';
 const area = input.replace('h-10', 'py-2 min-h-[84px]');
 const label = 'block text-[13px] font-bold text-slate-700 dark:text-slate-300 mb-1';
-const card = 'rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26]';
+const card = 'rounded-xl max-sm:rounded-2xl border border-slate-200 max-sm:border-slate-200/80 dark:border-slate-700 bg-white dark:bg-[#1e1c26] max-sm:shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
+/* phones: full-width, one-line buttons */
+const wideBtn = 'max-sm:h-11 max-sm:rounded-xl max-sm:whitespace-nowrap';
 const day = (s) => new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const dates = (p) => (p.start_date === p.end_date ? day(p.start_date) : `${day(p.start_date)} to ${day(p.end_date)}`);
 const when = (s) => (s ? new Date(s).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
@@ -82,12 +85,13 @@ function FileViewer({ item, onClose }) {
 }
 
 /** "Video" and "Signature" buttons for one consent. */
-function FileButtons({ c, onView }) {
+function FileButtons({ c, onView, wide }) {
+  const cls = wide ? wideBtn : undefined;
   if (!c.has_video && !c.has_signature) return null;
   return (
     <>
-      {c.has_video && <Btn onClick={() => onView({ id: c.id, kind: 'video', name: c.user_name, parent: c.parent_name, relationship: c.relationship, at: c.video_at })}><Video size={15} /> Watch video</Btn>}
-      {c.has_signature && <Btn onClick={() => onView({ id: c.id, kind: 'signature', name: c.user_name, parent: c.parent_name, relationship: c.relationship, at: c.signed_at })}><PenLine size={15} /> View signature</Btn>}
+      {c.has_video && <Btn className={cls} onClick={() => onView({ id: c.id, kind: 'video', name: c.user_name, parent: c.parent_name, relationship: c.relationship, at: c.video_at })}><Video size={15} /> Watch video</Btn>}
+      {c.has_signature && <Btn className={cls} onClick={() => onView({ id: c.id, kind: 'signature', name: c.user_name, parent: c.parent_name, relationship: c.relationship, at: c.signed_at })}><PenLine size={15} /> View signature</Btn>}
     </>
   );
 }
@@ -95,6 +99,14 @@ function FileButtons({ c, onView }) {
 const copyLink = (token, toast) => navigator.clipboard?.writeText(consentLink(token))
   .then(() => toast.success('Link copied. Send it to the parent on WhatsApp, SMS or email.'))
   .catch(() => toast.error('Could not copy. Press “Open” and copy the address instead.'));
+
+/** Phones: the share sheet (WhatsApp, Messages…); where there is none, the link is copied. */
+const sendLink = (c, toast) => {
+  const url = consentLink(c.token);
+  if (typeof navigator.share !== 'function') return copyLink(c.token, toast);
+  return navigator.share({ title: c.plan.title, text: `Please give your consent for "${c.plan.title}". Open this link, record a short video and sign:`, url })
+    .catch((e) => { if (e?.name !== 'AbortError') copyLink(c.token, toast); });
+};
 
 /* ------------------------------------------------------------------ my requests */
 function MyRequest({ c, onView, reload }) {
@@ -111,17 +123,17 @@ function MyRequest({ c, onView, reload }) {
   return (
     <article className={cx(card, 'p-4 sm:p-5')}>
       <header className="flex flex-wrap items-center gap-2">
-        <h3 className="text-[18px] font-black text-slate-900 dark:text-white">{p.title}</h3>
+        <h3 className="text-[16px] sm:text-[18px] font-black text-slate-900 dark:text-white">{p.title}</h3>
         <span className="text-[12px] font-black px-2 py-0.5 rounded bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">{p.kind_label}</span>
         <span className="flex-1" />
         <StatePill c={c} />
       </header>
-      <p className="mt-1 text-[14px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-4 gap-y-1">
+      <p className="mt-1 max-sm:mt-2 text-[14px] max-sm:text-[13px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-4 gap-y-1">
         <span className="inline-flex items-center gap-1"><CalendarDays size={14} /> {dates(p)}</span>
         {p.place && <span className="inline-flex items-center gap-1"><MapPin size={14} /> {p.place}</span>}
         {p.created_by_name && <span>Planned by {p.created_by_name}</span>}
       </p>
-      {p.details && <p className="mt-2 text-[15px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{p.details}</p>}
+      {p.details && <p className="mt-2 text-[15px] max-sm:text-[14px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{p.details}</p>}
 
       {c.state === 'ALLOWED' && (
         <p className="mt-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 px-3 py-2 text-[15px] font-bold flex items-start gap-2">
@@ -140,23 +152,54 @@ function MyRequest({ c, onView, reload }) {
               <AlertTriangle size={18} className="shrink-0 mt-0.5" /> <span><b>{c.rejected_by_name || 'A manager'} asked for it again:</b> {c.reject_reason}</span>
             </p>
           )}
-          <div className="mt-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 px-3 py-3">
+          {/* phones: two status rows, one main button, two quiet ones */}
+          <div className="sm:hidden mt-3">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/70 overflow-hidden">
+              {[[Video, 'Consent video', c.has_video], [PenLine, 'Signature', c.has_signature]].map(([Icon, t, on], i) => (
+                <div key={t} className={cx('flex items-center gap-3 px-3 py-2.5', i > 0 && 'border-t border-slate-100 dark:border-slate-700/60')}>
+                  <span className={cx('w-9 h-9 rounded-xl flex items-center justify-center shrink-0', on ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white')}>{on ? <CheckCircle2 size={17} /> : <Icon size={17} />}</span>
+                  <span className="flex-1 min-w-0 text-[14px] font-bold text-slate-900 dark:text-white">{t}</span>
+                  <span className={cx('text-[12px] font-black px-2 py-0.5 rounded-full whitespace-nowrap', on ? TONE.ALLOWED : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')}>{on ? 'Received' : 'Not yet'}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-[13px] leading-snug text-slate-600 dark:text-slate-300">{c.link_expired
+              ? <b className="text-red-700 dark:text-red-300">The link has expired. Make a new one and send it again.</b>
+              : 'Send the private link to your parent or guardian. They record a short video and sign on their phone. No account is needed.'}</p>
+            {c.link_expired ? (
+              <button type="button" onClick={renew} disabled={busy} className="mt-3 w-full h-12 rounded-xl bg-[#3c267e] text-white text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 active:scale-[0.99]">
+                {busy ? <Loader2 size={18} className="animate-spin" /> : <RefreshCw size={18} />} Make a new link
+              </button>
+            ) : (
+              <>
+                <button type="button" onClick={() => sendLink(c, toast)} className="mt-3 w-full h-12 rounded-xl bg-[#3c267e] text-white text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap active:scale-[0.99]">
+                  <Send size={18} /> Send link to my parent
+                </button>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => copyLink(c.token, toast)} className="h-11 rounded-xl bg-[#3c267e]/[0.07] dark:bg-white/10 text-[#3c267e] dark:text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"><Copy size={16} /> Copy link</button>
+                  <button type="button" onClick={renew} disabled={busy} className="h-11 rounded-xl bg-[#3c267e]/[0.07] dark:bg-white/10 text-[#3c267e] dark:text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60">{busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} New link</button>
+                </div>
+                <p className="mt-2.5 text-center text-[12px] text-slate-500 dark:text-slate-400">Link works until {when(c.link_expires)}</p>
+              </>
+            )}
+          </div>
+          <div className="hidden sm:block mt-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 px-3 py-3">
             <p className="text-[15px] font-bold text-amber-900 dark:text-amber-100">You are not allowed to go yet: {missing(c)}.</p>
             <p className="mt-1 text-[14px] text-slate-700 dark:text-slate-300">Send this private link to your parent or guardian. They open it on their phone, record a short video saying they give permission, and sign. No account is needed.</p>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1"><Tick on={c.has_video} icon={Video}>Consent video</Tick><Tick on={c.has_signature} icon={PenLine}>Signature</Tick></div>
             {c.link_expired
               ? <p className="mt-3 text-[14px] font-bold text-red-700 dark:text-red-300">This link has expired. Make a new one and send it again.</p>
               : <input readOnly aria-label="Link for your parent" value={consentLink(c.token)} onFocus={(e) => e.target.select()} className={cx(input, 'mt-3 text-[13px]')} />}
-            <div className="mt-2 flex flex-wrap gap-2">
-              {!c.link_expired && <Btn primary onClick={() => copyLink(c.token, toast)}><Copy size={15} /> Copy link for my parent</Btn>}
-              {!c.link_expired && <Btn onClick={() => window.open(consentLink(c.token), '_blank', 'noopener')}><ExternalLink size={15} /> Open</Btn>}
-              <Btn primary={c.link_expired} onClick={renew} disabled={busy}>{busy ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Make a new link</Btn>
+            <div className="mt-2 flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-2">
+              {!c.link_expired && <Btn primary className={cx(wideBtn, 'max-sm:col-span-2')} onClick={() => copyLink(c.token, toast)}><Copy size={15} /> Copy link for my parent</Btn>}
+              {!c.link_expired && <Btn className={wideBtn} onClick={() => window.open(consentLink(c.token), '_blank', 'noopener')}><ExternalLink size={15} /> Open</Btn>}
+              <Btn primary={c.link_expired} className={cx(wideBtn, c.link_expired && 'max-sm:col-span-2')} onClick={renew} disabled={busy}>{busy ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />} Make a new link</Btn>
             </div>
             {!c.link_expired && <p className="mt-2 text-[13px] text-slate-500">The link works until {when(c.link_expires)}. Only give it to your parent or guardian.</p>}
           </div>
         </>
       )}
-      {(c.has_video || c.has_signature) && <div className="mt-3 flex flex-wrap gap-2"><FileButtons c={c} onView={onView} /></div>}
+      {(c.has_video || c.has_signature) && <div className="mt-3 flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-2"><FileButtons c={c} onView={onView} wide /></div>}
     </article>
   );
 }
@@ -289,42 +332,86 @@ function PlanDetail({ id, onClose, onEdit, onView, onChanged, tick }) {
     );
   }
 
-  return (
-    <Modal wide title={plan.title} onClose={onClose}
-      footer={<><Btn danger onClick={remove}><Trash2 size={15} /> Delete plan</Btn><Btn onClick={() => onEdit(plan, people.map((c) => c.user_id))}><Pencil size={15} /> Change plan or people</Btn><Btn onClick={onClose}>Close</Btn></>}>
-      <p className="text-[14px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-4 gap-y-1">
-        <span className="font-bold">{plan.kind_label}</span>
-        <span className="inline-flex items-center gap-1"><CalendarDays size={14} /> {dates(plan)}</span>
-        {plan.place && <span className="inline-flex items-center gap-1"><MapPin size={14} /> {plan.place}</span>}
-        <span>Planned by {plan.created_by_name}</span>
-      </p>
-      {plan.details && <p className="mt-2 text-[15px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{plan.details}</p>}
-      <p className="mt-3 text-[16px] font-black text-slate-900 dark:text-white">{allowed} of {people.length} allowed to go</p>
+  const pct = people.length ? Math.round((allowed / people.length) * 100) : 0;
+  const rowBtn = 'max-sm:flex-1 max-sm:h-11 max-sm:rounded-xl whitespace-nowrap justify-center';
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 sm:p-4" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={plan.title} onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-xl max-h-[92dvh] flex flex-col bg-slate-50 dark:bg-[#16151c] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="flex-1 overflow-y-auto overscroll-contain">
+          {/* what, when, where, and how many may go */}
+          <div className="relative overflow-hidden bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-4 pt-4 pb-5 rounded-b-3xl">
+            <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-white/[0.06]" />
+            <div className="relative flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <span className="inline-block rounded-full bg-[#f4c145] text-[#3b2a00] text-[11px] font-black px-2.5 py-0.5 whitespace-nowrap">{plan.kind_label}</span>
+                <h2 className="mt-1.5 text-[22px] leading-7 font-black tracking-tight break-words">{plan.title}</h2>
+              </div>
+              <button type="button" onClick={onClose} aria-label="Close" className="h-10 w-10 shrink-0 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><X size={20} /></button>
+            </div>
+            <div className="relative mt-3 space-y-1.5 text-[14px] text-white/85">
+              <p className="flex items-center gap-2"><CalendarDays size={16} className="shrink-0 text-white/60" /> <span>{dates(plan)}</span></p>
+              {plan.place && <p className="flex items-center gap-2"><MapPin size={16} className="shrink-0 text-white/60" /> <span className="break-words min-w-0">{plan.place}</span></p>}
+              <p className="flex items-center gap-2"><Users size={16} className="shrink-0 text-white/60" /> <span>Planned by {plan.created_by_name}</span></p>
+            </div>
+            <div className="relative mt-4 rounded-2xl bg-white/10 p-3.5">
+              <div className="flex items-end justify-between gap-3">
+                <p className="text-[15px] font-black">{allowed} of {people.length} allowed to go</p>
+                <p className="text-[13px] font-bold text-white/70 whitespace-nowrap">{people.length - allowed} waiting</p>
+              </div>
+              <div className="mt-2 h-2 rounded-full bg-white/15 overflow-hidden"><div className="h-full rounded-full bg-emerald-400" style={{ width: `${pct}%` }} /></div>
+            </div>
+          </div>
 
-      <ul className="mt-2 space-y-2">
-        {people.map((c) => (
-          <li key={c.id} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[16px] font-black text-slate-900 dark:text-white">{c.user_name}</span>
-              <span className="flex-1" />
-              <StatePill c={c} />
-            </div>
-            <p className="mt-1 text-[14px] text-slate-600 dark:text-slate-300">
-              {c.state === 'ALLOWED' && <>Video and signature from <b>{c.parent_name}</b> ({c.relationship}){c.parent_phone ? `, ${c.parent_phone}` : ''}, signed {when(c.signed_at)}.</>}
-              {c.state === 'DECLINED' && <><b>{c.parent_name}</b> ({c.relationship}) declined on {when(c.declined_at)}{c.decline_reason ? `: “${c.decline_reason}”` : '.'}</>}
-              {c.state === 'WAITING' && <>{missing(c).replace(/^./, (x) => x.toUpperCase())}.{c.link_expired ? ' Their link has expired.' : ''}{c.reject_reason ? ` Asked again by ${c.rejected_by_name}: “${c.reject_reason}”` : ''}</>}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <FileButtons c={c} onView={onView} />
-              {c.state === 'WAITING' && c.token && !c.link_expired && <Btn onClick={() => copyLink(c.token, toast)}><Copy size={15} /> Copy parent link</Btn>}
-              {(c.state !== 'WAITING' || c.has_video || c.has_signature) && (
-                <Btn onClick={() => { setReason(''); setReject(c); }}><Undo2 size={15} /> {c.state === 'DECLINED' ? 'Ask again' : 'Reject and ask again'}</Btn>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Modal>
+          <div className="p-4 space-y-3">
+            {plan.details && (
+              <div className={cx(card, 'p-4 !rounded-2xl')}>
+                <p className="text-[12px] font-bold uppercase tracking-wider text-slate-400">Note for everyone</p>
+                <p className="mt-1 text-[15px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{plan.details}</p>
+              </div>
+            )}
+
+            <p className="px-1 text-[15px] font-black text-slate-900 dark:text-white">People ({people.length})</p>
+            <ul className="space-y-3">
+              {people.map((c) => (
+                <li key={c.id} className={cx(card, 'p-4 !rounded-2xl')}>
+                  <div className="flex items-center gap-3">
+                    <span className="h-10 w-10 shrink-0 rounded-xl bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center text-[14px] font-black">
+                      {String(c.user_name || '?').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1 text-[16px] font-black text-slate-900 dark:text-white truncate">{c.user_name}</span>
+                    <StatePill c={c} />
+                  </div>
+                  <p className="mt-2.5 text-[14px] leading-5 text-slate-600 dark:text-slate-300">
+                    {c.state === 'ALLOWED' && <>Video and signature from <b>{c.parent_name}</b> ({c.relationship}){c.parent_phone ? `, ${c.parent_phone}` : ''}, signed {when(c.signed_at)}.</>}
+                    {c.state === 'DECLINED' && <><b>{c.parent_name}</b> ({c.relationship}) declined on {when(c.declined_at)}{c.decline_reason ? `: “${c.decline_reason}”` : '.'}</>}
+                    {c.state === 'WAITING' && <>{missing(c).replace(/^./, (x) => x.toUpperCase())}.{c.link_expired ? ' Their link has expired.' : ''}{c.reject_reason ? ` Asked again by ${c.rejected_by_name}: “${c.reject_reason}”` : ''}</>}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <FileButtons c={c} onView={onView} />
+                    {c.state === 'WAITING' && c.token && !c.link_expired && <Btn className={rowBtn} onClick={() => copyLink(c.token, toast)}><Copy size={15} /> Copy parent link</Btn>}
+                    {(c.state !== 'WAITING' || c.has_video || c.has_signature) && (
+                      <Btn className={rowBtn} onClick={() => { setReason(''); setReject(c); }}><Undo2 size={15} /> {c.state === 'DECLINED' ? 'Ask again' : 'Reject and ask again'}</Btn>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        {/* one main action; delete is small and to the side */}
+        <div className="shrink-0 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26] px-4 pt-3 flex gap-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
+          <button type="button" onClick={remove} className="h-12 px-4 shrink-0 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer">
+            <Trash2 size={17} /> Delete
+          </button>
+          <button type="button" onClick={() => onEdit(plan, people.map((c) => c.user_id))} className="flex-1 min-w-0 h-12 rounded-xl bg-[#3c267e] hover:bg-[#33206c] text-white font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer">
+            <Pencil size={17} /> Change plan
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }
 
@@ -355,13 +442,48 @@ export default function Parents() {
   }, [socket, load]);
 
   const manage = !!data?.can_manage;
+  const count = (st) => (data?.mine || []).filter((c) => c.state === st).length;
+  const sum = (k) => (data?.plans || []).reduce((n, p) => n + (Number(p[k]) || 0), 0);
+  const heroStats = manage && tab !== 'mine'
+    ? [[(data?.plans || []).length, 'Plans'], [sum('allowed'), 'Allowed'], [sum('waiting'), 'Waiting']]
+    : [[count('WAITING'), 'Waiting'], [count('ALLOWED'), 'Allowed'], [count('DECLINED'), 'Declined']];
   return (
     <div className="w-full">
-      <div className="flex flex-wrap items-center gap-3">
-        {/* phones: the app bar already says "Parents" */}
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white hidden sm:flex items-center justify-center shrink-0"><HeartHandshake size={22} /></span>
+      {/* phones: the same hero card as Home */}
+      <section className="sm:hidden relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white p-5 shadow-lg shadow-[#3c267e]/20">
+        <span aria-hidden className="absolute -top-12 -right-10 w-40 h-40 rounded-full bg-white/10" />
+        <span aria-hidden className="absolute -bottom-16 -left-10 w-36 h-36 rounded-full bg-white/5" />
+        <div className="relative flex items-center gap-3">
+          <span className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0"><HeartHandshake size={22} /></span>
+          <div className="min-w-0">
+            <p className="text-[12px] font-bold uppercase tracking-wide text-white/70">Parents</p>
+            <h1 className="text-[20px] leading-tight font-black">{manage ? 'Consent for trips' : 'Consent to go'}</h1>
+          </div>
+        </div>
+        <p className="relative mt-3 text-[14px] leading-snug text-white/85">{manage
+          ? 'A person is allowed to go only after their parent sends a consent video and signs.'
+          : 'Before a trip or event, your parent or guardian sends a short consent video and signs. After that you are allowed to go.'}</p>
+        {data && (
+          <div className="relative mt-4 grid grid-cols-3 gap-2">
+            {heroStats.map(([n, t]) => (
+              <div key={t} className="rounded-2xl bg-white/10 px-3 py-2.5">
+                <p className="text-[19px] leading-none font-black tabular-nums">{n}</p>
+                <p className="mt-1 text-[12px] font-bold text-white/75 truncate">{t}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        {manage && (
+          <button type="button" onClick={() => setForm({})} className="relative mt-4 w-full h-12 rounded-xl bg-white text-[#3c267e] text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer active:scale-[0.99]">
+            <Plus size={18} /> New plan
+          </button>
+        )}
+      </section>
+
+      <div className="hidden sm:flex flex-wrap items-center gap-3">
+        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><HeartHandshake size={22} /></span>
         <div className="flex-1 min-w-[200px]">
-          <h1 className="hidden sm:block text-[26px] leading-tight font-black text-slate-900 dark:text-white">Parents</h1>
+          <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">Parents</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">{manage
             ? 'Consent from parents before a trip or event. A person is allowed to go only after their parent sends a consent video and signs.'
             : 'Before a trip or event, your parent or guardian sends a short consent video and signs. After that you are allowed to go.'}</p>
@@ -372,10 +494,10 @@ export default function Parents() {
       {!data && <p className="mt-6 text-sm text-slate-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading…</p>}
 
       {data && manage && data.mine.length > 0 && (
-        <div className="mt-4 inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800" role="tablist">
+        <div className="mt-4 inline-flex max-sm:flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800" role="tablist">
           {[['plans', 'All plans'], ['mine', `My requests (${data.mine.length})`]].map(([k, t]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={cx('h-9 px-3.5 rounded-lg text-[14px] font-bold cursor-pointer', tab === k ? 'bg-white dark:bg-[#1e1c26] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300')}>{t}</button>
+              className={cx('h-9 max-sm:h-10 max-sm:flex-1 px-3.5 rounded-lg text-[14px] font-bold whitespace-nowrap cursor-pointer', tab === k ? 'bg-white dark:bg-[#1e1c26] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300')}>{t}</button>
           ))}
         </div>
       )}
@@ -384,6 +506,7 @@ export default function Parents() {
         <div className="mt-4 space-y-3">
           {!data.plans.length && (
             <div className={cx(card, 'p-6 text-center')}>
+              <span className="sm:hidden mx-auto mb-3 w-12 h-12 rounded-2xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><CalendarDays size={22} /></span>
               <p className="text-[17px] font-black text-slate-900 dark:text-white">No plans yet</p>
               <p className="mt-1 text-[15px] text-slate-600 dark:text-slate-300">Press “New plan”, describe the trip or event and pick the people. Each of them gets a private link for their parent.</p>
             </div>
@@ -410,11 +533,28 @@ export default function Parents() {
         <div className="mt-4 space-y-3">
           {!data.mine.length && (
             <div className={cx(card, 'p-6 text-center')}>
-              <p className="text-[17px] font-black text-slate-900 dark:text-white">Nothing needs a parent’s consent right now</p>
-              <p className="mt-1 text-[15px] text-slate-600 dark:text-slate-300">When a trip or event is planned for you, it appears here with a link to send to your parent or guardian.</p>
+              <span className="sm:hidden mx-auto mb-3 w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300 flex items-center justify-center"><CheckCircle2 size={24} /></span>
+              <p className="text-[17px] max-sm:text-[16px] font-black text-slate-900 dark:text-white"><span className="hidden sm:inline">Nothing needs a parent’s consent right now</span><span className="sm:hidden">No consent needed right now</span></p>
+              <p className="mt-1 text-[15px] max-sm:text-[14px] text-slate-600 dark:text-slate-300">When a trip or event is planned for you, it appears here with a link to send to your parent or guardian.</p>
             </div>
           )}
           {data.mine.map((c) => <MyRequest key={c.id} c={c} onView={setView} reload={load} />)}
+          {!manage && (
+            <section className={cx(card, 'sm:hidden overflow-hidden')}>
+              <h2 className="px-4 pt-3.5 pb-2.5 text-[15px] font-black text-slate-900 dark:text-white">How it works</h2>
+              {[[Copy, 'You get a private link', 'Send it to your parent on WhatsApp or SMS.'],
+                [Video, 'They record a short video', 'They say they give permission. No account.'],
+                [PenLine, 'They sign on their phone', 'After that you are allowed to go.']].map(([Icon, t, d], i) => (
+                <div key={t} className="flex items-center gap-3 px-4 py-2.5 border-t border-slate-100 dark:border-slate-700/60">
+                  <span className="w-9 h-9 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0"><Icon size={17} /></span>
+                  <span className="min-w-0">
+                    <span className="block text-[14px] font-bold text-slate-900 dark:text-white">{i + 1}. {t}</span>
+                    <span className="block text-[13px] text-slate-500 dark:text-slate-400">{d}</span>
+                  </span>
+                </div>
+              ))}
+            </section>
+          )}
         </div>
       )}
 

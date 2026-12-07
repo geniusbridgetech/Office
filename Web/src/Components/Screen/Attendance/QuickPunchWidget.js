@@ -16,7 +16,8 @@ import {
   Send,
   Hourglass,
   XCircle,
-  X
+  X,
+  ChevronDown, RefreshCw
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { playPunch, playError } from '../../Sound/SoundManager';
@@ -87,7 +88,8 @@ const planned = (b) => `${fmt12(b.from)} – ${fmt12(b.to)}`;
 // Reasons to end the day early (or "Other" with your own words)
 const EARLY_REASONS = ['Half day', 'Fun Friday', 'Emergency', "Don't feel like working"];
 
-export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refreshKey = 0, className = '' }) {
+// mobileHero: on phones show the big work-time ring with the buttons under it (Attendance screen only)
+export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refreshKey = 0, className = '', mobileHero = false, onRefresh }) {
   const toast = useToast();
   const now = useServerNow(); // server time — changing the device clock has no effect
   const [isLoading, setIsLoading] = useState(true);
@@ -97,6 +99,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
   const [showHelp, setShowHelpState] = useState(() => { try { return window.innerWidth >= 768 && localStorage.getItem('attendanceHelpSeen') !== '1'; /* phones: closed, the ? button opens it */ } catch { return false; } });
   const setShowHelp = (v) => { setShowHelpState((prev) => { const next = typeof v === 'function' ? v(prev) : v; if (!next) { try { localStorage.setItem('attendanceHelpSeen', '1'); } catch { /* ignore */ } } return next; }); };
   const [plan, setPlan] = useState(DEFAULT_PLAN);
+  const [stepsOpen, setStepsOpen] = useState(false);   // phones: the day's steps start folded
   const BREAKS = plan.breaks;
   const SHIFT_START = plan.start;
   const SHIFT_END = plan.end;
@@ -330,8 +333,255 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
     { key: 'out', label: 'End day', icon: LogOut, time: has(r.punch_out) ? fmt12(r.punch_out) : null, plan: fmt12(SHIFT_END), done: has(r.punch_out), current: false },
   ];
 
+  const stepsList = (
+    <ol className={`grid grid-cols-1 ${GRID_COLS[steps.length] || 'sm:grid-cols-7'} gap-1.5 sm:gap-2`}>
+      {steps.map((s) => {
+        const Icon = s.icon;
+        const box = s.current
+          ? 'border-amber-400 dark:border-amber-600 bg-white dark:bg-slate-950 ring-2 ring-amber-400/30'
+          : s.done
+            ? 'border-emerald-200 dark:border-emerald-900/60 bg-white/80 dark:bg-slate-950/60'
+            : 'border-dashed border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-slate-950/30';
+        const iconColor = s.current ? 'text-amber-600' : s.done ? 'text-emerald-600' : 'text-slate-400';
+        return (
+          <li key={s.key} className={`flex sm:flex-col sm:items-start items-center gap-2 sm:gap-1 p-2 sm:p-2.5 rounded-lg border ${box}`}>
+            <div className="flex items-center gap-1.5 shrink-0 sm:w-full">
+              {s.done ? <CheckCircle2 size={14} className="text-emerald-600 shrink-0" /> : <Icon size={14} className={`${iconColor} shrink-0`} />}
+              <span className={`text-xs font-semibold ${s.done || s.current ? 'text-slate-800 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`}>{s.label}</span>
+            </div>
+            <div className="text-[11px] ml-auto sm:ml-0 text-right sm:text-left">
+              {s.time ? (
+                <span className={`font-mono ${s.skipped ? 'text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}>
+                  {s.time}{s.extra ? <span className="text-slate-400"> · {s.extra}</span> : null}
+                </span>
+              ) : (
+                <span className="text-slate-400">Planned {s.plan}</span>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+
+  // ---------- phones (Attendance screen): ring + buttons ----------
+  const deskOnly = mobileHero ? 'hidden' : '';
+  const onBreakMins = state.kind === 'on_break' ? span(r[`break${state.brk.n}_out`], nowHHMM) : 0;
+  const ringPct = state.kind === 'done' ? 1 : state.kind === 'not_started' || !target ? 0 : Math.min(1, totals.worked / target);
+  const RING = 2 * Math.PI * 64;
+  const pill = {
+    not_started: { text: 'Not started', dot: 'bg-amber-400' },
+    working: { text: 'Working', dot: 'bg-emerald-400 animate-pulse' },
+    on_break: { text: 'On break', dot: 'bg-amber-400 animate-pulse' },
+    done: { text: 'Day ended', dot: 'bg-white/60' },
+  }[state.kind];
+  const ringLabel = state.kind === 'on_break' ? state.brk.name : state.kind === 'not_started' ? 'Time now' : 'Worked today';
+  const ringValue = state.kind === 'on_break' ? fmtDur(onBreakMins) : state.kind === 'not_started' ? fmt12(nowHHMM) : fmtDur(totals.worked);
+  const heroLine = state.kind === 'not_started' ? `Shift ${fmt12(SHIFT_START)} – ${fmt12(SHIFT_END)}`
+    : state.kind === 'working' ? `Started ${fmt12(r.punch_in)} · shift ends ${fmt12(SHIFT_END)}`
+      : state.kind === 'on_break' ? `Since ${fmt12(r[`break${state.brk.n}_out`])} · planned ${planned(state.brk)}`
+        : `${fmt12(r.punch_in)} – ${fmt12(r.punch_out)} · ${fmtDur(totals.breaks)} on breaks`;
+  // Same look as the Home screen's "My day" card: white button for the next step, a quiet one for the other
+  const heroBtn = (b, main) => (
+    <button type="button" onClick={b.onClick} disabled={isSaving} aria-disabled={b.locked || undefined}
+      className={`w-full inline-flex items-center justify-center gap-2 px-3 rounded-xl whitespace-nowrap cursor-pointer disabled:opacity-60 active:scale-[0.99] transition-transform ${main
+        ? 'h-12 bg-white text-[#3c267e] text-[15.5px] font-black'
+        : 'h-11 bg-white/10 active:bg-white/20 text-white text-[14px] font-bold'}`}>
+      {main && isSaving ? <Loader2 size={17} className="animate-spin shrink-0" /> : <b.icon size={17} className="shrink-0" />}
+      <span className="truncate">{b.label}</span>
+    </button>
+  );
+  const doneSteps = steps.filter((s) => s.done).length;
+  const mobileTop = mobileHero && (
+    <div className="sm:hidden relative p-4 pb-3">
+      <span className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/10" aria-hidden="true" />
+      <span className="pointer-events-none absolute -left-8 top-40 w-24 h-24 rounded-full bg-white/5" aria-hidden="true" />
+      <div className="relative flex items-start gap-2">
+        <div className="flex-1 min-w-0">
+          <p className="text-[12.5px] font-bold text-white/70 truncate">{dateLabel}{plan.name ? ` · ${plan.name}` : ''}</p>
+          <h2 className="mt-0.5 text-[22px] leading-tight font-black text-white">My day</h2>
+        </div>
+        <button type="button" onClick={() => setShowHelp((v) => !v)} aria-label="How attendance works"
+          className="w-9 h-9 rounded-xl bg-white/10 active:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer text-white">
+          <HelpCircle size={17} />
+        </button>
+      </div>
+
+      <div className="relative mt-3 rounded-2xl bg-white/10 p-3">
+        <div className="flex items-center gap-3.5">
+          <div className="relative w-[104px] h-[104px] shrink-0" aria-hidden="true">
+            <svg viewBox="0 0 160 160" className="w-full h-full -rotate-90">
+              <circle cx="80" cy="80" r="64" fill="none" strokeWidth="14" stroke="currentColor" className="text-white/15" />
+              {ringPct > 0 && <circle cx="80" cy="80" r="64" fill="none" strokeWidth="14" strokeLinecap="round" stroke="currentColor"
+                className={`${state.kind === 'on_break' ? 'text-amber-300' : 'text-white'} transition-[stroke-dashoffset] duration-700`} strokeDasharray={RING} strokeDashoffset={RING * (1 - Math.max(0.02, ringPct))} />}
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center text-[17px] font-black text-white tabular-nums">
+              {state.kind === 'not_started' || isLoading ? <Play size={22} className="text-white/70" /> : `${Math.round(ringPct * 100)}%`}
+            </div>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${isLoading ? 'bg-white/40' : pill.dot}`} aria-hidden="true" />
+              <span className="text-[12px] font-bold uppercase tracking-wide text-white/70">{isLoading ? 'Loading' : pill.text}</span>
+            </div>
+            <div className="mt-1 text-[28px] leading-none font-black text-white tabular-nums tracking-tight">{isLoading ? '–' : ringValue}</div>
+            <div className="mt-1 text-[12.5px] font-bold text-white/70">{isLoading ? ' ' : ringLabel}{!isLoading && has(r.punch_in) && state.kind !== 'on_break' ? ` · of ${fmtDur(target)}` : ''}</div>
+          </div>
+        </div>
+        {!isLoading && <p className="mt-2.5 text-[13px] text-white/80">{heroLine}</p>}
+
+        {!isLoading && (
+          <div className="mt-3">
+            {confirmEnd ? (
+              <div>
+                <div className="text-[14px] font-black text-white mb-2">End your day at {fmt12(nowHHMM)}?</div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setConfirmEnd(false)}
+                    className="flex-1 h-12 rounded-xl bg-white/10 active:bg-white/20 text-white text-[15px] font-bold cursor-pointer">Cancel</button>
+                  <button type="button" disabled={isSaving} onClick={() => save('punch_out', 'Day ended')}
+                    className="flex-1 h-12 rounded-xl bg-white text-rose-700 text-[15px] font-black inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+                    {isSaving ? <Loader2 size={17} className="animate-spin" /> : <LogOut size={17} />} Yes, end day
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {primary && heroBtn(primary, true)}
+                {secondary && heroBtn(secondary, false)}
+                {state.kind === 'done' && (
+                  <div className="h-12 rounded-xl bg-white/10 text-white text-[15px] font-black inline-flex items-center justify-center gap-2">
+                    <CheckCircle2 size={17} className="text-emerald-300" /> See you next shift
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+  const mobileSteps = mobileHero && (
+    <div className="sm:hidden relative px-4 pb-4">
+      <button type="button" onClick={() => setStepsOpen((v) => !v)} aria-expanded={stepsOpen}
+        className="w-full flex items-center gap-3 rounded-2xl bg-white/10 active:bg-white/15 px-3 py-2.5 text-left cursor-pointer text-white">
+        <Hourglass size={18} className="shrink-0 text-white/80" />
+        <span className="flex-1 min-w-0">
+          <span className="block text-[13.5px] font-black">Today's steps</span>
+          <span className="block text-[12px] text-white/70">{doneSteps} of {steps.length} done{has(r.punch_in) ? ` · breaks ${fmtDur(totals.breaks)}` : ''}</span>
+        </span>
+        <ChevronDown size={18} className={`text-white/70 transition-transform ${stepsOpen ? 'rotate-180' : ''}`} />
+      </button>
+      {stepsOpen && (
+        <ol className="mt-2 rounded-2xl bg-white/10 px-3">
+          {steps.map((s) => (
+            <li key={s.key} className="flex items-center gap-2.5 py-2.5 border-t border-white/10 first:border-t-0">
+              {s.done ? <CheckCircle2 size={16} className="text-emerald-300 shrink-0" /> : <s.icon size={16} className={`shrink-0 ${s.current ? 'text-amber-300' : 'text-white/50'}`} />}
+              <span className={`text-[13.5px] font-bold ${s.done || s.current ? 'text-white' : 'text-white/70'}`}>{s.label}</span>
+              <span className="ml-auto text-[12.5px] text-white/70 tabular-nums text-right">
+                {s.time ? <>{s.time}{s.extra ? ` · ${s.extra}` : ''}</> : `Planned ${s.plan}`}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {onOpenFullModal && (
+        <button type="button" onClick={onOpenFullModal}
+          className="mt-2 w-full h-11 rounded-xl bg-white/10 active:bg-white/20 text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer">
+          <PencilLine size={15} /> Add or fix an entry
+        </button>
+      )}
+    </div>
+  );
+
+  // ---------- tablets and computers (Attendance screen): the same purple card, laid out wide ----------
+  const deskTop = mobileHero && (
+    <div className="hidden sm:block relative px-8 pt-7 pb-6 text-white">
+      <span className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" aria-hidden="true" />
+      <span className="pointer-events-none absolute -bottom-36 right-44 w-[200px] h-[200px] rounded-full bg-white/[0.08]" aria-hidden="true" />
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-bold uppercase tracking-wide text-white/70 truncate">{dateLabel}{plan.name ? ` · ${plan.name}` : ''}</p>
+          <h1 className="mt-1 text-[28px] leading-tight font-black">My day</h1>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="h-10 px-3.5 rounded-xl bg-white/10 inline-flex items-center text-[15px] font-black tabular-nums whitespace-nowrap">{clock}</span>
+          {onRefresh && <button type="button" onClick={onRefresh} aria-label="Refresh" title="Refresh" className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><RefreshCw size={17} /></button>}
+          <button type="button" onClick={() => setShowHelp((v) => !v)} aria-label="How attendance works" title="How attendance works" className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><HelpCircle size={17} /></button>
+        </div>
+      </div>
+
+      <div className="relative mt-5 rounded-2xl bg-white/10 px-6 py-5 flex flex-col lg:flex-row lg:items-center gap-5">
+        <div className="flex items-center gap-5 flex-1 min-w-0">
+          <div className="relative w-[112px] h-[112px] shrink-0" aria-hidden="true">
+            <svg viewBox="0 0 160 160" className="w-full h-full -rotate-90">
+              <circle cx="80" cy="80" r="64" fill="none" strokeWidth="14" stroke="currentColor" className="text-white/15" />
+              {ringPct > 0 && <circle cx="80" cy="80" r="64" fill="none" strokeWidth="14" strokeLinecap="round" stroke="currentColor"
+                className={`${state.kind === 'on_break' ? 'text-amber-300' : 'text-white'} transition-[stroke-dashoffset] duration-700`} strokeDasharray={RING} strokeDashoffset={RING * (1 - Math.max(0.02, ringPct))} />}
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center text-[19px] font-black tabular-nums">
+              {state.kind === 'not_started' || isLoading ? <Play size={24} className="text-white/70" /> : `${Math.round(ringPct * 100)}%`}
+            </div>
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${isLoading ? 'bg-white/40' : pill.dot}`} aria-hidden="true" />
+              <span className="text-[12px] font-bold uppercase tracking-wide text-white/70">{isLoading ? 'Loading' : pill.text}</span>
+            </div>
+            <div className="mt-1.5 text-[36px] leading-none font-black tabular-nums tracking-tight">{isLoading ? '–' : ringValue}</div>
+            <div className="mt-1.5 text-[13px] font-bold text-white/70">{isLoading ? ' ' : ringLabel}{!isLoading && has(r.punch_in) && state.kind !== 'on_break' ? ` · of ${fmtDur(target)}` : ''}</div>
+            {!isLoading && <p className="mt-1 text-[14px] text-white/85">{heroLine}{has(r.punch_in) && state.kind !== 'done' ? ` · breaks ${fmtDur(totals.breaks)}` : ''}</p>}
+          </div>
+        </div>
+        {!isLoading && (
+          <div className="lg:w-[280px] shrink-0">
+            {confirmEnd ? (
+              <div>
+                <div className="text-[14px] font-black mb-2">End your day at {fmt12(nowHHMM)}?</div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setConfirmEnd(false)} className="flex-1 h-12 rounded-xl bg-white/10 hover:bg-white/20 text-[15px] font-bold whitespace-nowrap cursor-pointer">Cancel</button>
+                  <button type="button" disabled={isSaving} onClick={() => save('punch_out', 'Day ended')}
+                    className="flex-1 h-12 rounded-xl bg-white text-rose-700 text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60">
+                    {isSaving ? <Loader2 size={17} className="animate-spin" /> : <LogOut size={17} />} Yes, end day
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {primary && heroBtn(primary, true)}
+                {secondary && heroBtn(secondary, false)}
+                {state.kind === 'done' && (
+                  <div className="h-12 rounded-xl bg-white/10 text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap">
+                    <CheckCircle2 size={17} className="text-emerald-300" /> See you next shift
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <ol className="relative mt-3.5 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${Math.max(1, steps.length)}, minmax(0, 1fr))` }}>
+        {steps.map((s) => (
+          <li key={s.key} className={`rounded-2xl px-4 py-3 min-w-0 ${s.current ? 'bg-white/20 ring-1 ring-white/40' : 'bg-white/10'}`}>
+            <span className="flex items-center gap-2 text-[14px] font-black truncate">
+              {s.done ? <CheckCircle2 size={16} className="text-emerald-300 shrink-0" /> : <s.icon size={16} className={`shrink-0 ${s.current ? 'text-amber-300' : 'text-white/60'}`} />}
+              <span className="truncate">{s.label}</span>
+            </span>
+            <span className="mt-1 block text-[13px] text-white/75 tabular-nums truncate">{s.time ? <>{s.time}{s.extra ? ` · ${s.extra}` : ''}</> : `Planned ${s.plan}`}</span>
+          </li>
+        ))}
+      </ol>
+      {onOpenFullModal && (
+        <div className="relative mt-3.5 flex justify-end">
+          <button type="button" onClick={onOpenFullModal} title="Type the times yourself for today or a day you missed"
+            className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-[14px] font-bold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"><PencilLine size={15} /> Add or fix an entry</button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className={`rounded-lg border shadow-xs overflow-hidden ${toneBox} ${className}`}>
+    <div className={`rounded-lg border shadow-xs overflow-hidden ${mobileHero ? 'relative rounded-3xl border-0 bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] shadow-lg shadow-[#3c267e]/20' : toneBox} ${className}`}>
       {askOpen && state.kind === 'working' && endLocked && (
         <Modal title="End my day early" onClose={() => setAskOpen(false)}
           footer={<>
@@ -366,8 +616,10 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
       )}
       <CheckinCamera open={!!checkinFor} busy={isSaving} onClose={() => setCheckinFor(null)}
         onConfirm={(c) => checkinFor && save(checkinFor.field, checkinFor.label, c)} />
+      {mobileTop}
+      {deskTop}
       {/* Top line: date, clock, help */}
-      <div className="flex items-center justify-between gap-2 flex-wrap px-4 pt-3.5">
+      <div className={`${mobileHero ? 'hidden' : 'flex'} items-center justify-between gap-2 flex-wrap px-4 pt-3.5`}>
         <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
           My day · <span className="text-slate-700 dark:text-slate-200">{dateLabel}</span>
           {plan.name && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300" title={`${fmt12(SHIFT_START)} – ${fmt12(SHIFT_END)}`}>{plan.name}</span>}
@@ -387,7 +639,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
       </div>
 
       {showHelp && (
-        <div className="mx-4 mt-3 p-3 pr-8 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[14px] text-slate-700 dark:text-slate-300 relative">
+        <div className={`relative mx-4 mt-3 max-sm:mt-0 max-sm:mb-3 max-sm:rounded-2xl p-3 pr-8 rounded-lg ${mobileHero ? 'sm:mx-8 sm:mt-0 sm:mb-5 sm:rounded-2xl' : ''} bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[14px] text-slate-700 dark:text-slate-300 relative`}>
           <button type="button" onClick={() => setShowHelp(false)} className="absolute top-2 right-2 text-slate-400 hover:text-slate-700 cursor-pointer" aria-label="Close help"><X size={14} /></button>
           <div className="font-semibold text-slate-800 dark:text-slate-100 mb-1.5">How it works</div>
           <ol className="list-decimal pl-4 space-y-1">
@@ -400,7 +652,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
       )}
 
       {/* Status + action */}
-      <div className="px-4 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className={`px-4 py-4 ${mobileHero ? 'hidden' : 'flex'} flex-col md:flex-row md:items-center justify-between gap-4`}>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${toneDot}`} />
@@ -457,7 +709,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
 
       {/* Early end request: waiting / declined / allowed */}
       {!isLoading && early && (state.kind !== 'not_started') && (early.status === 'PENDING' || early.status === 'DECLINED' || early.status === 'APPROVED') && (
-        <div role="status" className={`mx-4 mb-3 px-3 py-2 rounded-lg border text-[13px] flex items-start gap-2 ${early.status === 'PENDING' ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200' : early.status === 'DECLINED' ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-200' : 'bg-white/70 dark:bg-slate-950/40 border-purple-200 dark:border-purple-900/60 text-purple-800 dark:text-purple-200'}`}>
+        <div role="status" className={`relative mx-4 mb-3 ${mobileHero ? 'max-sm:rounded-2xl sm:mx-8 sm:mb-5 sm:rounded-2xl' : ''} px-3 py-2 rounded-lg border text-[13px] flex items-start gap-2 ${early.status === 'PENDING' ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200' : early.status === 'DECLINED' ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-200' : 'bg-white/70 dark:bg-slate-950/40 border-purple-200 dark:border-purple-900/60 text-purple-800 dark:text-purple-200'}`}>
           {early.status === 'PENDING' ? <Hourglass size={15} className="shrink-0 mt-0.5" /> : early.status === 'DECLINED' ? <XCircle size={15} className="shrink-0 mt-0.5" /> : <CheckCircle2 size={15} className="shrink-0 mt-0.5" />}
           <div className="flex-1 min-w-0">
             {early.status === 'PENDING' && <><b>You asked to end your day early.</b> Waiting for an Admin or Manager. <span className="text-amber-700/80 dark:text-amber-300/80">“{early.reason}”</span></>}
@@ -470,36 +722,10 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
         </div>
       )}
 
+      {mobileSteps}
       {/* Timeline of the day */}
-      <div className="px-4 pb-3.5">
-        <ol className={`grid grid-cols-1 ${GRID_COLS[steps.length] || 'sm:grid-cols-7'} gap-1.5 sm:gap-2`}>
-          {steps.map((s) => {
-            const Icon = s.icon;
-            const box = s.current
-              ? 'border-amber-400 dark:border-amber-600 bg-white dark:bg-slate-950 ring-2 ring-amber-400/30'
-              : s.done
-                ? 'border-emerald-200 dark:border-emerald-900/60 bg-white/80 dark:bg-slate-950/60'
-                : 'border-dashed border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-slate-950/30';
-            const iconColor = s.current ? 'text-amber-600' : s.done ? 'text-emerald-600' : 'text-slate-400';
-            return (
-              <li key={s.key} className={`flex sm:flex-col sm:items-start items-center gap-2 sm:gap-1 p-2 sm:p-2.5 rounded-lg border ${box}`}>
-                <div className="flex items-center gap-1.5 shrink-0 sm:w-full">
-                  {s.done ? <CheckCircle2 size={14} className="text-emerald-600 shrink-0" /> : <Icon size={14} className={`${iconColor} shrink-0`} />}
-                  <span className={`text-xs font-semibold ${s.done || s.current ? 'text-slate-800 dark:text-slate-100' : 'text-slate-500 dark:text-slate-400'}`}>{s.label}</span>
-                </div>
-                <div className="text-[11px] ml-auto sm:ml-0 text-right sm:text-left">
-                  {s.time ? (
-                    <span className={`font-mono ${s.skipped ? 'text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}>
-                      {s.time}{s.extra ? <span className="text-slate-400"> · {s.extra}</span> : null}
-                    </span>
-                  ) : (
-                    <span className="text-slate-400">Planned {s.plan}</span>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+      <div className={`px-4 pb-3.5 ${deskOnly}`}>
+        {stepsList}
 
         <div className="flex items-center justify-between gap-2 flex-wrap mt-2.5 text-xs">
           <div className="text-slate-500 dark:text-slate-400">

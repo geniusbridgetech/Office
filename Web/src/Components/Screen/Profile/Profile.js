@@ -53,6 +53,28 @@ import { isPersonal } from '../../Utils/workspace';
 import Backend, { tellServerSignOut } from '../../Backend/Backend';
 import ConfirmationModal from '../../Utils/ConfirmationModal/ConfirmationModal';
 
+/* Phones: the same white cards and rows as the Home screen */
+const wCard = 'rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200/80 dark:border-slate-700/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-hidden'; // every size
+const mCard = 'sm:hidden rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200/80 dark:border-slate-700/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-hidden';
+const mHead = 'text-[15px] font-black text-slate-900 dark:text-white';
+const MRow = ({ icon: Icon, label, children }) => (
+  <div className="flex items-center gap-3 px-4 py-2.5 border-t border-slate-100 dark:border-slate-700/60">
+    <span className="w-9 h-9 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0"><Icon size={17} /></span>
+    <span className="min-w-0 flex-1">
+      <span className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">{label}</span>
+      <span className="block text-[14px] font-bold text-slate-900 dark:text-white break-words">{children || 'Not added'}</span>
+    </span>
+  </div>
+);
+const MSeg = ({ value, onChange, options }) => (
+  <div className="flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+    {options.map(([k, t]) => (
+      <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
+        className={`flex-1 h-9 rounded-lg text-[14px] font-bold whitespace-nowrap ${value === k ? 'bg-white dark:bg-[#1e1c26] text-[#3c267e] dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}>{t}</button>
+    ))}
+  </div>
+);
+
 // Avatar theme gradients
 const AVATAR_GRADIENTS = {
   purple: {
@@ -426,10 +448,10 @@ export default function Profile() {
   };
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 space-y-4 sm:space-y-6 pb-16 animate-in fade-in duration-200">
+    <div className="w-full max-w-[1180px] mx-auto px-0 space-y-4 pb-16 animate-in fade-in duration-200">
       
       {/* ─── Page header (tablets and computers; phones get the card below) ─── */}
-      <div className="hidden sm:flex items-start justify-end sm:justify-between gap-3">
+      <div className="hidden">
         <div className="min-w-0 hidden sm:block">
           <h1 className="text-xl font-semibold text-slate-900 dark:text-white">My profile</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 hidden sm:block">
@@ -460,23 +482,25 @@ export default function Profile() {
       </div>
 
       {/* ─── Phones: profile card with photo, name, role and the two actions ─── */}
-      <section className="sm:hidden relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white p-5 shadow-lg shadow-[#3c267e]/20">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white p-5 sm:px-8 sm:py-7 shadow-lg shadow-[#3c267e]/20 sm:flex sm:items-center sm:gap-6">
         <span className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/10" aria-hidden="true" />
-        <div className="relative flex flex-col items-center text-center">
-          <button type="button" onClick={() => setIsAvatarModalOpen(true)} aria-label="Change profile photo" className="relative">
+        <div className="relative flex flex-col items-center text-center sm:flex-row sm:text-left sm:gap-5 sm:flex-1 sm:min-w-0">
+          <button type="button" onClick={() => setIsAvatarModalOpen(true)} aria-label="Change profile photo" className="relative shrink-0 cursor-pointer">
             <span className="w-24 h-24 rounded-3xl overflow-hidden bg-white/15 ring-4 ring-white/20 flex items-center justify-center text-[32px] font-black">
               {userAvatar ? <img src={userAvatar} alt="" className="w-full h-full object-cover" /> : avatarPreset ? <span className="text-5xl">{currentPresetObj?.emoji || ''}</span> : userInitials}
             </span>
             <span className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-white text-[#3c267e] flex items-center justify-center shadow"><Camera size={15} /></span>
           </button>
-          <h1 className="mt-3 text-[22px] leading-tight font-black">{formData.name || name}</h1>
-          <p className="text-[13px] text-white/70 font-mono">@{username}</p>
-          <div className="mt-2 flex items-center gap-1.5">
+          <div className="min-w-0">
+          <h1 className="mt-3 sm:mt-0 text-[22px] sm:text-[28px] leading-tight font-black truncate">{formData.name || name}</h1>
+          <p className="text-[13px] sm:text-[14px] text-white/70 font-mono">@{username}</p>
+          <div className="mt-2 flex items-center justify-center sm:justify-start gap-1.5">
             <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-white/15">{userRole}</span>
             <span className="px-2.5 py-0.5 rounded-full text-[12px] font-bold bg-emerald-400/20 text-emerald-200 inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-300" /> Active</span>
           </div>
+          </div>
         </div>
-        <div className="relative mt-4 grid grid-cols-2 gap-2">
+        <div className="relative mt-4 sm:mt-0 grid grid-cols-2 gap-2 sm:flex sm:shrink-0 [&>button]:px-5 [&>button]:whitespace-nowrap [&>button]:cursor-pointer">
           <button type="button" onClick={loadUserDetails} disabled={isLoadingProfile} className="h-11 rounded-xl bg-white/10 active:bg-white/20 text-[14px] font-bold inline-flex items-center justify-center gap-2 disabled:opacity-60">
             <RotateCw size={16} className={isLoadingProfile ? 'animate-spin' : ''} /> Refresh
           </button>
@@ -487,15 +511,15 @@ export default function Profile() {
       </section>
 
       {/* ─── Desktop Multi-Column Grid ───────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         
         {/* ─── Left Sidebar / Identity Column (4 Cols on Desktop) ────────── */}
-        <div className="lg:col-span-4 space-y-5">
+        <div className="lg:col-span-4 space-y-4 sm:space-y-5">
           {/* Your digital ID card (the design the Admin chose) */}
           {!isPersonal() && <MyIdCard />}
           
           {/* 1. Hero Identity Card (phones use the card above) */}
-          <div className="hidden sm:block relative overflow-hidden rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 space-y-4">
+          <div className="hidden">
             <div className="relative flex flex-row sm:flex-col items-center gap-4 sm:gap-3 text-left sm:text-center">
               {/* Modern Avatar with Dynamic Glow Ring & Verified Badge */}
               <div className="relative group">
@@ -648,7 +672,16 @@ export default function Profile() {
           </div>
 
           {/* 2. Night Shift & Office Rules Summary */}
-          <div className="rounded-xl bg-indigo-50/80 dark:bg-slate-900 border border-purple-200/80 dark:border-purple-800/50 shadow-xs p-4 sm:p-5 space-y-3">
+          <section className={wCard}>
+            <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5">
+              <h2 className={mHead}>My shift</h2>
+              <button type="button" onClick={() => navigate('/Attendance')} className="text-[14px] font-bold text-[#2563c9] dark:text-blue-300 inline-flex items-center gap-0.5">Attendance <ChevronRight size={16} /></button>
+            </div>
+            <MRow icon={Clock} label="Shift time">6:30 PM to 3:30 AM</MRow>
+            <MRow icon={Briefcase} label="Work target">7h 45m each day</MRow>
+            <MRow icon={Coffee} label="Breaks">75 min in 3 breaks</MRow>
+          </section>
+          <div className="hidden rounded-xl bg-indigo-50/80 dark:bg-slate-900 border border-purple-200/80 dark:border-purple-800/50 shadow-xs p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400">
@@ -689,8 +722,8 @@ export default function Profile() {
             </div>
           </div>
 
-          {/* 3. Account Profiles & Multi-Login Switching */}
-          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-4 sm:p-5 space-y-3">
+          {/* 3. Account Profiles & Multi-Login Switching (phones: only when another account is saved) */}
+          <div className={`${savedAccounts.length ? '' : 'max-sm:hidden '}rounded-xl max-sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md max-sm:shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-4 sm:p-5 space-y-3`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
@@ -758,10 +791,23 @@ export default function Profile() {
         </div>
 
         {/* ─── Right Main Content Column (8 Cols on Desktop) ─────────────── */}
-        <div className="lg:col-span-8 space-y-5">
+        <div className="lg:col-span-8 space-y-4 sm:space-y-5">
           
-          {/* 1. Personal & Contact Information Form */}
-          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
+          {/* 1. Personal & Contact Information Form (phones, read only: a plain list) */}
+          {!canEditProfile && (
+            <section className={wCard}>
+              <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5">
+                <h2 className={mHead}>My details</h2>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap"><Lock size={11} /> Managed by HR</span>
+              </div>
+              <MRow icon={Mail} label="Email">{formData.email}</MRow>
+              <MRow icon={Phone} label="Mobile">{formData.mobile}</MRow>
+              <MRow icon={Building2} label="Department">{formData.department}</MRow>
+              <MRow icon={MapPin} label="Work location">{formData.address}</MRow>
+              <p className="px-4 py-3 border-t border-slate-100 dark:border-slate-700/60 text-[13px] text-slate-500 dark:text-slate-400">Something wrong? Ask {currentUserType === 2 ? 'an Admin' : 'HR'} to change it.</p>
+            </section>
+          )}
+          <div className={`${canEditProfile ? '' : 'hidden '}rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200/80 dark:border-slate-700/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-5 sm:p-6 space-y-4`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400">
@@ -989,7 +1035,28 @@ export default function Profile() {
           {currentUserType !== 5 && <MyDocumentsCard />}
 
           {/* 2. Appearance, Visual Theme & Workspace Preferences */}
-          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
+          <section className={mCard}>
+            <h2 className={`${mHead} px-4 pt-3.5 pb-2.5`}>Look and sound</h2>
+            <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-700/60">
+              <p className="mb-1.5 text-[12px] font-bold text-slate-500 dark:text-slate-400">Theme</p>
+              <MSeg value={themeName} onChange={setThemeName} options={[['light', 'Light'], ['dark', 'Dark']]} />
+            </div>
+            <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-700/60">
+              <p className="mb-1.5 text-[12px] font-bold text-slate-500 dark:text-slate-400">Text size</p>
+              <MSeg value={fontSize} onChange={setFontSize} options={[['small', 'Small'], ['regular', 'Regular'], ['big', 'Big']]} />
+            </div>
+            <button type="button" role="switch" aria-checked={!!soundEnabled} onClick={handleToggleSound} className="w-full flex items-center gap-3 px-4 py-2.5 border-t border-slate-100 dark:border-slate-700/60 text-left">
+              <span className="w-9 h-9 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0">{soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}</span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[14px] font-bold text-slate-900 dark:text-white">App sounds</span>
+                <span className="block text-[13px] text-slate-500 dark:text-slate-400">{soundEnabled ? 'On' : 'Off'}</span>
+              </span>
+              <span className={`relative w-11 h-6 rounded-full shrink-0 transition-colors ${soundEnabled ? 'bg-[#3c267e]' : 'bg-slate-300 dark:bg-slate-600'}`}>
+                <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${soundEnabled ? 'translate-x-5' : ''}`} />
+              </span>
+            </button>
+          </section>
+          <div className="hidden sm:block rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200/80 dark:border-slate-700/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
                 <Sparkles size={17} />
@@ -1142,7 +1209,7 @@ export default function Profile() {
           </div>
 
           {/* 3. System Runtime Diagnostics & Cache Management (not on phones) */}
-          <div className="hidden sm:block rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
+          <div className="hidden sm:block rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200/80 dark:border-slate-700/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
                 <Smartphone size={17} />

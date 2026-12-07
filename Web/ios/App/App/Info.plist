@@ -5,7 +5,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>GBT Office takes a photo when you start your day, and uses the camera in video meetings.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>GBT Office uses the microphone in calls and video meetings.</string>
+	<string>GBT Office uses the microphone in calls, video meetings and when you talk to the voice assistant.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>GBT Office turns what you say to the voice assistant into text.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>GBT Office records where you are when you start your day.</string>
   <key>CAPACITOR_DEBUG</key>

@@ -34,7 +34,7 @@ export default function CandidateCvCard({ card }) {
   const current = data?.current;
   return (
     <section className={card} aria-labelledby="my-cv">
-      <h2 id="my-cv" className="text-[18px] font-black flex items-center gap-2"><FileText size={19} aria-hidden="true" /> My CV</h2>
+      <h2 id="my-cv" className="text-[17px] font-black text-slate-900 dark:text-white">My CV</h2>
       {data === undefined ? <p className="mt-2 flex items-center gap-2 text-slate-500"><Loader2 size={16} className="animate-spin" /> Loading…</p> : (
         <div className="mt-3 space-y-3">
           {data.original ? (
@@ -44,13 +44,13 @@ export default function CandidateCvCard({ card }) {
                 <p className="text-[15px] font-bold truncate">Your original CV · {data.original.name}</p>
                 <p className="text-[13px] text-slate-500">Saved. It stays exactly as you sent it.</p>
               </div>
-              <button type="button" onClick={() => downloadCv(data.original, toast)} className="h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer"><Download size={15} /> Download</button>
+              <button type="button" onClick={() => downloadCv(data.original, toast)} className="h-10 px-3 shrink-0 rounded-xl bg-[#3c267e]/10 dark:bg-white/10 text-[#3c267e] dark:text-white text-[14px] font-black whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer"><Download size={15} /> Download</button>
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-600 p-4">
-              <p className="text-[15px]">Upload <b>your own CV</b> (PDF or Word, up to 10 MB). You can upload it <b>only once</b>, so choose your latest version.</p>
+            <div className="rounded-xl bg-slate-50 dark:bg-white/5 p-4">
+              <p className="text-[14.5px] leading-6 text-slate-700 dark:text-slate-300">Upload <b>your own CV</b> (PDF or Word, up to 10 MB). You can upload it <b>only once</b>, so choose your latest version.</p>
               <input ref={fileRef} type="file" accept={ACCEPT} className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
-              <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="mt-3 h-11 px-4 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-bold text-[15px] inline-flex items-center gap-2 cursor-pointer disabled:opacity-60">
+              <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="mt-3 w-full sm:w-auto h-12 px-5 rounded-xl bg-[#3c267e] hover:bg-[#33206c] text-white font-black text-[15px] whitespace-nowrap inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
                 {busy ? <Loader2 size={17} className="animate-spin" /> : <Upload size={17} />} Upload my CV
               </button>
             </div>
@@ -62,7 +62,7 @@ export default function CandidateCvCard({ card }) {
                 <p className="text-[15px] font-bold truncate">CV prepared by our team (version {current.version})</p>
                 {current.note && <p className="text-[13px] text-slate-600 dark:text-slate-400 truncate">{current.note}</p>}
               </div>
-              <button type="button" onClick={() => downloadCv(current, toast)} className="h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer"><Download size={15} /> Download</button>
+              <button type="button" onClick={() => downloadCv(current, toast)} className="h-10 px-3 shrink-0 rounded-xl bg-[#3c267e]/10 dark:bg-white/10 text-[#3c267e] dark:text-white text-[14px] font-black whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer"><Download size={15} /> Download</button>
             </div>
           )}
         </div>

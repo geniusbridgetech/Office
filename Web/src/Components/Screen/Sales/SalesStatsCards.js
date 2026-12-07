@@ -2,7 +2,7 @@ import React from 'react';
 import { Target, CheckCircle2, PhoneCall, TrendingUp, CircleDollarSign } from 'lucide-react';
 import { isDealClosed } from './NewCandidate';
 
-export default function SalesStatsCards({ sales = [], activeMonth = 'September' }) {
+export default function SalesStatsCards({ sales = [], activeMonth = 'September', hero = false }) {
   const totalRecords = sales.length;
 
   const closedWon = sales.filter(s => isDealClosed(s.feedback)).length;
@@ -27,6 +27,20 @@ export default function SalesStatsCards({ sales = [], activeMonth = 'September' 
     { title: 'Details sent', value: companyDetailsSent, hint: 'Quote sent ($200-$1000)', icon: Target, tone: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 dark:bg-amber-500/20' },
     { title: 'Pay pending', value: paymentPending, hint: 'Payment promised, not received yet', icon: CircleDollarSign, tone: 'text-orange-600 dark:text-orange-400 bg-orange-500/10 dark:bg-orange-500/20' },
   ];
+
+  // Phone: four panels inside the purple card (the leads count is the card's title)
+  if (hero) {
+    return (
+      <div className="grid grid-cols-2 gap-2" aria-label={`Numbers for the ${activeMonth} sheet`}>
+        {stats.slice(1).map((stat) => (
+          <div key={stat.title} className="rounded-2xl bg-white/10 px-3.5 py-2.5 min-w-0">
+            <p className="text-[22px] font-black tabular-nums leading-tight">{stat.value}</p>
+            <p className="text-[12.5px] font-bold text-white/75 truncate">{stat.title}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-label={`Numbers for the ${activeMonth} sheet`}>

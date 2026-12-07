@@ -1,28 +1,7 @@
 import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  X,
-  UserCheck,
-  Calendar,
-  Clock,
-  Laptop,
-  Save,
-  Loader2,
-  User,
-  Coffee,
-  Utensils,
-  Moon,
-  Sparkles,
-  Zap,
-  Lock,
-  AlertCircle,
-  CheckCircle2,
-  ArrowRight,
-  Info,
-  Timer,
-  CalendarCheck
-} from 'lucide-react';
+import { X, Clock, Save, Loader2, Coffee, Utensils, Moon, Zap, CheckCircle2, ArrowRight, LogIn, LogOut } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Backend from '../../Backend/Backend';
 import { useServerNow, serverNow, hhmmOf, officeTimeZone } from './serverClock';
@@ -253,7 +232,7 @@ export default function MarkAttendanceModal({
       }
       return updated;
     });
-    toast.info(`Stamped live time ${nowTime} for ${field.replace('_', ' ')}`);
+    
   }, [liveHHMM, toast]);
 
   // Compute late arrival info and expected departure time (Overnight 18:30 -> 03:30)
@@ -510,589 +489,303 @@ export default function MarkAttendanceModal({
 
   if (!isOpen) return null;
 
+  const dayOff = formData.status === 'Absent' || formData.status === 'On Leave' || formData.status === 'Holiday';
+  const done = !currentStep.nextField;
+  const dateLabel = (() => {
+    try { return new Date(`${formData.attendance_date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); } catch { return formData.attendance_date; }
+  })();
+  const personName = isStaffUser
+    ? (localStorage.getItem('name') || localStorage.getItem('username') || 'Me')
+    : ((users.find((u) => String(u.id) === String(formData.user_id)) || {}).name || '');
+  const cellProps = { formData, setFormData, locked: isStaffUser, onNow: stampCurrentTime, nextField: dayOff ? null : currentStep.nextField };
+  const balance = !formData.punch_out ? '—' : formData.due_mins > 0 ? `${fmtDur(formData.due_mins)} short` : formData.due_mins < 0 ? `${fmtDur(-formData.due_mins)} extra` : 'Full day';
+
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
-        
-        {/* ─── Header ──────────────────────────────────────────────────────── */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md ">
-              <UserCheck size={20} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white tracking-tight">
-                  {initialData ? 'Update Punch Entry' : 'Add Live Punch Entry'}
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 sm:p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="relative w-full sm:max-w-lg h-[100dvh] sm:h-auto sm:max-h-[92vh] flex flex-col bg-slate-50 dark:bg-slate-950 sm:rounded-3xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200"
+      >
+        <div className="flex-1 overflow-y-auto overscroll-contain">
+          {/* ─── Top: what is happening now, and the one button that matters ─── */}
+          <div className="relative overflow-hidden bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-4 pb-5 sm:rounded-b-3xl rounded-b-3xl" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
+            <div className="pointer-events-none absolute -top-16 -right-12 h-48 w-48 rounded-full bg-white/[0.06]" />
+            <div className="relative flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-xl font-black tracking-tight truncate">
+                  {isStaffUser ? 'My punches today' : initialData ? 'Edit punches' : 'Add punches'}
                 </h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
-                  Night Shift (18:30 - 03:30)
-                </span>
+                <p className="text-[13px] text-white/70 truncate">
+                  {dateLabel}{personName ? ` · ${personName}` : ''}
+                </p>
               </div>
-              <p className="text-xs text-slate-400">
-                1-by-1 progressive punch tracking with live digital timestamp
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* ─── Body Form ───────────────────────────────────────────────────── */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 max-h-[82vh] overflow-y-auto">
-          
-          {/* 1. Live Clock & Next Progressive Punch Card (High-Contrast for Light & Dark Theme) */}
-          <div className="p-3.5 sm:p-4 rounded-lg bg-purple-50/90 dark:bg-slate-900 border border-purple-200/90 dark:border-purple-800/60 shadow-xs space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <Timer size={17} className="text-purple-600 dark:text-purple-400 animate-pulse" />
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Live System Time:</span>
-                <span className="text-xs sm:text-sm font-mono font-semibold text-purple-700 dark:text-amber-300 tracking-wider bg-white dark:bg-slate-950 px-2.5 py-1 rounded-lg border border-purple-200 dark:border-purple-800/80 shadow-xs">
-                  {liveFormattedClock}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-purple-700 dark:text-purple-300 bg-white dark:bg-slate-800/90 border border-purple-200/80 dark:border-purple-700/50 px-2.5 py-1 rounded-lg shadow-xs">
-                <CalendarCheck size={13} className="text-purple-600 dark:text-purple-400" />
-                <span>{formData.attendance_date}</span>
-              </div>
+              <button type="button" onClick={onClose} aria-label="Close" className="h-10 w-10 shrink-0 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer">
+                <X size={20} />
+              </button>
             </div>
 
-            {/* Current Step Banner & Next Punch Action Button */}
-            <div className="bg-white dark:bg-slate-950 p-3 sm:p-3.5 rounded-xl border border-purple-100 dark:border-slate-800/80 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border shadow-xs ${currentStep.badgeColor}`}>
-                    {currentStep.title}
-                  </span>
+            <div className="relative mt-4 rounded-2xl bg-white/10 p-4">
+              <div className="flex items-end justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-white/60">Time now</p>
+                  <p className="text-[28px] leading-8 font-black tabular-nums whitespace-nowrap">{liveFormattedClock}</p>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">{currentStep.desc}</p>
+                {shiftInsight.isLate && !dayOff && (
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-[#f4c145] text-[#3b2a00] text-[11px] font-black px-2.5 py-1">
+                    Late {fmtDur(shiftInsight.lateMins)}
+                  </span>
+                )}
               </div>
 
-              {currentStep.nextField && (
-                <div className="flex items-center gap-2 w-full sm:w-auto">
+              {dayOff ? (
+                <p className="mt-3 text-sm font-bold text-white/80">Marked as {formData.status}. No punches for this day.</p>
+              ) : done ? (
+                <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-400/20 px-3 h-12">
+                  <CheckCircle2 size={20} className="text-emerald-300 shrink-0" />
+                  <span className="text-sm font-black whitespace-nowrap">Day complete · all punches saved</span>
+                </div>
+              ) : (
+                <>
+                  <p className="mt-3 text-[13px] text-white/75">
+                    Next: <span className="font-black text-white">{NEXT_LABEL[currentStep.nextField]}</span>
+                  </p>
                   <button
                     type="button"
                     onClick={handleStampAndSave}
                     disabled={isSaving}
-                    className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+                    className="mt-2 w-full h-12 rounded-xl bg-white text-[#3c267e] font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
                   >
-                    {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
-                    <span>Quick Punch ({liveHHMM})</span>
+                    {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} />}
+                    <span>{NEXT_LABEL[currentStep.nextField]} now</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleQuickNextPunch}
-                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-all cursor-pointer shadow-xs"
-                    title="Stamp time to input without saving yet"
-                  >
-                    Stamp
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 2. Employee & Date Header Info */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Employee Selection */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Employee {isStaffUser && <span className="text-[10px] text-purple-600 dark:text-purple-400 font-normal">(Logged In User)</span>}
-              </label>
-              {isStaffUser ? (
-                <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200">
-                  <User size={14} className="text-purple-600" />
-                  <span>{localStorage.getItem('name') || localStorage.getItem('username') || 'My Profile'}</span>
-                  <Lock size={12} className="ml-auto text-slate-400" />
-                </div>
-              ) : (
-                <div className="relative">
-                  <select
-                    value={formData.user_id}
-                    onChange={(e) => setFormData({ ...formData, user_id: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none cursor-pointer"
-                    required
-                  >
-                    <option value="">-- Select Employee --</option>
-                    {users.map(u => (
-                      <option key={u.id} value={u.id}>
-                        {u.name || u.username} ({u.department || 'Staff'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                </>
               )}
             </div>
 
-            {/* Attendance Date */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Attendance Date {isStaffUser && <span className="text-[10px] text-purple-600 dark:text-purple-400 font-normal">(Today Locked)</span>}
-              </label>
-              <div className="relative">
-                <input
-                  type="date"
-                  value={formData.attendance_date}
-                  onChange={(e) => !isStaffUser && setFormData({ ...formData, attendance_date: e.target.value })}
-                  readOnly={isStaffUser}
-                  disabled={isStaffUser}
-                  className={`w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none ${
-                    isStaffUser ? 'opacity-80 bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed' : 'cursor-pointer'
-                  }`}
-                  required
-                />
-                {isStaffUser && (
-                  <Lock size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                )}
+            {!dayOff && (
+              <div className="relative mt-3 grid grid-cols-3 gap-2">
+                {[
+                  ['Worked', formData.actual_work_mins ? fmtDur(formData.actual_work_mins) : formData.punch_in ? 'Running' : '—'],
+                  ['Breaks', `${formData.total_break_mins || 0} / 75 min`],
+                  [formData.punch_out ? 'Left at' : 'Leave by', fmt12(formData.punch_out || shiftInsight.expectedLogoutTime)],
+                ].map(([k, v]) => (
+                  <div key={k} className="rounded-xl bg-white/10 px-2 py-2.5 text-center min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-white/60 whitespace-nowrap">{k}</p>
+                    <p className="text-[14px] font-black whitespace-nowrap tabular-nums">{v}</p>
+                  </div>
+                ))}
               </div>
-            </div>
+            )}
           </div>
 
-          {/* 3. Attendance Status & Source */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Attendance Status {isStaffUser && <span className="text-[10px] text-purple-600 dark:text-purple-400 font-normal">(Auto Derived)</span>} <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <select
-                  value={formData.status}
-                  onChange={(e) => !isStaffUser && setFormData({ ...formData, status: e.target.value })}
-                  disabled={isStaffUser}
-                  className={`w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none font-bold ${
-                    isStaffUser ? 'opacity-80 bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed' : 'cursor-pointer'
-                  }`}
-                >
-                  <option value="Present">Present</option>
-                  <option value="Late">Late</option>
-                  <option value="Half Day">Half Day</option>
-                  <option value="Absent">Absent</option>
-                  <option value="On Leave">On Leave</option>
-                  <option value="Holiday">Holiday</option>
-                </select>
-                {isStaffUser && (
-                  <Lock size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                )}
+          <div className="p-4 space-y-3">
+            {/* ─── Admin / manager only: whose day, which date, what status ─── */}
+            {!isStaffUser && (
+              <div className={CARD}>
+                <p className={HEAD}>Who and when</p>
+                <div className="mt-3 space-y-3">
+                  <label className="block">
+                    <span className={LABEL}>Person</span>
+                    <select value={formData.user_id} onChange={(e) => setFormData({ ...formData, user_id: e.target.value })} className={FIELD} required>
+                      <option value="">Choose a person</option>
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>{u.name || u.username} ({u.department || 'Staff'})</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block min-w-0">
+                      <span className={LABEL}>Date</span>
+                      <input type="date" value={formData.attendance_date} onChange={(e) => setFormData({ ...formData, attendance_date: e.target.value })} className={FIELD} required />
+                    </label>
+                    <label className="block min-w-0">
+                      <span className={LABEL}>Status</span>
+                      <select value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value })} className={FIELD}>
+                        {['Present', 'Late', 'Half Day', 'Absent', 'On Leave', 'Holiday'].map((s) => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Device / Punch Source
-              </label>
-              <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono text-slate-600 dark:text-slate-300">
-                <Laptop size={13} className="text-purple-500" />
-                <span>{formData.source || 'MANUAL'} ({formData.device_id || 'PORTAL'})</span>
+            {/* ─── The day, top to bottom ─── */}
+            {!dayOff && (
+              <div className={CARD}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className={HEAD}>Today’s punches</p>
+                  <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap">Shift 6:30 PM – 3:30 AM</span>
+                </div>
+
+                <div className="mt-3 space-y-2.5">
+                  <PunchRow icon={LogIn} tone="emerald" title="Start day" hint="Late after 6:35 PM">
+                    <TimeCell field="punch_in" {...cellProps} />
+                  </PunchRow>
+
+                  {BREAKS.map((b) => (
+                    <PunchRow key={b.n} icon={b.icon} tone="amber" title={b.name} hint={b.hint}
+                      right={formData[`break${b.n}_mins`] ? `${formData[`break${b.n}_mins`]} min` : ''}>
+                      <div className="grid grid-cols-2 gap-2">
+                        <TimeCell field={`break${b.n}_out`} label="Went out" {...cellProps} />
+                        <TimeCell field={`break${b.n}_in`} label="Came back" {...cellProps} />
+                      </div>
+                    </PunchRow>
+                  ))}
+
+                  <PunchRow icon={LogOut} tone="rose" title="End day" hint={`Leave by ${fmt12(shiftInsight.expectedLogoutTime)}`}>
+                    <TimeCell field="punch_out" {...cellProps} />
+                  </PunchRow>
+                </div>
               </div>
-            </div>
+            )}
+
+            {/* ─── Totals ─── */}
+            {!dayOff && (
+              <div className={CARD}>
+                <p className={HEAD}>Day total</p>
+                <div className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+                  {[
+                    ['Work needed', '7h 45m'],
+                    ['Work done', formData.actual_work_mins ? fmtDur(formData.actual_work_mins) : 'Still running'],
+                    ['Breaks taken', `${formData.total_break_mins || 0} min (75 min allowed)`],
+                    ['Balance', balance],
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex items-center justify-between gap-3 py-2.5">
+                      <span className="text-[13px] text-slate-500 dark:text-slate-400">{k}</span>
+                      <span className={`text-[13px] font-black tabular-nums text-right ${k === 'Balance' && formData.punch_out ? (formData.due_mins > 0 ? 'text-amber-600' : 'text-emerald-600') : 'text-slate-900 dark:text-white'}`}>{v}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isStaffUser ? (
+              <p className="px-1 text-[12px] leading-5 text-slate-500 dark:text-slate-400">
+                Times are taken from the office clock and cannot be typed. If a time is wrong, ask {effectiveUserType === 2 ? 'an Admin' : 'HR'} to correct it.
+              </p>
+            ) : (
+              <div className={CARD}>
+                <label className="block">
+                  <span className={HEAD}>Note (optional)</span>
+                  <input
+                    type="text"
+                    value={formData.notes}
+                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                    className={`${FIELD} mt-2`}
+                    placeholder="Why this entry was changed"
+                  />
+                </label>
+              </div>
+            )}
           </div>
+        </div>
 
-          {/* 4. Shift & Late Arrival Compensation Banner */}
-          {formData.status !== 'Absent' && formData.status !== 'On Leave' && formData.status !== 'Holiday' && (
-            <div className={`p-3 rounded-xl border flex items-start gap-2.5 transition-all ${
-              shiftInsight.isLate
-                ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
-                : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-900 dark:text-indigo-200'
-            }`}>
-              <Info size={16} className={`shrink-0 mt-0.5 ${shiftInsight.isLate ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'}`} />
-              <div className="text-xs space-y-0.5">
-                <div className="flex items-center gap-2 flex-wrap font-bold">
-                  <span>Shift Window: 18:30 – 03:30 (Target: 7h 45m work)</span>
-                  {shiftInsight.isLate && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold">
-                      +{shiftInsight.lateMins}m Late
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] opacity-90">{shiftInsight.message}</p>
-                <div className="pt-1 flex items-center gap-3 text-[11px] font-mono">
-                  <span>Required Departure: <strong className="text-purple-700 dark:text-purple-300 font-semibold">{shiftInsight.expectedLogoutTime}</strong></span>
-                  <span>Total Break Taken: <strong>{formData.total_break_mins} mins</strong></span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 5. Progressive Punch Timings (1-by-1 Flow) */}
-          {formData.status !== 'Absent' && formData.status !== 'On Leave' && formData.status !== 'Holiday' && (
-            <div className="space-y-3 pt-1">
-              
-              {/* Main Log In & Log Out Card */}
-              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                    <Clock size={14} className="text-purple-600" />
-                    Main Punch Timings (Night Shift)
-                  </span>
-                  <span className="text-[10px] font-mono text-slate-400">
-                    Evening 18:30 → Night 03:30
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Punch In */}
-                  <div className={`p-2.5 rounded-xl border transition-all ${
-                    formData.punch_in ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-500/40' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
-                  }`}>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                        <span>Log In (Punch In)</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => stampCurrentTime('punch_in')}
-                        className="text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-0.5 cursor-pointer"
-                      >
-                        <Zap size={10} />
-                        <span>Stamp Now ({liveHHMM})</span>
-                      </button>
-                    </div>
-                    <div className="relative">
-                      <input
-                        type="time"
-                        value={formData.punch_in}
-                        onChange={(e) => !isStaffUser && setFormData({ ...formData, punch_in: e.target.value })}
-                        readOnly={isStaffUser}
-                        className={`w-full px-3 py-1.5 text-xs font-mono font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500 ${
-                          isStaffUser ? 'bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed select-none' : ''
-                        }`}
-                        placeholder="18:30"
-                      />
-                      {isStaffUser && (
-                        <Lock size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                      )}
-                    </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block">
-                      Standard start: 18:30 (Late if after 18:35)
-                    </span>
-                  </div>
-
-                  {/* Punch Out */}
-                  <div className={`p-2.5 rounded-xl border transition-all ${
-                    formData.punch_out ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-500/40' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
-                  }`}>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                        <span>Log Out (Punch Out)</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => stampCurrentTime('punch_out')}
-                        className="text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-0.5 cursor-pointer"
-                      >
-                        <Zap size={10} />
-                        <span>Stamp Now ({liveHHMM})</span>
-                      </button>
-                    </div>
-                    <div className="relative">
-                      <input
-                        type="time"
-                        value={formData.punch_out}
-                        onChange={(e) => !isStaffUser && setFormData({ ...formData, punch_out: e.target.value })}
-                        readOnly={isStaffUser}
-                        className={`w-full px-3 py-1.5 text-xs font-mono font-bold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500 ${
-                          isStaffUser ? 'bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed select-none' : ''
-                        }`}
-                        placeholder="03:30"
-                      />
-                      {isStaffUser && (
-                        <Lock size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                      )}
-                    </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block">
-                      Target departure: {shiftInsight.expectedLogoutTime}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Progressive Break Timings: 3 Night Shift Breaks */}
-              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                    <Coffee size={14} className="text-amber-500" />
-                    Night Shift Breaks (15m + 45m + 15m = 75m Allowance)
-                  </span>
-                  <span className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400">
-                    Total: {formData.total_break_mins} mins
-                  </span>
-                </div>
-
-                {/* Break 1: 20:30 to 20:45 (15 mins Evening Tea) */}
-                <div className={`p-2.5 rounded-xl border transition-all ${
-                  formData.break1_out || formData.break1_in ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-400/40' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-                } space-y-1.5`}>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      1st Break (Evening Tea • 20:30 - 20:45)
-                    </span>
-                    <span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">
-                      {formData.break1_mins || 0} mins taken
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[10px] text-slate-400 font-semibold">Break 1 Out</label>
-                        <button
-                          type="button"
-                          onClick={() => stampCurrentTime('break1_out')}
-                          className="text-[9px] font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-                        >
-                          Now ({liveHHMM})
-                        </button>
-                      </div>
-                      <div className="relative">
-                        <input
-                          type="time"
-                          value={formData.break1_out}
-                          onChange={(e) => !isStaffUser && setFormData({ ...formData, break1_out: e.target.value })}
-                          readOnly={isStaffUser}
-                          className={`w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none ${
-                            isStaffUser ? 'bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed' : ''
-                          }`}
-                        />
-                        {isStaffUser && (
-                          <Lock size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[10px] text-slate-400 font-semibold">Break 1 In</label>
-                        <button
-                          type="button"
-                          onClick={() => stampCurrentTime('break1_in')}
-                          className="text-[9px] font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-                        >
-                          Now ({liveHHMM})
-                        </button>
-                      </div>
-                      <div className="relative">
-                        <input
-                          type="time"
-                          value={formData.break1_in}
-                          onChange={(e) => !isStaffUser && setFormData({ ...formData, break1_in: e.target.value })}
-                          readOnly={isStaffUser}
-                          className={`w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none ${
-                            isStaffUser ? 'bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed' : ''
-                          }`}
-                        />
-                        {isStaffUser && (
-                          <Lock size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Break 2: 22:30 to 23:15 (45 mins Dinner / Lunch) */}
-                <div className={`p-2.5 rounded-xl border transition-all ${
-                  formData.break2_out || formData.break2_in ? 'bg-blue-50/40 dark:bg-blue-950/20 border-blue-400/40' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-                } space-y-1.5`}>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      2nd Break (Dinner / Lunch • 22:30 - 23:15)
-                    </span>
-                    <span className="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400">
-                      {formData.break2_mins || 0} mins taken
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[10px] text-slate-400 font-semibold">Break 2 Out</label>
-                        <button
-                          type="button"
-                          onClick={() => stampCurrentTime('break2_out')}
-                          className="text-[9px] font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-                        >
-                          Now ({liveHHMM})
-                        </button>
-                      </div>
-                      <div className="relative">
-                        <input
-                          type="time"
-                          value={formData.break2_out}
-                          onChange={(e) => !isStaffUser && setFormData({ ...formData, break2_out: e.target.value })}
-                          readOnly={isStaffUser}
-                          className={`w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none ${
-                            isStaffUser ? 'bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed' : ''
-                          }`}
-                        />
-                        {isStaffUser && (
-                          <Lock size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[10px] text-slate-400 font-semibold">Break 2 In</label>
-                        <button
-                          type="button"
-                          onClick={() => stampCurrentTime('break2_in')}
-                          className="text-[9px] font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-                        >
-                          Now ({liveHHMM})
-                        </button>
-                      </div>
-                      <div className="relative">
-                        <input
-                          type="time"
-                          value={formData.break2_in}
-                          onChange={(e) => !isStaffUser && setFormData({ ...formData, break2_in: e.target.value })}
-                          readOnly={isStaffUser}
-                          className={`w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none ${
-                            isStaffUser ? 'bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed' : ''
-                          }`}
-                        />
-                        {isStaffUser && (
-                          <Lock size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Break 3: 01:30 to 01:45 (15 mins Night Tea) */}
-                <div className={`p-2.5 rounded-xl border transition-all ${
-                  formData.break3_out || formData.break3_in ? 'bg-purple-50/40 dark:bg-purple-950/20 border-purple-400/40' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-                } space-y-1.5`}>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                      3rd Break (Night Tea • 01:30 - 01:45)
-                    </span>
-                    <span className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400">
-                      {formData.break3_mins || 0} mins taken
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[10px] text-slate-400 font-semibold">Break 3 Out</label>
-                        <button
-                          type="button"
-                          onClick={() => stampCurrentTime('break3_out')}
-                          className="text-[9px] font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-                        >
-                          Now ({liveHHMM})
-                        </button>
-                      </div>
-                      <div className="relative">
-                        <input
-                          type="time"
-                          value={formData.break3_out}
-                          onChange={(e) => !isStaffUser && setFormData({ ...formData, break3_out: e.target.value })}
-                          readOnly={isStaffUser}
-                          className={`w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none ${
-                            isStaffUser ? 'bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed' : ''
-                          }`}
-                        />
-                        {isStaffUser && (
-                          <Lock size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between mb-0.5">
-                        <label className="text-[10px] text-slate-400 font-semibold">Break 3 In</label>
-                        <button
-                          type="button"
-                          onClick={() => stampCurrentTime('break3_in')}
-                          className="text-[9px] font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
-                        >
-                          Now ({liveHHMM})
-                        </button>
-                      </div>
-                      <div className="relative">
-                        <input
-                          type="time"
-                          value={formData.break3_in}
-                          onChange={(e) => !isStaffUser && setFormData({ ...formData, break3_in: e.target.value })}
-                          readOnly={isStaffUser}
-                          className={`w-full px-2 py-1 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none ${
-                            isStaffUser ? 'bg-slate-100 dark:bg-slate-800/80 cursor-not-allowed' : ''
-                          }`}
-                        />
-                        {isStaffUser && (
-                          <Lock size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-              </div>
-
-              {/* Calculated Metrics Summary Box */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/60 text-center font-mono">
-                <div>
-                  <span className="text-[10px] font-bold text-slate-500 block">Net Target</span>
-                  <span className="text-xs font-semibold text-purple-700 dark:text-purple-300">465m (7h 45m)</span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-500 block">Total Break</span>
-                  <span className="text-xs font-semibold text-sky-600 dark:text-sky-400">{formData.total_break_mins} mins</span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-500 block">Net Work Done</span>
-                  <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                    {formData.actual_work_mins ? `${formData.actual_work_mins}m (${formData.total_hours})` : 'In Progress'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-500 block">Due / Balance</span>
-                  <span className={`text-xs font-black px-1.5 py-0.5 rounded-md inline-block ${
-                    formData.due_mins <= 0 ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                  }`}>
-                    {formData.due_mins <= 0 ? `${formData.due_mins} m` : `+${formData.due_mins} m Due`}
-                  </span>
-                </div>
-              </div>
-
-            </div>
-          )}
-
-          {/* Remarks / Shift Notes */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-              Remarks / Shift Notes (Optional)
-            </label>
-            <input
-              type="text"
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none"
-              placeholder="e.g. Punch in, Break 1 completed, Compensated late start"
-            />
-          </div>
-
-          {/* Action Buttons */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
-            >
-              Cancel
+        {/* ─── Bottom bar ─── */}
+        <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 pt-3 flex gap-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
+          {isStaffUser ? (
+            <button type="button" onClick={onClose} className="flex-1 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-black text-[15px] whitespace-nowrap cursor-pointer">
+              Close
             </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-lg hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
-            >
-              {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              <span>Save Punch Entry</span>
-            </button>
-          </div>
-
-        </form>
-      </div>
+          ) : (
+            <>
+              <button type="button" onClick={onClose} className="h-12 px-5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-black text-[15px] whitespace-nowrap cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={isSaving} className="flex-1 h-12 rounded-xl bg-[#3c267e] hover:bg-[#33206c] text-white font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+                {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
+                <span>Save punches</span>
+              </button>
+            </>
+          )}
+        </div>
+      </form>
     </div>,
     document.body
+  );
+}
+
+/* ───────────────────────── small pieces for the screen above ───────────────────────── */
+const CARD = 'rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
+const HEAD = 'text-[15px] font-black text-slate-900 dark:text-white';
+const LABEL = 'block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1';
+const FIELD = 'w-full h-11 px-3 text-[14px] font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#3c267e]/40';
+
+/** Same names as the Quick Punch card on the Attendance screen. */
+const BREAKS = [
+  { n: 1, name: 'Tea break', hint: '8:30 – 8:45 PM · 15 min', icon: Coffee },
+  { n: 2, name: 'Dinner break', hint: '10:30 – 11:15 PM · 45 min', icon: Utensils },
+  { n: 3, name: 'Night tea', hint: '1:30 – 1:45 AM · 15 min', icon: Moon },
+];
+const NEXT_LABEL = {
+  punch_in: 'Start day',
+  break1_out: 'Start tea break', break1_in: 'Back from tea break',
+  break2_out: 'Start dinner break', break2_in: 'Back from dinner',
+  break3_out: 'Start night tea', break3_in: 'Back from night tea',
+  punch_out: 'End day',
+};
+
+/** "18:05" → "6:05 PM" */
+const fmt12 = (t) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+  if (!m) return '—';
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+};
+/** 465 → "7h 45m", 20 → "20m" */
+const fmtDur = (mins) => {
+  const n = Math.max(0, Math.round(Number(mins) || 0));
+  const h = Math.floor(n / 60), m = n % 60;
+  return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+};
+
+const TONES = {
+  emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400',
+  amber: 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400',
+  rose: 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400',
+};
+
+function PunchRow({ icon: Icon, tone, title, hint, right, children }) {
+  return (
+    <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3">
+      <div className="flex items-center gap-2.5">
+        <span className={`h-9 w-9 shrink-0 rounded-xl flex items-center justify-center ${TONES[tone]}`}><Icon size={18} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[14px] font-black text-slate-900 dark:text-white truncate">{title}</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{hint}</p>
+        </div>
+        {right ? <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-200/70 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-black px-2 py-0.5">{right}</span> : null}
+      </div>
+      <div className="mt-2.5">{children}</div>
+    </div>
+  );
+}
+
+/** One time. Staff see it as plain text (the office clock sets it); Admin and Managers can type it or tap Now. */
+function TimeCell({ field, label, formData, setFormData, locked, onNow, nextField }) {
+  const value = formData[field] || '';
+  const isNext = nextField === field;
+  if (locked) {
+    return (
+      <div className={`h-12 rounded-xl px-3 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border ${isNext ? 'border-[#3c267e] ring-2 ring-[#3c267e]/15' : 'border-slate-200 dark:border-slate-700'}`}>
+        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{label || 'Time'}</span>
+        {value
+          ? <span className="text-[15px] font-black tabular-nums text-slate-900 dark:text-white whitespace-nowrap">{fmt12(value)}</span>
+          : <span className={`text-[11px] font-black whitespace-nowrap ${isNext ? 'text-[#3c267e] dark:text-purple-300' : 'text-slate-300 dark:text-slate-600'}`}>{isNext ? 'Next' : 'Not yet'}</span>}
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{label || 'Time'}</span>
+        <button type="button" onClick={() => onNow(field)} className="text-[11px] font-black text-[#3c267e] dark:text-purple-300 px-1 cursor-pointer">Now</button>
+      </div>
+      <input
+        type="time"
+        value={value}
+        onChange={(e) => setFormData({ ...formData, [field]: e.target.value })}
+        className={`w-full h-11 px-2 text-[14px] font-bold tabular-nums rounded-xl border bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#3c267e]/40 ${isNext ? 'border-[#3c267e]' : 'border-slate-200 dark:border-slate-700'}`}
+      />
+    </div>
   );
 }

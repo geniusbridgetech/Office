@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
@@ -29,13 +29,16 @@ export function forgetPhonePush() {
 
 export default function PhonePush() {
   const navigate = useNavigate();
+  // set up once: `navigate` is a new function on every page change, and re-registering each time is wasted work
+  const navRef = useRef(navigate);
+  navRef.current = navigate;
   useEffect(() => {
     if (!isIos()) return undefined;
     let cancelled = false;
     const subs = [];
     const openRoute = (route) => {
       const id = parseInt(/[?&]c=(\d+)/.exec(String(route || ''))?.[1] || '', 10);
-      if (id) navigate('/GBTConnect', { state: { openChat: id } });
+      if (id) navRef.current('/GBTConnect', { state: { openChat: id } });
     };
     (async () => {
       try {
@@ -55,6 +58,6 @@ export default function PhonePush() {
       }
     })();
     return () => { cancelled = true; subs.forEach((s) => { try { s.remove(); } catch { /* ignore */ } }); };
-  }, [navigate]);
+  }, []);
   return null;
 }

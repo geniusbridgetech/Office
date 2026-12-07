@@ -12,10 +12,10 @@ import {
   Video,
   Bell,
   TrendingUp,
-  GraduationCap, BriefcaseBusiness, CalendarClock, ClipboardList, ListTodo, CalendarDays, UserRound, HeartHandshake } from 'lucide-react';
+  GraduationCap, BriefcaseBusiness, CalendarClock, ClipboardList, ListTodo, CalendarDays, UserRound, HeartHandshake, CalendarOff } from 'lucide-react';
 import { isPersonal } from '../../Utils/workspace';
 import { appMode, canUseSales } from '../../Utils/appMode';
-import { manageableTypes } from '../../Utils/roles';
+import { manageableTypes, getCurrentUserTeam } from '../../Utils/roles';
 
 export default function Footer() {
   const location = useLocation();
@@ -42,8 +42,30 @@ export default function Footer() {
   const isManagement = [1, 2, 3].includes(userType);
   const one = appMode();
   const oneIcon = { mail: Mail, meet: Video, docs: FileText, excel: Sheet, attendance: UserCheck, sales: TrendingUp };
-  const navTabs = one?.id === 'phonestaff'
-    ? [{ label: 'Attendance', path: '/Attendance', icon: UserCheck }, ...(one.paths.includes('/GBTConnect') ? [{ label: 'Chat', path: '/GBTConnect', icon: MessagesSquare }] : []), { label: 'Parents', path: '/Parents', icon: HeartHandshake }, { label: 'Calendar', path: '/Calendar', icon: CalendarDays }, { label: 'Profile', path: '/Profile', icon: UserRound }]
+  const navTabs = one?.id === 'phonestaff' && userType === 4
+    // Recruiters and Sales: their daily work first; Parents, Calendar and Profile are in the Menu
+    ? [{ label: 'Attendance', path: '/Attendance', icon: UserCheck },
+      { label: 'Home', path: '/Dashboard', icon: LayoutDashboard },
+      // Sales team: Sales in place of Report (the report stays in the Menu and on Home)
+      getCurrentUserTeam() === 'SALES' ? { label: 'Sales', path: '/Sales', icon: TrendingUp } : { label: 'Report', path: '/Reports', icon: ClipboardList },
+      { label: 'Candidates', path: '/MyCandidates', icon: GraduationCap },
+      one.paths.includes('/GBTConnect') ? { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare } : { label: 'Leave', path: '/HR', icon: CalendarOff }]
+    : one?.id === 'phonestaff' && userType === 3
+    // Managers: the team's work first; the rest (Candidates, Hiring, Users, Parents, Calendar, Profile…) is in the Menu
+    ? [{ label: 'Attendance', path: '/Attendance', icon: UserCheck },
+      { label: 'Home', path: '/Dashboard', icon: LayoutDashboard },
+      { label: 'Sales', path: '/Sales', icon: TrendingUp },
+      { label: 'HR', path: '/HR', icon: BriefcaseBusiness },
+      one.paths.includes('/GBTConnect') ? { label: 'Chat', path: '/GBTConnect', icon: MessagesSquare } : { label: 'Reports', path: '/Reports', icon: ClipboardList }]
+    : one?.id === 'phonestaff'
+    // With chat turned on, Chat sits in the centre and Profile moves to the Menu
+    ? [{ label: 'Attendance', path: '/Attendance', icon: UserCheck },
+      // HR, Admin and Managers: the HR desk. Everyone else: their own leave, notices and resignation
+      { label: [1, 2, 3].includes(userType) ? 'HR' : 'Leave', path: '/HR', icon: [1, 2, 3].includes(userType) ? BriefcaseBusiness : CalendarOff },
+      { label: 'Parents', path: '/Parents', icon: HeartHandshake },
+      ...(one.paths.includes('/GBTConnect') ? [{ label: 'Chat', path: '/GBTConnect', icon: MessagesSquare }] : []),
+      { label: 'Calendar', path: '/Calendar', icon: CalendarDays },
+      ...(one.paths.includes('/GBTConnect') ? [] : [{ label: 'Profile', path: '/Profile', icon: UserRound }])]
     : one ? (one.id === 'chat'
     ? [{ label: 'Chat', path: '/GBTConnect', icon: MessagesSquare }, ...(userType === 5 ? [] : [{ label: 'Activity', path: '/Activity', icon: Bell }])]
     : [...(one.id === 'sales' ? [{ label: 'Home', path: '/Dashboard', icon: LayoutDashboard }] : []), ...(one.id !== 'sales' || canUseSales() ? [{ label: one.label, path: one.id === 'sales' ? '/Sales' : one.home, icon: oneIcon[one.id] }] : []), ...(one.id === 'sales' && userType === 4 ? [{ label: 'Candidates', path: '/MyCandidates', icon: GraduationCap }] : []), ...(one.id === 'sales' && [1, 2, 3].includes(userType) ? [{ label: 'Hiring', path: '/Hiring', icon: BriefcaseBusiness }] : []), ...(one.id === 'sales' ? [{ label: 'Chat', path: '/GBTConnect', icon: MessagesSquare }, { label: 'Attendance', path: '/Attendance', icon: UserCheck }] : []), ...(one.id === 'sales' && manageableTypes(userType).length ? [{ label: 'Users', path: '/Users', icon: Users }] : [])].filter((t) => one.id !== 'sales' || one.paths.includes(t.path))) : userType === 5 ? [
@@ -66,7 +88,7 @@ export default function Footer() {
 
   // A phone fits 5 tabs + Menu. Extra tabs live in Menu; the page you are on always keeps its tab.
   const MAX_TABS = 5;
-  const isTabActive = (tab) => location.pathname === tab.path || (tab.path === '/Home' && location.pathname === '/');
+  const isTabActive = (tab) => location.pathname === tab.path || (tab.path === '/HR' && location.pathname.startsWith('/HR/')) || (tab.path === '/Home' && location.pathname === '/');
   let shownTabs = navTabs.slice(0, MAX_TABS);
   const activeExtra = navTabs.slice(MAX_TABS).find(isTabActive);
   if (activeExtra) shownTabs = [...shownTabs.slice(0, MAX_TABS - 1), activeExtra];

@@ -11,6 +11,7 @@ import MobileTableLabels from '../Utils/MobileTableLabels';
 import HelpCenter from '../Utils/HelpTour/HelpTour';
 import { FestivalProvider, FestivalBanner } from '../Utils/Festival/Festival';
 import AppCloseGuard from '../Utils/AppCloseGuard/AppCloseGuard';
+import OfficeCallPopup from '../Utils/OfficeCall/OfficeCallPopup';
 import ErrorBoundary from '../Utils/ErrorBoundary';
 import PhonePush from '../Utils/PhonePush';
 import { BotPanel } from '../Screen/Agents/GBTBot';
@@ -22,7 +23,7 @@ import { BotPanel } from '../Screen/Agents/GBTBot';
 export default function AuthLayout({ children }) {
   const location = useLocation();
   const sidebarHidden = useSidebarHidden();
-  const isFullScreenApp = ['/gbtconnect', '/chat', '/connect', '/mail', '/docs', '/sheets', '/browser', '/bot'].some((path) => location.pathname.toLowerCase().startsWith(path));
+  const isFullScreenApp = ['/gbtconnect', '/chat', '/connect', '/mail', '/docs', '/sheets', '/browser', '/bot', '/voice'].some((path) => location.pathname.toLowerCase().startsWith(path));
   // Phone app: ask what this person may use (Chat only when an Admin allowed it), on open and when coming back to the app
   const [, setAccessTick] = useState(0);
   useEffect(() => {
@@ -87,6 +88,8 @@ export default function AuthLayout({ children }) {
     <FestivalProvider>
       {/* Desktop app: recruiters need the close password to close it */}
       <AppCloseGuard />
+      {/* "Call someone": a colleague's call fills the screen with a chime */}
+      <OfficeCallPopup />
       {/* iPhone app: register for chat push notifications */}
       <PhonePush />
     <div className="flex flex-col h-full min-h-0 w-full overflow-hidden bg-white dark:bg-[#16151c] lg:bg-aub-rail lg:dark:bg-aub-darkRail text-slate-900 dark:text-slate-100">
@@ -95,7 +98,7 @@ export default function AuthLayout({ children }) {
       <div className="flex-1 min-h-0 flex">
         <Rail onProfile={() => window.dispatchEvent(new Event('gbt_toggle_profile'))} />
         <Sidebar />
-        <main className={`flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#16151c] lg:mr-1.5 lg:mb-1.5 lg:rounded-r-lg ${sidebarHidden ? 'lg:rounded-l-lg' : ''} lg:border lg:border-black/5 dark:lg:border-white/10 lg:shadow-sm ${isFullScreenApp ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
+        <main className={`flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#16151c] lg:mr-1.5 lg:mb-1.5 lg:rounded-xl lg:border lg:border-black/5 dark:lg:border-white/10 lg:shadow-sm ${isFullScreenApp ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
           {!isFullScreenApp && <FestivalBanner />}
           <div ref={pageRef} className={`flex-1 w-full flex flex-col min-h-0 ${isFullScreenApp ? 'h-full max-w-none' : 'gbt-motion max-w-7xl mx-auto p-3 sm:p-6 lg:p-8'}`}>
             {/* a crashing screen shows a card, never a white window */}

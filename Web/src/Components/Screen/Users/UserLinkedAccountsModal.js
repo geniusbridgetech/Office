@@ -89,25 +89,25 @@ export default function UserLinkedAccountsModal({ isOpen, onClose, user, onSaveA
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3 sm:p-4 animate-in fade-in duration-150 overflow-y-auto">
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[90vh] flex flex-col my-auto">
+    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3 sm:p-4 animate-in fade-in duration-150 overflow-y-auto">
+      <div className="pop-panel relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[90vh] flex flex-col my-auto">
         
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
+        <div className="pop-head px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="pop-icon p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
               <Share2 size={18} />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h3 className="whitespace-nowrap text-sm font-bold text-slate-900 dark:text-white">
                   Linked Outreach Accounts
                 </h3>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 font-mono font-bold border border-purple-200 dark:border-purple-800">
                   @{user.username}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="pop-sub text-[11px] text-slate-400 mt-0.5">
                 Configure LinkedIn handles, WhatsApp, and outreach IDs for {user.name || user.username}
               </p>
             </div>

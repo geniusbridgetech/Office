@@ -294,11 +294,110 @@ function FullUsers({ initialRoleFilter }) {
     return () => window.removeEventListener('resize', fit);
   });
 
+  // Phones (under 768px) get cards with labelled buttons; larger screens keep the table
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const on = () => setPhone(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  const [shown, setShown] = useState(30);
+  useEffect(() => { setShown(30); }, [roleFilter, searchQuery, statusFilter]);
+
   return (
     <div className="flex flex-col gap-4 animate-in fade-in duration-200">
 
+      {/* ─── Phones: purple card with the counts, then search, filter and the account kinds ─── */}
+      {phone && (
+        <>
+          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-5 py-5 shadow-lg shadow-[#3c267e]/20">
+            <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
+            <div className="relative flex items-center gap-3">
+              <span className="w-12 h-12 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><UsersIcon size={24} aria-hidden="true" /></span>
+              <div className="flex-1 min-w-0">
+                <p className="text-[13px] font-bold uppercase tracking-wide text-white/70 truncate">Users · {managedUsers.length} in all</p>
+                <h1 className="text-[24px] leading-tight font-black truncate">{countOf(tabType)} {group.label.toLowerCase()}</h1>
+              </div>
+              <button type="button" onClick={loadUsersFromApi} disabled={isLoading} aria-label="Refresh"
+                className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0 cursor-pointer"><RefreshCw size={18} className={isLoading ? 'animate-spin' : ''} /></button>
+            </div>
+            <div className="relative mt-4 grid grid-cols-2 gap-2">
+              <div className="rounded-2xl bg-white/10 px-3.5 py-2.5"><p className="text-[22px] font-black tabular-nums leading-tight">{activeInTab}</p><p className="text-[12.5px] font-bold text-white/75">Active</p></div>
+              <div className="rounded-2xl bg-white/10 px-3.5 py-2.5"><p className="text-[22px] font-black tabular-nums leading-tight">{countOf(tabType) - activeInTab}</p><p className="text-[12.5px] font-bold text-white/75">Deactivated</p></div>
+            </div>
+            {canCreateUsers && (
+              <button type="button" onClick={() => setIsAddModalOpen(true)}
+                className="relative mt-3 w-full h-12 rounded-xl bg-white text-[#3c267e] text-[16px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"><UserPlus size={19} /> New user</button>
+            )}
+          </section>
+
+          <div className="-mx-3 px-3 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Kind of account">
+            {tabTypes.map((t) => {
+              const g = GROUP[t];
+              const Icon = g.icon;
+              const on = tabType === t;
+              return (
+                <button key={t} type="button" role="tab" aria-selected={on} onClick={() => setRoleFilter(String(t))}
+                  className={`h-10 px-3.5 rounded-full text-[14px] font-bold whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer ${on ? 'bg-[#3c267e] text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
+                  <Icon size={16} aria-hidden="true" /> {g.label}
+                  <span className={`text-[12px] px-1.5 rounded-full ${on ? 'bg-white/25' : 'bg-white dark:bg-white/10'}`}>{countOf(t)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative">
+            <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input type="text" placeholder={`Search ${group.label.toLowerCase()}…`} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} aria-label="Search users"
+              className="keep-size w-full h-12 pl-11 pr-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[16px] text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20" />
+            {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-slate-400 cursor-pointer"><X size={17} /></button>}
+          </div>
+          <div className="flex items-center gap-2">
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status"
+              className="keep-size flex-1 min-w-0 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-bold text-slate-800 dark:text-slate-100 outline-none cursor-pointer">
+              <option value="ALL">Active and deactivated</option>
+              <option value="ACTIVE">Active only</option>
+              <option value="OFF">Deactivated only</option>
+            </select>
+            <ClosePasswordButton />
+          </div>
+
+          <div className="space-y-3">
+            {isLoading && usersList.length === 0 ? (
+              <p className="py-10 flex items-center justify-center gap-2 text-[15px] text-slate-500"><Loader2 size={18} className="animate-spin text-[#3c267e]" /> Loading users…</p>
+            ) : filteredUsers.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] px-5 py-10 text-center">
+                <span className="mx-auto w-12 h-12 rounded-2xl bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><UsersIcon size={24} /></span>
+                <p className="mt-3 text-[17px] font-black text-slate-900 dark:text-white">No {group.label.toLowerCase()} {searchQuery || statusFilter === 'OFF' ? 'match your search' : 'yet'}</p>
+                {canCreateUsers && <p className="mt-1 text-[14px] text-slate-500">Tap "New user" to add one.</p>}
+              </div>
+            ) : (
+              <>
+                {filteredUsers.slice(0, shown).map((user) => (
+                  <UserRow card key={user.id} user={user}
+                    canEdit={canEditUsers && editableTypes.includes(parseInt(user.type, 10))}
+                    showRole={false} showShift={!isCandidateTab}
+                    onAgreementsChanged={loadUsersFromApi} onToggleStatus={handleToggleStatus} onEdit={handleOpenEdit} onVerify={handleOpenVerify}
+                    onOpenSalary={(u) => { if (parseInt(u?.type) === 5) return; setSalaryUser(u); setIsSalaryModalOpen(true); }}
+                    onOpenLinkedAccounts={handleOpenLinkedAccounts}
+                    onAssignStaff={isManagementType(currentUserType) ? setAssignCandidate : undefined} />
+                ))}
+                {filteredUsers.length > shown && (
+                  <button type="button" onClick={() => setShown((n) => n + 30)}
+                    className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-black text-[#3c267e] dark:text-white whitespace-nowrap cursor-pointer">
+                    Show more ({filteredUsers.length - shown} left)
+                  </button>
+                )}
+                <p className="text-center text-[13px] text-slate-500">Showing {Math.min(shown, filteredUsers.length)} of {filteredUsers.length}</p>
+              </>
+            )}
+          </div>
+        </>
+      )}
+
       {/* ─── Toolbar: title, search and actions on one line, then one tab per kind of account ─── */}
-      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs hidden md:block">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2">
           <div className="flex items-center gap-2 mr-1">
             <span className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><UsersIcon size={17} aria-hidden="true" /></span>
@@ -360,7 +459,7 @@ function FullUsers({ initialRoleFilter }) {
       </div>
 
       {/* ─── Users Table (Live Database Data) ───────────────────────── */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden hidden md:block">
         <div ref={tableBox} className="overflow-x-auto md:overflow-y-auto overscroll-contain" style={boxH ? { maxHeight: boxH } : undefined}>
           <table className="mobile-cards w-full text-left text-xs">
             <thead className="md:sticky md:top-0 md:z-10 bg-slate-50 dark:bg-slate-800">

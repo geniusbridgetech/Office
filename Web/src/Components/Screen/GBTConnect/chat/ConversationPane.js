@@ -206,6 +206,7 @@ export default function ConversationPane({
     { id: 'files', label: 'Files', icon: Paperclip },
   ];
 
+  const phoneBtn = 'w-10 h-10 rounded-xl bg-white/10 active:bg-white/20 text-white flex items-center justify-center shrink-0';
   return (
     <div className="relative flex h-full min-h-0">
     <section
@@ -216,7 +217,43 @@ export default function ConversationPane({
       aria-label={`Conversation with ${convTitle(c)}`}
     >
       {/* Header: name, members, calls, search; tabs underneath */}
-      <header className="shrink-0 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-[#16151c]">
+      {/* phones: purple bar with the full name, who is here, calls; views and search underneath */}
+      <header className="sm:hidden shrink-0 relative overflow-hidden rounded-b-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-3 pt-2.5 pb-3 shadow-lg shadow-[#3c267e]/20">
+        <span aria-hidden="true" className="pointer-events-none absolute -top-14 -right-10 w-40 h-40 rounded-full bg-white/10" />
+        <div className="relative flex items-center gap-2">
+          <button type="button" onClick={onBack} aria-label="Back to chats" className={phoneBtn}><ArrowLeft size={20} /></button>
+          <button type="button" onClick={onShowInfo} aria-label="Details" className="flex-1 min-w-0 flex items-center gap-2.5 text-left">
+            <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+              {c.type === 'direct' ? <Avatar name={convTitle(c)} size="sm" square online={online} /> : <TitleIcon size={18} strokeWidth={2.4} aria-hidden="true" />}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[16px] leading-tight font-black truncate">{c.type === 'direct' ? convTitle(c) : plainTitle}</span>
+              <span className={`block text-[12px] truncate ${typingNames.length ? 'text-emerald-300 font-bold' : 'text-white/75'}`}>{subtitle || 'Tap for details'}</span>
+            </span>
+          </button>
+          {!isBroadcast && calls && (
+            <>
+              <button type="button" onClick={() => (inThisCall ? calls.setMinimized(false) : calls.startCall(c, 'audio'))} aria-label={inThisCall ? 'Open the call' : 'Voice call'}
+                className={inThisCall ? phoneBtn.replace('bg-white/10', 'bg-emerald-500') : phoneBtn}><Phone size={18} /></button>
+              <button type="button" onClick={() => (inThisCall ? calls.setMinimized(false) : calls.startCall(c, 'video'))} aria-label={inThisCall ? 'Open the call' : 'Video call'} className={phoneBtn}><Video size={18} /></button>
+            </>
+          )}
+        </div>
+        <div className="relative mt-2.5 flex items-center gap-2">
+          <div className="flex-1 min-w-0 flex p-1 rounded-xl bg-white/10" role="tablist" aria-label="Chat views">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+                className={`flex-1 min-w-0 h-8 rounded-lg text-[13px] font-bold whitespace-nowrap truncate ${tab === t.id ? 'bg-white text-[#3c267e]' : 'text-white/85'}`}>{t.label}</button>
+            ))}
+          </div>
+          {onToggleDeleted && (
+            <button type="button" onClick={onToggleDeleted} aria-pressed={!!showDeleted} aria-label={showDeleted ? 'Hide deleted messages' : 'Show deleted messages (Admins only)'} className={showDeleted ? phoneBtn.replace('bg-white/10', 'bg-white/30') : phoneBtn}>{showDeleted ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          )}
+          <button type="button" onClick={() => setSearchOpen((v) => !v)} aria-pressed={searchOpen} aria-label="Search in chat" className={searchOpen ? phoneBtn.replace('bg-white/10', 'bg-white/30') : phoneBtn}><Search size={18} /></button>
+        </div>
+      </header>
+
+      <header className="hidden sm:block shrink-0 border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-[#16151c]">
         <div className="flex items-center gap-2 px-2 sm:px-4 h-[49px]">
           {isMobile && <IconButton label="Back to chats" onClick={onBack}><ArrowLeft size={20} /></IconButton>}
           <button type="button" onClick={onShowInfo} className="flex items-center gap-2 min-w-0 px-1.5 -ml-1.5 h-8 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-left cursor-pointer" title="Details">

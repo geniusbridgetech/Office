@@ -246,12 +246,90 @@ export default function Sales() {
 
   const hasActiveFilters = searchQuery || feedbackFilter !== 'ALL' || visaFilter !== 'ALL';
 
+  // Phones (under 768px) get cards with big buttons; larger screens keep the table
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const on = () => setPhone(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  // cards are taller than table rows: show 30 at a time
+  const [shown, setShown] = useState(30);
+  useEffect(() => { setShown(30); }, [activeMonth, searchQuery, feedbackFilter, visaFilter]);
+
   return (
     // Desktop: the screen is exactly one window tall; the top card stays put and only the table rows scroll
     <div className="space-y-3 animate-in fade-in duration-150 md:h-full md:min-h-0 md:flex md:flex-col">
       
       {/* ─── Toolbar: title, search, filters and actions on one line ─────────────── */}
-      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+      {/* ─── Phones: purple card with the numbers, then search, filters and the month chips ─────────────── */}
+      {phone && (
+        <>
+          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-5 py-5 shadow-lg shadow-[#3c267e]/20">
+            <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
+            <div className="relative flex items-center gap-3">
+              <div className="flex-1 min-w-0">
+                <p className="text-[13px] font-bold uppercase tracking-wide text-white/70 truncate">Sales · {activeMonth}</p>
+                <h1 className="text-[26px] leading-tight font-black truncate">{filteredSales.length} {filteredSales.length === 1 ? 'lead' : 'leads'}</h1>
+              </div>
+              <button type="button" onClick={loadSalesFromApi} disabled={isLoadingSales} aria-label="Refresh"
+                className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center shrink-0 cursor-pointer"><RefreshCw size={18} className={isLoadingSales ? 'animate-spin' : ''} /></button>
+            </div>
+            <div className="relative mt-4"><SalesStatsCards hero sales={filteredSales} activeMonth={activeMonth} /></div>
+            {canEditSales && (
+              <button type="button" onClick={() => setIsAddModalOpen(true)}
+                className="relative mt-3 w-full h-12 rounded-xl bg-white text-[#3c267e] text-[16px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"><Plus size={19} /> Add sale</button>
+            )}
+          </section>
+
+          <div className="relative">
+            <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input type="text" placeholder="Search name, phone, email, staff…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} aria-label="Search sales records"
+              className="keep-size w-full h-12 pl-11 pr-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[16px] text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20" />
+            {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-slate-400 cursor-pointer"><X size={17} /></button>}
+          </div>
+          <div className="flex gap-2">
+            <select value={feedbackFilter} onChange={(e) => setFeedbackFilter(e.target.value)} aria-label="Filter by stage"
+              className="keep-size flex-1 min-w-0 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-bold text-slate-800 dark:text-slate-100 outline-none cursor-pointer">
+              <option value="ALL">All stages</option>
+              <option value="PAYMENT_PENDING">Payment pending (unpaid)</option>
+              <option value="Deal Closed / Signed">Deal Closed / Signed</option>
+              <option value="Payment Pending">Stage: Payment Pending</option>
+              <option value="Follow-up Scheduled">Follow-up Scheduled</option>
+              <option value="Had call on Google meet/ $300-1000">Google Meet consultation</option>
+              <option value="Company detail sent, $200">Quote sent ($200)</option>
+              <option value="Company detail sent, $300/$500">Quote sent ($300/$500)</option>
+              <option value="Voice Mail> Call Reschedule">Voicemail / reschedule</option>
+              <option value="Not ready to pay anything/ do not call">Not ready / do not call</option>
+            </select>
+            <select value={visaFilter} onChange={(e) => setVisaFilter(e.target.value)} aria-label="Filter by visa"
+              className="keep-size w-[116px] shrink-0 h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-bold text-slate-800 dark:text-slate-100 outline-none cursor-pointer">
+              <option value="ALL">All visas</option>
+              {['USC', 'GC', 'H1B', 'OPT', 'CPT', 'TN'].map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+            {hasActiveFilters && (
+              <button type="button" onClick={() => { setSearchQuery(''); setFeedbackFilter('ALL'); setVisaFilter('ALL'); }}
+                className="h-11 px-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-[14px] font-black whitespace-nowrap cursor-pointer">Reset</button>
+            )}
+          </div>
+          <div className="-mx-3 px-3 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Month sheet">
+            {monthTabs.map((tab) => {
+              const count = getMonthCount(tab);
+              const isActive = activeMonth === tab;
+              return (
+                <button key={tab} type="button" role="tab" aria-selected={isActive} onClick={() => setActiveMonth(tab)}
+                  className={`h-9 px-3.5 rounded-full text-[14px] font-bold whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer ${isActive ? 'bg-[#3c267e] text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
+                  {tab}
+                  {count > 0 && <span className={`text-[12px] px-1.5 rounded-full ${isActive ? 'bg-white/25' : 'bg-white dark:bg-white/10'}`}>{count}</span>}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs hidden md:block">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2">
           <div className="flex items-center gap-2 mr-1">
             <span className="w-8 h-8 rounded-lg bg-purple-600 text-white hidden sm:flex items-center justify-center shrink-0"><TrendingUp size={17} aria-hidden="true" /></span>
@@ -337,8 +415,39 @@ export default function Sales() {
       {/* ─── Follow-ups and payments due within 3 days ─────────────── */}
       <FollowUpAlert reloadKey={followKey} onOpen={(f) => { if (f.month) setActiveMonth(f.month); setFeedbackFilter('ALL'); setVisaFilter('ALL'); setSearchQuery(f.candidateName || ''); }} />
 
+      {/* ─── Phones: one card per lead ─────────────── */}
+      {phone && (
+        <div className="space-y-3">
+          {isLoadingSales ? (
+            <p className="py-10 flex items-center justify-center gap-2 text-[15px] text-slate-500"><Loader2 size={18} className="animate-spin text-[#3c267e]" /> Loading sales…</p>
+          ) : filteredSales.length ? (
+            <>
+              {filteredSales.slice(0, shown).map((sale) => (
+                <SalesRow card key={sale.id} sale={sale} canEdit={canEditSales} canEditClosed={[1, 3].includes(currentUserType)} showPaperwork={!salesStaff}
+                  onStatusChange={handleStatusChange} onFollowUpChange={handleFollowUpChange} onEdit={setEditingSale} onPaymentReceived={setReceivingSale}
+                  onAgreementChanged={(id, status, kind) => setSalesList(prev => prev.map(s => s.id === id ? { ...s, [kind === 'FINAL' ? 'finalAgreementStatus' : 'agreementStatus']: status } : s))}
+                  pipelineStage={sale.pipelineStage} />
+              ))}
+              {filteredSales.length > shown && (
+                <button type="button" onClick={() => setShown((n) => n + 30)}
+                  className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-black text-[#3c267e] dark:text-white whitespace-nowrap cursor-pointer">
+                  Show more ({filteredSales.length - shown} left)
+                </button>
+              )}
+              <p className="text-center text-[13px] text-slate-500">Showing {Math.min(shown, filteredSales.length)} of {filteredSales.length} in {activeMonth}</p>
+            </>
+          ) : (
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] px-5 py-10 text-center">
+              <span className="mx-auto w-12 h-12 rounded-2xl bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><TrendingUp size={24} /></span>
+              <p className="mt-3 text-[17px] font-black text-slate-900 dark:text-white">No sales in {activeMonth}</p>
+              <p className="mt-1 text-[14px] text-slate-500">{hasActiveFilters ? 'Try another search or filter.' : 'Tap "Add sale" to add the first one.'}</p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ─── Sales Table ─────────────── */}
-      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden md:flex-1 md:min-h-[300px] md:flex md:flex-col">
+      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden hidden md:flex-1 md:min-h-[300px] md:flex md:flex-col">
         {/* The table scrolls inside its own box (window height, headings pinned), so the sideways scrollbar is
             always on screen instead of at the end of the page. Phones show cards and scroll with the page. */}
         <div className="w-full overflow-x-auto custom-scrollbar md:overflow-y-auto md:flex-1 md:min-h-0">

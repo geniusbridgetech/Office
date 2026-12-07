@@ -213,10 +213,10 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
   const st = STATUS[a?.status] || STATUS.DRAFT;
   const StIcon = st.icon;
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <style>{AGREEMENT_CSS}</style>
-      <div role="dialog" aria-modal="true" aria-label={kindTitle} className="w-full max-w-5xl h-[92vh] flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-        <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
+      <div role="dialog" aria-modal="true" aria-label={kindTitle} className="pop-panel w-full max-w-5xl h-[92vh] flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
+        <div className="pop-head flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
           <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><FileSignature size={18} aria-hidden="true" /></span>
           <div className="flex-1 min-w-0">
             <h2 className="text-[15px] font-bold text-slate-900 dark:text-white truncate">{kindTitle} · {a?.candidate_name || title || ''}</h2>
@@ -230,16 +230,16 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
               </p>
             )}
           </div>
-          {a && <button type="button" onClick={print} className="h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[12px] font-bold inline-flex items-center gap-1 cursor-pointer"><Printer size={14} /> Print / PDF</button>}
+          {a && <button type="button" onClick={print} className="pop-row h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[12px] font-bold inline-flex items-center gap-1 cursor-pointer"><Printer size={14} /> Print / PDF</button>}
           <button type="button" onClick={onClose} disabled={!!busy} className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer" aria-label="Close"><X size={17} /></button>
         </div>
 
         {error ? <p className="p-6 text-rose-600">{error}</p> : !a || !form ? (
           <div className="flex-1 flex items-center justify-center gap-2 text-slate-500"><Loader2 className="animate-spin" size={18} /> Preparing the {kindTitle}…</div>
         ) : (
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
             {/* Details */}
-            <aside className="lg:w-72 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-4 space-y-3 overflow-y-auto">
+            <aside className="lg:w-72 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-4 space-y-3 lg:overflow-y-auto">
               <div><label htmlFor="ag-n" className={lab}>Candidate name</label><input id="ag-n" className={input} value={form.candidate_name} onChange={set('candidate_name')} disabled={signed} /></div>
               <div><label htmlFor="ag-e" className={lab}>Candidate email (the link goes here)</label><input id="ag-e" type="email" className={input} value={form.candidate_email} onChange={set('candidate_email')} disabled={signed} placeholder="name@gmail.com" /></div>
               <div><label htmlFor="ag-d" className={lab}>Agreement date</label><input id="ag-d" type="date" className={input} value={form.agreement_date} onChange={set('agreement_date')} disabled={signed} /></div>
@@ -359,7 +359,7 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
             </aside>
 
             {/* Text */}
-            <section className="flex-1 min-w-0 flex flex-col">
+            <section className="flex-1 min-w-0 flex flex-col shrink-0 lg:shrink h-[75vh] lg:h-auto">
               {!signed && (
                 <div className="flex items-center gap-1 px-3 py-1.5 border-b border-slate-200 dark:border-slate-800">
                   {[['preview', 'Preview', Eye], ['edit', 'Edit text', PenLine]].map(([v, label, Icon]) => (

@@ -107,9 +107,9 @@ export default function CredentialFormModal({ pipelineId, saleId, candidateUserI
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Credential form" className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-        <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
+    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label="Credential form" className="pop-panel w-full max-w-3xl max-h-[92vh] flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
+        <div className="pop-head flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
           <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><ClipboardList size={18} aria-hidden="true" /></span>
           <div className="flex-1 min-w-0">
             <h2 className="text-[15px] font-bold text-slate-900 dark:text-white truncate">Credential form · {title}</h2>

@@ -54,15 +54,15 @@ export default function MyDocumentsCard() {
   const added = data?.documents?.filter((d) => d.file).length || 0;
 
   return (
-    <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-md p-5 sm:p-6 space-y-4">
+    <div className="rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200/80 dark:border-slate-700/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-4 sm:p-6 space-y-4">
       <div className="flex items-center gap-2.5">
-        <div className="p-2 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300"><FileText size={17} /></div>
-        <div className="flex-1">
-          <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">My documents</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Added by HR. Ask HR if something is missing or wrong.</p>
+        <div className="max-sm:hidden p-2 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-300"><FileText size={17} /></div>
+        <div className="flex-1 min-w-0">
+          <h3 className="text-sm sm:text-base max-sm:text-[15px] font-semibold max-sm:font-black text-slate-900 dark:text-white">My documents</h3>
+          <p className="max-sm:hidden text-xs text-slate-500 dark:text-slate-400">Added by HR. Ask HR if something is missing or wrong.</p>
         </div>
         {data?.verified && <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold"><ShieldCheck size={13} /> Verified</span>}
-        {data && <span className="text-[12px] text-slate-500">{added} of {data.documents.length} added</span>}
+        {data && <span className="text-[12px] text-slate-500 whitespace-nowrap max-sm:px-2 max-sm:py-0.5 max-sm:rounded-full max-sm:font-bold max-sm:bg-slate-100 max-sm:dark:bg-slate-800">{added} of {data.documents.length} added</span>}
       </div>
       {data === undefined ? (
         <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={15} className="animate-spin" /> Loading…</p>

@@ -12,7 +12,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 const SPRING = { type: 'spring', stiffness: 520, damping: 40, mass: 0.7 };
 
 /** Put it first inside a `relative isolate` row; it only renders in the active one. */
-export function NavPill({ show, id = 'side-pill', className = 'rounded-md bg-white dark:bg-brand-300' }) {
+export function NavPill({ show, id = 'side-pill', className = 'rounded-[inherit] bg-white dark:bg-brand-300 shadow-[0_4px_12px_rgba(0,0,0,0.18)]' }) {
   const still = useReducedMotion();
   if (!show) return null;
   return <motion.span layoutId={id} aria-hidden="true" transition={still ? { duration: 0 } : SPRING} className={`absolute inset-0 -z-10 ${className}`} />;

@@ -468,7 +468,8 @@ export default function Attendance() {
 
       {/* ─── Top Header Section ──────────────────────────────────────── */}
       {/* phones: no title here (the top bar already says Attendance); staff have nothing else in it, so it is hidden */}
-      {!(isStaffUser && window.innerWidth < 640) && <div className={`flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 px-3 py-2.5 sm:p-5 rounded-xl sm:rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs`}>
+      {/* staff: the purple My day card below is the header (it has the refresh button) */}
+      {!isStaffUser && <div className={`hidden sm:flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 px-3 py-2.5 sm:p-5 rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs`}>
         <div className="hidden sm:flex items-center gap-3">
           <div className="hidden sm:block p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
             <UserCheck size={24} />
@@ -562,7 +563,37 @@ export default function Attendance() {
         onOpenFullModal={isStaffUser ? undefined : handleOpenAdd} /* staff can't type their own times (the server refuses); they punch */
         onPunchSuccess={() => loadAttendance()}
         refreshKey={punchRefreshKey}
+        mobileHero
+        onRefresh={() => { loadUsers(); loadAttendance(); toast.info('Attendance refreshed'); }}
       />}
+
+      {/* ─── Phones: the team tools as one tidy row of tiles under the My day card (the wide toolbar above is for larger screens) ─── */}
+      {!isStaffUser && (() => {
+        const tools = [
+          { label: 'Add / edit', icon: Plus, tone: 'bg-[#3c267e] text-white', onClick: handleOpenAdd },
+          ...(!isManagerUser ? [
+            { label: 'Import sheet', icon: FileSpreadsheet, tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300', onClick: () => setIsSheetImportModalOpen(true) },
+            { label: 'Biometric', icon: UploadCloud, tone: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300', onClick: () => setIsBiometricModalOpen(true) },
+          ] : []),
+          { label: 'Recalculate', icon: Sparkles, tone: 'bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300', onClick: handleFixAllCalculations, disabled: isLoading || attendanceRecords.length === 0 },
+          { label: 'Export', icon: Download, tone: 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200', onClick: handleExportCSV },
+          { label: 'Refresh', icon: RefreshCw, spin: isLoading, tone: 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200', onClick: () => { loadUsers(); loadAttendance(); toast.info('Attendance refreshed'); }, disabled: isLoading },
+        ];
+        return (
+          <section className="sm:hidden" aria-label="Team attendance tools">
+            <h2 className="px-1 mb-2 text-[16px] font-black text-slate-900 dark:text-white">Team tools</h2>
+            <div className={`grid ${tools.length > 4 ? 'grid-cols-3' : 'grid-cols-4'} gap-2`}>
+              {tools.map((t) => (
+                <button key={t.label} type="button" onClick={t.onClick} disabled={t.disabled}
+                  className="flex flex-col items-center gap-1.5 py-3 px-1 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)] active:bg-slate-50 dark:active:bg-white/5 cursor-pointer disabled:opacity-40">
+                  <span className={`w-11 h-11 rounded-xl flex items-center justify-center ${t.tone}`}><t.icon size={20} className={t.spin ? 'animate-spin' : ''} aria-hidden="true" /></span>
+                  <span className="text-[12.5px] font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">{t.label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* ─── Overview Stats Cards ───────────────────────────────────── */}
       <AttendanceStatsCards
@@ -570,55 +601,56 @@ export default function Attendance() {
         selectedDate={selectedDate}
         viewMode={viewMode}
         personal={isStaffUser}
+        mobileGrid
       />
 
       {/* ─── View Mode Switcher & Filter Bar ────────────────────────── */}
-      <div className="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-3">
+      <div className="bg-white dark:bg-[#1e1c26] p-3 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)] space-y-3">
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           {/* View Modes Tabs */}
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+          <div className="flex sm:flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
             <button
               onClick={() => setViewMode('sheet')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'sheet'
-                ? 'bg-purple-600 text-white shadow-xs'
+              className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${viewMode === 'sheet'
+                ? 'bg-[#3c267e] text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
-              <TableProperties size={13} />
+              <TableProperties size={13} className="hidden sm:block" />
               <span>{isStaffUser ? 'My month' : 'Month sheet'}</span>
             </button>
 
             {!isStaffUser && <button
               onClick={() => setViewMode('daily')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'daily'
-                ? 'bg-purple-600 text-white shadow-xs'
+              className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${viewMode === 'daily'
+                ? 'bg-[#3c267e] text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
-              <CalendarDays size={13} />
+              <CalendarDays size={13} className="hidden sm:block" />
               <span>One day</span>
             </button>}
 
             <button
               onClick={() => setViewMode('monthly')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'monthly'
-                ? 'bg-purple-600 text-white shadow-xs'
+              className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${viewMode === 'monthly'
+                ? 'bg-[#3c267e] text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
-              <Layers size={13} />
+              <Layers size={13} className="hidden sm:block" />
               <span>Calendar</span>
             </button>
 
             <button
               onClick={() => setViewMode('history')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'history'
-                ? 'bg-purple-600 text-white shadow-xs'
+              className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${viewMode === 'history'
+                ? 'bg-[#3c267e] text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
-              <FileSpreadsheet size={13} />
+              <FileSpreadsheet size={13} className="hidden sm:block" />
               <span>All records</span>
             </button>
           </div>
@@ -637,20 +669,20 @@ export default function Attendance() {
                 />
               </div>
             ) : (
-              <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800 px-1.5 h-9 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div className="flex flex-1 sm:flex-none items-center justify-between gap-1 bg-slate-50 dark:bg-slate-800 px-1.5 h-11 sm:h-9 rounded-xl border border-slate-200 dark:border-slate-700">
                 <button
                   onClick={handlePrevMonth}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                  className="p-2 sm:p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
                   title="Previous Month"
                 >
                   <ChevronLeft size={14} />
                 </button>
-                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 px-2 font-mono">
+                <span className="text-sm sm:text-xs font-semibold text-slate-800 dark:text-slate-200 px-2 sm:font-mono">
                   {new Date(selectedYear, selectedMonth - 1, 1).toLocaleString('default', { month: 'long' })} {selectedYear}
                 </span>
                 <button
                   onClick={handleNextMonth}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                  className="p-2 sm:p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
                   title="Next Month"
                 >
                   <ChevronRight size={14} />
@@ -661,13 +693,13 @@ export default function Attendance() {
         </div>
 
         {/* Filter Controls Row */}
-        <div className={`grid grid-cols-1 ${isStaffUser ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'} gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800`}>
+        <div className={`grid grid-cols-2 ${isStaffUser ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'} gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800`}>
           {/* Search Box */}
           <div className="relative">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder={isStaffUser ? "Search date, notes, status..." : "Search employee, username, dept..."}
+              placeholder={window.innerWidth < 640 ? "Search" : isStaffUser ? "Search date, notes, status..." : "Search employee, username, dept..."}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full h-9 pl-8 pr-3 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-purple-500 transition-all"
@@ -736,6 +768,7 @@ export default function Attendance() {
           selectedMonth={selectedMonth}
           selectedYear={selectedYear}
           onEdit={handleOpenEdit}
+          personal={isStaffUser}
           emptyHint={isStaffUser ? 'Press “Start my day” above to record today. Missed a day? Ask your manager to add it.' : 'Use “Add / edit attendance” at the top, or import a sheet or biometric file.'}
         />
       )}
