@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import SocketContext from '../../context/SocketContext';
 import {
   GraduationCap, Search, X, RefreshCw, Phone, MessageSquare, Mail, ExternalLink, MapPin, Briefcase, FileText,
   MessageCircle, CheckCircle2, Clock, FileSignature, UserRound, Loader2, ClipboardList, BarChart3,
@@ -47,6 +48,13 @@ export default function MyCandidates() {
     if (r?.error === 'False') setList(r.data || []); else { setList([]); toast.error(r?.message || 'Could not load your candidates'); }
   }, [toast]);
   useEffect(() => { load(); }, [load]);
+  // Live: a manager assigned or removed a candidate -> the list changes at once, no reload needed
+  const socket = useContext(SocketContext);
+  useEffect(() => {
+    if (!socket) return undefined;
+    socket.on('candidate_assignment_changed', load);
+    return () => socket.off('candidate_assignment_changed', load);
+  }, [socket, load]);
 
   const shown = useMemo(() => (list || []).filter((c) => !q.trim()
     || `${c.name} ${c.email} ${c.phone} ${c.job_role} ${c.visa} ${c.location} ${c.skills}`.toLowerCase().includes(q.trim().toLowerCase())), [list, q]);

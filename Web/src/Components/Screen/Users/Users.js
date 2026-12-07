@@ -48,7 +48,7 @@ function FullUsers({ initialRoleFilter }) {
     const wanted = parseInt(initialRoleFilter, 10);
     return String(tabTypes.includes(wanted) ? wanted : (tabTypes[0] || 4));
   });
-  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | ACTIVE | OFF
+  const [statusFilter, setStatusFilter] = useState('ACTIVE'); // ALL | ACTIVE | OFF — opens on active people only
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
@@ -389,7 +389,7 @@ function FullUsers({ initialRoleFilter }) {
                   <td colSpan={isCandidateTab ? 6 : 7} className="py-12 text-center text-slate-400 font-medium">
                     <div className="flex flex-col items-center justify-center gap-1.5">
                       <UsersIcon size={24} className="text-slate-300 dark:text-slate-600" />
-                      <p>No {group.label.toLowerCase()} {searchQuery || statusFilter !== 'ALL' ? 'match your search' : 'yet'}.</p>
+                      <p>No {group.label.toLowerCase()} {searchQuery || statusFilter === 'OFF' ? 'match your search' : 'yet'}.</p>
                       <button
                         onClick={() => setIsAddModalOpen(true)}
                         className="text-xs text-purple-600 dark:text-purple-400 font-bold hover:underline cursor-pointer mt-1"

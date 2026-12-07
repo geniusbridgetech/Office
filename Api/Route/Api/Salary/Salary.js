@@ -1,5 +1,36 @@
 const { excuteQuery } = require("../../../Database/db");
 const { canManageUserType } = require("../../../Utils/Security");
+const once = require("../../../Utils/once");
+
+/** The salary table is made on first use, so a new server never fails to save or read a salary. */
+const ensureTable = once(async () => {
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS user_salary (
+            id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            base_salary DECIMAL(12,2) DEFAULT 0.00,
+            hourly_rate DECIMAL(10,2) DEFAULT 0.00,
+            hra DECIMAL(10,2) DEFAULT 0.00,
+            da DECIMAL(10,2) DEFAULT 0.00,
+            special_allowance DECIMAL(10,2) DEFAULT 0.00,
+            bonus DECIMAL(10,2) DEFAULT 0.00,
+            pf_deduction DECIMAL(10,2) DEFAULT 0.00,
+            tax_deduction DECIMAL(10,2) DEFAULT 0.00,
+            other_deductions DECIMAL(10,2) DEFAULT 0.00,
+            net_salary DECIMAL(12,2) DEFAULT 0.00,
+            payment_cycle VARCHAR(20) DEFAULT 'monthly',
+            bank_name VARCHAR(100) NULL,
+            bank_account VARCHAR(100) NULL,
+            bank_ifsc VARCHAR(50) NULL,
+            upi_id VARCHAR(100) NULL,
+            pan_no VARCHAR(50) NULL,
+            effective_date DATE NULL,
+            notes TEXT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            KEY idx_user_id (user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+});
 
 /** Salary of a user is visible/editable only to roles above them in the hierarchy. */
 const canAccessSalary = async (req, userId) => {
@@ -26,13 +57,14 @@ const GetUserSalary = async (req, reply) => {
         }
 
         if (!(await canAccessSalary(req, user_id))) return denied(reply);
+        await ensureTable();
 
         const query = `
             SELECT * FROM user_salary 
             WHERE user_id = ? 
             ORDER BY id DESC LIMIT 1
         `;
-        const result = await excuteQuery(query, [user_id]).catch(() => []);
+        const result = await excuteQuery(query, [user_id]);
         const salaryData = result && result.length > 0 ? result[0] : null;
 
         return reply.status(200).send({
@@ -84,6 +116,7 @@ const SaveUserSalary = async (req, reply) => {
         }
 
         if (!(await canAccessSalary(req, user_id))) return denied(reply);
+        await ensureTable();
 
         // Check if a salary record already exists
         const existing = await excuteQuery("SELECT id FROM user_salary WHERE user_id = ? LIMIT 1", [user_id]);
@@ -179,6 +212,7 @@ const SaveUserSalary = async (req, reply) => {
 };
 
 module.exports = {
+    ensureTable,
     GetUserSalary,
     SaveUserSalary
 };

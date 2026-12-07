@@ -642,6 +642,7 @@ const AssignRecruiter = async (req, reply) => {
             recruiterName = r[0].name || r[0].username;
         }
         await excuteQuery("UPDATE pipeline_candidates SET recruiter_id = ? WHERE id = ?", [recruiter_id ? parseInt(recruiter_id) : null, c.id]);
+        tellAssignChanged([c.recruiter_id, recruiter_id]);
         await logEvent(c.id, user, "RECRUITER_ASSIGNED", { note: recruiterName ? `Assigned to ${recruiterName}` : "Recruiter removed" });
 
         if (recruiter_id) {
@@ -673,7 +674,20 @@ const loadAssignees = async (candidateId) => {
          FROM pipeline_assignees pa JOIN user u ON u.id = pa.user_id LEFT JOIN user b ON b.id = pa.assigned_by
          WHERE pa.candidate_id = ? ORDER BY pa.assigned_on, pa.user_id`, [candidateId]
     ).catch(() => []);
-    return (rows || []).map(fixDates);
+    // the person picked as the candidate's recruiter also sees the candidate: list them, so they can be taken off here
+    const rec = await excuteQuery(
+        `SELECT u.id, u.name, u.username, u.type, u.team, NULL AS assigned_on, NULL AS assigned_by_name
+         FROM pipeline_candidates c JOIN user u ON u.id = c.recruiter_id WHERE c.id = ?`, [candidateId]
+    ).catch(() => []);
+    const all = [...(rows || [])];
+    for (const r of rec || []) if (!all.some((x) => Number(x.id) === Number(r.id))) all.push(r);
+    return all.map(fixDates);
+};
+
+/** Tell these people's open apps that their candidate list changed (they reload it at once). */
+const tellAssignChanged = (userIds) => {
+    if (!global.io) return;
+    for (const id of new Set((userIds || []).map(Number).filter(Boolean))) global.io.to(`user_id_${id}`).emit("candidate_assignment_changed", {});
 };
 
 /** Every assign / remove for a candidate, newest first. */
@@ -693,13 +707,18 @@ const loadAssignHistory = async (candidateId) => {
 const applyAssignChanges = async (changes, actor) => {
     const by = actorName(actor);
     const notify = new Map(); // user id → candidate names
+    const touched = [];       // everyone added or removed: their lists reload
     for (const ch of changes) {
         for (const u of ch.remove) {
+            touched.push(u.id);
             await excuteQuery("DELETE FROM pipeline_assignees WHERE candidate_id = ? AND user_id = ?", [ch.id, u.id]);
+            // also when they were set as the candidate's recruiter, or the candidate would stay in their list
+            await excuteQuery("UPDATE pipeline_candidates SET recruiter_id = NULL WHERE id = ? AND recruiter_id = ?", [ch.id, u.id]);
             await excuteQuery("INSERT INTO pipeline_assign_history (candidate_id, user_id, user_name, action, by_id, by_name) VALUES (?, ?, ?, 'REMOVED', ?, ?)",
                 [ch.id, u.id, u.name || u.username, actor.id, by]);
         }
         for (const u of ch.add) {
+            touched.push(u.id);
             await excuteQuery("INSERT IGNORE INTO pipeline_assignees (candidate_id, user_id, assigned_by, assigned_on) VALUES (?, ?, ?, NOW())", [ch.id, u.id, actor.id]);
             await excuteQuery("INSERT INTO pipeline_assign_history (candidate_id, user_id, user_name, action, by_id, by_name) VALUES (?, ?, ?, 'ASSIGNED', ?, ?)",
                 [ch.id, u.id, u.name || u.username, actor.id, by]);
@@ -719,6 +738,7 @@ const applyAssignChanges = async (changes, actor) => {
             kind: "candidate", link: "/Pipeline",
         });
     }
+    tellAssignChanged(touched);
 };
 
 /** Current assignees of each candidate: Map id → [user rows]. */
@@ -730,6 +750,15 @@ const assigneesOf = async (ids) => {
          WHERE pa.candidate_id IN (${ids.map(() => "?").join(",")})`, ids
     );
     for (const r of rows || []) map.get(Number(r.candidate_id))?.push({ id: Number(r.id), name: r.name, username: r.username });
+    // the candidate's recruiter counts as assigned too
+    const recs = await excuteQuery(
+        `SELECT c.id AS candidate_id, u.id, u.name, u.username FROM pipeline_candidates c JOIN user u ON u.id = c.recruiter_id
+         WHERE c.id IN (${ids.map(() => "?").join(",")})`, ids
+    );
+    for (const r of recs || []) {
+        const list = map.get(Number(r.candidate_id));
+        if (list && !list.some((u) => u.id === Number(r.id))) list.push({ id: Number(r.id), name: r.name, username: r.username });
+    }
     return map;
 };
 

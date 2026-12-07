@@ -336,7 +336,8 @@ export default function Billing() {
     && (!q.trim() || [i.invoice_no, i.bill_to_name, i.bill_to_email].some((v) => String(v || '').toLowerCase().includes(q.trim().toLowerCase())))), [data, q, filter]);
 
   return (
-    <div className="w-full space-y-4">
+    // Desktop: the heading, totals and search stay in place; only the invoice list scrolls
+    <div className="w-full space-y-4 sm:flex-1 sm:min-h-0 sm:flex sm:flex-col">
       <div className="flex flex-wrap items-center gap-3">
         <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white hidden sm:flex items-center justify-center"><Receipt size={22} /></span>
         <div className="flex-1 min-w-[200px] hidden sm:block">
@@ -359,7 +360,7 @@ export default function Billing() {
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26] overflow-hidden">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26] overflow-hidden sm:flex-1 sm:min-h-0 sm:flex sm:flex-col">
         <div className="p-3 flex flex-wrap items-center gap-2 border-b border-slate-100 dark:border-slate-800">
           <label className="relative flex-1 min-w-[200px]">
             <span className="sr-only">Search invoices</span>
@@ -393,9 +394,9 @@ export default function Billing() {
                   </li>
                 ))}
               </ul>
-              <div className="hidden sm:block overflow-x-auto">
+              <div className="hidden sm:block overflow-auto custom-scrollbar sm:flex-1 sm:min-h-0">
                 <table className="w-full text-[14px]">
-                  <thead className="bg-slate-50 dark:bg-white/5">
+                  <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#262431]">
                     <tr className="text-left text-[11.5px] uppercase tracking-wide text-slate-500">
                       <th className="px-4 py-2 font-bold">Invoice</th><th className="px-3 py-2 font-bold">Date</th><th className="px-3 py-2 font-bold">Bill to</th>
                       <th className="px-3 py-2 font-bold text-right">USD</th><th className="px-3 py-2 font-bold text-right">Amount (₹)</th><th className="px-4 py-2 font-bold">Status</th>

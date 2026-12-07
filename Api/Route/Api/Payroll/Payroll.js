@@ -217,7 +217,8 @@ const buildMonth = async (mon, onlyId) => {
     const ids = (staff || []).map((u) => Number(u.id));
     if (!ids.length) return { settings, rows: [] };
     const marks = ids.map(() => "?").join(",");
-    const sal = await excuteQuery(`SELECT * FROM user_salary WHERE user_id IN (${marks})`, ids).catch(() => []);
+    await require("../Salary/Salary").ensureTable();
+    const sal = await excuteQuery(`SELECT * FROM user_salary WHERE user_id IN (${marks}) ORDER BY id`, ids);
     const salBy = new Map((sal || []).map((s) => [Number(s.user_id), s]));
     const saved = await excuteQuery(`SELECT * FROM payslips WHERE pay_year = ? AND pay_month = ? AND user_id IN (${marks})`, [mon.y, mon.m, ...ids]);
     const slipBy = new Map((saved || []).map((s) => [Number(s.user_id), s]));
