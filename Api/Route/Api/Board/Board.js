@@ -6,9 +6,10 @@ const { userTeam } = require("../../../Utils/Security");
  * Team board on the Home screen: the office whiteboard in the app.
  *   One list per person (a recruiter): the candidates they work with, each with a role and a time.
  *   Recruiters, Sales, HR, Managers and Admins see the whole board.
- *   A recruiter edits their own list; a Manager or Admin edits every list.
+ *   Recruiters, Managers and Admins add, edit, move and delete lines on every list; every change is kept in the history.
  *
- *   team_board  one row per line on the board; owner_id is the person whose list it is
+ *   team_board          one row per line on the board; owner_id is the person whose list it is
+ *   team_board_history  who changed which list, what, and when
  */
 const OFFICE = ["IT", "SUPPORT", "SOCIAL", "BGC"];
 const MAX_ROWS = 40;
@@ -29,6 +30,16 @@ const ensure = once(async () => {
     // where a person's list sits on the board: kept when the list is saved again (its rows get new ids then)
     const col = await excuteQuery("SHOW COLUMNS FROM team_board LIKE 'list_pos'");
     if (!col?.length) await excuteQuery("ALTER TABLE team_board ADD COLUMN list_pos INT NULL");
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS team_board_history (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            owner_id INT NOT NULL,
+            actor_id INT NOT NULL,
+            action VARCHAR(20) NOT NULL,
+            detail VARCHAR(400) NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 });
 
 // a recruiter, as on the Users screen's Recruiters tab: staff outside Sales and the office teams (no department,
@@ -43,7 +54,7 @@ const me = (req) => {
     return {
         id: parseInt(u.id) || 0, type, team,
         sees: [1, 3].includes(type) || isRecruiter(u),                       // only Admin, Managers and recruiters (not HR, Sales or an office team)
-        all: [1, 3].includes(type),                                          // Admin, Manager: every list
+        all: [1, 3].includes(type) || isRecruiter(u),                        // Admin, Manager and recruiters: every list
         own: isRecruiter(u),                                                 // a recruiter: their own list
     };
 };
@@ -103,6 +114,8 @@ const SaveTeamBoardList = async (req, reply) => {
         if (!user.id || !(user.all || (user.own && owner === user.id))) return bad(reply, "You can change only your own list.");
         const person = (await excuteQuery("SELECT id FROM user WHERE id = ? AND type IN (1, 2, 3, 4) AND IFNULL(status, 1) <> 0", [owner]))[0];
         if (!person) return bad(reply, "This person is not on the staff.");
+        const before = (await excuteQuery("SELECT name, role, time_text FROM team_board WHERE owner_id = ? ORDER BY sort, id", [owner]))
+            .map((r) => ({ name: r.name, role: r.role || "", time: r.time_text || "" }));
         const rows = (Array.isArray(d.rows) ? d.rows : []).slice(0, MAX_ROWS)
             .map((r) => ({ name: clean(r?.name, 80), role: clean(r?.role, 60), time: clean(r?.time, 40) }))
             .filter((r) => r.name);
@@ -112,6 +125,7 @@ const SaveTeamBoardList = async (req, reply) => {
             await excuteQuery("INSERT INTO team_board (owner_id, name, role, time_text, sort, updated_by, list_pos) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 [owner, rows[i].name, rows[i].role || null, rows[i].time || null, i, user.id, pos]);
         }
+        await keepHistory(owner, user.id, before, rows).catch((e) => console.error("[Board] history:", e.message));
         if (global.io) global.io.to("broadcast_channel").emit("team_board_changed", { user_id: owner });
         return ok(reply, { lists: await board(user) }, "Saved");
     } catch (err) {
@@ -120,4 +134,54 @@ const SaveTeamBoardList = async (req, reply) => {
     }
 };
 
-module.exports = { GetTeamBoard, SaveTeamBoardList };
+/** What changed between a list before and after a save, in plain words, one history row each. */
+const line = (r) => [r.name, r.role, r.time].filter(Boolean).join(" · ");
+const keepHistory = async (owner, actor, before, after) => {
+    const out = [];
+    const left = [...after];
+    const kept = [];
+    for (const b of before) {
+        const i = left.findIndex((a) => a.name.toLowerCase() === b.name.toLowerCase());
+        if (i < 0) { out.push(["DELETED", `Deleted ${line(b)}`]); continue; }
+        const a = left.splice(i, 1)[0];
+        kept.push(b.name.toLowerCase());
+        if (a.name !== b.name || a.role !== b.role || a.time !== b.time) out.push(["EDITED", `Edited ${line(b)} → ${line(a)}`]);
+    }
+    // a line renamed: shows as one deleted and one added at the same place, so pair them up as an edit
+    for (const a of left) {
+        const d = out.findIndex(([k]) => k === "DELETED");
+        const oldIdx = d >= 0 ? before.findIndex((b) => `Deleted ${line(b)}` === out[d][1]) : -1;
+        if (d >= 0 && oldIdx === after.indexOf(a)) { out[d] = ["EDITED", `Edited ${line(before[oldIdx])} → ${line(a)}`]; continue; }
+        out.push(["ADDED", `Added ${line(a)}`]);
+    }
+    const order = (l) => l.map((r) => r.name.toLowerCase()).filter((n) => kept.includes(n)).join("|");
+    if (!out.length && order(before) !== order(after)) out.push(["MOVED", `Changed the order: ${after.map((r) => r.name).join(", ")}`]);
+    if (!before.length && after.length > 1) out.splice(0, out.length, ["ADDED", `Added a list of ${after.length}: ${after.map((r) => r.name).join(", ")}`]);
+    if (before.length > 1 && !after.length) out.splice(0, out.length, ["DELETED", `Cleared the list (${before.map((r) => r.name).join(", ")})`]);
+    for (const [action, detail] of out.slice(0, 20)) {
+        await excuteQuery("INSERT INTO team_board_history (owner_id, actor_id, action, detail) VALUES (?, ?, ?, ?)", [owner, actor, action, detail.slice(0, 400)]);
+    }
+};
+
+/** The board's history, newest first: { items: [{ id, action, detail, at, list_of, by }] } */
+const GetTeamBoardHistory = async (req, reply) => {
+    try {
+        await ensure();
+        const user = me(req);
+        if (!user.id || !user.sees) return bad(reply, "The team board is not for your department.");
+        const limit = Math.min(500, Math.max(20, parseInt(body(req).limit) || 200));
+        const items = await excuteQuery(
+            `SELECT h.id, h.action, h.detail, h.created_at AS at,
+                    COALESCE(o.name, o.username, 'Someone') AS list_of, COALESCE(a.name, a.username, 'Someone') AS by_name, h.owner_id, h.actor_id
+             FROM team_board_history h
+             LEFT JOIN user o ON o.id = h.owner_id
+             LEFT JOIN user a ON a.id = h.actor_id
+             ORDER BY h.id DESC LIMIT ${limit}`);
+        return ok(reply, { items });
+    } catch (err) {
+        console.error("[Board] GetTeamBoardHistory:", err);
+        return bad(reply, "Could not load the history.");
+    }
+};
+
+module.exports = { GetTeamBoard, SaveTeamBoardList, GetTeamBoardHistory };

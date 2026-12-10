@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ClipboardList, Pencil, Plus, Trash2, Clock, UserPlus, Maximize2, Minimize2, ChevronUp, ChevronDown, Check, X, GripVertical } from 'lucide-react';
+import { ClipboardList, Pencil, Plus, Trash2, Clock, UserPlus, Maximize2, Minimize2, ChevronUp, ChevronDown, Check, X, GripVertical, History } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api, cx, Modal } from '../Office/officeCommon';
 
@@ -71,14 +71,15 @@ function EditList({ who, rows, people, onClose, onSaved }) {
  * One candidate line on the board. Where I may edit the list: double-click (or the pencil) edits it in place,
  * the arrows (or dragging the grip) move it, the bin deletes it (a second click confirms).
  */
-function BoardRow({ r, i, count, editable, onSave, onMove, onDelete, drag }) {
-  const [editing, setEditing] = useState(false);
+function BoardRow({ r, i, count, editable, onSave, onMove, onDelete, drag, startEditing = false, onCancel }) {
+  const [editing, setEditing] = useState(startEditing);
   const [v, setV] = useState({ name: r.name, role: r.role, time: r.time });
   const [sure, setSure] = useState(false);
   useEffect(() => { if (!editing) setV({ name: r.name, role: r.role, time: r.time }); }, [r, editing]);
   useEffect(() => { if (!sure) return undefined; const t = setTimeout(() => setSure(false), 3000); return () => clearTimeout(t); }, [sure]);
+  const cancel = () => { setEditing(false); onCancel?.(); };
   const done = () => { if (!v.name.trim()) return; setEditing(false); if (v.name !== r.name || v.role !== r.role || v.time !== r.time) onSave(v); };
-  const key = (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } };
+  const key = (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } if (e.key === 'Escape') { e.preventDefault(); cancel(); } };
   const small = 'h-8 px-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[13px] text-slate-900 dark:text-white outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20 min-w-0';
   const iconBtn = 'w-7 h-7 rounded-md flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-default';
   if (editing) {
@@ -88,7 +89,7 @@ function BoardRow({ r, i, count, editable, onSave, onMove, onDelete, drag }) {
         <input value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })} onKeyDown={key} maxLength={60} placeholder="Role" aria-label="Role" className={cx(small, 'flex-1 basis-20')} />
         <input value={v.time} onChange={(e) => setV({ ...v, time: e.target.value })} onKeyDown={key} maxLength={40} placeholder="Time" aria-label="Time" className={cx(small, 'flex-[0.8] basis-16')} />
         <button type="button" onClick={done} disabled={!v.name.trim()} aria-label="Save" title="Save (Enter)" className={cx(iconBtn, 'bg-brand-800 text-white hover:bg-[#2f1d65]')}><Check size={15} /></button>
-        <button type="button" onClick={() => setEditing(false)} aria-label="Cancel" title="Cancel (Esc)" className={cx(iconBtn, 'text-slate-500 hover:bg-slate-200 dark:hover:bg-white/10')}><X size={15} /></button>
+        <button type="button" onClick={cancel} aria-label="Cancel" title="Cancel (Esc)" className={cx(iconBtn, 'text-slate-500 hover:bg-slate-200 dark:hover:bg-white/10')}><X size={15} /></button>
       </li>
     );
   }
@@ -119,6 +120,49 @@ function BoardRow({ r, i, count, editable, onSave, onMove, onDelete, drag }) {
   );
 }
 
+const ACTION = {
+  ADDED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+  EDITED: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300',
+  MOVED: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
+  DELETED: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
+};
+const LABEL = { ADDED: 'Added', EDITED: 'Edited', MOVED: 'Moved', DELETED: 'Deleted' };
+/** Who changed the board, what and when: newest first, grouped by day. */
+function BoardHistory({ onClose }) {
+  const [items, setItems] = useState(null);
+  const [q, setQ] = useState('');
+  useEffect(() => { api('getTeamBoardHistory', { limit: 300 }).then((r) => setItems(r?.error === 'False' ? r.data.items : [])); }, []);
+  const day = (d) => { const x = new Date(d); const t = new Date(); const y = new Date(); y.setDate(t.getDate() - 1); return x.toDateString() === t.toDateString() ? 'Today' : x.toDateString() === y.toDateString() ? 'Yesterday' : x.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); };
+  const shown = (items || []).filter((h) => !q.trim() || `${h.by_name} ${h.list_of} ${h.detail}`.toLowerCase().includes(q.trim().toLowerCase()));
+  let last = '';
+  return (
+    <Modal wide title="Team board history" onClose={onClose}>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by person, candidate or list" aria-label="Search the history" className={field} />
+      <div className="mt-3 max-h-[60vh] overflow-y-auto -mx-1 px-1">
+        {!items ? <p className="py-6 text-center text-[14px] text-slate-500">Loading…</p>
+          : !shown.length ? <p className="py-6 text-center text-[14px] text-slate-500">{items.length ? 'Nothing matches.' : 'No changes yet. Every add, edit, move and delete shows here.'}</p>
+            : shown.map((h) => {
+              const d = day(h.at); const head = d !== last; last = d;
+              return (
+                <React.Fragment key={h.id}>
+                  {head && <p className="pt-3 pb-1.5 text-[12px] font-black uppercase tracking-wide text-slate-500">{d}</p>}
+                  <div className="flex items-start gap-3 py-2 border-b border-slate-100 dark:border-slate-700/60">
+                    <span className={cx('mt-0.5 shrink-0 h-6 px-2 rounded-full text-[11.5px] font-black inline-flex items-center', ACTION[h.action] || ACTION.EDITED)}>{LABEL[h.action] || h.action}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[14px] text-slate-900 dark:text-white break-words">{h.detail}</p>
+                      <p className="text-[12.5px] text-slate-500">
+                        <b className="font-bold text-slate-700 dark:text-slate-300">{h.by_name}</b> · {Number(h.owner_id) === Number(h.actor_id) ? 'own list' : `${h.list_of}'s list`} · {new Date(h.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                      </p>
+                    </div>
+                  </div>
+                </React.Fragment>
+              );
+            })}
+      </div>
+    </Modal>
+  );
+}
+
 /** `page`: the board on its own page (the Team board screen): a Full screen button, and a note when it is empty. */
 export default function TeamBoard({ page = false }) {
   const socket = useContext(SocketContext);
@@ -139,6 +183,9 @@ export default function TeamBoard({ page = false }) {
   const [b, setB] = useState(null);
   const [edit, setEdit] = useState(null);   // { who: list | null }
   const [dragging, setDragging] = useState(null); // { owner, from, target }
+  const [history, setHistory] = useState(false);
+  const [adding, setAdding] = useState(null);     // the list a new line is being typed into
+  const [clearing, setClearing] = useState(null); // the list whose Delete was pressed once
   // a change straight on the board: show it at once, then save the whole list (the server sends the saved board back)
   const saveRows = async (owner, rows) => {
     setB((x) => ({ ...x, lists: (x.lists || []).map((l) => (Number(l.user_id) === Number(owner) ? { ...l, rows } : l)) }));
@@ -192,9 +239,12 @@ export default function TeamBoard({ page = false }) {
         )}
         {b.can_all && (
           <button type="button" onClick={() => setEdit({ who: null })} className={cx(btn, 'bg-white text-brand-800 hover:bg-violet-50')}>
-            <UserPlus size={15} /> Add person
+            <UserPlus size={15} /> Add list
           </button>
         )}
+        <button type="button" onClick={() => setHistory(true)} className={cx(btn, 'bg-white/15 text-white hover:bg-white/25')} title="Who added, edited, moved or deleted what, and when">
+          <History size={15} /> History
+        </button>
         {(page || full) && (
           <button type="button" onClick={toggleFull} className={cx(btn, 'bg-white/15 text-white hover:bg-white/25')} aria-pressed={full}>
             {full ? <Minimize2 size={15} /> : <Maximize2 size={15} />} {full ? 'Exit full screen' : 'Full screen'}
@@ -215,20 +265,39 @@ export default function TeamBoard({ page = false }) {
                   <button type="button" onClick={() => setEdit({ who: l })} aria-label={`Edit ${l.name}'s list`} title="Edit this list"
                     className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-800 dark:text-violet-200 hover:bg-violet-100 dark:hover:bg-violet-900/50 cursor-pointer"><Pencil size={14} /></button>
                 )}
+                {canEdit(l) && l.rows.length > 0 && (clearing === l.user_id ? (
+                  <button type="button" onClick={() => { setClearing(null); saveRows(l.user_id, []); }} onBlur={() => setClearing(null)} autoFocus
+                    className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-black whitespace-nowrap cursor-pointer">Delete list</button>
+                ) : (
+                  <button type="button" onClick={() => setClearing(l.user_id)} aria-label={`Delete ${l.name}'s whole list`} title="Delete the whole list"
+                    className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 cursor-pointer"><Trash2 size={14} /></button>
+                ))}
               </div>
               <ul>
-                {!l.rows.length && <li className="px-3 py-2 border-t border-slate-100 dark:border-slate-700/60 text-[13px] text-slate-500">No candidates yet.</li>}
+                {!l.rows.length && adding !== l.user_id && <li className="px-3 py-2 border-t border-slate-100 dark:border-slate-700/60 text-[13px] text-slate-500">No candidates yet.</li>}
                 {l.rows.map((r, i) => (
                   <BoardRow key={r.id ?? `${i}-${r.name}`} r={r} i={i} count={l.rows.length} editable={canEdit(l)} drag={dragFor(l)}
                     onSave={(v) => saveRows(l.user_id, l.rows.map((x, n) => (n === i ? { ...x, ...v } : x)))}
                     onMove={(d) => { const rows = [...l.rows]; [rows[i], rows[i + d]] = [rows[i + d], rows[i]]; saveRows(l.user_id, rows); }}
                     onDelete={() => saveRows(l.user_id, l.rows.filter((_, n) => n !== i))} />
                 ))}
+                {adding === l.user_id && (
+                  <BoardRow r={{ name: '', role: '', time: '' }} i={l.rows.length} count={l.rows.length + 1} editable startEditing drag={{}}
+                    onSave={(v) => { setAdding(null); saveRows(l.user_id, [...l.rows, v]); }} onCancel={() => setAdding(null)} onMove={() => {}} onDelete={() => {}} />
+                )}
+                {canEdit(l) && adding !== l.user_id && (
+                  <li className="border-t border-slate-100 dark:border-slate-700/60">
+                    <button type="button" onClick={() => setAdding(l.user_id)} className="w-full h-8 px-3 text-left text-[12.5px] font-bold text-brand-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/30 inline-flex items-center gap-1.5 cursor-pointer">
+                      <Plus size={14} /> Add line
+                    </button>
+                  </li>
+                )}
               </ul>
             </div>
           ))}
         </div>
       )}
+      {history && <BoardHistory onClose={() => setHistory(false)} />}
       {edit && (
         <EditList who={edit.who} rows={edit.who?.rows || []} people={(b.people || []).filter((p) => !onBoard.has(Number(p.id)))}
           onClose={() => setEdit(null)} onSaved={(next) => { setB((x) => ({ ...x, lists: next })); setEdit(null); }} />
