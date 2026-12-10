@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ClipboardList, Pencil, Plus, Trash2, Clock, UserPlus, Maximize2, Minimize2, ChevronUp, ChevronDown, Check, X, GripVertical, History, Undo2 } from 'lucide-react';
+import { ClipboardList, Pencil, Plus, Trash2, Clock, UserPlus, Maximize2, Minimize2, ChevronUp, ChevronDown, Check, X, GripVertical, History, Undo2, ChevronLeft, ChevronRight, Move } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api, cx, Modal } from '../Office/officeCommon';
 
@@ -204,6 +204,9 @@ export default function TeamBoard({ page = false }) {
   const [dragging, setDragging] = useState(null); // { owner, from, target }
   const [history, setHistory] = useState(false);
   const [adding, setAdding] = useState(null);     // the list a new line is being typed into
+  const [arrange, setArrange] = useState(false);  // long-press a card: move whole cards around
+  const [cardDrag, setCardDrag] = useState(null); // { from, over }
+  const press = useRef(null);
   const [clearing, setClearing] = useState(null); // the list whose Delete was pressed once
   // a change straight on the board: show it at once, then save the whole list (the server sends the saved board back)
   const [undoBar, setUndoBar] = useState(null); // { text, ids } after a delete, for a few seconds
@@ -247,6 +250,22 @@ export default function TeamBoard({ page = false }) {
     return () => socket.off('team_board_changed', again);
   }, [socket, load]);
 
+  // the cards' order: saved for written lists (a recruiter's own empty card always stays last)
+  const moveCards = async (from, to) => {
+    const all = [...(b.lists || [])];
+    if (to < 0 || to >= all.length || from === to) return;
+    const [it] = all.splice(from, 1); all.splice(to, 0, it);
+    setB((x) => ({ ...x, lists: all }));
+    const r = await api('moveTeamBoardLists', { order: all.filter((l) => l.rows.length).map((l) => l.user_id) });
+    if (r?.error === 'False') setB((x) => ({ ...x, lists: r.data.lists })); else load();
+  };
+  const holdStart = (e) => {
+    if (!b?.can_all || arrange || e.button > 0 || e.target.closest('button')) return;
+    clearTimeout(press.current);
+    press.current = setTimeout(() => { setArrange(true); setAdding(null); if (navigator.vibrate) navigator.vibrate(30); }, 500);
+  };
+  const holdStop = () => clearTimeout(press.current);
+
   if (!b || b.hidden) return page && b?.hidden ? <p className="text-[14px] text-slate-500">The team board is not for your department.</p> : null;
   const lists = b.lists || [];
   const mine = lists.find((l) => Number(l.user_id) === Number(b.my_id));
@@ -266,7 +285,11 @@ export default function TeamBoard({ page = false }) {
             <Pencil size={14} /> {mine?.rows?.length ? 'Edit my list' : 'Add my list'}
           </button>
         )}
-        {b.can_all && (
+        {arrange ? (
+          <button type="button" onClick={() => { setArrange(false); setCardDrag(null); }} className={cx(btn, 'bg-[#f4c145] text-brand-900 hover:bg-[#f7cd63]')}>
+            <Check size={15} /> Done
+          </button>
+        ) : b.can_all && (
           <button type="button" onClick={() => setEdit({ who: null })} className={cx(btn, 'bg-white text-brand-800 hover:bg-violet-50')}>
             <UserPlus size={15} /> Add list
           </button>
@@ -280,21 +303,43 @@ export default function TeamBoard({ page = false }) {
           </button>
         )}
       </header>
+      {arrange && (
+        <p className="flex items-center gap-2 px-4 sm:px-5 py-2 text-[13px] font-bold text-brand-800 dark:text-violet-200 bg-violet-50 dark:bg-violet-950/40 border-b border-violet-100 dark:border-violet-900/50">
+          <Move size={15} aria-hidden="true" /> Drag a card to its new place, or use the arrows. Press Done when finished.
+        </p>
+      )}
       {!lists.length ? (
         <p className="px-5 py-5 text-[14px] text-slate-500">{b.can_own ? 'Nothing on the board yet. Add your candidates, their role and the time.' : 'Nothing on the board yet.'}</p>
       ) : (
-        <div className={cx('p-3 sm:p-4 columns-1 sm:columns-2 gap-4', full ? 'lg:columns-3 2xl:columns-4' : 'xl:columns-3')}>
-          {lists.map((l) => (
-            <div key={l.user_id} className="break-inside-avoid mb-4 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-              <div className="flex items-center gap-2 px-3 py-2 bg-violet-50 dark:bg-violet-950/40">
+        <div className={cx('p-3 sm:p-4 grid items-start grid-cols-1 sm:grid-cols-2 gap-4', full ? 'lg:grid-cols-3 2xl:grid-cols-4' : 'xl:grid-cols-3')}>
+          {lists.map((l, li) => (
+            <div key={l.user_id}
+              draggable={arrange}
+              onDragStart={arrange ? (e) => { e.dataTransfer.effectAllowed = 'move'; setCardDrag({ from: li, over: li }); } : undefined}
+              onDragOver={arrange ? (e) => { e.preventDefault(); if (cardDrag && cardDrag.over !== li) setCardDrag({ ...cardDrag, over: li }); } : undefined}
+              onDrop={arrange ? (e) => { e.preventDefault(); if (cardDrag) moveCards(cardDrag.from, li); setCardDrag(null); } : undefined}
+              onDragEnd={arrange ? () => setCardDrag(null) : undefined}
+              className={cx('rounded-xl border overflow-hidden transition-all',
+                arrange ? 'cursor-grab active:cursor-grabbing border-brand-300 dark:border-violet-700 shadow-md ring-2 ring-violet-200 dark:ring-violet-900/60' : 'border-slate-200 dark:border-slate-700',
+                cardDrag?.from === li && 'opacity-40', cardDrag && cardDrag.over === li && cardDrag.from !== li && 'ring-4 ring-brand-800 dark:ring-violet-300')}>
+              <div onPointerDown={holdStart} onPointerUp={holdStop} onPointerLeave={holdStop} onPointerCancel={holdStop} onContextMenu={(e) => { if (press.current && b.can_all) e.preventDefault(); }}
+                title={b.can_all && !arrange ? 'Press and hold to move the cards' : undefined}
+                className="flex items-center gap-2 px-3 py-2 bg-violet-50 dark:bg-violet-950/40 select-none">
+                {arrange && <GripVertical size={16} className="text-brand-800 dark:text-violet-200 shrink-0" aria-hidden="true" />}
                 <span className="w-7 h-7 rounded-lg bg-brand-800 text-white text-[12px] font-black flex items-center justify-center shrink-0" aria-hidden="true">{String(l.name || '?').trim().charAt(0).toUpperCase()}</span>
                 <h3 className="flex-1 min-w-0 text-[14.5px] font-black text-brand-800 dark:text-violet-200 truncate">{l.name}</h3>
                 <span className="text-[12px] font-bold text-slate-500 whitespace-nowrap">{l.rows.length}</span>
-                {canEdit(l) && (
+                {arrange && (<>
+                  <button type="button" onClick={() => moveCards(li, li - 1)} disabled={li === 0} aria-label={`Move ${l.name}'s card earlier`} title="Move earlier"
+                    className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-800 dark:text-violet-200 hover:bg-violet-100 dark:hover:bg-violet-900/50 cursor-pointer disabled:opacity-30 disabled:cursor-default"><ChevronLeft size={16} /></button>
+                  <button type="button" onClick={() => moveCards(li, li + 1)} disabled={li === lists.length - 1} aria-label={`Move ${l.name}'s card later`} title="Move later"
+                    className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-800 dark:text-violet-200 hover:bg-violet-100 dark:hover:bg-violet-900/50 cursor-pointer disabled:opacity-30 disabled:cursor-default"><ChevronRight size={16} /></button>
+                </>)}
+                {!arrange && canEdit(l) && (
                   <button type="button" onClick={() => setEdit({ who: l })} aria-label={`Edit ${l.name}'s list`} title="Edit this list"
                     className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-800 dark:text-violet-200 hover:bg-violet-100 dark:hover:bg-violet-900/50 cursor-pointer"><Pencil size={14} /></button>
                 )}
-                {canEdit(l) && l.rows.length > 0 && (clearing === l.user_id ? (
+                {!arrange && canEdit(l) && l.rows.length > 0 && (clearing === l.user_id ? (
                   <button type="button" onClick={() => { setClearing(null); saveRows(l.user_id, [], `Deleted ${l.name}'s list`); }} onBlur={() => setClearing(null)} autoFocus
                     className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-black whitespace-nowrap cursor-pointer">Delete list</button>
                 ) : (
@@ -302,10 +347,10 @@ export default function TeamBoard({ page = false }) {
                     className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 cursor-pointer"><Trash2 size={14} /></button>
                 ))}
               </div>
-              <ul>
+              <ul className={arrange ? 'pointer-events-none' : undefined}>
                 {!l.rows.length && adding !== l.user_id && <li className="px-3 py-2 border-t border-slate-100 dark:border-slate-700/60 text-[13px] text-slate-500">No candidates yet.</li>}
                 {l.rows.map((r, i) => (
-                  <BoardRow key={r.id ?? `${i}-${r.name}`} r={r} i={i} count={l.rows.length} editable={canEdit(l)} drag={dragFor(l)}
+                  <BoardRow key={r.id ?? `${i}-${r.name}`} r={r} i={i} count={l.rows.length} editable={canEdit(l) && !arrange} drag={dragFor(l)}
                     onSave={(v) => saveRows(l.user_id, l.rows.map((x, n) => (n === i ? { ...x, ...v } : x)))}
                     onMove={(d) => { const rows = [...l.rows]; [rows[i], rows[i + d]] = [rows[i + d], rows[i]]; saveRows(l.user_id, rows); }}
                     onDelete={() => saveRows(l.user_id, l.rows.filter((_, n) => n !== i), `Deleted ${r.name}`)} />
@@ -314,7 +359,7 @@ export default function TeamBoard({ page = false }) {
                   <BoardRow r={{ name: '', role: '', time: '' }} i={l.rows.length} count={l.rows.length + 1} editable startEditing drag={{}}
                     onSave={(v) => { setAdding(null); saveRows(l.user_id, [...l.rows, v]); }} onCancel={() => setAdding(null)} onMove={() => {}} onDelete={() => {}} />
                 )}
-                {canEdit(l) && adding !== l.user_id && (
+                {canEdit(l) && !arrange && adding !== l.user_id && (
                   <li className="border-t border-slate-100 dark:border-slate-700/60">
                     <button type="button" onClick={() => setAdding(l.user_id)} className="w-full h-8 px-3 text-left text-[12.5px] font-bold text-brand-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/30 inline-flex items-center gap-1.5 cursor-pointer">
                       <Plus size={14} /> Add line

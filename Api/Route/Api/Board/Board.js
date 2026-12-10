@@ -241,4 +241,27 @@ const GetTeamBoardHistory = async (req, reply) => {
     }
 };
 
-module.exports = { GetTeamBoard, SaveTeamBoardList, GetTeamBoardHistory, UndoTeamBoardChange };
+/** Change the order of the cards on the board: { order: [owner ids, first card first] }. */
+const MoveTeamBoardLists = async (req, reply) => {
+    try {
+        await ensure();
+        const user = me(req);
+        if (!user.id || !user.all) return bad(reply, "You cannot change the board.");
+        const order = [...new Set((Array.isArray(body(req).order) ? body(req).order : []).map((x) => parseInt(x)).filter(Boolean))].slice(0, 300);
+        if (!order.length) return bad(reply, "No cards to move.");
+        const names = new Map((await excuteQuery("SELECT id, name, username FROM user WHERE id IN (?)", [order])).map((u) => [u.id, u.name || u.username]));
+        for (let i = 0; i < order.length; i++) {
+            await excuteQuery("UPDATE team_board SET list_pos = ? WHERE owner_id = ?", [i, order[i]]);
+            await excuteQuery("INSERT INTO team_board_pos (owner_id, pos) VALUES (?, ?) ON DUPLICATE KEY UPDATE pos = VALUES(pos)", [order[i], i]);
+        }
+        await excuteQuery("INSERT INTO team_board_history (owner_id, actor_id, action, detail) VALUES (?, ?, 'MOVED', ?)",
+            [order[0], user.id, `Changed the card order: ${order.map((id) => names.get(id) || id).join(", ")}`.slice(0, 400)]).catch(() => {});
+        if (global.io) global.io.to("broadcast_channel").emit("team_board_changed", { user_id: 0 });
+        return ok(reply, { lists: await board(user) }, "Moved");
+    } catch (err) {
+        console.error("[Board] MoveTeamBoardLists:", err);
+        return bad(reply, "Could not move the cards.");
+    }
+};
+
+module.exports = { GetTeamBoard, SaveTeamBoardList, GetTeamBoardHistory, UndoTeamBoardChange, MoveTeamBoardLists };

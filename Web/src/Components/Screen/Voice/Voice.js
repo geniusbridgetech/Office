@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Mic, Square, Settings, Send, Check, X, Volume2, Loader2, Sun, Bot, Keyboard, Sparkles } from 'lucide-react';
+import { ArrowLeft, Mic, Square, Settings, Send, Check, X, Volume2, VolumeX, Loader2, Sun, Bot, Keyboard, Sparkles } from 'lucide-react';
 import MyReminders from '../Home/MyReminders';
 import { api } from '../Office/officeCommon';
 import { LANGS, getVoicePrefs, setVoicePrefs, speak, stopSpeaking, listen, stopListening, canListen, canSpeak, voicesFor, voiceLabel, isNaturalVoice, afterWakeWord } from './speech';
@@ -33,8 +33,10 @@ export default function Voice() {
   const navigate = useNavigate();
   const [prefs, setPrefs] = useState(getVoicePrefs);
   const [state, setState] = useState('idle'); // idle | listening | thinking | speaking
-  const [heard, setHeard] = useState('');
-  const [answer, setAnswer] = useState('');
+  // the last question and answer stay on screen: muting, leaving the page or a refresh does not wipe them
+  const last = (() => { try { return JSON.parse(sessionStorage.getItem('voiceLast') || '{}'); } catch { return {}; } })();
+  const [heard, setHeard] = useState(last.heard || '');
+  const [answer, setAnswer] = useState(last.answer || '');
   const [confirm, setConfirm] = useState(null); // { id, actions }
   const [problem, setProblem] = useState('');
   const [typed, setTyped] = useState('');
@@ -59,6 +61,7 @@ export default function Voice() {
     window.speechSynthesis?.addEventListener?.('voiceschanged', load);
     return () => window.speechSynthesis?.removeEventListener?.('voiceschanged', load);
   }, [prefs.lang]);
+  useEffect(() => { if (state !== 'listening') try { sessionStorage.setItem('voiceLast', JSON.stringify({ heard, answer })); } catch { /* private mode */ } }, [heard, answer, state]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; stopListening(); stopSpeaking(); }; }, []);
 
   const say = useCallback(async (text) => {
@@ -218,6 +221,12 @@ export default function Voice() {
             <h1 className="text-[20px] font-black leading-tight">Voice assistant</h1>
             <p className="text-[13px] text-white/65 truncate">GBT Bot · {LANGS.find(([id]) => id === prefs.lang)?.[1]}{chosen ? ` · ${voiceLabel(chosen, voices)}` : ''}{prefs.wake && hearing ? ' · say “Hey GBT”' : ''}</p>
           </div>
+          <button type="button" onClick={() => { if (prefs.speak) { stopSpeaking(); if (stateRef.current === 'speaking') set('idle'); } save({ speak: !prefs.speak }); }}
+            aria-pressed={!prefs.speak} aria-label={prefs.speak ? 'Mute the voice' : 'Turn the voice on'} title={prefs.speak ? 'Mute: stop the voice, answers only show on screen' : 'Voice is off: tap to hear answers again'}
+            className={`h-10 px-3 rounded-xl inline-flex items-center gap-1.5 text-[13.5px] font-bold whitespace-nowrap cursor-pointer ${prefs.speak ? 'bg-white/10 hover:bg-white/20' : 'bg-[#f4c145] text-brand-900 hover:bg-[#f7cd63]'}`}>
+            {prefs.speak ? <Volume2 size={17} /> : <VolumeX size={17} />}
+            <span className="hidden sm:inline">{prefs.speak ? 'Mute' : 'Muted'}</span>
+          </button>
           <button type="button" onClick={briefing} disabled={briefBusy} title="Hear your day in short: work started, checklist, tasks, leave requests"
             className="h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 inline-flex items-center gap-1.5 text-[13.5px] font-bold whitespace-nowrap cursor-pointer disabled:opacity-60">
             {briefBusy ? <Loader2 size={17} className="animate-spin" /> : state === 'speaking' ? <Square size={15} /> : <Sun size={17} />}

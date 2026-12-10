@@ -693,15 +693,15 @@ function CallView({ onBack }) {
           <div className={`${card} p-4 space-y-3`}>
             <p className="text-[15.5px] font-black text-slate-900 dark:text-white">1. Who? {picked.length > 0 && <span className="text-brand-800 dark:text-brand-300">({picked.length} chosen)</span>}</p>
             <label className="relative block"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input className={`${input} pl-10`} placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-            {/* people as boxes, so many fit on one screen */}
-            <div className="max-h-[48vh] overflow-y-auto -mx-1 px-1 py-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5">
+            {/* people as boxes: two rows show, the rest scroll inside, so the message and Call now stay in view */}
+            <div className="max-h-[min(284px,calc(100vh-430px))] min-h-[140px] overflow-y-auto overscroll-contain -mx-1 px-1 py-1 grid auto-rows-[132px] grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5">
               {people.map((p) => {
                 const on = picked.includes(p.id);
                 const ini = String(p.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
                 const tone = ['#5a3bbd', '#1D9E75', '#2563c9', '#e08a2b', '#c0397b', '#0e8a9a', '#7a5af0'][Number(p.id) % 7];
                 return (
                   <button key={p.id} type="button" onClick={() => toggle(p.id)} aria-pressed={on}
-                    className={`relative flex flex-col items-center text-center gap-1.5 px-2 pt-4 pb-3 rounded-2xl border-2 cursor-pointer transition-colors ${on ? 'border-brand-800 bg-brand-800/[0.06] dark:border-brand-300 dark:bg-white/[0.06]' : 'border-slate-200 dark:border-slate-700 hover:border-brand-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                    className={`relative h-[132px] flex flex-col items-center justify-center text-center gap-1.5 px-2 rounded-2xl border-2 cursor-pointer transition-colors ${on ? 'border-brand-800 bg-brand-800/[0.06] dark:border-brand-300 dark:bg-white/[0.06]' : 'border-slate-200 dark:border-slate-700 hover:border-brand-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
                     <span className="absolute top-2 right-2">{on ? <CircleCheck size={20} className="text-brand-800 dark:text-brand-300" /> : <Circle size={20} className="text-slate-300 dark:text-slate-600" />}</span>
                     <span className="w-12 h-12 rounded-full text-white text-[16px] font-black flex items-center justify-center" style={{ background: tone }}>{ini}</span>
                     <span className="w-full truncate text-[14.5px] font-bold text-slate-900 dark:text-white">{p.name}</span>
@@ -717,10 +717,13 @@ function CallView({ onBack }) {
                 className={`h-10 px-4 rounded-full text-[14px] font-bold whitespace-nowrap cursor-pointer ${message === m ? 'bg-brand-800 text-white' : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{m}</button>)}
             </div>
             <input className={input} maxLength={200} placeholder="Or type your own message" value={msg} onChange={(e) => setMsg(e.target.value)} />
-            <button type="button" className={`${mainBtn} w-full`} disabled={busy || !picked.length}
-              onClick={async () => { if (await act('callSomeone', { user_ids: picked, message })) { setPicked([]); setMsg(''); } }}>
-              <BellRing size={18} /> {picked.length > 1 ? `Call ${picked.length} people` : 'Call now'}
-            </button>
+            {/* Call now stays stuck to the bottom of the screen, so it never scrolls out of view */}
+            <div className="sticky bottom-0 z-10 -mx-4 -mb-4 px-4 pt-2 pb-4 rounded-b-2xl bg-white/95 dark:bg-[#1e1c26]/95 backdrop-blur">
+              <button type="button" className={`${mainBtn} w-full shadow-lg`} disabled={busy || !picked.length}
+                onClick={async () => { if (await act('callSomeone', { user_ids: picked, message })) { setPicked([]); setMsg(''); } }}>
+                <BellRing size={18} /> {picked.length > 1 ? `Call ${picked.length} people` : picked.length ? 'Call now' : 'Call now · pick someone first'}
+              </button>
+            </div>
           </div>
           {data.sent.length > 0 && (
             <div className={`${card} overflow-hidden`}>

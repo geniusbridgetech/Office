@@ -5,6 +5,7 @@ function boardRoutes(fastify, options, done) {
     fastify.post("/getTeamBoard", B.GetTeamBoard);
     fastify.post("/saveTeamBoardList", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, B.SaveTeamBoardList);
     fastify.post("/getTeamBoardHistory", B.GetTeamBoardHistory);
+    fastify.post("/moveTeamBoardLists", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, B.MoveTeamBoardLists);
     fastify.post("/undoTeamBoardChange", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, B.UndoTeamBoardChange);
     done();
 }
