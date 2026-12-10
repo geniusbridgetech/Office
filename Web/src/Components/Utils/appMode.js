@@ -101,7 +101,8 @@ const phoneStaffApp = () => {
 export const hrPayrollAllowed = () => { try { return localStorage.getItem('payrollAccess') === '1'; } catch { return false; } };
 const hrApp = () => (hrPayrollAllowed() ? { ...HR_APP, paths: [...HR_APP.paths, '/Payroll'], rail: [...HR_APP.rail, 'payroll'] } : HR_APP);
 // The Team board is only for Admin, Managers and recruiters (staff with no team): not HR, Sales or any other team
-const boardAllowed = () => [1, 3].includes(userTypeNow()) || (userTypeNow() === 4 && !teamNow());
+// the Team board: Admin, Managers and recruiters (staff outside Sales and the office teams, as on the Users screen)
+const boardAllowed = () => [1, 3].includes(userTypeNow()) || (userTypeNow() === 4 && !['SALES', 'IT', 'SUPPORT', 'SOCIAL', 'BGC'].includes(String(teamNow() || '').toUpperCase()));
 const noBoard = (a) => (!a || boardAllowed() || !a.paths.includes('/Board') ? a : { ...a, paths: a.paths.filter((p) => p !== '/Board'), rail: a.rail.filter((r) => r !== 'board') });
 const current = () => noBoard(currentRaw());
 const currentRaw = () => DETECTED || (phoneStaff() ? phoneStaffApp() : null) || (salesOnly() ? (userTypeNow() === 2 ? hrApp() : userTypeNow() === 1 ? ADMIN_APP : userTypeNow() === 3 ? MGMT_APP : canUseSales() ? (userTypeNow() === 4 ? SALES_TEAM_APP : SALES_APP) : (userTypeNow() === 4 && OFFICE_TEAMS.includes(teamNow())) ? officeApp(teamNow()) : NO_SALES_APP) : null);

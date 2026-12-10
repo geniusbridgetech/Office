@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ClipboardList, Pencil, Plus, Trash2, Clock, UserPlus, Maximize2, Minimize2 } from 'lucide-react';
+import { ClipboardList, Pencil, Plus, Trash2, Clock, UserPlus, Maximize2, Minimize2, ChevronUp, ChevronDown, Check, X, GripVertical } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api, cx, Modal } from '../Office/officeCommon';
 
@@ -67,6 +67,58 @@ function EditList({ who, rows, people, onClose, onSaved }) {
   );
 }
 
+/**
+ * One candidate line on the board. Where I may edit the list: double-click (or the pencil) edits it in place,
+ * the arrows (or dragging the grip) move it, the bin deletes it (a second click confirms).
+ */
+function BoardRow({ r, i, count, editable, onSave, onMove, onDelete, drag }) {
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState({ name: r.name, role: r.role, time: r.time });
+  const [sure, setSure] = useState(false);
+  useEffect(() => { if (!editing) setV({ name: r.name, role: r.role, time: r.time }); }, [r, editing]);
+  useEffect(() => { if (!sure) return undefined; const t = setTimeout(() => setSure(false), 3000); return () => clearTimeout(t); }, [sure]);
+  const done = () => { if (!v.name.trim()) return; setEditing(false); if (v.name !== r.name || v.role !== r.role || v.time !== r.time) onSave(v); };
+  const key = (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } };
+  const small = 'h-8 px-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[13px] text-slate-900 dark:text-white outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20 min-w-0';
+  const iconBtn = 'w-7 h-7 rounded-md flex items-center justify-center cursor-pointer disabled:opacity-30 disabled:cursor-default';
+  if (editing) {
+    return (
+      <li className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-t border-slate-100 dark:border-slate-700/60 bg-violet-50/60 dark:bg-violet-950/30">
+        <input autoFocus onFocus={(e) => e.target.select()} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} onKeyDown={key} maxLength={80} placeholder="Name" aria-label="Candidate name" className={cx(small, 'flex-[1.3] basis-24')} />
+        <input value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })} onKeyDown={key} maxLength={60} placeholder="Role" aria-label="Role" className={cx(small, 'flex-1 basis-20')} />
+        <input value={v.time} onChange={(e) => setV({ ...v, time: e.target.value })} onKeyDown={key} maxLength={40} placeholder="Time" aria-label="Time" className={cx(small, 'flex-[0.8] basis-16')} />
+        <button type="button" onClick={done} disabled={!v.name.trim()} aria-label="Save" title="Save (Enter)" className={cx(iconBtn, 'bg-brand-800 text-white hover:bg-[#2f1d65]')}><Check size={15} /></button>
+        <button type="button" onClick={() => setEditing(false)} aria-label="Cancel" title="Cancel (Esc)" className={cx(iconBtn, 'text-slate-500 hover:bg-slate-200 dark:hover:bg-white/10')}><X size={15} /></button>
+      </li>
+    );
+  }
+  return (
+    <li draggable={editable} onDragStart={editable ? (e) => drag.start(e, i) : undefined} onDragOver={editable ? (e) => drag.over(e, i) : undefined}
+      onDrop={editable ? (e) => drag.drop(e, i) : undefined} onDragEnd={editable ? drag.end : undefined}
+      onDoubleClick={editable ? () => setEditing(true) : undefined} title={editable ? 'Double-click to edit' : undefined}
+      className={cx('group relative flex items-center gap-2 px-3 py-1.5 border-t border-slate-100 dark:border-slate-700/60 text-[13.5px]',
+        editable && 'cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5', drag.target === i && 'shadow-[inset_0_2px_0_0_#4c1d95]', drag.from === i && 'opacity-40')}>
+      {editable && <GripVertical size={14} aria-hidden="true" className="-ml-1.5 shrink-0 text-slate-300 dark:text-slate-600 cursor-grab hidden sm:block" />}
+      <span className="flex-1 min-w-0 truncate"><b className="text-slate-900 dark:text-white">{r.name}</b>{r.role && <span className="text-slate-500 dark:text-slate-400"> · {r.role}</span>}</span>
+      {r.time && <span className={cx('shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200 text-[12px] font-bold whitespace-nowrap', editable && 'sm:group-hover:hidden')}><Clock size={11} aria-hidden="true" />{r.time}</span>}
+      {editable && (
+        <span className={cx('shrink-0 items-center gap-0.5', sure ? 'flex' : 'flex sm:hidden sm:group-hover:flex sm:group-focus-within:flex')} onDoubleClick={(e) => e.stopPropagation()}>
+          {sure ? (
+            <button type="button" onClick={onDelete} className="h-7 px-2.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-black whitespace-nowrap cursor-pointer">Delete</button>
+          ) : (
+            <>
+              <button type="button" onClick={() => onMove(-1)} disabled={i === 0} aria-label={`Move ${r.name} up`} title="Move up" className={cx(iconBtn, 'text-slate-500 hover:bg-slate-200 dark:hover:bg-white/10')}><ChevronUp size={15} /></button>
+              <button type="button" onClick={() => onMove(1)} disabled={i === count - 1} aria-label={`Move ${r.name} down`} title="Move down" className={cx(iconBtn, 'text-slate-500 hover:bg-slate-200 dark:hover:bg-white/10')}><ChevronDown size={15} /></button>
+              <button type="button" onClick={() => setEditing(true)} aria-label={`Edit ${r.name}`} title="Edit" className={cx(iconBtn, 'text-slate-500 hover:bg-slate-200 dark:hover:bg-white/10')}><Pencil size={13} /></button>
+              <button type="button" onClick={() => setSure(true)} aria-label={`Delete ${r.name}`} title="Delete" className={cx(iconBtn, 'text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40')}><Trash2 size={14} /></button>
+            </>
+          )}
+        </span>
+      )}
+    </li>
+  );
+}
+
 /** `page`: the board on its own page (the Team board screen): a Full screen button, and a note when it is empty. */
 export default function TeamBoard({ page = false }) {
   const socket = useContext(SocketContext);
@@ -86,6 +138,27 @@ export default function TeamBoard({ page = false }) {
   };
   const [b, setB] = useState(null);
   const [edit, setEdit] = useState(null);   // { who: list | null }
+  const [dragging, setDragging] = useState(null); // { owner, from, target }
+  // a change straight on the board: show it at once, then save the whole list (the server sends the saved board back)
+  const saveRows = async (owner, rows) => {
+    setB((x) => ({ ...x, lists: (x.lists || []).map((l) => (Number(l.user_id) === Number(owner) ? { ...l, rows } : l)) }));
+    const r = await api('saveTeamBoardList', { user_id: owner, rows: rows.map(({ name, role, time }) => ({ name, role, time })) });
+    if (r?.error === 'False') setB((x) => ({ ...x, lists: r.data.lists }));
+    else load();
+  };
+  const dragFor = (l) => ({
+    from: dragging?.owner === l.user_id ? dragging.from : null,
+    target: dragging?.owner === l.user_id ? dragging.target : null,
+    start: (e, i) => { e.dataTransfer.effectAllowed = 'move'; setDragging({ owner: l.user_id, from: i, target: null }); },
+    over: (e, i) => { if (dragging?.owner !== l.user_id) return; e.preventDefault(); if (dragging.target !== i) setDragging((d) => ({ ...d, target: i })); },
+    drop: (e, i) => {
+      e.preventDefault();
+      if (dragging?.owner !== l.user_id || dragging.from === i) { setDragging(null); return; }
+      const rows = [...l.rows]; const [it] = rows.splice(dragging.from, 1); rows.splice(i, 0, it);
+      setDragging(null); saveRows(l.user_id, rows);
+    },
+    end: () => setDragging(null),
+  });
   const load = useCallback(async () => {
     const r = await api('getTeamBoard', {});
     if (r?.error === 'False') setB(r.data);
@@ -145,11 +218,11 @@ export default function TeamBoard({ page = false }) {
               </div>
               <ul>
                 {!l.rows.length && <li className="px-3 py-2 border-t border-slate-100 dark:border-slate-700/60 text-[13px] text-slate-500">No candidates yet.</li>}
-                {l.rows.map((r) => (
-                  <li key={r.id} className="flex items-center gap-2 px-3 py-1.5 border-t border-slate-100 dark:border-slate-700/60 text-[13.5px]">
-                    <span className="flex-1 min-w-0 truncate"><b className="text-slate-900 dark:text-white">{r.name}</b>{r.role && <span className="text-slate-500 dark:text-slate-400"> · {r.role}</span>}</span>
-                    {r.time && <span className="shrink-0 inline-flex items-center gap-1 h-6 px-2 rounded-full bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200 text-[12px] font-bold whitespace-nowrap"><Clock size={11} aria-hidden="true" />{r.time}</span>}
-                  </li>
+                {l.rows.map((r, i) => (
+                  <BoardRow key={r.id ?? `${i}-${r.name}`} r={r} i={i} count={l.rows.length} editable={canEdit(l)} drag={dragFor(l)}
+                    onSave={(v) => saveRows(l.user_id, l.rows.map((x, n) => (n === i ? { ...x, ...v } : x)))}
+                    onMove={(d) => { const rows = [...l.rows]; [rows[i], rows[i + d]] = [rows[i + d], rows[i]]; saveRows(l.user_id, rows); }}
+                    onDelete={() => saveRows(l.user_id, l.rows.filter((_, n) => n !== i))} />
                 ))}
               </ul>
             </div>

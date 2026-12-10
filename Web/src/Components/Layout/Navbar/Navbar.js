@@ -180,7 +180,7 @@ function useWorkspace() {
         { label: 'GBTDesk', path: '/GBTDesk', icon: MonitorSmartphone, title: 'Remote connect to any office PC by its ID, like AnyDesk', show: [1, 2, 3, 4].includes(type) },
         { label: '3D Workspace', path: '/Workspace3D', icon: Boxes, title: 'A 3D office of your team: see who is active, click a person to chat, connect or view activity', show: [1, 2, 3, 4].includes(type) },
         { label: 'Work reports', path: '/Reports', icon: ClipboardList, title: 'Daily work report: submit yours, or read your team’s', show: true },
-        { label: 'Team board', path: '/Board', icon: Presentation, title: 'Each recruiter’s candidates with role and time, like the office whiteboard', show: [1, 2, 3].includes(type) || (type === 4 && !isOfficeTeam(getCurrentUserTeam())) },
+        { label: 'Team board', path: '/Board', icon: Presentation, title: 'Each recruiter’s candidates with role and time, like the office whiteboard', show: [1, 3].includes(type) || (type === 4 && !isOfficeTeam(getCurrentUserTeam()) && String(getCurrentUserTeam() || '').toUpperCase() !== 'SALES') },
         { label: 'Tickets', path: '/Tickets', icon: LifeBuoy, title: 'Ask Support for help. Support can pass a ticket to IT', show: [1, 2, 3, 4].includes(type) },
         { label: mgmt ? 'HR desk' : 'Leave and exit', path: '/HR', icon: mgmt ? BriefcaseBusiness : CalendarClock, title: mgmt ? 'Leave, resignations, warnings, salary, documents and the daily HR report' : 'Ask for leave, read notices from HR, or resign', show: true },
         { label: 'Parents', path: '/Parents', icon: HeartHandshake, title: 'Consent from parents (video and signature) before a trip or event', show: true },
