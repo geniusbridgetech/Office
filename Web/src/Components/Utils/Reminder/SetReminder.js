@@ -31,7 +31,7 @@ function SetReminderModal({ onClose }) {
   const [saved, setSaved] = useState('');
   const [list, setList] = useState(null);
   const textRef = useRef(null);
-  const load = () => api('getBotReminders', {}).then((r) => setList(r?.error === 'False' ? r.data.reminders.filter((t) => t.due_at) : [])).catch(() => setList([]));
+  const load = () => api('getBotReminders', {}).then((r) => setList(r?.error === 'False' ? r.data.reminders : [])).catch(() => setList([]));
   useEffect(() => { load(); }, []);
 
   const choose = ([label, at]) => { const d = at(); setDay(dateStr(d)); setTime(timeStr(d)); setPick(label); };
@@ -60,7 +60,7 @@ function SetReminderModal({ onClose }) {
 
   const field = 'w-full h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#15131c] text-[15px] text-slate-900 dark:text-white outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20';
   return (
-    <Modal title="Set a reminder" onClose={onClose}>
+    <Modal title="My reminders" onClose={onClose}>
       <form onSubmit={save} className="px-5 pb-5 space-y-3.5 overflow-y-auto">
         <label className="block">
           <span className="text-[13.5px] font-bold text-slate-700 dark:text-slate-200">What</span>
@@ -87,13 +87,13 @@ function SetReminderModal({ onClose }) {
         </button>
         {list?.length > 0 && (
           <div className="pt-1">
-            <p className="text-[13.5px] font-bold text-slate-700 dark:text-slate-200">Coming up</p>
-            <ul className="mt-1.5 rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-700/60">
-              {list.slice(0, 8).map((t) => (
+            <p className="text-[13.5px] font-bold text-slate-700 dark:text-slate-200">Coming up <span className="font-normal text-slate-500">· × removes one</span></p>
+            <ul className="mt-1.5 max-h-[260px] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-700/60">
+              {list.slice(0, 30).map((t) => (
                 <li key={t.id} className="flex items-center gap-2 pl-3.5 pr-1.5 py-2">
                   <div className="flex-1 min-w-0">
                     <p className="text-[14px] font-bold text-slate-900 dark:text-white truncate">{t.text}</p>
-                    <p className="text-[12.5px] text-slate-500">{shown(t.due_at)}</p>
+                    {t.due_at && <p className="text-[12.5px] text-slate-500">{shown(t.due_at)}</p>}
                   </div>
                   <button type="button" onClick={() => remove(t)} aria-label={`Remove ${t.text}`} title="Remove"
                     className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 cursor-pointer"><X size={15} /></button>
@@ -107,12 +107,20 @@ function SetReminderModal({ onClose }) {
   );
 }
 
-export default function SetReminderButton({ className = '', size = 17 }) {
+/** Opens the reminders dialog from anywhere (the top bar, the Home card). */
+export const openReminders = () => window.dispatchEvent(new Event('gbt-open-reminders'));
+
+/** Mounted once in the app layout: the one reminders dialog. */
+export function ReminderDialogHost() {
   const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} title="Set a reminder" aria-label="Set a reminder" className={className}><AlarmClockPlus size={size} /></button>
-      {open && <SetReminderModal onClose={() => setOpen(false)} />}
-    </>
-  );
+  useEffect(() => {
+    const on = () => setOpen(true);
+    window.addEventListener('gbt-open-reminders', on);
+    return () => window.removeEventListener('gbt-open-reminders', on);
+  }, []);
+  return open ? <SetReminderModal onClose={() => setOpen(false)} /> : null;
+}
+
+export default function SetReminderButton({ className = '', size = 17 }) {
+  return <button type="button" onClick={openReminders} title="Set a reminder" aria-label="Set a reminder" className={className}><AlarmClockPlus size={size} /></button>;
 }

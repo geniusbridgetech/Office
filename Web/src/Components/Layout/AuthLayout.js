@@ -15,6 +15,7 @@ import { FestivalProvider, FestivalBanner } from '../Utils/Festival/Festival';
 import AppCloseGuard from '../Utils/AppCloseGuard/AppCloseGuard';
 import OfficeCallPopup from '../Utils/OfficeCall/OfficeCallPopup';
 import ReminderAlert from '../Utils/Reminder/ReminderAlert';
+import { ReminderDialogHost } from '../Utils/Reminder/SetReminder';
 import PowerHourPopup from '../Utils/PowerHour/PowerHourPopup';
 import ErrorBoundary from '../Utils/ErrorBoundary';
 import PhonePush from '../Utils/PhonePush';
@@ -108,6 +109,7 @@ export default function AuthLayout({ children }) {
       <OfficeCallPopup />
       {/* GBT Bot reminders: fill the screen and ring when their time comes */}
       <ReminderAlert />
+      <ReminderDialogHost />
       {/* Power hours (Shifts): fills the screen when a quiet, fast-work time starts */}
       <PowerHourPopup />
       {/* iPhone app: register for chat push notifications */}

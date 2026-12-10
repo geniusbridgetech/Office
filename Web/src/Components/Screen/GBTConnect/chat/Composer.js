@@ -5,6 +5,7 @@ import LocationDialog from './LocationDialog';
 import { EMOJI_SET, ALLOWED_EXT, MAX_FILE_BYTES, MAX_FILES_AT_ONCE, IMAGE_EXT, previewText } from './format';
 import askText from '../../../Utils/askText';
 import { getPrefs, usePrefs } from '../../../Utils/Prefs/prefs';
+import { isPhoneApp } from '../../../Utils/platform';
 
 /** Inside an open ``` block (or `code` on this line)? Then Enter and smart punctuation leave the text alone. */
 const inCode = (before) => (before.match(/```/g) || []).length % 2 === 1 || ((before.split('\n').pop().match(/`/g) || []).length % 2 === 1);
@@ -233,6 +234,8 @@ export default function Composer({
       const p = getPrefs();
       const mod = e.metaKey || e.ctrlKey;
       const code = p.codeEnter && inCode(e.currentTarget.value.slice(0, e.currentTarget.selectionStart));
+      // phone app: the keyboard's Enter always makes a new line; only the Send button sends
+      if (isPhoneApp()) return;
       if (mod || (p.enterSends && !code)) {
         e.preventDefault();
         submit();
@@ -444,6 +447,7 @@ export default function Composer({
             <textarea
               ref={inputRef}
               rows={1}
+              enterKeyHint={isPhoneApp() ? 'enter' : undefined}
               value={text}
               onChange={(e) => {
                 const el = e.target;
