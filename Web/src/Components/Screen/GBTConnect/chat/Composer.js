@@ -105,6 +105,23 @@ export default function Composer({
   const previews = useMemo(() => files.map((f) => ((IMAGE_EXT.test(f.name) || /\.(mp4|mov|m4v)$/i.test(f.name)) ? URL.createObjectURL(f) : null)), [files]);
   useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)), [previews]);
 
+  // phone app: a GIF, sticker or picture picked on the keyboard arrives from the app (see android GifWebView)
+  const pickRef = useRef(null);
+  useEffect(() => {
+    const onKeyboardImage = (e) => {
+      const { data, mime } = e.detail || {};
+      if (!data) return;
+      try {
+        const bin = atob(data); const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const type = mime || 'image/gif';
+        pickRef.current?.([new File([bytes], `keyboard.${(type.split('/')[1] || 'gif').replace('jpeg', 'jpg')}`, { type })]);
+      } catch { onError('Could not add that picture'); }
+    };
+    window.addEventListener('gbt-keyboard-image', onKeyboardImage);
+    return () => window.removeEventListener('gbt-keyboard-image', onKeyboardImage);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (disabled) {
     return (
       <div className="shrink-0 px-4 py-3 bg-slate-100 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
@@ -257,9 +274,12 @@ export default function Composer({
   };
 
   const onPaste = (e) => {
-    const pasted = [...(e.clipboardData?.files || [])];
-    if (pasted.length) { e.preventDefault(); pickFile(pasted); }
+    let pasted = [...(e.clipboardData?.files || [])];
+    // some phones give a pasted picture or GIF only as an item, not as a file
+    if (!pasted.length) pasted = [...(e.clipboardData?.items || [])].filter((it) => it.kind === 'file').map((it) => it.getAsFile()).filter(Boolean);
+    if (pasted.length) { e.preventDefault(); pickFile(pasted.map((f) => (f.name ? f : new File([f], `image.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type })))); }
   };
+  pickRef.current = pickFile;
 
   const startRecording = async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {

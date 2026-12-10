@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import { SHARE_TO, openOutside } from '../../../Utils/share';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { isPhoneApp } from '../../../Utils/platform';
 
 /** Save a file from a URL under its own name (works for files on another address too). */
 async function downloadFrom(url, name) {
@@ -16,17 +18,27 @@ async function downloadFrom(url, name) {
   } catch { return false; }
 }
 
+// Phone app (Android): the web view cannot copy or share a picture, so the app does it (android ImagePlugin)
+const GbtImage = registerPlugin('GbtImage');
+const nativeImage = () => isPhoneApp() && Capacitor.getPlatform() === 'android';
+const blobToBase64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+async function viaApp(method, url, name) {
+  const blob = await fetch(url).then((r) => { if (!r.ok) throw new Error(); return r.blob(); });
+  await GbtImage[method]({ data: await blobToBase64(blob), mime: blob.type || 'image/png', name });
+}
+
 /** Put the picture itself on the clipboard (as PNG, the one format every app pastes). */
-async function copyImage(url) {
-  const blob = await fetch(url).then((r) => r.blob());
-  let png = blob;
-  if (blob.type !== 'image/png') {
+async function copyImage(url, name) {
+  if (nativeImage()) { await viaApp('copy', url, name); return; }
+  // the picture is handed over as a promise, so the copy still counts as part of the click (Safari, iPhone)
+  const png = fetch(url).then((r) => r.blob()).then(async (blob) => {
+    if (blob.type === 'image/png') return blob;
     const bmp = await createImageBitmap(blob);
     const c = document.createElement('canvas');
     c.width = bmp.width; c.height = bmp.height;
     c.getContext('2d').drawImage(bmp, 0, 0);
-    png = await new Promise((res) => c.toBlob(res, 'image/png'));
-  }
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  });
   await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': png })]);
 }
 
@@ -86,7 +98,7 @@ export default function ImageMenu({ at, message: m, url, isSaved, onClose, onSha
       try { await navigator.clipboard.writeText(url); toast.success('Link copied'); } catch { toast.error('Could not copy the link.'); }
     }),
     copyImage: done(async () => {
-      try { await copyImage(url); toast.success('Image copied'); } catch { toast.error('Could not copy the image.'); }
+      try { await copyImage(url, name); toast.success('Image copied. Paste it in any app.'); } catch { toast.error('Could not copy the image.'); }
     }),
     save: done(async () => onSave?.(m)),
     viewer: done(async () => onOpenViewer?.(url)),
@@ -94,11 +106,12 @@ export default function ImageMenu({ at, message: m, url, isSaved, onClose, onSha
     del: done(async () => onDelete?.(m)),
     shareTo: (t) => done(async () => {
       if (t.id === 'instagram') {
-        try { await copyImage(url); toast.success('Image copied. Paste it in Instagram.'); } catch { toast.error('Could not copy the image.'); }
+        try { await copyImage(url, name); toast.success('Image copied. Paste it in Instagram.'); } catch { toast.error('Could not copy the image.'); }
       }
       openOutside(t.url(url, name));
     }),
     shareSystem: done(async () => {
+      if (nativeImage()) { try { await viaApp('share', url, name); } catch { toast.error('Could not share the image.'); } return; }
       try {
         const blob = await fetch(url).then((r) => r.blob());
         const file = new File([blob], name, { type: blob.type || 'image/png' });
@@ -162,7 +175,7 @@ export default function ImageMenu({ at, message: m, url, isSaved, onClose, onSha
                 <span className="inline-flex items-center gap-2.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: t.color }} aria-hidden="true" />{t.label}</span>
               </Item>
             ))}
-            {typeof navigator.share === 'function' && (
+            {(nativeImage() || typeof navigator.share === 'function') && (
               <>
                 <Sep />
                 <Item onClick={act.shareSystem}>More…</Item>
@@ -172,7 +185,7 @@ export default function ImageMenu({ at, message: m, url, isSaved, onClose, onSha
         )}
       </div>
       <Item onClick={act.copyLink}>Copy link</Item>
-      {typeof window.ClipboardItem !== 'undefined' && <Item onClick={act.copyImage}>Copy image</Item>}
+      {(nativeImage() || typeof window.ClipboardItem !== 'undefined') && <Item onClick={act.copyImage}>Copy image</Item>}
       {onSave && <Item onClick={act.save}>{isSaved ? 'Remove from saved' : 'Save for later'}</Item>}
       <Sep />
       <div className="relative" onMouseEnter={() => setSub('open')} onMouseLeave={() => setSub(null)}>
