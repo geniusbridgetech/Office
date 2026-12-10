@@ -1125,6 +1125,15 @@ const PunchAttendance = async (req, reply) => {
         await upsertAttendanceRow(userId, clock.date, computed, punchRecords);
         if (checkin) await Checkin.saveCheckin(userId, clock.date, action, clock.hhmm, checkin);
 
+        // live sync: a "start day" punch lights up the 3D Workspace board for everyone watching, with no refresh
+        if (action === "punch_in" && global.io) {
+            try {
+                let who = req.userdata?.name || req.userdata?.username || null;
+                if (!who) { const [u] = await excuteQuery("SELECT name, username FROM user WHERE id = ? LIMIT 1", [userId]).catch(() => []); who = u?.name || u?.username || null; }
+                global.io.emit('attendance_live', { userId, name: who, status: computed.status || 'Present' });
+            } catch (e) { /* non-fatal */ }
+        }
+
         const saved = await excuteQuery("SELECT * FROM user_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1", [userId, clock.date]);
         return reply.status(200).send({
             error: "False",

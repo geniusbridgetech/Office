@@ -359,6 +359,17 @@ const CreateSale = async (req, reply) => {
         );
 
         const newId = insertRes.insertId;
+        // live sync: let the 3D Workspace board pop a "new sale" toast for everyone watching
+        try {
+            if (global.io) global.io.emit('sales_live', {
+                id: newId,
+                userId: createdBy,
+                name: req.userdata?.name || req.userdata?.username || finalLeadBy,
+                client: candName,
+                amount: finalAmount,
+            });
+        } catch (e) { /* non-fatal */ }
+        require("./Targets").check();
         // Every Sales entry starts in the Pipeline automatically
         await require("../Pipeline/Pipeline").ensurePipelineTables();
         const pipelineId = await require("../Pipeline/Link").createForLead(newId, req.userdata).catch((e) => { console.error("pipeline link:", e.message); return null; });
@@ -520,6 +531,8 @@ const EditSale = async (req, reply) => {
         // Same person in Pipeline, Resumes and Marketing
         await require("../Pipeline/Pipeline").ensurePipelineTables();
         await require("../Pipeline/Link").syncFromLead(parseInt(id)).catch((e) => console.error("pipeline sync:", e.message));
+        // a closed deal may reach a sales target level
+        require("./Targets").check();
 
         return reply.send({
             error: "False",
@@ -559,7 +572,7 @@ const GetSalesFollowUps = async (req, reply) => {
             `SELECT id, candidate_name, job_role, contact_number, email, feedback, lead_by, call_by, month,
                     DATE_FORMAT(follow_up_date, '%Y-%m-%d') AS follow_up, DATEDIFF(follow_up_date, ?) AS days_left
              FROM sales_lead
-             WHERE (status IS NULL OR status <> 'DELETED') AND follow_up_date IS NOT NULL AND LOWER(TRIM(COALESCE(feedback, ''))) NOT IN ('deal closed / signed', 'signed')
+             WHERE (status IS NULL OR status <> 'DELETED') AND follow_up_date IS NOT NULL AND LOWER(TRIM(COALESCE(feedback, ''))) NOT IN ('deal closed / signed', 'signed', 'drop')
                AND DATEDIFF(follow_up_date, ?) <= ?${mine}
              ORDER BY follow_up_date ASC, id DESC LIMIT 100`,
             params
