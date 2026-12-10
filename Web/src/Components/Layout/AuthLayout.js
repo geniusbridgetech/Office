@@ -14,6 +14,7 @@ import HelpCenter from '../Utils/HelpTour/HelpTour';
 import { FestivalProvider, FestivalBanner } from '../Utils/Festival/Festival';
 import AppCloseGuard from '../Utils/AppCloseGuard/AppCloseGuard';
 import OfficeCallPopup from '../Utils/OfficeCall/OfficeCallPopup';
+import ReminderAlert from '../Utils/Reminder/ReminderAlert';
 import PowerHourPopup from '../Utils/PowerHour/PowerHourPopup';
 import ErrorBoundary from '../Utils/ErrorBoundary';
 import PhonePush from '../Utils/PhonePush';
@@ -105,6 +106,8 @@ export default function AuthLayout({ children }) {
       <AppCloseGuard />
       {/* "Call someone": a colleague's call fills the screen with a chime */}
       <OfficeCallPopup />
+      {/* GBT Bot reminders: fill the screen and ring when their time comes */}
+      <ReminderAlert />
       {/* Power hours (Shifts): fills the screen when a quiet, fast-work time starts */}
       <PowerHourPopup />
       {/* iPhone app: register for chat push notifications */}

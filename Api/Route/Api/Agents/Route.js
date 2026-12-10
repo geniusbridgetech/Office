@@ -18,6 +18,7 @@ function agentRoutes(fastify, options, done) {
     fastify.post("/updateBotThread", Bot.UpdateBotThread);
     fastify.post("/saveBotProject", Bot.SaveBotProject);
     fastify.post("/getBotReminders", Bot.GetBotReminders);
+    fastify.post("/snoozeBotReminder", Bot.SnoozeBotReminder);
     fastify.post("/doneBotReminder", Bot.DoneBotReminder);
     done();
 }

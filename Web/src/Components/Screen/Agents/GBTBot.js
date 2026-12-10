@@ -983,7 +983,6 @@ export function BotPage() {
 /* ------------------------------------------------------------------ side panel */
 /** The side panel (mounted once in the app layout) + the to-do reminders that pop up when due. */
 export function BotPanel() {
-  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
@@ -996,23 +995,7 @@ export function BotPanel() {
     return () => { window.removeEventListener(BOT_EVENT, on); window.removeEventListener('keydown', key); };
   }, [navigate]);
   useEffect(() => { if (onBotPage) setOpen(false); }, [onBotPage]);
-  // reminders: look every minute
-  useEffect(() => {
-    if (!botAllowed()) return undefined;
-    let stop = false;
-    const check = async () => {
-      if (document.hidden) return;
-      const r = await api('getBotReminders');
-      if (stop || r?.error !== 'False') return;
-      for (const t of r.data.due_now || []) {
-        toast(`⏰ Reminder: ${t.text}`, { duration: 20000 });
-        try { if (window.Notification?.permission === 'granted') new window.Notification('GBT Bot reminder', { body: t.text }); } catch { /* ignore */ }
-      }
-    };
-    const first = setTimeout(check, 5000);
-    const timer = setInterval(check, 60000);
-    return () => { stop = true; clearTimeout(first); clearInterval(timer); };
-  }, [toast]);
+  // reminders that fall due fill the screen: see Utils/Reminder/ReminderAlert (in the app layout)
   if (!open || onBotPage || !botAllowed()) return null;
   return (
     <div className="fixed z-[70] inset-0 lg:inset-auto lg:right-3 lg:top-12 lg:bottom-3 lg:w-[420px] bg-white dark:bg-slate-900 lg:rounded-2xl shadow-2xl ring-1 ring-black/10 dark:ring-white/10 overflow-hidden flex flex-col"

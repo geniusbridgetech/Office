@@ -977,13 +977,29 @@ const GetBotReminders = async (req, reply) => {
     try {
         await ensureTables();
         const uid = req.userdata.id;
-        const due = (await excuteQuery("SELECT id, text, due_at FROM ai_bot_reminders WHERE user_id = ? AND done = 0 AND notified = 0 AND due_at IS NOT NULL AND due_at <= NOW()", [uid])) || [];
+        // only the full-screen alert takes the reminders that fell due (claim), so a list on some screen cannot swallow them
+        const due = body(req).claim ? ((await excuteQuery("SELECT id, text, due_at FROM ai_bot_reminders WHERE user_id = ? AND done = 0 AND notified = 0 AND due_at IS NOT NULL AND due_at <= NOW()", [uid])) || []) : [];
         if (due.length) await excuteQuery(`UPDATE ai_bot_reminders SET notified = 1 WHERE id IN (${due.map(() => "?").join(",")})`, due.map((r) => r.id));
         const open = (await excuteQuery("SELECT id, text, due_at FROM ai_bot_reminders WHERE user_id = ? AND done = 0 ORDER BY due_at IS NULL, due_at, id LIMIT 100", [uid])) || [];
         return ok(reply, { reminders: open, due_now: due });
     } catch (err) {
         console.error("GetBotReminders error:", err);
         return fail(reply, "Could not load your to-dos.");
+    }
+};
+
+/** Remind me again later: { id, minutes } (5 to 1440). */
+const SnoozeBotReminder = async (req, reply) => {
+    try {
+        await ensureTables();
+        const d = body(req);
+        const mins = Math.min(1440, Math.max(5, parseInt(d.minutes) || 10));
+        const r = await excuteQuery("UPDATE ai_bot_reminders SET due_at = DATE_ADD(NOW(), INTERVAL ? MINUTE), notified = 0 WHERE id = ? AND user_id = ? AND done = 0", [mins, Number(d.id) || 0, req.userdata.id]);
+        if (!r.affectedRows) return fail(reply, "To-do not found.", 404);
+        return ok(reply, { id: Number(d.id), minutes: mins }, "Snoozed");
+    } catch (err) {
+        console.error("SnoozeBotReminder error:", err);
+        return fail(reply, "Could not snooze the reminder.");
     }
 };
 
@@ -1002,4 +1018,4 @@ const DoneBotReminder = async (req, reply) => {
     }
 };
 
-module.exports = { GetBot, AskBot, ConfirmBot, NewBotThread, GetBotThreads, UpdateBotThread, SaveBotProject, GetBotReminders, DoneBotReminder, _test: { cleanReply, toTurns, claudeMessages, openaiMessages, textToHtml, TOOLS } };
+module.exports = { GetBot, AskBot, ConfirmBot, NewBotThread, GetBotThreads, UpdateBotThread, SaveBotProject, GetBotReminders, DoneBotReminder, SnoozeBotReminder, _test: { cleanReply, toTurns, claudeMessages, openaiMessages, textToHtml, TOOLS } };
