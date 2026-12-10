@@ -19,6 +19,7 @@ function agentRoutes(fastify, options, done) {
     fastify.post("/saveBotProject", Bot.SaveBotProject);
     fastify.post("/getBotReminders", Bot.GetBotReminders);
     fastify.post("/snoozeBotReminder", Bot.SnoozeBotReminder);
+    fastify.post("/addBotReminder", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, Bot.AddBotReminder);
     fastify.post("/doneBotReminder", Bot.DoneBotReminder);
     done();
 }

@@ -988,6 +988,24 @@ const GetBotReminders = async (req, reply) => {
     }
 };
 
+/** Set a reminder straight from the top bar, no AI: { text, in_minutes }. Minutes from now, so the server's clock and time zone decide. */
+const AddBotReminder = async (req, reply) => {
+    try {
+        await ensureTables();
+        const d = body(req);
+        const text = String(d.text || "").replace(/\s+/g, " ").trim().slice(0, 300);
+        const mins = parseInt(d.in_minutes);
+        if (!text) return fail(reply, "Write what to remind you about.");
+        if (!(mins >= 1 && mins <= 60 * 24 * 366)) return fail(reply, "Pick a time from 1 minute to a year from now.");
+        const r = await excuteQuery("INSERT INTO ai_bot_reminders (user_id, text, due_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))", [req.userdata.id, text, mins]);
+        const row = (await excuteQuery("SELECT id, text, due_at FROM ai_bot_reminders WHERE id = ?", [r.insertId]))[0];
+        return ok(reply, { reminder: row }, "Reminder set");
+    } catch (err) {
+        console.error("AddBotReminder error:", err);
+        return fail(reply, "Could not set the reminder.");
+    }
+};
+
 /** Remind me again later: { id, minutes } (5 to 1440). */
 const SnoozeBotReminder = async (req, reply) => {
     try {
@@ -1018,4 +1036,4 @@ const DoneBotReminder = async (req, reply) => {
     }
 };
 
-module.exports = { GetBot, AskBot, ConfirmBot, NewBotThread, GetBotThreads, UpdateBotThread, SaveBotProject, GetBotReminders, DoneBotReminder, SnoozeBotReminder, _test: { cleanReply, toTurns, claudeMessages, openaiMessages, textToHtml, TOOLS } };
+module.exports = { GetBot, AskBot, ConfirmBot, NewBotThread, GetBotThreads, UpdateBotThread, SaveBotProject, GetBotReminders, DoneBotReminder, SnoozeBotReminder, AddBotReminder, _test: { cleanReply, toTurns, claudeMessages, openaiMessages, textToHtml, TOOLS } };

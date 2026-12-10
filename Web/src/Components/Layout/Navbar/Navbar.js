@@ -91,6 +91,7 @@ import ProfileMenu, { PrefsEffects } from './ProfileMenu';
 import Preferences from './Preferences';
 import NotificationBell from './NotificationBell';
 import { BotButton, BotFace, openBot, botAllowed } from '../../Screen/Agents/GBTBot';
+import SetReminderButton from '../../Utils/Reminder/SetReminder';
 import { usePrefs, getPrefs, isHiddenPerson, shownStatus } from '../../Utils/Prefs/prefs';
 import { useCalls } from '../../Calls/CallProvider';
 
@@ -1127,6 +1128,7 @@ export default function Navbar() {
                 className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-white/[0.1] text-white/85 hover:bg-white/[0.18] hover:text-white cursor-pointer"><PhoneCall size={17} /></button>
               <button type="button" onClick={() => navigate('/Voice')} title="Voice assistant" aria-label="Voice assistant"
                 className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-[#f4c145] text-[#3b2a00] hover:brightness-105 cursor-pointer"><Mic size={17} /></button>
+              <SetReminderButton className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-white/[0.1] text-white/85 hover:bg-white/[0.18] hover:text-white cursor-pointer" />
             </>
           )}
         </div>
@@ -1175,6 +1177,7 @@ export default function Navbar() {
             <>
               <button type="button" onClick={() => navigate('/HR/call')} aria-label="Call someone"
                 className="w-9 h-9 sm:w-10 sm:h-10 -mr-1.5 sm:mr-0 shrink-0 flex items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer"><PhoneCall size={19} /></button>
+              <SetReminderButton size={19} className="w-9 h-9 sm:w-10 sm:h-10 -mr-1.5 sm:mr-0 shrink-0 flex items-center justify-center rounded-full text-white/85 hover:bg-white/15 cursor-pointer" />
               <button type="button" onClick={() => navigate('/Voice')} aria-label="Voice assistant"
                 className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full bg-[#f4c145] text-[#3b2a00] cursor-pointer"><Mic size={17} /></button>
             </>
