@@ -67,7 +67,7 @@ const board = async (me = null) => {
     // only people with candidates are on the board; a recruiter also sees their own empty card, so they can fill it
     if (!me?.own || lists.has(me.id)) return written;
     const recruiters = (await excuteQuery(
-        `SELECT id, name, username, team FROM user WHERE id = ? AND type = 4 AND IFNULL(status, 1) <> 0`, [me.id]))
+        `SELECT id, name, username, type, team FROM user WHERE id = ? AND type = 4 AND IFNULL(status, 1) <> 0`, [me.id]))
         .filter(isRecruiter)
         .map((u) => ({ user_id: u.id, name: u.name || u.username, rows: [] }));
     return [...written, ...recruiters];
