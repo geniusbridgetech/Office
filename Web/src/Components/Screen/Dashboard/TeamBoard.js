@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ClipboardList, Pencil, Plus, Trash2, Clock, UserPlus, Maximize2, Minimize2, ChevronUp, ChevronDown, Check, X, GripVertical, History } from 'lucide-react';
+import { ClipboardList, Pencil, Plus, Trash2, Clock, UserPlus, Maximize2, Minimize2, ChevronUp, ChevronDown, Check, X, GripVertical, History, Undo2 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api, cx, Modal } from '../Office/officeCommon';
 
@@ -128,16 +128,28 @@ const ACTION = {
 };
 const LABEL = { ADDED: 'Added', EDITED: 'Edited', MOVED: 'Moved', DELETED: 'Deleted' };
 /** Who changed the board, what and when: newest first, grouped by day. */
-function BoardHistory({ onClose }) {
+function BoardHistory({ onClose, canUndo, onBoard }) {
   const [items, setItems] = useState(null);
   const [q, setQ] = useState('');
-  useEffect(() => { api('getTeamBoardHistory', { limit: 300 }).then((r) => setItems(r?.error === 'False' ? r.data.items : [])); }, []);
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(() => api('getTeamBoardHistory', { limit: 300 }).then((r) => setItems(r?.error === 'False' ? r.data.items : [])), []);
+  useEffect(() => { load(); }, [load]);
+  const undo = async (h) => {
+    setBusy(h.id); setError('');
+    const r = await api('undoTeamBoardChange', { id: h.id });
+    setBusy(null);
+    if (r?.error !== 'False') { setError(r?.message || 'Could not undo that change.'); return; }
+    onBoard(r.data.lists);
+    load();
+  };
   const day = (d) => { const x = new Date(d); const t = new Date(); const y = new Date(); y.setDate(t.getDate() - 1); return x.toDateString() === t.toDateString() ? 'Today' : x.toDateString() === y.toDateString() ? 'Yesterday' : x.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); };
   const shown = (items || []).filter((h) => !q.trim() || `${h.by_name} ${h.list_of} ${h.detail}`.toLowerCase().includes(q.trim().toLowerCase()));
   let last = '';
   return (
     <Modal wide title="Team board history" onClose={onClose}>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by person, candidate or list" aria-label="Search the history" className={field} />
+      {error && <p className="mt-2 text-[13.5px] text-rose-700 dark:text-rose-400" role="alert">{error}</p>}
       <div className="mt-3 max-h-[60vh] overflow-y-auto -mx-1 px-1">
         {!items ? <p className="py-6 text-center text-[14px] text-slate-500">Loading…</p>
           : !shown.length ? <p className="py-6 text-center text-[14px] text-slate-500">{items.length ? 'Nothing matches.' : 'No changes yet. Every add, edit, move and delete shows here.'}</p>
@@ -149,11 +161,18 @@ function BoardHistory({ onClose }) {
                   <div className="flex items-start gap-3 py-2 border-b border-slate-100 dark:border-slate-700/60">
                     <span className={cx('mt-0.5 shrink-0 h-6 px-2 rounded-full text-[11.5px] font-black inline-flex items-center', ACTION[h.action] || ACTION.EDITED)}>{LABEL[h.action] || h.action}</span>
                     <div className="flex-1 min-w-0">
-                      <p className="text-[14px] text-slate-900 dark:text-white break-words">{h.detail}</p>
+                      <p className={cx('text-[14px] break-words', Number(h.undone) ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-white')}>{h.detail}</p>
                       <p className="text-[12.5px] text-slate-500">
                         <b className="font-bold text-slate-700 dark:text-slate-300">{h.by_name}</b> · {Number(h.owner_id) === Number(h.actor_id) ? 'own list' : `${h.list_of}'s list`} · {new Date(h.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                       </p>
                     </div>
+                    {Number(h.undone) ? <span className="shrink-0 mt-0.5 h-7 px-2.5 rounded-lg text-[12px] font-bold text-slate-500 bg-slate-100 dark:bg-white/10 inline-flex items-center whitespace-nowrap">Undone</span>
+                      : canUndo && Number(h.can_undo) ? (
+                        <button type="button" onClick={() => undo(h)} disabled={busy === h.id} title="Take this change back"
+                          className="shrink-0 mt-0.5 h-7 px-2.5 rounded-lg text-[12.5px] font-black text-brand-800 dark:text-violet-200 bg-violet-50 dark:bg-violet-950/40 hover:bg-violet-100 dark:hover:bg-violet-900/50 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer disabled:opacity-50">
+                          <Undo2 size={13} /> {busy === h.id ? 'Undoing…' : 'Undo'}
+                        </button>
+                      ) : null}
                   </div>
                 </React.Fragment>
               );
@@ -187,11 +206,21 @@ export default function TeamBoard({ page = false }) {
   const [adding, setAdding] = useState(null);     // the list a new line is being typed into
   const [clearing, setClearing] = useState(null); // the list whose Delete was pressed once
   // a change straight on the board: show it at once, then save the whole list (the server sends the saved board back)
-  const saveRows = async (owner, rows) => {
+  const [undoBar, setUndoBar] = useState(null); // { text, ids } after a delete, for a few seconds
+  useEffect(() => { if (!undoBar) return undefined; const t = setTimeout(() => setUndoBar(null), 8000); return () => clearTimeout(t); }, [undoBar]);
+  const saveRows = async (owner, rows, deleted = '') => {
     setB((x) => ({ ...x, lists: (x.lists || []).map((l) => (Number(l.user_id) === Number(owner) ? { ...l, rows } : l)) }));
     const r = await api('saveTeamBoardList', { user_id: owner, rows: rows.map(({ name, role, time }) => ({ name, role, time })) });
-    if (r?.error === 'False') setB((x) => ({ ...x, lists: r.data.lists }));
-    else load();
+    if (r?.error === 'False') {
+      setB((x) => ({ ...x, lists: r.data.lists }));
+      if (deleted && r.data.history?.length) setUndoBar({ text: deleted, ids: r.data.history });
+    } else load();
+  };
+  const undoLast = async () => {
+    const bar = undoBar; setUndoBar(null);
+    let last = null;
+    for (const id of [...bar.ids].reverse()) last = await api('undoTeamBoardChange', { id });
+    if (last?.error === 'False') setB((x) => ({ ...x, lists: last.data.lists })); else load();
   };
   const dragFor = (l) => ({
     from: dragging?.owner === l.user_id ? dragging.from : null,
@@ -266,7 +295,7 @@ export default function TeamBoard({ page = false }) {
                     className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-800 dark:text-violet-200 hover:bg-violet-100 dark:hover:bg-violet-900/50 cursor-pointer"><Pencil size={14} /></button>
                 )}
                 {canEdit(l) && l.rows.length > 0 && (clearing === l.user_id ? (
-                  <button type="button" onClick={() => { setClearing(null); saveRows(l.user_id, []); }} onBlur={() => setClearing(null)} autoFocus
+                  <button type="button" onClick={() => { setClearing(null); saveRows(l.user_id, [], `Deleted ${l.name}'s list`); }} onBlur={() => setClearing(null)} autoFocus
                     className="h-8 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-black whitespace-nowrap cursor-pointer">Delete list</button>
                 ) : (
                   <button type="button" onClick={() => setClearing(l.user_id)} aria-label={`Delete ${l.name}'s whole list`} title="Delete the whole list"
@@ -279,7 +308,7 @@ export default function TeamBoard({ page = false }) {
                   <BoardRow key={r.id ?? `${i}-${r.name}`} r={r} i={i} count={l.rows.length} editable={canEdit(l)} drag={dragFor(l)}
                     onSave={(v) => saveRows(l.user_id, l.rows.map((x, n) => (n === i ? { ...x, ...v } : x)))}
                     onMove={(d) => { const rows = [...l.rows]; [rows[i], rows[i + d]] = [rows[i + d], rows[i]]; saveRows(l.user_id, rows); }}
-                    onDelete={() => saveRows(l.user_id, l.rows.filter((_, n) => n !== i))} />
+                    onDelete={() => saveRows(l.user_id, l.rows.filter((_, n) => n !== i), `Deleted ${r.name}`)} />
                 ))}
                 {adding === l.user_id && (
                   <BoardRow r={{ name: '', role: '', time: '' }} i={l.rows.length} count={l.rows.length + 1} editable startEditing drag={{}}
@@ -297,7 +326,14 @@ export default function TeamBoard({ page = false }) {
           ))}
         </div>
       )}
-      {history && <BoardHistory onClose={() => setHistory(false)} />}
+      {history && <BoardHistory onClose={() => setHistory(false)} canUndo={!!b.can_all} onBoard={(lists) => setB((x) => ({ ...x, lists }))} />}
+      {undoBar && (
+        <div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[950] flex items-center gap-3 pl-4 pr-2 py-2 rounded-xl bg-slate-900 text-white shadow-2xl text-[14px]">
+          <span className="truncate max-w-[60vw]">{undoBar.text}</span>
+          <button type="button" onClick={undoLast} className="h-8 px-3 rounded-lg bg-white/15 hover:bg-white/25 font-black inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"><Undo2 size={14} /> Undo</button>
+          <button type="button" onClick={() => setUndoBar(null)} aria-label="Close" className="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center cursor-pointer"><X size={15} /></button>
+        </div>
+      )}
       {edit && (
         <EditList who={edit.who} rows={edit.who?.rows || []} people={(b.people || []).filter((p) => !onBoard.has(Number(p.id)))}
           onClose={() => setEdit(null)} onSaved={(next) => { setB((x) => ({ ...x, lists: next })); setEdit(null); }} />
