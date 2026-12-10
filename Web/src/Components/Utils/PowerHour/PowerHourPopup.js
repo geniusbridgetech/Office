@@ -38,15 +38,31 @@ const dateIn = (d) => {
   catch { return d.toISOString().slice(0, 10); }
 };
 
-const readSeen = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}') || {}; } catch { return {}; } };
-const markSeen = (key) => {
+// "seen" is kept per window (the main window, each browser profile window): every open window shows the popup,
+// and a window opened during a power hour shows it too. A reload of the same window does not show it again.
+const readFrom = (store, key) => { try { return JSON.parse(store.getItem(key) || '{}') || {}; } catch { return {}; } };
+const markIn = (store, storeKey, key) => {
   try {
-    const all = readSeen();
+    const all = readFrom(store, storeKey);
     const old = Date.now() - 3 * 86400000;
     Object.keys(all).forEach((k) => { if (all[k] < old) delete all[k]; });   // forget days gone by
     all[key] = Date.now();
-    localStorage.setItem(SEEN_KEY, JSON.stringify(all));
+    store.setItem(storeKey, JSON.stringify(all));
   } catch { /* storage blocked: shows again after a reload */ }
+};
+const readSeen = () => readFrom(sessionStorage, SEEN_KEY);
+const markSeen = (key) => markIn(sessionStorage, SEEN_KEY, key);
+// the desktop notification goes out once for all windows (the app may be minimised: the popup waits behind it)
+const NOTIFIED_KEY = 'powerHourNotified';
+const notifyOnce = (p, title, message) => {
+  if (readFrom(localStorage, NOTIFIED_KEY)[p.key]) return;
+  markIn(localStorage, NOTIFIED_KEY, p.key);
+  const e = window.electronAPI;
+  try {
+    if (e?.showNotification) e.showNotification({ title: `⚡ ${title}`, body: message, urgent: true });
+    else if (document.visibilityState !== 'visible' && window.Notification?.permission === 'granted') new window.Notification(`⚡ ${title}`, { body: message, requireInteraction: true });
+  } catch { /* no notification */ }
+  try { e?.requestAttention?.(true); } catch { /* not the desktop app */ }
 };
 
 /** The power hour running right now (with its key for today and the minutes left), or null. */
@@ -140,7 +156,10 @@ export default function PowerHourPopup() {
     if (!next) { if (cur) setShow(null); return; }
     markSeen(next.key);
     setShow(next);
-    try { playSound('notify'); } catch { /* no sound */ }
+    try { playSound('notify', { force: true }); } catch { /* no sound */ }
+    notifyOnce(next,
+      next.ended ? (next.end_title || 'Power hour is over') : (next.title || 'Power hour has started'),
+      next.ended ? (next.end_message || 'Good work. Back to normal pace.') : (next.message || 'Stay quiet and work fast.'));
   }, []);
 
   const load = useCallback(async () => {
@@ -177,7 +196,7 @@ export default function PowerHourPopup() {
     return () => window.removeEventListener('gbt_power_hour_preview', onPreview);
   }, []);
 
-  const close = useCallback(() => setShow(null), []);
+  const close = useCallback(() => { setShow(null); try { window.electronAPI?.requestAttention?.(false); } catch { /* not the desktop app */ } }, []);
   const open = !!show;
   useEffect(() => {
     if (!open) return undefined;

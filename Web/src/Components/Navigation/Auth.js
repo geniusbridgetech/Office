@@ -3,6 +3,8 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Terms, Privacy } from '../Screen/Legal/Legal';
 import Download from '../Screen/Download/Download';
 import AuthLayout from '../Layout/AuthLayout';
+import PowerHourPopup from '../Utils/PowerHour/PowerHourPopup';
+import ReminderAlert from '../Utils/Reminder/ReminderAlert';
 import Home from '../Screen/Home/Home';
 import Sales from '../Screen/Sales/Sales';
 import Users from '../Screen/Users/Users';
@@ -115,7 +117,8 @@ export default function Auth() {
   if (pathname === '/DesktopSignIn') return <DesktopSignIn />;
   // Desktop app: a browser profile's own window (only the browser, like a Chrome window of that profile)
   const profileWin = /^\/BrowserWindow\/([a-z0-9]{1,24})(?:\/(\d{1,4}))?$/.exec(pathname);
-  if (profileWin) return <ProfileWindow id={profileWin[1]} n={Number(profileWin[2] || 1)} />;
+  // the profile window has no app frame, but Power hours and reminders still pop up in it
+  if (profileWin) return <><ProfileWindow id={profileWin[1]} n={Number(profileWin[2] || 1)} /><PowerHourPopup /><ReminderAlert /></>;
 
   // Meeting guests (no account): only their meeting
   if (userType === 9) return <GuestShell />;
