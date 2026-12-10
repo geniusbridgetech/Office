@@ -395,7 +395,7 @@ function ImportBox({ onClose, onDone }) {
           <h2 className="flex-1 text-[18px] font-black text-slate-900 dark:text-white">Import from Excel</h2>
           <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"><X size={18} /></button>
         </div>
-        <p className="text-[13px] text-slate-600 dark:text-slate-400 mb-3">Each sheet needs the columns <b>Bill No</b>, <b>Name</b>, <b>Date</b> and <b>Amount</b> (also read: Details, USD, Exchange Rate, Remark). Only rows with a bill number are imported. Bill numbers already in Billing are skipped.</p>
+        <p className="text-[13px] text-slate-600 dark:text-slate-400 mb-3">Each sheet needs the columns <b>Bill No</b>, <b>Name</b>, <b>Date</b> and <b>Amount</b> (also read: Details, USD, Exchange Rate, Remark). Only rows with a bill number are imported. A bill number is never added twice: when it repeats (in the file, or already in Billing), a missing or unknown name and a blank address are filled from the repeat.</p>
         <label className="flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-[#2563c9] cursor-pointer">
           <FileSpreadsheet size={22} className="text-emerald-600 shrink-0" />
           <span className="min-w-0 flex-1 text-[14px] font-bold text-slate-800 dark:text-slate-100 truncate">{file ? file.name : 'Choose an .xlsx file'}</span>
@@ -424,7 +424,7 @@ function ImportBox({ onClose, onDone }) {
           ))}
         {result && (
           <div className="mt-3 text-[13.5px] text-slate-700 dark:text-slate-200">
-            <p className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5"><CheckCircle2 size={16} /> {result.added} imported{result.skipped.length ? `, ${result.skipped.length} skipped` : ''}.</p>
+            <p className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5"><CheckCircle2 size={16} /> {result.added} imported{result.updated ? `, ${result.updated} completed with a name or address` : ''}{result.skipped.length ? `, ${result.skipped.length} not added again` : ''}.</p>
             {result.skipped.length > 0 && (
               <ul className="mt-2 max-h-48 overflow-y-auto text-[12.5px] divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg">
                 {result.skipped.map((k, i) => <li key={i} className="px-2.5 py-1.5"><span className="font-mono">{k.invoice_no}</span>{k.row ? ` (${k.row})` : ''}: {k.reason}</li>)}

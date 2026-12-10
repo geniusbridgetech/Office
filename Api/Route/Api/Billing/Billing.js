@@ -298,12 +298,17 @@ const prepareImport = (rows, settings = DEFAULTS) => {
         return best;
     };
     const invoices = [], skipped = [];
-    const seen = new Set();
+    const seen = new Map();   // bill number → its invoice, so a repeat is never added twice
     for (const r of list) {
         const skip = (reason) => skipped.push({ invoice_no: r.no || "-", row: r.where, reason });
         if (!r.no || r.no === "-") { skip("No bill number"); continue; }
-        if (seen.has(r.no)) { skip("Bill number appears twice in the file"); continue; }
-        seen.add(r.no);
+        // a repeat of a bill already taken: not added again, but it fills a name or address the first one lacks
+        const first = seen.get(r.no);
+        if (first) {
+            const filled = fillFrom(first, rowParty(r), r.where);
+            skip(filled.length ? `Bill number appears twice in the file: ${filled.join(" and ")} taken from this row` : "Bill number appears twice in the file");
+            continue;
+        }
         if (!r.date) { skip("No date"); continue; }
         const notes = [`Imported from Excel${r.where ? ` (${r.where})` : ""}.`];
         let address = "";
@@ -335,12 +340,35 @@ const prepareImport = (rows, settings = DEFAULTS) => {
         const amount = inr > 0 ? round2(inr) : round2(usd * rate);
         if (r.remark && r.remark !== "-") notes.push(`Remark: ${r.remark}`);
         const service = usd <= 500 ? settings.registration_service : settings.default_service;
-        invoices.push({
+        const inv = {
             invoice_no: r.no, invoice_date: r.date, bill_to_name: name, bill_to_address: address,
             items: [{ date: r.date, service, usd, rate, amount }], total_usd: usd, total_inr: amount, notes: notes.join(" ").slice(0, 1000),
-        });
+        };
+        invoices.push(inv);
+        seen.set(r.no, inv);
     }
     return { invoices, skipped };
+};
+
+/** A name that is really no name: blank, "-", or the "Unknown payer" the import writes. */
+const noName = (n) => { const t = String(n || "").trim(); return t.length < 2 || t === "-" || /^unknown\b/i.test(t); };
+/** The proper name and address a sheet row carries (blank when it has none). */
+const rowParty = (r) => {
+    const name = r.name && r.name !== "-" && !noName(r.name) ? r.name : "";
+    const address = r.details && r.details !== "-" && !BANK_REF.test(r.details) && r.details.toLowerCase() !== String(r.name || "").toLowerCase() ? r.details : "";
+    return { name, address };
+};
+/** Fills a missing name or address on an invoice from a duplicate. Returns what was filled ("name", "address"). */
+const fillFrom = (inv, dup, where) => {
+    const filled = [];
+    if (noName(inv.bill_to_name) && dup.name) {
+        inv.bill_to_name = dup.name;
+        inv.notes = String(inv.notes || "").replace(" Name was missing in the sheet.", "");
+        filled.push("name");
+    }
+    if (!String(inv.bill_to_address || "").trim() && dup.address) { inv.bill_to_address = dup.address; filled.push("address"); }
+    if (filled.length) inv.notes = `${inv.notes || ""} ${filled.join(" and ").replace(/^./, (c) => c.toUpperCase())} taken from a repeat of this bill${where ? ` (${where})` : ""}.`.trim().slice(0, 1000);
+    return filled;
 };
 
 /** Saves prepared invoices as PAID (or the given status). Bill numbers already in Billing are skipped, never overwritten. */
@@ -348,10 +376,21 @@ const saveImported = async (invoices, { status = "PAID", by = {} } = {}) => {
     await ensureTables();
     const s = await getSettings();
     const company = status === "DRAFT" ? null : JSON.stringify(s);
-    let added = 0;
+    let added = 0, updated = 0;
     const skipped = [];
     for (const inv of invoices) {
-        if ((await excuteQuery("SELECT id FROM invoices WHERE invoice_no = ?", [inv.invoice_no]))?.length) { skipped.push({ invoice_no: inv.invoice_no, reason: "Already in Billing" }); continue; }
+        const have = (await excuteQuery("SELECT id, bill_to_name, bill_to_address, notes FROM invoices WHERE invoice_no = ?", [inv.invoice_no]))?.[0];
+        if (have) {
+            // already in Billing: never added again, but a missing name or address is filled from the sheet
+            const fix = { bill_to_name: have.bill_to_name, bill_to_address: have.bill_to_address, notes: have.notes };
+            const filled = fillFrom(fix, { name: noName(inv.bill_to_name) ? "" : inv.bill_to_name, address: inv.bill_to_address || "" }, "Excel import");
+            if (filled.length) {
+                await excuteQuery("UPDATE invoices SET bill_to_name = ?, bill_to_address = ?, notes = ? WHERE id = ?", [fix.bill_to_name, fix.bill_to_address || null, fix.notes || null, have.id]);
+                updated++;
+                skipped.push({ invoice_no: inv.invoice_no, reason: `Already in Billing: ${filled.join(" and ")} filled in` });
+            } else skipped.push({ invoice_no: inv.invoice_no, reason: "Already in Billing" });
+            continue;
+        }
         await excuteQuery(
             "INSERT INTO invoices (invoice_no, invoice_date, bill_to_name, bill_to_address, bill_to_email, items, total_usd, total_inr, status, notes, company, paid_on, created_by, created_by_name) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [inv.invoice_no, inv.invoice_date, inv.bill_to_name, inv.bill_to_address || null, JSON.stringify(inv.items), inv.total_usd, inv.total_inr,
@@ -365,7 +404,7 @@ const saveImported = async (invoices, { status = "PAID", by = {} } = {}) => {
         s.next_number = top + 1;
         await excuteQuery("INSERT INTO billing_settings (id, data) VALUES (1, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)", [JSON.stringify(s)]);
     }
-    return { added, skipped };
+    return { added, updated, skipped };
 };
 
 /** { rows: [...from the spreadsheet], status? } → { added, skipped: [{ invoice_no, row?, reason }] } */
@@ -473,7 +512,7 @@ const ImportInvoices = async (req, reply) => {
         const me = req.userdata || {};
         const res = await saveImported(prepared.invoices, { status, by: { id: me.id, name: me.name || me.username } });
         const skipped = [...prepared.skipped, ...res.skipped];
-        return ok(reply, { added: res.added, skipped }, `${res.added} invoice${res.added === 1 ? "" : "s"} imported${skipped.length ? `, ${skipped.length} skipped` : ""}`);
+        return ok(reply, { added: res.added, updated: res.updated, skipped }, `${res.added} invoice${res.added === 1 ? "" : "s"} imported${res.updated ? `, ${res.updated} completed` : ""}${skipped.length ? `, ${skipped.length} not added again` : ""}`);
     } catch (e) {
         console.error("[Billing] import", e.message);
         return fail(reply, "Could not import the invoices");
