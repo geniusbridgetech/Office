@@ -405,6 +405,9 @@ function Desk({ status, color, att, userId, vacant = false }) {
       )))}
       {/* modesty panel in the team colour (turns red when the person has not checked in) */}
       <mesh position={[0, 0.42, Z - D / 2 + 0.05]} castShadow><boxGeometry args={[W - 0.2, 0.46, 0.03]} /><meshStandardMaterial color={absent ? '#b33a3a' : att === 'Late' ? '#e08a2b' : team} roughness={0.6} /></mesh>
+      {/* a drawer unit under the top, on the person's right */}
+      <mesh position={[W / 2 - 0.3, 0.3, Z - 0.03]} castShadow><boxGeometry args={[0.36, 0.52, 0.5]} /><meshStandardMaterial color="#eef1f5" roughness={0.55} /></mesh>
+      {[0.42, 0.25].map((y) => <mesh key={y} position={[W / 2 - 0.3, y, Z + 0.223]}><boxGeometry args={[0.16, 0.02, 0.012]} /><meshStandardMaterial color={leg} metalness={0.6} roughness={0.35} /></mesh>)}
       {/* frosted divider along the back edge, shared with the desk facing this one */}
       <mesh position={[0, DESK_TOP + 0.3, Z - D / 2 - 0.02]}><boxGeometry args={[W, 0.6, 0.03]} /><meshStandardMaterial color="#e8eef5" transparent depthWrite={false} opacity={0.55} roughness={0.3} /></mesh>
       <mesh position={[0, DESK_TOP + 0.61, Z - D / 2 - 0.02]}><boxGeometry args={[W, 0.035, 0.05]} /><meshStandardMaterial color={absent ? '#e05555' : team} roughness={0.5} /></mesh>
@@ -2870,7 +2873,7 @@ function PrivateClub({ dark, tex }) {
 /* front glass wall with a central door, so each department has its own entry */
 // Front glass wall that spans the whole bay, from `left` to `right` (relative to the
 // group origin), with the entry door kept centred on the group origin where robots walk out.
-function RoomFront({ dark, left = -7.8, right = 7.8, z = 5, H = 4.2 }) {
+function RoomFront({ dark, left = -7.8, right = 7.8, z = 5, H = 4.2, accent }) {
   const fr = dark ? '#8fb6d6' : '#20242c';
   const dg = 1.0;
   const lw = Math.max(0.02, -dg - left);   // left pane: from `left` up to the door
@@ -2881,6 +2884,10 @@ function RoomFront({ dark, left = -7.8, right = 7.8, z = 5, H = 4.2 }) {
     <group position={[0, 0, z]}>
       <Pane a={[lw, H]} p={[(left - dg) / 2, H / 2, 0]} />
       <Pane a={[rw, H]} p={[(right + dg) / 2, H / 2, 0]} />
+      {/* a frosted band in the room's colour across the glass, like the one on the cabin doors */}
+      {accent && [[(left - dg) / 2, lw], [(right + dg) / 2, rw]].map(([x, w]) => (
+        <mesh key={x} position={[x, 1.15, 0.012]}><planeGeometry args={[w - 0.16, 0.16]} /><meshStandardMaterial color={accent} transparent opacity={0.5} side={THREE.DoubleSide} depthWrite={false} /></mesh>
+      ))}
       {/* metal threshold under the door, in line with the glass */}
       <mesh position={[0, 0.035, 0]}><boxGeometry args={[dg * 2, 0.03, 0.22]} /><meshStandardMaterial color={dark ? '#9aa6bd' : '#b8bec8'} metalness={0.7} roughness={0.3} /></mesh>
       <Post p={[left, H / 2, 0]} a={[0.1, H, 0.1]} />
@@ -2923,6 +2930,139 @@ function RoomMat({ tex, dark, left, right, back, front }) {
 /* ------------------------------------- floor of the admin & support wing (was the server room) */
 function ServerDepartment({ dark, tex, left, right, back, front }) {
   return <RoomMat tex={tex} dark={dark} left={left} right={right} back={back} front={front} />;
+}
+
+/* ------------------------------------------------- a department room's finishing touches */
+const mixHex = (a, b, k) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
+
+/* A low storage run along a side wall: white doors, a wood top, a rail in the room's colour, and a few things on top.
+   x is the run's centre line, z0 its back end, n the number of 1.2-wide units; face = +1 opens towards +x, -1 towards -x. */
+function WallCabinets({ x, z0, n, face, accent, dark }) {
+  const U = 1.2, L = n * U, zc = z0 + L / 2;
+  const body = dark ? '#343b4b' : '#f4f6f9', line = dark ? '#232936' : '#c3c9d3', wood = dark ? '#7a5c3c' : '#c9a273';
+  const files = [accent, dark ? '#aab3c4' : '#ffffff', '#f0b24a', dark ? '#5d6676' : '#8d95a1'];
+  return (
+    <group>
+      <mesh position={[x, 0.04, zc]}><boxGeometry args={[0.4, 0.08, L - 0.1]} /><meshStandardMaterial color="#3a404c" roughness={0.7} /></mesh>
+      <mesh position={[x, 0.47, zc]} castShadow receiveShadow><boxGeometry args={[0.5, 0.78, L]} /><meshStandardMaterial color={body} roughness={0.55} /></mesh>
+      <mesh position={[x, 0.88, zc]} castShadow><boxGeometry args={[0.58, 0.04, L + 0.06]} /><meshStandardMaterial color={wood} roughness={0.55} /></mesh>
+      <mesh position={[x + face * 0.253, 0.79, zc]}><boxGeometry args={[0.012, 0.035, L - 0.12]} /><meshStandardMaterial color={accent} roughness={0.5} /></mesh>
+      {Array.from({ length: n - 1 }, (_, k) => (
+        <mesh key={'l' + k} position={[x + face * 0.252, 0.44, z0 + (k + 1) * U]}><boxGeometry args={[0.01, 0.62, 0.014]} /><meshStandardMaterial color={line} roughness={0.6} /></mesh>
+      ))}
+      {Array.from({ length: n }, (_, k) => {
+        const z = z0 + (k + 0.5) * U;
+        if (k === 1 || (n >= 6 && k === n - 2)) return <group key={'t' + k} position={[x, 0.9, z]} scale={0.55}><Plant position={[0, 0, 0]} /></group>;
+        if (k % 2 === 0) return (          // a row of box files
+          <group key={'t' + k} position={[x, 0.9, z]}>
+            {[0, 1, 2, 3].map((f) => (
+              <mesh key={f} position={[0, 0.16, -0.2 + f * 0.105]} rotation={[f === 3 ? 0.22 : 0, 0, 0]}><boxGeometry args={[0.3, 0.32, 0.085]} /><meshStandardMaterial color={files[(f + k / 2) % 4]} roughness={0.7} /></mesh>
+            ))}
+          </group>
+        );
+        return (                           // a storage box with a lid
+          <group key={'t' + k} position={[x, 0.9, z]} rotation={[0, 0.12 * face, 0]}>
+            <mesh position={[0, 0.11, 0]}><boxGeometry args={[0.36, 0.22, 0.5]} /><meshStandardMaterial color={dark ? '#8a7354' : '#d8c4a2'} roughness={0.85} /></mesh>
+            <mesh position={[0, 0.235, 0]}><boxGeometry args={[0.39, 0.035, 0.53]} /><meshStandardMaterial color={dark ? '#75613f' : '#c4ad86'} roughness={0.85} /></mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/* The sideboard at the far end of a room's walkway, under its name: a plant, a stack of books and the team's trophy. */
+function Credenza({ position, accent, dark }) {
+  const body = dark ? '#343b4b' : '#f4f6f9', line = dark ? '#232936' : '#c3c9d3', wood = dark ? '#7a5c3c' : '#c9a273';
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.04, 0]}><boxGeometry args={[2.2, 0.08, 0.36]} /><meshStandardMaterial color="#3a404c" roughness={0.7} /></mesh>
+      <mesh position={[0, 0.45, 0]} castShadow receiveShadow><boxGeometry args={[2.4, 0.74, 0.46]} /><meshStandardMaterial color={body} roughness={0.55} /></mesh>
+      <mesh position={[0, 0.84, 0]} castShadow><boxGeometry args={[2.5, 0.04, 0.54]} /><meshStandardMaterial color={wood} roughness={0.55} /></mesh>
+      <mesh position={[0, 0.75, 0.233]}><boxGeometry args={[2.3, 0.035, 0.012]} /><meshStandardMaterial color={accent} roughness={0.5} /></mesh>
+      {[-0.6, 0, 0.6].map((x) => <mesh key={x} position={[x, 0.42, 0.232]}><boxGeometry args={[0.014, 0.6, 0.01]} /><meshStandardMaterial color={line} roughness={0.6} /></mesh>)}
+      <group position={[-0.85, 0.86, 0]} scale={0.6}><Plant position={[0, 0, 0]} /></group>
+      {[[0.34, accent, 0], [0.3, dark ? '#aab3c4' : '#eef1f5', 0.18], [0.26, '#f0b24a', -0.12]].map(([w, col, r], i) => (
+        <mesh key={i} position={[0.05, 0.885 + i * 0.05, 0]} rotation={[0, r, 0]}><boxGeometry args={[w, 0.05, 0.24]} /><meshStandardMaterial color={col} roughness={0.7} /></mesh>
+      ))}
+      {/* the trophy */}
+      <group position={[0.85, 0.86, 0]}>
+        <mesh position={[0, 0.03, 0]}><boxGeometry args={[0.16, 0.06, 0.16]} /><meshStandardMaterial color="#2b2f36" roughness={0.5} /></mesh>
+        <mesh position={[0, 0.12, 0]}><cylinderGeometry args={[0.02, 0.035, 0.12, 10]} /><meshStandardMaterial color="#d9b24a" metalness={0.7} roughness={0.3} /></mesh>
+        <mesh position={[0, 0.25, 0]}><cylinderGeometry args={[0.1, 0.04, 0.16, 16]} /><meshStandardMaterial color="#d9b24a" metalness={0.7} roughness={0.3} /></mesh>
+      </group>
+    </group>
+  );
+}
+
+/* What makes a department room look finished: carpet under the desks, a runner in the room's colour from the door to
+   the sideboard, low storage along the side walls, a painted skirting on the back wall and three brass pendant lights over
+   the walkway. Everything stands clear of the lanes people walk (x = ±1.72 and ±4.62) and never moves, so it is joined
+   with the rest of the office. rows = lines of desks shown; left / right = the room's side walls. */
+function StudioDecor({ accent, dark, rows, left = -8, right = 8 }) {
+  const c = useMemo(() => ({
+    runner: mixHex(accent, dark ? '#0e1119' : '#2a3044', dark ? 0.6 : 0.52),
+    edge: mixHex(accent, dark ? '#0e1119' : '#ffffff', dark ? 0.2 : 0.5),
+    zone: mixHex(dark ? '#2b3243' : '#c5ccd8', accent, dark ? 0.2 : 0.22),
+    skirt: mixHex(dark ? '#262d3c' : '#eef1f6', accent, dark ? 0.3 : 0.22),
+  }), [accent, dark]);
+  const Y = 0.03;                                    // just over the room's mat, under the rings around people
+  const zBack = -12.62, zEnd = -11 + (rows - 1) * 2.05 + 1.42;   // the carpet ends past the last row's name tags
+  const units = Math.max(3, Math.round((zEnd - zBack - 0.5) / 1.2));
+  const wide = left < -9;                            // the first room runs on to the building's side wall
+  const flat = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
+  return (
+    <group>
+      {/* carpet under each block of desks */}
+      {[-1, 1].map((s) => (
+        <mesh key={'z' + s} rotation={[-Math.PI / 2, 0, 0]} position={[s * 4.0, Y, (zBack + zEnd) / 2]} receiveShadow>
+          <planeGeometry args={[5.7, zEnd - zBack]} /><meshStandardMaterial color={c.zone} roughness={1} {...flat} />
+        </mesh>
+      ))}
+      {/* the runner down the walkway, with a pale edge each side */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, Y, (zBack + 4.75) / 2]} receiveShadow>
+        <planeGeometry args={[2.0, 4.75 - zBack]} /><meshStandardMaterial color={c.runner} roughness={1} {...flat} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={'e' + s} rotation={[-Math.PI / 2, 0, 0]} position={[s * 1.075, Y, (zBack + 4.75) / 2]}>
+          <planeGeometry args={[0.15, 4.75 - zBack]} /><meshStandardMaterial color={c.edge} roughness={1} {...flat} />
+        </mesh>
+      ))}
+      {/* painted skirting along the back wall, with a slim rail on top */}
+      <mesh position={[(left + right) / 2, 0.5, -12.95]}><boxGeometry args={[right - left - 0.3, 1.0, 0.05]} /><meshStandardMaterial color={c.skirt} roughness={0.8} /></mesh>
+      <mesh position={[(left + right) / 2, 1.02, -12.94]}><boxGeometry args={[right - left - 0.3, 0.05, 0.08]} /><meshStandardMaterial color={accent} roughness={0.5} /></mesh>
+      <Credenza position={[0, 0, -12.66]} accent={accent} dark={dark} />
+      {/* storage along the side walls, behind the outer desks */}
+      <WallCabinets x={right - 0.34} z0={zBack + 0.1} n={units} face={-1} accent={accent} dark={dark} />
+      {!wide && <WallCabinets x={left + 0.34} z0={zBack + 0.1} n={units} face={1} accent={accent} dark={dark} />}
+      {/* the wider first room: a sofa corner by the side wall */}
+      {wide && (
+        <group position={[left + 2.3, 0, -9.6]}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.2, Y, 0]} receiveShadow><circleGeometry args={[1.95, 44]} /><meshStandardMaterial color={c.runner} roughness={1} {...flat} /></mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.2, Y + 0.002, 0]}><ringGeometry args={[1.62, 1.72, 44]} /><meshStandardMaterial color={c.edge} roughness={1} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} /></mesh>
+          <Furn url={COUCH_URL} fit={{ w: 2.6 }} position={[-1.35, 0, 0]} rotation={[0, Math.PI / 2, 0]} />
+          {/* coffee table */}
+          <mesh position={[0.35, 0.4, 0]} castShadow><cylinderGeometry args={[0.55, 0.55, 0.05, 28]} /><meshStandardMaterial color={dark ? '#7a5c3c' : '#c9a273'} roughness={0.55} /></mesh>
+          <mesh position={[0.35, 0.2, 0]}><cylinderGeometry args={[0.05, 0.05, 0.38, 10]} /><meshStandardMaterial color="#8a93a6" metalness={0.5} roughness={0.4} /></mesh>
+          <mesh position={[0.35, 0.015, 0]}><cylinderGeometry args={[0.3, 0.3, 0.03, 20]} /><meshStandardMaterial color="#8a93a6" metalness={0.5} roughness={0.4} /></mesh>
+          <mesh position={[0.25, 0.44, 0.1]} rotation={[0, 0.4, 0]}><boxGeometry args={[0.3, 0.03, 0.22]} /><meshStandardMaterial color={accent} roughness={0.7} /></mesh>
+          <mesh position={[0.52, 0.475, -0.15]}><cylinderGeometry args={[0.05, 0.045, 0.1, 12]} /><meshStandardMaterial color="#ffffff" roughness={0.5} /></mesh>
+          {/* two soft stools */}
+          {[-0.95, 0.95].map((z) => <mesh key={z} position={[1.25, 0.2, z]} castShadow><cylinderGeometry args={[0.3, 0.32, 0.4, 20]} /><meshStandardMaterial color={accent} roughness={0.8} /></mesh>)}
+          <Plant position={[-1.55, 0, -2.3]} />
+          <Plant position={[-1.55, 0, 2.3]} />
+        </group>
+      )}
+      {/* pendant lights over the walkway, brass like the ones over the meeting table */}
+      {[-9, -3.6, 1.8].map((z) => (
+        <group key={'p' + z} position={[0, 0, z]}>
+          <mesh position={[0, 3.72, 0]}><cylinderGeometry args={[0.012, 0.012, 0.96, 6]} /><meshStandardMaterial color="#2b2f36" /></mesh>
+          <mesh position={[0, 3.14, 0]}><coneGeometry args={[0.26, 0.24, 20, 1, true]} /><meshStandardMaterial color="#c9a24a" metalness={0.6} roughness={0.35} side={THREE.DoubleSide} /></mesh>
+          <mesh position={[0, 3.07, 0]}><sphereGeometry args={[0.09, ...sph()]} /><meshStandardMaterial color="#fff1d0" emissive="#ffc861" emissiveIntensity={1.6} toneMapped={false} /></mesh>
+        </group>
+      ))}
+    </group>
+  );
 }
 
 /* ------------------------------------------------------------------ room */
@@ -3202,6 +3342,7 @@ const StudioRoom = React.memo(function StudioRoom({ st, i, count, dark, checkerT
   return (
     <group position={[cx, 0, 0]}>
       <RoomMat tex={checkerTex} dark={dark} left={(i === 0 ? -width / 2 : cx - GAP / 2) - cx} right={GAP / 2} back={-DEPTH} front={5} />
+      <StudioDecor accent={st.color} dark={dark} rows={Math.min(PER_STUDIO, Math.max(MIN_DESKS, Math.ceil(st.workers.length / 4) * 4)) / 4} left={(i === 0 ? -width / 2 : cx - GAP / 2) - cx} right={GAP / 2} />
       <RoomSign text={(st.extra > 0 ? `${st.name}  +${st.extra}` : st.name).toUpperCase()} position={[1.9, 3.3, -DEPTH + 0.12]} dark={dark} maxWidth={8.3} />
       {st.workers.map((w) => <Workstation key={w.id} worker={w} ox={cx} onSelect={onSelect} breaks={breaks} spots={spots} />)}
       {/* free desks: at least two full rows, and the last row always complete */}
@@ -3221,7 +3362,7 @@ const StudioRoom = React.memo(function StudioRoom({ st, i, count, dark, checkerT
       <Printer position={[6.6, 0, 3.9]} rotation={[0, -Math.PI / 2, 0]} />
       {/* glass front wall spanning the full bay — from the outer wall / partition on the left
           to the partition on the right, so there is no gap at the side walls */}
-      <RoomFront dark={dark} left={(i === 0 ? -width / 2 : cx - GAP / 2) - cx} right={GAP / 2} />
+      <RoomFront dark={dark} left={(i === 0 ? -width / 2 : cx - GAP / 2) - cx} right={GAP / 2} accent={st.color} />
     </group>
   );
 });
