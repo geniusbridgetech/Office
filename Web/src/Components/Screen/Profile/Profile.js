@@ -59,7 +59,7 @@ const mCard = 'sm:hidden rounded-2xl bg-white dark:bg-[#1e1c26] border border-sl
 const mHead = 'text-[15px] font-black text-slate-900 dark:text-white';
 const MRow = ({ icon: Icon, label, children }) => (
   <div className="flex items-center gap-3 px-4 py-2.5 border-t border-slate-100 dark:border-slate-700/60">
-    <span className="w-9 h-9 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0"><Icon size={17} /></span>
+    <span className="w-9 h-9 rounded-xl bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0"><Icon size={17} /></span>
     <span className="min-w-0 flex-1">
       <span className="block text-[12px] font-bold text-slate-500 dark:text-slate-400">{label}</span>
       <span className="block text-[14px] font-bold text-slate-900 dark:text-white break-words">{children || 'Not added'}</span>
@@ -70,7 +70,7 @@ const MSeg = ({ value, onChange, options }) => (
   <div className="flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
     {options.map(([k, t]) => (
       <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
-        className={`flex-1 h-9 rounded-lg text-[14px] font-bold whitespace-nowrap ${value === k ? 'bg-white dark:bg-[#1e1c26] text-[#3c267e] dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}>{t}</button>
+        className={`flex-1 h-9 rounded-lg text-[14px] font-bold whitespace-nowrap ${value === k ? 'bg-white dark:bg-[#1e1c26] text-brand-800 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}>{t}</button>
     ))}
   </div>
 );
@@ -482,14 +482,14 @@ export default function Profile() {
       </div>
 
       {/* ─── Phones: profile card with photo, name, role and the two actions ─── */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white p-5 sm:px-8 sm:py-7 shadow-lg shadow-[#3c267e]/20 sm:flex sm:items-center sm:gap-6">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-5 sm:px-8 sm:py-7 shadow-lg shadow-brand-800/20 sm:flex sm:items-center sm:gap-6">
         <span className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/10" aria-hidden="true" />
         <div className="relative flex flex-col items-center text-center sm:flex-row sm:text-left sm:gap-5 sm:flex-1 sm:min-w-0">
           <button type="button" onClick={() => setIsAvatarModalOpen(true)} aria-label="Change profile photo" className="relative shrink-0 cursor-pointer">
             <span className="w-24 h-24 rounded-3xl overflow-hidden bg-white/15 ring-4 ring-white/20 flex items-center justify-center text-[32px] font-black">
               {userAvatar ? <img src={userAvatar} alt="" className="w-full h-full object-cover" /> : avatarPreset ? <span className="text-5xl">{currentPresetObj?.emoji || ''}</span> : userInitials}
             </span>
-            <span className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-white text-[#3c267e] flex items-center justify-center shadow"><Camera size={15} /></span>
+            <span className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-white text-brand-800 flex items-center justify-center shadow"><Camera size={15} /></span>
           </button>
           <div className="min-w-0">
           <h1 className="mt-3 sm:mt-0 text-[22px] sm:text-[28px] leading-tight font-black truncate">{formData.name || name}</h1>
@@ -1046,12 +1046,12 @@ export default function Profile() {
               <MSeg value={fontSize} onChange={setFontSize} options={[['small', 'Small'], ['regular', 'Regular'], ['big', 'Big']]} />
             </div>
             <button type="button" role="switch" aria-checked={!!soundEnabled} onClick={handleToggleSound} className="w-full flex items-center gap-3 px-4 py-2.5 border-t border-slate-100 dark:border-slate-700/60 text-left">
-              <span className="w-9 h-9 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0">{soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}</span>
+              <span className="w-9 h-9 rounded-xl bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0">{soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}</span>
               <span className="flex-1 min-w-0">
                 <span className="block text-[14px] font-bold text-slate-900 dark:text-white">App sounds</span>
                 <span className="block text-[13px] text-slate-500 dark:text-slate-400">{soundEnabled ? 'On' : 'Off'}</span>
               </span>
-              <span className={`relative w-11 h-6 rounded-full shrink-0 transition-colors ${soundEnabled ? 'bg-[#3c267e]' : 'bg-slate-300 dark:bg-slate-600'}`}>
+              <span className={`relative w-11 h-6 rounded-full shrink-0 transition-colors ${soundEnabled ? 'bg-brand-800' : 'bg-slate-300 dark:bg-slate-600'}`}>
                 <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${soundEnabled ? 'translate-x-5' : ''}`} />
               </span>
             </button>

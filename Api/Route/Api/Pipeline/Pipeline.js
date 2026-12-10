@@ -14,8 +14,10 @@ const { excuteQuery } = require("../../../Database/db");
 const CT = require("../../../Utils/CompanyTime");
 const once = require("../../../Utils/once");
 const { isManagement, userTeam, hasTeamAccess } = require("../../../Utils/Security");
+const { canSeeCandidates } = require("../Bgc/StaffBgc");
 const { ensureMarketingTable } = require("../Marketing/Marketing");
 const Link = require("./Link");
+const E2E = require("../Chat/E2E");   // notes and reasons may arrive locked by the app ("e2c1:…"): kept whole
 const { notify: sendNotification } = require("../../../Utils/Notify");
 
 const STAGES = ["SALES", "COMPLIANCE", "RESUME", "MARKETING", "PLACED", "COMPLETED", "DROPPED"];
@@ -180,6 +182,7 @@ const ensurePipelineTables = once(async () => {
     } catch (e) {
         console.error("Pipeline backfill error:", e.message);
     }
+    await E2E.widenToText("pipeline_payments", ["reference"]);
 });
 
 // ---------- helpers ----------
@@ -279,7 +282,7 @@ const canWork = (user, c) => {
 const logEvent = (candidateId, user, event, { from = null, to = null, note = null } = {}) =>
     excuteQuery(
         "INSERT INTO pipeline_events (candidate_id, event, from_stage, to_stage, note, user_id, user_name) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [candidateId, event, from, to, note ? String(note).slice(0, 2000) : null, user.id, actorName(user)]
+        [candidateId, event, from, to, note ? E2E.field(note, (v) => String(v).slice(0, 2000)) : null, user.id, actorName(user)]
     ).catch((e) => console.error("pipeline event log error:", e.message));
 
 const loadCandidate = async (id) => {
@@ -428,7 +431,11 @@ const GetPipelineCandidate = async (req, reply) => {
         await ensurePipelineTables();
         const user = req.userdata;
         const c = await loadCandidate(body(req).id);
-        if (!c || !canView(user, c)) return fail(reply, "Candidate not found", 404);
+        // A BGC user the Admin allowed opens every candidate on the Background checks list (placed or completed)
+        const bgcUser = userTeam(user) === "BGC" && !isManagement(user.type);
+        const bgcAllowed = bgcUser ? await canSeeCandidates(user) : hasTeamAccess(user, "COMPLIANCE");
+        const viaBgc = !!c && bgcUser && bgcAllowed && ["PLACED", "COMPLETED"].includes(c.stage);
+        if (!c || !(canView(user, c) || viaBgc)) return fail(reply, "Candidate not found", 404);
 
         const [events, payments, submissions, bgcRows, recruiter, assignee, leadRows] = await Promise.all([
             excuteQuery("SELECT * FROM pipeline_events WHERE candidate_id = ? ORDER BY id DESC LIMIT 200", [c.id]),
@@ -465,6 +472,7 @@ const GetPipelineCandidate = async (req, reply) => {
             bgc: bgcRows?.[0] || null,
             can_work: !!canWork(user, c),
             can_manage: isManagement(user.type),
+            can_bgc: bgcAllowed,
             portals: PORTALS,
         });
     } catch (err) {
@@ -553,7 +561,7 @@ const UpdatePipelineCandidate = async (req, reply) => {
             else if (f === "resume_url") {
                 v = v ? String(v) : null;
                 if (v && v.length > 15 * 1024 * 1024) return fail(reply, "Resume file is too large (max ~10 MB).");
-            } else v = v === null || v === undefined ? null : String(v).slice(0, f === "notes" ? 5000 : f === "skills" ? 2000 : 500);
+            } else v = v === null || v === undefined ? null : E2E.field(v, (x) => String(x).slice(0, f === "notes" ? 5000 : f === "skills" ? 2000 : 500));
             if (f === "placement_percent" && v !== null && (v < 0 || v > 100)) return fail(reply, "Percentage must be between 0 and 100.");
             sets.push(`${f} = ?`);
             params.push(v);
@@ -610,7 +618,7 @@ const MovePipelineCandidate = async (req, reply) => {
 
         await excuteQuery(
             "UPDATE pipeline_candidates SET stage = ?, drop_reason = ? WHERE id = ?",
-            [to, to === "DROPPED" ? String(note).slice(0, 2000) : null, c.id]
+            [to, to === "DROPPED" ? E2E.field(note, (v) => String(v).slice(0, 2000)) : null, c.id]
         );
         if (["RESUME", "MARKETING", "PLACED", "COMPLETED"].includes(to)) await Link.ensureResumeFor(c.id);
         await logEvent(c.id, user, to === "DROPPED" ? "DROPPED" : "MOVED", { from: c.stage, to, note });
@@ -956,8 +964,8 @@ const AddPipelinePayment = async (req, reply) => {
             `INSERT INTO pipeline_payments (candidate_id, kind, amount, currency, paid_on, method, reference, note, recorded_by, recorded_by_name)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [c.id, kind, amount, String(d.currency || c.currency || "USD").slice(0, 10), toDateOrNull(d.paid_on),
-                d.method ? String(d.method).slice(0, 50) : null, d.reference ? String(d.reference).slice(0, 255) : null,
-                d.note ? String(d.note).slice(0, 2000) : null, user.id, actorName(user)]
+                d.method ? String(d.method).slice(0, 50) : null, d.reference ? E2E.field(d.reference, (v) => String(v).slice(0, 255)) : null,
+                d.note ? E2E.field(d.note, (v) => String(v).slice(0, 2000)) : null, user.id, actorName(user)]
         );
         await logEvent(c.id, user, "PAYMENT", { note: `${kind === "PLACEMENT" ? "Placement fee" : "Fee"} payment: ${amount} ${d.currency || c.currency || "USD"}` });
         return ok(reply, "Payment recorded");
@@ -1021,7 +1029,7 @@ const SavePipelineBgc = async (req, reply) => {
     try {
         await ensurePipelineTables();
         const user = req.userdata;
-        if (!hasTeamAccess(user, "COMPLIANCE")) return fail(reply, "Only Compliance, Managers, HR and Admin can update background checks.", 403);
+        if (!(await canSeeCandidates(user))) return fail(reply, "Only Compliance, BGC users an Admin allowed, Managers, HR and Admin can update background checks.", 403);
         const d = body(req);
         const c = await loadCandidate(d.candidate_id);
         if (!c) return fail(reply, "Candidate not found", 404);
@@ -1029,7 +1037,7 @@ const SavePipelineBgc = async (req, reply) => {
         const S = ["PENDING", "IN_PROGRESS", "CLEARED", "FAILED", "NOT_REQUIRED"];
         const pick = (v) => (S.includes(String(v || "").toUpperCase()) ? String(v).toUpperCase() : "PENDING");
         const vals = [pick(d.status), pick(d.employment_check), pick(d.education_check), pick(d.identity_check), pick(d.criminal_check),
-            d.vendor ? String(d.vendor).slice(0, 255) : null, d.notes ? String(d.notes).slice(0, 5000) : null, user.id];
+            d.vendor ? String(d.vendor).slice(0, 255) : null, d.notes ? E2E.field(d.notes, (v) => String(v).slice(0, 5000)) : null, user.id];
         await excuteQuery(
             `INSERT INTO pipeline_bgc (status, employment_check, education_check, identity_check, criminal_check, vendor, notes, updated_by, candidate_id)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1051,7 +1059,7 @@ const GetPipelineBgc = async (req, reply) => {
     try {
         await ensurePipelineTables();
         const user = req.userdata;
-        if (!hasTeamAccess(user, "COMPLIANCE")) return fail(reply, "You do not have permission to view background checks.", 403);
+        if (!(await canSeeCandidates(user))) return fail(reply, "You do not have permission to view candidate background checks. Ask an Admin to allow it.", 403);
         const rows = await excuteQuery(`
             SELECT c.id AS candidate_id, c.name, c.job_role, c.placement_client, c.placement_start_date, c.stage,
                    COALESCE(b.status, 'PENDING') AS status, b.employment_check, b.education_check, b.identity_check,

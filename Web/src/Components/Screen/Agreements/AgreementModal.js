@@ -213,15 +213,15 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
   const st = STATUS[a?.status] || STATUS.DRAFT;
   const StIcon = st.icon;
   return createPortal(
-    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <style>{AGREEMENT_CSS}</style>
-      <div role="dialog" aria-modal="true" aria-label={kindTitle} className="pop-panel w-full max-w-5xl h-[92vh] flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-        <div className="pop-head flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
-          <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><FileSignature size={18} aria-hidden="true" /></span>
+      <div role="dialog" aria-modal="true" aria-label={kindTitle} className="pop-panel w-full max-w-5xl h-[92vh] flex flex-col rounded-2xl bg-white dark:bg-[#1e1c26] shadow-2xl overflow-hidden">
+        <div className="pop-head flex items-center gap-3 px-5 py-3.5 bg-brand-800 text-white">
+          <span className="w-11 h-11 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0"><FileSignature size={21} aria-hidden="true" /></span>
           <div className="flex-1 min-w-0">
-            <h2 className="text-[15px] font-bold text-slate-900 dark:text-white truncate">{kindTitle} · {a?.candidate_name || title || ''}</h2>
+            <h2 className="text-[17px] font-black text-white truncate">{kindTitle} · {a?.candidate_name || title || ''}</h2>
             {a && (
-              <p className="text-[12px] text-slate-500 truncate">
+              <p className="text-[12.5px] text-white/80 truncate mt-0.5">
                 <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold ${st.tone}`}><StIcon size={12} aria-hidden="true" /> {st.label}</span>
                 {a.status === 'SENT' && <> · sent to {a.sent_to} {when(a.sent_at)}{a.sent_by_name ? ` by ${a.sent_by_name}` : ''}</>}
                 {signed && (a.uploaded
@@ -230,8 +230,8 @@ export default function AgreementModal({ saleId, pipelineId, candidateUserId, ki
               </p>
             )}
           </div>
-          {a && <button type="button" onClick={print} className="pop-row h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[12px] font-bold inline-flex items-center gap-1 cursor-pointer"><Printer size={14} /> Print / PDF</button>}
-          <button type="button" onClick={onClose} disabled={!!busy} className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer" aria-label="Close"><X size={17} /></button>
+          {a && <button type="button" onClick={print} className="pop-row h-9 px-3.5 rounded-lg bg-white text-brand-800 hover:bg-white/90 text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"><Printer size={15} /> Print / PDF</button>}
+          <button type="button" onClick={onClose} disabled={!!busy} className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><X size={18} /></button>
         </div>
 
         {error ? <p className="p-6 text-rose-600">{error}</p> : !a || !form ? (

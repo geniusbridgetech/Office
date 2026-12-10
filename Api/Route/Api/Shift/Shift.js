@@ -13,6 +13,15 @@ const CompanyTime = require("../../../Utils/CompanyTime");
 
 // Most breaks a shift can have: attendance stores one out/in pair per break (break1 … break5)
 const MAX_BREAKS = 5;
+// Power hours: quiet, fast-work times inside a shift. The app fills the screen with a popup when one starts.
+const MAX_POWER_HOURS = 6;
+const POWER_TITLE = "Power hour has started";
+const POWER_MESSAGE = "Stay quiet and work fast.";
+// A second popup shows when the power hour ends
+const POWER_END_TITLE = "Power hour is over";
+const POWER_END_MESSAGE = "Good work. Back to normal pace.";
+// Who sees the popup: Admin or Manager switch it per group (shift_settings, k = 'power_hour_audience')
+const POWER_AUDIENCE = { hr: true, recruiter: true, sales: true };
 
 const DEFAULT_SHIFT = {
     id: null,
@@ -76,9 +85,11 @@ const ensureShiftTables = once(async () => {
         } catch { /* no company zone saved yet: every shift is in the office's first zone */ }
     });
     // Auto close: a time after the shift ends when a day nobody ended is closed by the server (AutoClose.js)
-    await excuteQuery("SELECT auto_close FROM shifts LIMIT 1").catch(async () => {
-        await excuteQuery("ALTER TABLE shifts ADD COLUMN auto_close VARCHAR(5) NULL").catch(() => { });
-    });
+    // (asks for the column list first, so a server that does not have the column yet logs no query error)
+    const hasAutoClose = await excuteQuery("SHOW COLUMNS FROM shifts LIKE 'auto_close'").catch(() => []);
+    if (!hasAutoClose.length) await excuteQuery("ALTER TABLE shifts ADD COLUMN auto_close VARCHAR(5) NULL").catch(() => { });
+    const hasPowerHours = await excuteQuery("SHOW COLUMNS FROM shifts LIKE 'power_hours'").catch(() => []);
+    if (!hasPowerHours.length) await excuteQuery("ALTER TABLE shifts ADD COLUMN power_hours TEXT NULL").catch(() => { });
     await excuteQuery("SELECT shift_id FROM user LIMIT 1").catch(async () => {
         await excuteQuery("ALTER TABLE user ADD COLUMN shift_id INT NULL").catch(() => { });
     });
@@ -126,6 +137,7 @@ const shiftInZone = (shift, toTz) => {
         start_time: moveTime(shift.start_time, delta),
         end_time: moveTime(shift.end_time, delta),
         breaks: (shift.breaks || []).map((b) => ({ ...b, start: moveTime(b.start, delta), end: moveTime(b.end, delta) })),
+        power_hours: (shift.power_hours || []).map((p) => ({ ...p, start: moveTime(p.start, delta), end: moveTime(p.end, delta) })),
         auto_close: shift.auto_close ? moveTime(shift.auto_close, delta) : null,
         time_zone: toTz,
     };
@@ -142,6 +154,7 @@ const rowToShift = (r) => r && ({
     end_time: r.end_time,
     grace_mins: Number(r.grace_mins) || 0,
     breaks: parseBreaks(r.breaks),
+    power_hours: parseBreaks(r.power_hours),
     auto_close: toMins(r.auto_close) == null ? null : r.auto_close,
     time_zone: r.time_zone || null,
     created_by: r.created_by,
@@ -180,6 +193,34 @@ const validateShift = (d = {}) => {
     for (let i = 1; i < breaks.length; i++) {
         if (breaks[i]._o < breaks[i - 1]._e) return { error: `${breaks[i - 1].name} and ${breaks[i].name} overlap.` };
     }
+    // Power hours: inside the shift, in shift order, no overlaps; each has its own popup title and message
+    if (d.power_hours !== undefined && d.power_hours !== null && !Array.isArray(d.power_hours)) return { error: "Power hours must be a list." };
+    const rawPower = d.power_hours || [];
+    if (rawPower.length > MAX_POWER_HOURS) return { error: `A shift can have at most ${MAX_POWER_HOURS} power hours.` };
+    const power = [];
+    for (const [i, p] of rawPower.entries()) {
+        const label = `Power hour ${i + 1}`;
+        const title = String(p?.title || "").trim().replace(/\s+/g, " ") || POWER_TITLE;
+        const message = String(p?.message || "").trim().replace(/\s+/g, " ") || POWER_MESSAGE;
+        if (title.length > 60) return { error: `${label}: the title is too long (60 characters max).` };
+        if (message.length > 200) return { error: `${label}: the message is too long (200 characters max).` };
+        const end_title = String(p?.end_title || "").trim().replace(/\s+/g, " ") || POWER_END_TITLE;
+        const end_message = String(p?.end_message || "").trim().replace(/\s+/g, " ") || POWER_END_MESSAGE;
+        if (end_title.length > 60) return { error: `${label}: the end title is too long (60 characters max).` };
+        if (end_message.length > 200) return { error: `${label}: the end message is too long (200 characters max).` };
+        const ps = String(p?.start || "").trim();
+        const pe = String(p?.end || "").trim();
+        if (toMins(ps) == null || toMins(pe) == null) return { error: `${label}: set a start and an end time.` };
+        const os = offset(start_time, ps);
+        const oe = offset(start_time, pe);
+        if (os >= oe || oe > length) return { error: `${label} must start and end inside the shift (${start_time} – ${end_time}).` };
+        power.push({ start: ps, end: pe, title, message, end_title, end_message, _o: os, _e: oe });
+    }
+    power.sort((a, b) => a._o - b._o);
+    for (let i = 1; i < power.length; i++) {
+        if (power[i]._o < power[i - 1]._e) return { error: `Two power hours overlap (${power[i - 1].start} – ${power[i - 1].end} and ${power[i].start} – ${power[i].end}).` };
+    }
+    const power_hours = power.map(({ start, end, title, message, end_title, end_message }) => ({ start, end, title, message, end_title, end_message }));
     // Auto close (optional): after the shift ends and before it starts again
     const auto_close = String(d.auto_close || "").trim() || null;
     if (auto_close) {
@@ -187,7 +228,7 @@ const validateShift = (d = {}) => {
         if (offset(start_time, auto_close) < length) return { error: `Auto close time must be after the shift ends (${end_time}) and before it starts again (${start_time}).` };
     }
     return {
-        shift: { name, start_time, end_time, grace_mins: grace, breaks: breaks.map(({ name: n, start, end }) => ({ name: n, start, end })), auto_close },
+        shift: { name, start_time, end_time, grace_mins: grace, breaks: breaks.map(({ name: n, start, end }) => ({ name: n, start, end })), power_hours, auto_close },
     };
 };
 
@@ -235,6 +276,32 @@ const getShiftsForUsers = async (userIds) => {
     return map;
 };
 
+// ---------- power hour popup: who sees it ----------
+/** The saved switches ({ hr, recruiter, sales }); every group sees the popup until one is switched off. */
+const getPowerAudience = async () => {
+    await ensureShiftTables();
+    const [row] = await excuteQuery("SELECT v FROM shift_settings WHERE k = 'power_hour_audience' LIMIT 1").catch(() => []);
+    let saved = {};
+    try { saved = JSON.parse(row?.v || "{}") || {}; } catch { saved = {}; }
+    const out = {};
+    for (const k of Object.keys(POWER_AUDIENCE)) out[k] = saved[k] === undefined ? POWER_AUDIENCE[k] : !!saved[k];
+    return out;
+};
+const canEditPowerAudience = (type) => [ROLES.ADMIN, ROLES.MANAGER].includes(Number(type));
+/**
+ * Does this person get the power hour popup? Admin and Managers always do (when their own shift has a power hour).
+ * HR, Sales (Users in the Sales department) and Recruiters (every other User) follow the switches.
+ */
+const seesPowerPopup = async (userdata) => {
+    const type = Number(userdata?.type) || 0;
+    if (type === ROLES.ADMIN || type === ROLES.MANAGER) return true;
+    if (type !== ROLES.SUPER && type !== ROLES.USER) return false;
+    const audience = await getPowerAudience();
+    if (type === ROLES.SUPER) return audience.hr;
+    const [u] = await excuteQuery("SELECT team FROM user WHERE id = ? LIMIT 1", [userdata.id]).catch(() => []);
+    return String(u?.team || "").toUpperCase() === "SALES" ? audience.sales : audience.recruiter;
+};
+
 const deny = (reply, message = "You do not have permission to manage shifts.") =>
     reply.code(403).send({ error: "True", message });
 const bad = (reply, message) => reply.send({ error: "True", message });
@@ -249,7 +316,9 @@ const GetShifts = async (req, reply) => {
 
         if (!canEditShifts(type)) {
             const mine = await getShiftForUser(req.userdata.id);
-            return reply.send({ error: "False", data: { shifts: mine ? [mine] : [], can_edit: false, can_edit_default: false, default_shift: await getDefaultShift(), max_breaks: MAX_BREAKS, time_zone: await CompanyTime.companyTz() } });
+            const sees = await seesPowerPopup(req.userdata);
+            const hide = (s) => (s && !sees ? { ...s, power_hours: [] } : s);
+            return reply.send({ error: "False", data: { shifts: mine ? [hide(mine)] : [], can_edit: false, can_edit_default: false, default_shift: hide(await getDefaultShift()), max_breaks: MAX_BREAKS, max_power_hours: MAX_POWER_HOURS, power_audience: await getPowerAudience(), can_edit_power_audience: canEditPowerAudience(type), time_zone: await CompanyTime.companyTz() } });
         }
 
         const rows = await excuteQuery(
@@ -268,7 +337,7 @@ const GetShifts = async (req, reply) => {
                 .map(({ id, name, username, type: t, team }) => ({ id, name, username, type: t, team }));
             return { ...s, users, user_count: users.length, can_modify: type === ROLES.ADMIN || Number(s.created_by) === Number(req.userdata.id) };
         });
-        return reply.send({ error: "False", data: { shifts, can_edit: true, can_edit_default: type === ROLES.ADMIN, default_shift: await getDefaultShift(), max_breaks: MAX_BREAKS, assignable_types: visible, time_zone: tz } });
+        return reply.send({ error: "False", data: { shifts, can_edit: true, can_edit_default: type === ROLES.ADMIN, default_shift: await getDefaultShift(), max_breaks: MAX_BREAKS, max_power_hours: MAX_POWER_HOURS, power_audience: await getPowerAudience(), can_edit_power_audience: canEditPowerAudience(type), assignable_types: visible, time_zone: tz } });
     } catch (err) {
         console.error("GetShifts error:", err);
         return reply.code(500).send({ error: "True", message: "Failed to load shifts" });
@@ -282,7 +351,9 @@ const GetMyShift = async (req, reply) => {
         if (type === ROLES.CANDIDATE || !type) return deny(reply, "Shifts are not available for this account.");
         const mine = await getShiftForUser(req.userdata.id);
         const shift = mine || await getDefaultShift();
-        return reply.send({ error: "False", data: { ...shift, is_default: !mine, targets: shiftTargets(shift) } });
+        // The popup follows the Admin / Manager switches: a group that is switched off gets no power hours at all
+        const sees = await seesPowerPopup(req.userdata);
+        return reply.send({ error: "False", data: { ...shift, power_hours: sees ? (shift.power_hours || []) : [], is_default: !mine, targets: shiftTargets(shift) } });
     } catch (err) {
         console.error("GetMyShift error:", err);
         return reply.code(500).send({ error: "True", message: "Failed to load your shift" });
@@ -309,15 +380,15 @@ const SaveShift = async (req, reply) => {
                 return deny(reply, "HR can only edit shifts they created.");
             }
             await excuteQuery(
-                "UPDATE shifts SET name = ?, start_time = ?, end_time = ?, grace_mins = ?, breaks = ?, auto_close = ?, time_zone = ? WHERE id = ?",
-                [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), shift.auto_close, tz, id]
+                "UPDATE shifts SET name = ?, start_time = ?, end_time = ?, grace_mins = ?, breaks = ?, power_hours = ?, auto_close = ?, time_zone = ? WHERE id = ?",
+                [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), JSON.stringify(shift.power_hours), shift.auto_close, tz, id]
             );
             return reply.send({ error: "False", message: "Shift updated", data: { id, ...shift, targets: shiftTargets(shift) } });
         }
 
         const res = await excuteQuery(
-            "INSERT INTO shifts (name, start_time, end_time, grace_mins, breaks, auto_close, time_zone, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), shift.auto_close, tz, req.userdata.id]
+            "INSERT INTO shifts (name, start_time, end_time, grace_mins, breaks, power_hours, auto_close, time_zone, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [shift.name, shift.start_time, shift.end_time, shift.grace_mins, JSON.stringify(shift.breaks), JSON.stringify(shift.power_hours), shift.auto_close, tz, req.userdata.id]
         );
         return reply.send({ error: "False", message: "Shift created", data: { id: res.insertId, ...shift, targets: shiftTargets(shift) } });
     } catch (err) {
@@ -351,6 +422,29 @@ const SaveDefaultShift = async (req, reply) => {
     } catch (err) {
         console.error("SaveDefaultShift error:", err);
         return reply.code(500).send({ error: "True", message: "Failed to save the default shift" });
+    }
+};
+
+/** Admin or Manager: switch the power hour popup on or off for HR, Recruiters and Sales ({ hr, recruiter, sales }). */
+const SavePowerHourAudience = async (req, reply) => {
+    try {
+        if (!canEditPowerAudience(actorType(req))) return deny(reply, "Only Admin or a Manager can choose who sees the power hour popup.");
+        const d = req.body?.data || req.body || {};
+        const next = await getPowerAudience();
+        for (const k of Object.keys(POWER_AUDIENCE)) {
+            if (d[k] === undefined) continue;
+            if (typeof d[k] !== "boolean") return bad(reply, "Each switch must be on or off.");
+            next[k] = d[k];
+        }
+        await excuteQuery(
+            `INSERT INTO shift_settings (k, v, updated_by) VALUES ('power_hour_audience', ?, ?)
+             ON DUPLICATE KEY UPDATE v = VALUES(v), updated_by = VALUES(updated_by)`,
+            [JSON.stringify(next), req.userdata.id]
+        );
+        return reply.send({ error: "False", message: "Saved", data: next });
+    } catch (err) {
+        console.error("SavePowerHourAudience error:", err);
+        return reply.code(500).send({ error: "True", message: "Failed to save who sees the power hour popup" });
     }
 };
 
@@ -438,6 +532,7 @@ module.exports = {
     getDefaultShift,
     GetShifts,
     SaveDefaultShift,
+    SavePowerHourAudience,
     GetMyShift,
     SaveShift,
     DeleteShift,

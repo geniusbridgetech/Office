@@ -1,10 +1,16 @@
 import React, { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, ContactShadows, Text, useTexture, Billboard, RoundedBox as DreiRoundedBox, useGLTF, Html, PerformanceMonitor } from '@react-three/drei';
+import { OrbitControls, Text, useTexture, Billboard, RoundedBox as DreiRoundedBox, useGLTF, Html, PerformanceMonitor } from '@react-three/drei';
 
 // Speed: drei's rounded box smooths each corner 4 × 4 by default (about 1,000 triangles a box; the office has
 // hundreds). At this size 2 × 1 looks the same and is about 5 times lighter.
-const RoundedBox = ({ smoothness = 4, bevelSegments = 4, ...p }) => <DreiRoundedBox {...p} smoothness={Math.min(2, smoothness)} bevelSegments={Math.min(1, bevelSegments)} />;
+// fast mode (MOTION.calm, set before the 3D view is built; switching rebuilds it) draws corners and balls with fewer
+// triangles: an i3's built-in graphics spent most of each frame on them
+const RoundedBox = ({ smoothness = 4, bevelSegments = 4, ...p }) => <DreiRoundedBox {...p} smoothness={MOTION.calm ? 1 : Math.min(2, smoothness)} bevelSegments={Math.min(1, bevelSegments)} />;
+const sph = () => (MOTION.calm ? [8, 6] : [12, 10]);
+// Speed: each lamp makes every lit surface do extra work on every pixel (there are 11); fast mode leaves them out
+// and turns the general light up a touch instead
+const Lamp = (p) => (MOTION.calm ? null : <pointLight {...p} />);
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useNavigate } from 'react-router-dom';
@@ -82,24 +88,72 @@ function roleOf(u) {
 /* ------------------------------------------------------------------ robot */
 /* A friendly screen-face robot, built in code so we can tint it per team and it costs almost nothing to load.
    Rounded body + head, a dark screen face with two glowing "eye" bars, little arms, and a glowing antenna. */
+/* Fast mode holds the small idle motions still (hovering, arm swings, pecking, a waving flag…). Still parts are
+   joined by AutoBatch, which cuts hundreds of draws on a slow PC; walking trips, cars, doors and the clock still move. */
+const MOTION = { calm: false };
+
+/* Fast mode: a thing that moves as one (a robot walking to a break, a car on the road) has its parts of the same look
+   joined into one piece in its own space, so it still moves as one but costs a few draws instead of one per part.
+   seeThrough: glass of the same look is joined too (a car's three windows). Returns the undo. */
+function joinOwnParts(root, seeThrough = false) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), m = new THREE.Matrix4();
+  const looks = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.visible || Array.isArray(o.material) || o.material.map || (o.material.transparent && !seeThrough)) return;
+    const k = matSig(o, true);
+    if (!looks.has(k)) looks.set(k, []);
+    looks.get(k).push(o);
+  });
+  const made = [], hidden = [];
+  for (const list of looks.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map((o) => {
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+      g.clearGroups(); g.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld));
+      return g;
+    });
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, list[0].material);     // shared material: a colour change still shows
+    mesh.castShadow = list[0].castShadow; mesh.renderOrder = list[0].renderOrder; mesh.raycast = () => {};
+    root.add(mesh); made.push(mesh);
+    list.forEach((o) => { o.visible = false; hidden.push(o); });   // still there for clicks
+  }
+  return () => { made.forEach((x) => { root.remove(x); x.geometry.dispose(); }); hidden.forEach((o) => { o.visible = true; }); };
+}
+
 function Robot({ color, oneArm = false }) {
   const ref = useRef();
   const phase = useMemo(() => Math.random() * Math.PI * 2, []);
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     if (ref.current) {
       const t = st.clock.elapsedTime;
       ref.current.position.y = 0.03 * Math.sin(t * 1.6 + phase);     // gentle hover
       ref.current.rotation.y = 0.12 * Math.sin(t * 0.6 + phase);     // slow look around
     }
   });
+  // fast mode, for a worker who walks to breaks: join this robot's own parts into one piece per look, in its own
+  // space, so it walks as one (body, metal, face, eyes: 15 parts → 4); standing still, AutoBatch joins these pieces
+  // with the rest of the office. The head, antenna and its tip share the body's, metal's and eyes' finish for this,
+  // and shadows are off in fast mode, so the shadow flags do not split pieces either
+  useEffect(() => {
+    const root = ref.current;
+    if (!MOTION.calm || !root) return undefined;
+    let walker = false;
+    for (let p = root.parent; p; p = p.parent) if (p.userData?.walker) { walker = true; break; }
+    return walker ? joinOwnParts(root) : undefined;
+  }, [color, oneArm]);
   const body = color || '#7F77DD';
   const metal = '#c7ccd6';
   const eye = '#bdeee0';
   return (
     <group ref={ref} scale={0.68}>
       {/* feet */}
-      <mesh position={[-0.2, 0.12, 0.04]} castShadow><sphereGeometry args={[0.15, 12, 10]} /><meshStandardMaterial color={metal} roughness={0.5} metalness={0.3} /></mesh>
-      <mesh position={[0.2, 0.12, 0.04]} castShadow><sphereGeometry args={[0.15, 12, 10]} /><meshStandardMaterial color={metal} roughness={0.5} metalness={0.3} /></mesh>
+      <mesh position={[-0.2, 0.12, 0.04]} castShadow><sphereGeometry args={[0.15, ...sph()]} /><meshStandardMaterial color={metal} roughness={0.5} metalness={0.3} /></mesh>
+      <mesh position={[0.2, 0.12, 0.04]} castShadow><sphereGeometry args={[0.15, ...sph()]} /><meshStandardMaterial color={metal} roughness={0.5} metalness={0.3} /></mesh>
       {/* body */}
       <RoundedBox args={[0.56, 0.56, 0.44]} radius={0.14} smoothness={4} position={[0, 0.66, 0]} castShadow>
         <meshStandardMaterial color={body} metalness={0.2} roughness={0.5} />
@@ -110,25 +164,25 @@ function Robot({ color, oneArm = false }) {
           <RoundedBox args={[0.15, 0.42, 0.17]} radius={0.07} smoothness={3} position={[s * 0.37, 0.7, 0]} castShadow>
             <meshStandardMaterial color={body} metalness={0.2} roughness={0.5} />
           </RoundedBox>
-          <mesh position={[s * 0.37, 0.47, 0.03]} castShadow><sphereGeometry args={[0.1, 12, 10]} /><meshStandardMaterial color={metal} metalness={0.3} roughness={0.5} /></mesh>
+          <mesh position={[s * 0.37, 0.47, 0.03]} castShadow><sphereGeometry args={[0.1, ...sph()]} /><meshStandardMaterial color={metal} metalness={0.3} roughness={0.5} /></mesh>
         </group>
       ))}
       {/* neck */}
       <mesh position={[0, 1.0, 0]}><cylinderGeometry args={[0.1, 0.12, 0.12, 14]} /><meshStandardMaterial color={metal} metalness={0.3} roughness={0.5} /></mesh>
       {/* head */}
       <RoundedBox args={[0.66, 0.5, 0.48]} radius={0.16} smoothness={4} position={[0, 1.28, 0]} castShadow>
-        <meshStandardMaterial color={body} metalness={0.2} roughness={0.45} />
+        <meshStandardMaterial color={body} metalness={0.2} roughness={0.5} />
       </RoundedBox>
       {/* screen face */}
       <RoundedBox args={[0.5, 0.3, 0.05]} radius={0.06} smoothness={3} position={[0, 1.28, 0.25]}>
         <meshStandardMaterial color="#1b2230" metalness={0.2} roughness={0.3} />
       </RoundedBox>
-      {/* two glowing eye bars */}
-      <mesh position={[0, 1.33, 0.285]}><planeGeometry args={[0.3, 0.055]} /><meshStandardMaterial color={eye} emissive={eye} emissiveIntensity={1.3} toneMapped={false} /></mesh>
-      <mesh position={[0, 1.23, 0.285]}><planeGeometry args={[0.3, 0.055]} /><meshStandardMaterial color={eye} emissive={eye} emissiveIntensity={1.3} toneMapped={false} /></mesh>
+      {/* two glowing eye bars, just in front of the face (its rounded box reaches z 0.285, so eyes there flickered) */}
+      <mesh position={[0, 1.33, 0.292]}><planeGeometry args={[0.3, 0.055]} /><meshStandardMaterial color={eye} emissive={eye} emissiveIntensity={1.3} toneMapped={false} /></mesh>
+      <mesh position={[0, 1.23, 0.292]}><planeGeometry args={[0.3, 0.055]} /><meshStandardMaterial color={eye} emissive={eye} emissiveIntensity={1.3} toneMapped={false} /></mesh>
       {/* antenna */}
-      <mesh position={[0, 1.6, 0]}><cylinderGeometry args={[0.02, 0.02, 0.2, 10]} /><meshStandardMaterial color={metal} metalness={0.4} roughness={0.4} /></mesh>
-      <mesh position={[0, 1.73, 0]}><sphereGeometry args={[0.07, 12, 10]} /><meshStandardMaterial color={eye} emissive={eye} emissiveIntensity={1.4} toneMapped={false} /></mesh>
+      <mesh position={[0, 1.6, 0]}><cylinderGeometry args={[0.02, 0.02, 0.2, 10]} /><meshStandardMaterial color={metal} metalness={0.3} roughness={0.5} /></mesh>
+      <mesh position={[0, 1.73, 0]}><sphereGeometry args={[0.07, ...sph()]} /><meshStandardMaterial color={eye} emissive={eye} emissiveIntensity={1.3} toneMapped={false} /></mesh>
     </group>
   );
 }
@@ -145,6 +199,10 @@ const DASH_TILES = [
   [-0.14, -0.16, 0.5, 0.18, '#86c7ff', 0.7],
   [0.5, -0.14, 0.62, 0.24, '#5aa9ff', 0.6],
 ];
+// Speed: the tiles are solid, in the colour they used to show see-through over the lit blue screen (#1a4b89).
+// See-through parts can never be joined, and these were 7 on every desk.
+const DASH_BASE = new THREE.Color('#1a4b89');
+const DASH_COLORS = DASH_TILES.map((t) => DASH_BASE.clone().lerp(new THREE.Color(t[4]), t[5]));
 /* A padded swivel office chair with armrests and a chrome 5-star wheel base, tinted per team. */
 function OfficeChair({ color }) {
   const pad = color || '#2f6fd6';
@@ -158,7 +216,7 @@ function OfficeChair({ color }) {
         return (
           <group key={i}>
             <mesh position={[lx / 2, 0.08, lz / 2]} rotation={[0, -a, 0]} castShadow><boxGeometry args={[0.07, 0.05, 0.4]} /><meshStandardMaterial color={frame} metalness={0.5} roughness={0.4} /></mesh>
-            <mesh position={[lx, 0.05, lz]} castShadow><sphereGeometry args={[0.055, 12, 10]} /><meshStandardMaterial color={dark} roughness={0.5} /></mesh>
+            <mesh position={[lx, 0.05, lz]} castShadow><sphereGeometry args={[0.055, ...sph()]} /><meshStandardMaterial color={dark} roughness={0.5} /></mesh>
           </group>
         );
       })}
@@ -192,10 +250,13 @@ function paintLive(userId, blob, page) {
   const url = URL.createObjectURL(blob);
   const img = new Image();
   img.onload = () => {
-    const tex = cur.tex || new THREE.Texture();
+    // read the entry as it is now: another picture may have loaded while this one was decoding
+    const last = LIVE.get(id) || {};
+    if (last.at && last.at > now) { URL.revokeObjectURL(url); return; }   // a newer picture is already showing
+    const tex = last.tex || new THREE.Texture();
     tex.image = img; tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
-    if (cur.url) URL.revokeObjectURL(cur.url);
-    LIVE.set(id, { ...cur, ...page, tex, url, at: now, seen: now, live: true });
+    if (last.url && last.url !== url) URL.revokeObjectURL(last.url);   // free the picture it replaces (none left behind)
+    LIVE.set(id, { ...last, ...page, tex, url, at: now, seen: now, live: true });
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
@@ -252,6 +313,11 @@ const liveDemoOn = () => import.meta.env.DEV && /liveDemo/.test(window.location.
 function useLiveScreens(socket, focus) {
   const admin = isAdminUser();
   useEffect(() => { liveFocus = Number(focus) || 0; }, [focus]);
+  // leaving the 3D page frees every screen picture (they used to stay in memory until the app was closed)
+  useEffect(() => () => {
+    LIVE.forEach((e) => { e.tex?.dispose(); if (e.url) URL.revokeObjectURL(e.url); });
+    LIVE.clear(); liveFocus = 0;
+  }, []);
   useEffect(() => {
     if (!admin) return undefined;
     let stop = false;
@@ -349,7 +415,7 @@ function Desk({ status, color, att, userId, vacant = false }) {
         <group position={[0, 0.5, 0]}>
           <RoundedBox args={[1.0, 0.58, 0.04]} radius={0.03} smoothness={3}><meshStandardMaterial color="#0e1526" metalness={0.3} roughness={0.4} /></RoundedBox>
           <mesh position={[0, 0.01, 0.025]}><planeGeometry args={[0.94, 0.5]} /><meshStandardMaterial color={scr} emissive={scr} emissiveIntensity={vacant ? 0.15 : 0.7} toneMapped={false} /></mesh>
-          {!absent && !vacant && DASH_TILES.map((t, i) => <mesh key={i} position={[t[0] * 0.46, t[1] * 0.6, 0.03]}><planeGeometry args={[t[2] * 0.46, t[3] * 0.6]} /><meshBasicMaterial color={t[4]} transparent depthWrite={false} opacity={t[5]} polygonOffset polygonOffsetFactor={-2} /></mesh>)}
+          {!absent && !vacant && DASH_TILES.map((t, i) => <mesh key={i} position={[t[0] * 0.46, t[1] * 0.6, 0.03]}><planeGeometry args={[t[2] * 0.46, t[3] * 0.6]} /><meshBasicMaterial color={DASH_COLORS[i]} polygonOffset polygonOffsetFactor={-2} /></mesh>)}
           {userId && <LiveScreen userId={userId} width={0.94} height={0.5} position={[0, 0.01, 0.034]} />}
           {!vacant && <mesh position={[0, -0.26, 0.03]}><planeGeometry args={[0.94, 0.035]} /><meshStandardMaterial color={screen} emissive={screen} emissiveIntensity={1.4} toneMapped={false} /></mesh>}
         </group>
@@ -380,12 +446,14 @@ function Lounge({ position, rotation }) {
 }
 
 /* A round glass meeting table ringed with team chairs, like the reference lounge. */
+// where the corridor's meeting set stands (x); the rooms' corridor plants keep clear of its rug
+const MEETING_X = -2;
 function MeetingArea({ position }) {
   return (
     <group position={position}>
       {/* round rug under the set */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} receiveShadow><circleGeometry args={[2.9, 48]} /><meshStandardMaterial color="#3d4f7a" roughness={1} polygonOffset polygonOffsetFactor={-3} /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]}><ringGeometry args={[2.55, 2.68, 48]} /><meshStandardMaterial color="#d9c48f" roughness={1} polygonOffset polygonOffsetFactor={-4} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} receiveShadow><circleGeometry args={[2.9, 48]} /><meshStandardMaterial color="#3d4f7a" roughness={1} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]}><ringGeometry args={[2.55, 2.68, 48]} /><meshStandardMaterial color="#d9c48f" roughness={1} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} /></mesh>
       {/* solid walnut table top with a smoked-glass centre */}
       <mesh position={[0, 0.72, 0]} castShadow><cylinderGeometry args={[1.3, 1.3, 0.07, 40]} /><meshStandardMaterial color="#6b4a2e" roughness={0.55} /></mesh>
       <mesh position={[0, 0.757, 0]}><cylinderGeometry args={[0.85, 0.85, 0.01, 40]} /><meshStandardMaterial color="#1e2633" roughness={0.1} metalness={0.3} /></mesh>
@@ -422,10 +490,10 @@ function MeetingArea({ position }) {
         <group key={'pend' + x} position={[x, 0, 0]}>
           <mesh position={[0, 3.55, 0]}><cylinderGeometry args={[0.006, 0.006, 1.3, 6]} /><meshStandardMaterial color="#2b2f36" /></mesh>
           <mesh position={[0, 2.86, 0]}><coneGeometry args={[0.17, 0.2, 18, 1, true]} /><meshStandardMaterial color="#c9a24a" metalness={0.6} roughness={0.35} side={THREE.DoubleSide} /></mesh>
-          <mesh position={[0, 2.82, 0]}><sphereGeometry args={[0.08, 12, 10]} /><meshStandardMaterial color="#fff1d0" emissive="#ffc861" emissiveIntensity={1.6} toneMapped={false} /></mesh>
+          <mesh position={[0, 2.82, 0]}><sphereGeometry args={[0.08, ...sph()]} /><meshStandardMaterial color="#fff1d0" emissive="#ffc861" emissiveIntensity={1.6} toneMapped={false} /></mesh>
         </group>
       ))}
-      <pointLight position={[0, 2.9, 0]} intensity={0.45} distance={6} color="#ffe6b0" />
+      <Lamp position={[0, 2.9, 0]} intensity={0.45} distance={6} color="#ffe6b0" />
     </group>
   );
 }
@@ -464,7 +532,7 @@ function FloorLamp({ position }) {
       <mesh position={[0, 0.03, 0]}><cylinderGeometry args={[0.22, 0.26, 0.06, 18]} /><meshStandardMaterial color="#8a93a6" metalness={0.4} roughness={0.4} /></mesh>
       <mesh position={[0, 1.05, 0]}><cylinderGeometry args={[0.02, 0.02, 2.05, 10]} /><meshStandardMaterial color="#8a93a6" metalness={0.5} roughness={0.3} /></mesh>
       <mesh position={[0, 2.12, 0]}><coneGeometry args={[0.27, 0.36, 22, 1, true]} /><meshStandardMaterial color="#f3ead6" emissive="#ffe6b0" emissiveIntensity={0.55} side={THREE.DoubleSide} roughness={0.7} /></mesh>
-      <pointLight position={[0, 2.0, 0]} intensity={0.45} distance={7} color="#ffe6b0" />
+      <Lamp position={[0, 2.0, 0]} intensity={0.45} distance={7} color="#ffe6b0" />
     </group>
   );
 }
@@ -479,41 +547,26 @@ function StatusScreen({ position, stats = {} }) {
       <group position={[0, 1.65, 0]}>
         <mesh><boxGeometry args={[1.65, 0.98, 0.06]} /><meshStandardMaterial color="#0e1526" /></mesh>
         <mesh position={[0, 0, 0.035]}><planeGeometry args={[1.54, 0.88]} /><meshStandardMaterial color="#12264d" emissive="#12264d" emissiveIntensity={0.45} toneMapped={false} /></mesh>
-        <Text position={[-0.68, 0.33, 0.05]} fontSize={0.1} color="#9fb6e8" anchorX="left" anchorY="middle" letterSpacing={0.12}>RIGHT NOW</Text>
-        <Text position={[-0.68, 0.08, 0.05]} fontSize={0.15} color="#58d39a" anchorX="left" anchorY="middle">{working}   working now</Text>
-        <Text position={[-0.68, -0.15, 0.05]} fontSize={0.15} color="#f0b24a" anchorX="left" anchorY="middle">{waiting}   waiting</Text>
-        <Text position={[-0.68, -0.38, 0.05]} fontSize={0.15} color="#cfd6e6" anchorX="left" anchorY="middle">{free}   free</Text>
+        <Text position={[-0.68, 0.31, 0.05]} fontSize={0.1} color="#9fb6e8" anchorX="left" anchorY="middle" letterSpacing={0.12}>RIGHT NOW</Text>
+        {/* numbers in their own right-aligned column so the words line up; the last row sits inside the screen
+            (it used to run past the bottom edge) */}
+        {[[working, 'working now', '#58d39a', 0.1], [waiting, 'away', '#f0b24a', -0.1], [free, 'offline', '#cfd6e6', -0.3]].map(([n, word, c, y]) => (
+          <group key={word}>
+            <Text position={[-0.36, y, 0.05]} fontSize={0.15} color={c} anchorX="right" anchorY="middle">{String(n)}</Text>
+            <Text position={[-0.27, y, 0.05]} fontSize={0.15} color={c} anchorX="left" anchorY="middle">{word}</Text>
+          </group>
+        ))}
       </group>
     </group>
   );
 }
 
-/* ---------------------------------------------------------- server racks */
-function ServerRack({ position, phase = 0 }) {
-  const led = useRef();
-  useFrame((s) => {
-    if (led.current) led.current.material.emissiveIntensity = 0.3 + 0.7 * Math.abs(Math.sin(s.clock.elapsedTime * 2.2 + phase));
-  });
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.9, 0]} castShadow><boxGeometry args={[0.7, 1.8, 0.6]} /><meshStandardMaterial color="#1b2027" metalness={0.4} roughness={0.5} /></mesh>
-      {[...Array(6)].map((_, i) => (
-        <mesh key={i} position={[0, 0.32 + i * 0.26, 0.31]}>
-          <boxGeometry args={[0.6, 0.18, 0.02]} />
-          <meshStandardMaterial color="#0e1116" emissive={i % 3 === 0 ? '#2d9cdb' : '#1D9E75'} emissiveIntensity={0.6} toneMapped={false} />
-        </mesh>
-      ))}
-      {/* blinking status LED */}
-      <mesh ref={led} position={[0.22, 1.7, 0.32]}><boxGeometry args={[0.09, 0.09, 0.03]} /><meshStandardMaterial color="#06130d" emissive="#5ef0a0" emissiveIntensity={0.6} toneMapped={false} /></mesh>
-    </group>
-  );
-}
 
 /* ------------------------------------------------------------ game room */
 /* Two robots who are always at the pool table: one leans in with the cue, the other waits his turn. */
 function PoolPlayer({ name, color, position, rotation, shooting }) {
   const arm = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     if (!arm.current) return;
     const t = st.clock.elapsedTime;
     arm.current.position.z = shooting ? 0.12 * Math.max(0, Math.sin(t * 2.2)) : 0;   // draw the cue back and strike
@@ -529,7 +582,7 @@ function PoolPlayer({ name, color, position, rotation, shooting }) {
       </group>
       <Billboard position={[0, 1.55, 0]}>
         <RoundedBox args={[name.length * 0.13 + 0.35, 0.3, 0.04]} radius={0.14} smoothness={3}><meshStandardMaterial color="#ffffff" /></RoundedBox>
-        <Text position={[0, 0, 0.03]} fontSize={0.17} color="#2a2f3a" anchorX="center" anchorY="middle">{name}</Text>
+        <Text position={[0, 0, 0.135]} fontSize={0.17} color="#2a2f3a" anchorX="center" anchorY="middle">{name}</Text>
       </Billboard>
     </group>
   );
@@ -541,8 +594,8 @@ function PoolTable({ position, rotation, dark }) {
   return (
     <group position={position} rotation={rotation}>
       {/* a burgundy rug with a gold border */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]} receiveShadow><planeGeometry args={[6.4, 3.9]} /><meshStandardMaterial color={dark ? '#4a1d26' : '#7a2a38'} roughness={1} polygonOffset polygonOffsetFactor={-3} /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}><planeGeometry args={[6.64, 4.14]} /><meshStandardMaterial color="#c8a24a" roughness={0.8} polygonOffset polygonOffsetFactor={-2} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]} receiveShadow><planeGeometry args={[6.4, 3.9]} /><meshStandardMaterial color={dark ? '#4a1d26' : '#7a2a38'} roughness={1} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}><planeGeometry args={[6.64, 4.14]} /><meshStandardMaterial color="#c8a24a" roughness={0.8} /></mesh>
       {/* billiard lamp: three green shades on a dark bar, hanging over the table */}
       <group position={[0, 2.55, 0]}>
         <mesh><boxGeometry args={[2.0, 0.06, 0.12]} /><meshStandardMaterial color="#2a2420" metalness={0.4} roughness={0.5} /></mesh>
@@ -553,7 +606,7 @@ function PoolTable({ position, rotation, dark }) {
             <mesh position={[0, -0.1, 0]} rotation={[Math.PI / 2, 0, 0]}><circleGeometry args={[0.2, 20]} /><meshStandardMaterial color="#fff4d6" emissive="#ffdf9e" emissiveIntensity={dark ? 1.6 : 0.6} side={THREE.DoubleSide} /></mesh>
           </group>
         ))}
-        {dark && <pointLight position={[0, -0.4, 0]} intensity={0.6} distance={4} color="#ffe6b0" />}
+        {dark && <Lamp position={[0, -0.4, 0]} intensity={0.6} distance={4} color="#ffe6b0" />}
       </group>
       {/* a cue rack on a stand behind the table */}
       <group position={[0, 0, -1.85]}>
@@ -565,7 +618,7 @@ function PoolTable({ position, rotation, dark }) {
       </group>
       {/* a rack of balls waiting at the far end */}
       {[[0, 0], [0.13, 0.075], [0.13, -0.075], [0.26, 0.15], [0.26, 0], [0.26, -0.15]].map(([dx, dz], i) => (
-        <mesh key={`r${i}`} position={[-0.95 - dx, 0.91, dz]}><sphereGeometry args={[0.065, 12, 10]} /><meshStandardMaterial color={['#e4b400', '#2d6cdb', '#c0392b', '#1b1b1b', '#e67e22', '#27ae60'][i]} roughness={0.25} /></mesh>
+        <mesh key={`r${i}`} position={[-0.95 - dx, 0.91, dz]}><sphereGeometry args={[0.065, ...sph()]} /><meshStandardMaterial color={['#e4b400', '#2d6cdb', '#c0392b', '#1b1b1b', '#e67e22', '#27ae60'][i]} roughness={0.25} /></mesh>
       ))}
       <mesh position={[0, 0.78, 0]} castShadow receiveShadow><boxGeometry args={[2.6, 0.12, 1.4]} /><meshStandardMaterial color="#1f7a4d" roughness={0.9} /></mesh>
       <mesh position={[0, 0.87, 0.72]}><boxGeometry args={[2.78, 0.1, 0.14]} /><meshStandardMaterial color={rail} roughness={0.6} /></mesh>
@@ -576,7 +629,7 @@ function PoolTable({ position, rotation, dark }) {
         <mesh key={i} position={[p[0], 0.38, p[1]]} castShadow><boxGeometry args={[0.16, 0.78, 0.16]} /><meshStandardMaterial color="#4a2f1d" /></mesh>
       ))}
       {[['#ffffff', -0.1, 0.2], ['#e4b400', 0.3, 0.0], ['#c0392b', 0.1, -0.2], ['#2d6cdb', 0.45, 0.25], ['#8e44ad', -0.35, -0.1]].map((b, i) => (
-        <mesh key={i} position={[b[1], 0.91, b[2]]} castShadow><sphereGeometry args={[0.07, 12, 10]} /><meshStandardMaterial color={b[0]} roughness={0.25} metalness={0.1} /></mesh>
+        <mesh key={i} position={[b[1], 0.91, b[2]]} castShadow><sphereGeometry args={[0.07, ...sph()]} /><meshStandardMaterial color={b[0]} roughness={0.25} metalness={0.1} /></mesh>
       ))}
     </group>
   );
@@ -586,7 +639,7 @@ function PoolTable({ position, rotation, dark }) {
 const RALLY = 1.7;
 function PingPongPlayer({ color, position, rotation, hitAt }) {
   const arm = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     if (!arm.current) return;
     const u = (st.clock.elapsedTime % RALLY) / RALLY;
     const d = Math.min(Math.abs(u - hitAt), 1 - Math.abs(u - hitAt));   // how near the moment of the hit
@@ -609,7 +662,7 @@ function PingPongPlayer({ color, position, rotation, hitAt }) {
 /* The table tennis corner: a rubber sports mat with court lines, the table, two players and a ball in play. */
 function PingPong({ position, dark }) {
   const ball = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     if (!ball.current) return;
     const t = st.clock.elapsedTime;
     const u = (t % RALLY) / RALLY;
@@ -627,7 +680,7 @@ function PingPong({ position, dark }) {
       {/* sports mat */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} receiveShadow>
         <planeGeometry args={[6.6, 3.6]} />
-        <meshStandardMaterial color={dark ? '#23394b' : '#3f7397'} roughness={0.95} polygonOffset polygonOffsetFactor={-2} />
+        <meshStandardMaterial color={dark ? '#23394b' : '#3f7397'} roughness={0.95} />
       </mesh>
       {[[0, 1.6, 6.3, 0.06], [0, -1.6, 6.3, 0.06], [3.12, 0, 0.06, 3.26], [-3.12, 0, 0.06, 3.26]].map(([x, z, w, d], i) => (
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.036, z]}><planeGeometry args={[w, d]} /><meshBasicMaterial color="#e8f1f7" /></mesh>
@@ -646,7 +699,7 @@ function PingPong({ position, dark }) {
       {/* the rally */}
       <PingPongPlayer color="#1D9E75" position={[-2.05, 0, 0]} rotation={[0, Math.PI / 2, 0]} hitAt={0} />
       <PingPongPlayer color="#e05a8a" position={[2.05, 0, 0]} rotation={[0, -Math.PI / 2, 0]} hitAt={0.5} />
-      <mesh ref={ball} castShadow><sphereGeometry args={[0.045, 12, 10]} /><meshStandardMaterial color="#ff9a2e" emissive="#ff7a00" emissiveIntensity={0.25} roughness={0.4} /></mesh>
+      <mesh ref={ball} castShadow><sphereGeometry args={[0.045, ...sph()]} /><meshStandardMaterial color="#ff9a2e" emissive="#ff7a00" emissiveIntensity={0.25} roughness={0.4} /></mesh>
     </group>
   );
 }
@@ -661,11 +714,12 @@ function GameTV({ position, rotation }) {
     tex.colorSpace = THREE.SRGBColorSpace;
     return { cv, g: cv.getContext('2d'), tex, last: 0 };
   }, []);
+  useEffect(() => () => screen?.tex.dispose(), [screen]);
   const gamers = useRef([]);
   useFrame((st) => {
     const t = st.clock.elapsedTime;
-    gamers.current.forEach((g, k) => { if (g) g.rotation.z = 0.12 * Math.sin(t * 1.3 + k * 1.7); });
-    if (!screen || t - screen.last < 0.08) return;
+    if (!MOTION.calm) gamers.current.forEach((g, k) => { if (g) g.rotation.z = 0.12 * Math.sin(t * 1.3 + k * 1.7); });   // fast mode: they sit still
+    if (!screen || t - screen.last < (MOTION.calm ? 0.5 : 0.08)) return;   // fast mode: the game picture redraws twice a second, not 12 times
     screen.last = t;
     const { g, cv } = screen, W = cv.width, H = cv.height, hz = 48;
     const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#3a7bd5'); sky.addColorStop(1, '#a9d4ff');
@@ -695,14 +749,14 @@ function GameTV({ position, rotation }) {
       <mesh position={[0, 1.3, 0.03]}><planeGeometry args={[1.74, 0.92]} />
         {screen ? <meshBasicMaterial map={screen.tex} toneMapped={false} /> : <meshStandardMaterial color="#2d6cdb" emissive="#2d6cdb" emissiveIntensity={0.7} toneMapped={false} />}
       </mesh>
-      {/* PS5 console */}
+      {/* PS5 console (the black middle stands 5 mm proud on top, so it never flickers with the white) */}
       <mesh position={[0.55, 0.66, 0.14]} castShadow><boxGeometry args={[0.1, 0.32, 0.26]} /><meshStandardMaterial color="#f2f4f8" /></mesh>
-      <mesh position={[0.55, 0.66, 0.145]}><boxGeometry args={[0.02, 0.32, 0.26]} /><meshStandardMaterial color="#111318" /></mesh>
+      <mesh position={[0.55, 0.665, 0.145]}><boxGeometry args={[0.02, 0.33, 0.26]} /><meshStandardMaterial color="#111318" /></mesh>
       {/* a round rug, and two gamers on bean bags facing the TV */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 1.9]} receiveShadow><circleGeometry args={[1.45, 36]} /><meshStandardMaterial color="#3b3355" roughness={1} polygonOffset polygonOffsetFactor={-3} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 1.9]} receiveShadow><circleGeometry args={[1.45, 36]} /><meshStandardMaterial color="#3b3355" roughness={1} /></mesh>
       {[[-0.6, '#e2557a', '#7F77DD'], [0.6, '#f2c94c', '#2d9cdb']].map(([x, bag, bot], k) => (
         <group key={k} position={[x, 0, 2.0]} rotation={[0, Math.PI, 0]}>
-          <mesh position={[0, 0.25, 0.05]} scale={[1, 0.55, 1]} castShadow><sphereGeometry args={[0.5, 12, 10]} /><meshStandardMaterial color={bag} roughness={0.85} /></mesh>
+          <mesh position={[0, 0.25, 0.05]} scale={[1, 0.55, 1]} castShadow><sphereGeometry args={[0.5, ...sph()]} /><meshStandardMaterial color={bag} roughness={0.85} /></mesh>
           <group ref={(el) => { gamers.current[k] = el; }} position={[0, 0.22, 0.1]}>
             <Robot color={bot} />
             <mesh position={[0, 0.62, 0.36]} castShadow><boxGeometry args={[0.24, 0.05, 0.12]} /><meshStandardMaterial color="#1b1e24" roughness={0.5} /></mesh>
@@ -730,6 +784,25 @@ function Whiteboard({ position }) {
 /* The robot (with its floating name tag) that smoothly walks between its desk and a break spot. */
 /* Robots that are walking right now: id -> world position. Automatic doors look here to know when to open. */
 const WALKING = new Map();
+// robots that just started to walk: their parts are taken out of the joined pieces on the next frame (AutoBatch), so
+// a piece never shows a copy left standing at the desk
+const RELEASE = new Set();
+// The status dot above a robot's head: a white disc with the status colour on top, drawn as one piece instead of two
+// (24 draws fewer over the office). One shape per colour, shared by everyone; the colours ride on its corners.
+const DOT_SHAPES = new Map();
+const DOT_LOOK = new THREE.MeshBasicMaterial({ vertexColors: true });
+const dotShape = (hex) => {
+  let g = DOT_SHAPES.get(hex);
+  if (g) return g;
+  const back = new THREE.CircleGeometry(0.145, 20).translate(0, 0, -0.01), front = new THREE.CircleGeometry(0.1, 18);
+  g = mergeGeometries([back, front], false);
+  const n = back.attributes.position.count, all = g.attributes.position.count, c = new THREE.Color(hex), col = new Float32Array(all * 3);
+  for (let i = 0; i < all; i++) { const w = i < n; col[i * 3] = w ? 1 : c.r; col[i * 3 + 1] = w ? 1 : c.g; col[i * 3 + 2] = w ? 1 : c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  back.dispose(); front.dispose();
+  DOT_SHAPES.set(hex, g);
+  return g;
+};
 
 /** The app's theme colour (brand 800) as a colour for the 3D scene. */
 const themeColor = () => {
@@ -752,9 +825,16 @@ function SlidingDoor({ width = 2, height = 4.2, reach = 2.6 }) {
     let near = false;
     for (const v of WALKING.values()) { if (Math.abs(v.x - at.x) < reach && Math.abs(v.z - at.z) < reach) { near = true; break; } }
     open.current = THREE.MathUtils.damp(open.current, near ? 1 : 0, near ? 7 : 3, dt);
+    if (!near && open.current < 1e-3) open.current = 0;          // shut: exactly back in place
     const shift = (width / 4) * 0.96 * open.current;
     if (l.current) l.current.position.x = -width / 4 - shift;
     if (r.current) r.current.position.x = width / 4 + shift;
+    // Shut, the door is joined with the rest of the office. The moment it starts to open it is taken out of its joined
+    // piece (RELEASE), so it slides open in time: before, the joined copy stayed shut for 1 to 3 seconds (up to 5 while
+    // the view moved) and a robot walked through closed glass. Shut again, it is joined again.
+    const ud = g.current.userData, moving = open.current > 0;
+    if (moving && !ud.noBatch) { ud.noBatch = true; RELEASE.add(g.current); }
+    else if (!moving && ud.noBatch) ud.noBatch = false;
   });
   const leaf = (ref, x) => (
     <group ref={ref} position={[x, 0, 0]}>
@@ -787,7 +867,7 @@ function placeOnTrip(home, wp, dest, out, secs) {
   return { x: end[0], z: end[2], stage: out ? wp.length : 0 };
 }
 
-function MovingRobot({ worker, home, waypoints = [], target, out, since, hover }) {
+function MovingRobot({ worker, home, waypoints = [], target, out, since, hover, picked = false }) {
   const ref = useRef();
   const card = useRef(null);      // the hover name card
   // short enough to fit between two desks: "Prince Vala", but "Mohammedali Rangwala" -> "Mohammedali R."
@@ -800,6 +880,8 @@ function MovingRobot({ worker, home, waypoints = [], target, out, since, hover }
   }, [worker.name]);
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const pos = useMemo(() => new THREE.Vector3(), []);
+  // the same object every render, so the walking flag below stays; full quality never joins it (it hovers and looks around)
+  const flags = useMemo(() => ({ walker: true, noBatch: !MOTION.calm }), []);
   useEffect(() => () => { WALKING.delete(worker.id); }, [worker.id]);
   useFrame((state, dt) => {
     if (!ref.current) return;
@@ -827,19 +909,30 @@ function MovingRobot({ worker, home, waypoints = [], target, out, since, hover }
         ref.current.position.y = 0.04 * Math.abs(Math.sin(secs * 9));          // subtle walking bob
       }
     } else { p.x = home[0]; p.z = home[2]; }
+    // development only: window.__ws3dStep = { name, dx, dz, still } moves one robot aside, walking or standing (checks
+    // the walk switch, the return into its joined piece and the doors)
+    if (import.meta.env.DEV && window.__ws3dStep?.name === worker.name) {
+      const s = window.__ws3dStep; p.x = home[0] + (s.dx || 0); p.z = home[2] + (s.dz || 0); moving = !s.still;
+    }
     if (moving) { ref.current.getWorldPosition(pos); WALKING.set(worker.id, pos); } else WALKING.delete(worker.id);
     if (!moving) {
       ref.current.position.y = 0;
-      ref.current.rotation.y = THREE.MathUtils.damp(ref.current.rotation.y, 0, 4, dt); // settle facing the camera
+      const ry = THREE.MathUtils.damp(ref.current.rotation.y, 0, 4, dt); // settle facing the camera
+      ref.current.rotation.y = Math.abs(ry) < 1e-4 ? 0 : ry;
     }
+    // Fast mode: standing still (at the desk or on a break) the robot is joined with the rest of the office like any
+    // other part. The moment it starts to walk it is taken out again (RELEASE), and stays out until it has settled.
+    const ud = ref.current.userData, still = MOTION.calm && !moving && ref.current.rotation.y === 0;
+    if (!still && !ud.noBatch) { ud.noBatch = true; RELEASE.add(ref.current); }
+    else if (still && ud.noBatch) ud.noBatch = false;
   });
   return (
-    <group ref={ref} position={home}>
+    <group ref={ref} position={home} userData={flags}>
       <Robot color={worker.color} />
-      {/* soft team-coloured ring on the floor, brighter on hover (like the reference) */}
-      <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.5, 0.64, 44]} />
-        <meshBasicMaterial color={worker.color} transparent depthWrite={false} opacity={hover ? 0.9 : 0.32} />
+      {/* soft team-coloured ring on the floor, brighter on hover (like the reference); never joined, so hover shows at once */}
+      <mesh position={[0, 0.032, 0]} rotation={[-Math.PI / 2, 0, 0]} userData={{ noBatch: true }}>
+        <ringGeometry args={picked ? [0.5, 0.78, 44] : [0.5, 0.64, 44]} />
+        <meshBasicMaterial color={picked ? '#7F77DD' : worker.color} transparent depthWrite={false} opacity={hover || picked ? 0.9 : 0.32} />
       </mesh>
       {/* name tag on the floor, in the gap before the next desk (the full name shows on hover) */}
       <group position={[0, 0, 0.74]}>
@@ -852,36 +945,51 @@ function MovingRobot({ worker, home, waypoints = [], target, out, since, hover }
         </Text>
       </group>
       {/* name card while the pointer is over this person */}
-      {hover && (
-        <Html position={[0, 2.5, 0]} center zIndexRange={[100, 0]} style={{ pointerEvents: 'none' }}>
-          <div ref={card} style={{ transformOrigin: 'center bottom',  minWidth: 190, padding: '10px 14px', background: '#ffffff', borderRadius: 14, border: '1px solid #ddd6f3', boxShadow: '0 10px 28px rgba(40,20,90,.22)', font: '14px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif', color: '#1f1b2e', whiteSpace: 'nowrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 16 }}>
-              <span style={{ width: 10, height: 10, borderRadius: 5, background: worker.att === 'Absent' ? '#e05555' : STATUS[worker.status].dot, flex: 'none' }} />
-              {worker.name}
-            </div>
-            <div style={{ color: '#7a7391', fontSize: 13, marginTop: 2 }}>{[worker.role, worker.studio].filter(Boolean).join(' · ')}</div>
-            <div style={{ marginTop: 6 }}>{worker.att === 'Absent' ? 'Not in today' : worker.status === 'active' ? 'Working now' : worker.status === 'idle' ? 'Away from desk' : 'Offline'}{worker.att === 'Late' ? ' · came late' : ''}</div>
-            {LIVE.get(Number(worker.userId))?.live && (LIVE.get(Number(worker.userId)).title || LIVE.get(Number(worker.userId)).host) && (
-              <div style={{ marginTop: 4, fontSize: 12, color: '#475569', maxWidth: 220, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>On: {LIVE.get(Number(worker.userId)).title || LIVE.get(Number(worker.userId)).host}</div>
-            )}
-            <div style={{ marginTop: 6, color: '#4c2889', fontWeight: 700 }}>Click to chat</div>
-          </div>
-        </Html>
-      )}
-      {/* small status dot floating above the head */}
-      <Billboard position={[0, 1.95, 0]}>
-        <mesh position={[0, 0, -0.01]}><circleGeometry args={[0.145, 20]} /><meshBasicMaterial color="#ffffff" /></mesh>
-        <mesh><circleGeometry args={[0.1, 18]} /><meshBasicMaterial color={STATUS[worker.status].dot} /></mesh>
+      {hover && <HoverCard worker={worker} cardRef={card} />}
+      {/* small status dot floating above the head (it turns to face the camera, so it is never joined) */}
+      <Billboard position={[0, 1.95, 0]} userData={{ noBatch: true }}>
+        <mesh geometry={dotShape(STATUS[worker.status].dot)} material={DOT_LOOK} />
       </Billboard>
     </group>
   );
 }
+
+/** The name card while the pointer is over a person: follows the app theme, sits under the page's buttons and cards. */
+function HoverCard({ worker, cardRef }) {
+  const dark = document.documentElement.classList.contains('dark');
+  const live = LIVE.get(Number(worker.userId));
+  const on = live?.live ? (live.title || live.host) : '';
+  const state = worker.att === 'Absent' ? 'Not in today' : worker.status === 'active' ? 'Working now' : worker.status === 'idle' ? 'Away from desk' : 'Offline';
+  return (
+    <Html position={[0, 2.5, 0]} center zIndexRange={[19, 0]} style={{ pointerEvents: 'none' }}>
+      <div ref={cardRef} style={{ transformOrigin: 'center bottom', minWidth: 190, maxWidth: 260, padding: '10px 14px', background: dark ? '#1b1f2a' : '#ffffff', borderRadius: 14, border: `1px solid ${dark ? 'rgba(127,119,221,.35)' : '#ddd6f3'}`, boxShadow: '0 10px 28px rgba(40,20,90,.22)', font: '14px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif', color: dark ? '#eef1f6' : '#1f1b2e', whiteSpace: 'nowrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 16 }}>
+          <span style={{ width: 10, height: 10, borderRadius: 5, background: worker.att === 'Absent' ? '#e05555' : STATUS[worker.status].dot, flex: 'none' }} />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{worker.name}</span>
+        </div>
+        <div style={{ color: dark ? '#a9a3c4' : '#7a7391', fontSize: 13, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>{[worker.role, worker.studio].filter(Boolean).join(' · ')}</div>
+        <div style={{ marginTop: 6 }}>{state}{worker.att === 'Late' ? ' · came late' : ''}</div>
+        {on && <div style={{ marginTop: 4, fontSize: 12, color: dark ? '#b8c0d0' : '#475569', overflow: 'hidden', textOverflow: 'ellipsis' }}>On: {on}</div>}
+        <div style={{ marginTop: 6, color: dark ? '#b7adff' : '#4c2889', fontWeight: 700 }}>Click for details and chat</div>
+      </div>
+    </Html>
+  );
+}
+
+/** Who has their card open, as a tiny store: only that person's desk redraws (their floor ring lights up). */
+const PICKED = (() => {
+  let id = null; const fns = new Set();
+  return { get: () => id, set: (v) => { if (v !== id) { id = v; fns.forEach((f) => f()); } }, subscribe: (f) => { fns.add(f); return () => fns.delete(f); } };
+})();
 
 const Workstation = React.memo(function Workstation({ worker, onSelect, breaks, spots, ox = 0 }) {
   const id = Number(worker.id);
   const trip = useSyncExternalStore(useMemo(() => (fn) => breaks.subscribe(id, fn), [breaks, id]), () => breaks.get(id));
   const spot = trip ? spots[trip.spot] : null;
   const [hover, setHover] = useState(false);
+  const picked = useSyncExternalStore(PICKED.subscribe, () => PICKED.get() === id);
+  // the hand pointer never stays stuck when this desk goes away while the mouse is on it
+  useEffect(() => () => { if (document.body.style.cursor === 'pointer') document.body.style.cursor = ''; }, []);
   // Desks stand along the side walls, turned sideways: on the left the person sits on the walkway side (+x),
   // on the right on the other side (-x). So everyone has open floor behind them, and the middle stays a walkway.
   const side = worker.side || 1;               // 1 = left half of the room, -1 = right half
@@ -902,21 +1010,21 @@ const Workstation = React.memo(function Workstation({ worker, onSelect, breaks, 
       position={[worker.x, 0, worker.z]}
       onClick={(e) => { e.stopPropagation(); onSelect(worker); }}
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; }}
-      onPointerOut={() => { setHover(false); document.body.style.cursor = 'auto'; }}
+      onPointerOut={() => { setHover(false); document.body.style.cursor = ''; }}
     >
       <group rotation={[0, side * Math.PI / 2, 0]}><Desk status={worker.status} color={worker.color} att={worker.att} userId={worker.userId} /></group>
-      <MovingRobot worker={worker} home={home} waypoints={waypoints} target={target} out={!!trip?.out} since={trip?.since || 0} hover={hover} />
+      <MovingRobot worker={worker} home={home} waypoints={waypoints} target={target} out={!!trip?.out} since={trip?.since || 0} hover={hover} picked={picked} />
       {/* attendance tag over the desk: only while the mouse is on this person; otherwise the desk colour tells it */}
       {hover && worker.att === 'Absent' && (
         <Billboard position={[side * -0.75, 1.75, 0]} scale={0.7}>
           <RoundedBox args={[2.9, 0.56, 0.08]} radius={0.27} smoothness={4} position={[0, 0, -0.03]}><meshBasicMaterial color="#c62f2f" /></RoundedBox>
-          <Text position={[0, 0, 0.04]} fontSize={0.23} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.02}>NOT IN TODAY</Text>
+          <Text position={[0, 0, 0.245]} fontSize={0.23} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.02}>NOT IN TODAY</Text>
         </Billboard>
       )}
       {hover && worker.att === 'Late' && (
         <Billboard position={[side * -0.75, 1.75, 0]} scale={0.7}>
           <RoundedBox args={[2.6, 0.56, 0.08]} radius={0.27} smoothness={4} position={[0, 0, -0.03]}><meshBasicMaterial color="#e08a2b" /></RoundedBox>
-          <Text position={[0, 0, 0.04]} fontSize={0.23} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.02}>YOU ARE LATE</Text>
+          <Text position={[0, 0, 0.245]} fontSize={0.23} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.02}>CAME IN LATE</Text>
         </Billboard>
       )}
     </group>
@@ -943,7 +1051,8 @@ function breakPlan(workers, spotCount, now) {
   workers.forEach((w) => groups[Math.floor(hash01(`g${w.id}:${day}`) * spotCount)].push(w));
   const turn = (i, k) => {
     const from = k * SLOT + (i * SLOT) / spotCount;
-    const ready = groups[i].filter((w) => w.status !== 'active');
+    // only people who came in today take a break (someone not checked in is not walking around the office)
+    const ready = groups[i].filter((w) => w.status !== 'active' && w.att !== 'Absent');
     if (!ready.length || hash01(`u${i}:${k}`) < 0.15) return null;          // now and then a spot stays empty
     const who = ready.slice().sort((a, b) => hash01(`p${a.id}:${i}:${k}`) - hash01(`p${b.id}:${i}:${k}`))[0];
     const start = from + hash01(`s${i}:${k}`) * 8000;
@@ -987,7 +1096,7 @@ function useBreakRotation(workers, spotCount) {
     };
   }
   useEffect(() => {
-    const tick = () => store.current.apply(breakPlan(workers, spotCount, Date.now()));
+    const tick = () => { if (!document.hidden) store.current.apply(breakPlan(workers, spotCount, Date.now())); };
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
@@ -1029,6 +1138,12 @@ function Vendor({ x = 0, cook = [-0.5, 1.2, 0], item, color = '#f2efe6', cap = '
   const Item = SERVE[item];
   const front = [x + 0.25, 1.19, 0.42];
   useFrame((st) => {
+    if (MOTION.calm) {                      // fast mode: a still, resting pose (no food stuck in mid-air), so it can be joined
+      if (body.current) { body.current.position.y = 0.45; body.current.rotation.y = 0; }
+      if (spoon.current) spoon.current.visible = false;
+      if (food.current) food.current.visible = false;
+      return;
+    }
     const t = (st.clock.elapsedTime + offset) % period, f = t / period;
     if (body.current) {
       body.current.position.y = 0.45 + (f < 0.45 ? 0.03 * Math.abs(Math.sin(t * 8)) : 0);
@@ -1060,7 +1175,7 @@ function Vendor({ x = 0, cook = [-0.5, 1.2, 0], item, color = '#f2efe6', cap = '
 function Guest({ position = [0, 0, 0], rotation = [0, 0, 0], color = '#6a4ad0', act = 'eat', item = 'snack', food = '#e3a94a', drink = 'cocktail', drinkColor = '#ff6b9a', period = 3.4, offset = 0 }) {
   const arm = useRef(), lean = useRef();
   const phase = useMemo(() => offset + Math.random() * period, [offset, period]);
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     const t = st.clock.elapsedTime + phase;
     const c = (Math.sin((t / period) * Math.PI * 2) + 1) / 2;
     const up = c * c * (3 - 2 * c);                       // smooth 0→1→0 raise
@@ -1079,7 +1194,7 @@ function Guest({ position = [0, 0, 0], rotation = [0, 0, 0], color = '#6a4ad0', 
           <Robot color={color} oneArm />
           <group ref={arm} position={[0.37, 0.92, 0.04]}>
             <RoundedBox args={[0.15, 0.42, 0.17]} radius={0.07} smoothness={3} position={[0, -0.21, 0]} castShadow><meshStandardMaterial color={color} metalness={0.2} roughness={0.5} /></RoundedBox>
-            <mesh position={[0, -0.44, 0.03]} castShadow><sphereGeometry args={[0.1, 12, 10]} /><meshStandardMaterial color="#c7ccd6" metalness={0.3} roughness={0.5} /></mesh>
+            <mesh position={[0, -0.44, 0.03]} castShadow><sphereGeometry args={[0.1, ...sph()]} /><meshStandardMaterial color="#c7ccd6" metalness={0.3} roughness={0.5} /></mesh>
             {held}
           </group>
         </group>
@@ -1114,13 +1229,13 @@ function TeaStall({ position, rotation = [0, 0, 0] }) {
       <mesh position={[0, 2.52, 0.78]} rotation={[-0.18, 0, 0]}><boxGeometry args={[2.9, 0.34, 0.04]} /><meshStandardMaterial color="#f2e3c0" roughness={0.6} /></mesh>
       {/* steel urn, kettle, cups */}
       <mesh position={[-0.7, 1.45, 0]}><cylinderGeometry args={[0.22, 0.26, 0.5, 18]} /><meshStandardMaterial color="#c7ccd4" metalness={0.7} roughness={0.3} /></mesh>
-      <mesh position={[0.2, 1.33, 0.12]}><sphereGeometry args={[0.16, 12, 10]} /><meshStandardMaterial color="#d7dbe2" metalness={0.6} roughness={0.35} /></mesh>
+      <mesh position={[0.2, 1.33, 0.12]}><sphereGeometry args={[0.16, ...sph()]} /><meshStandardMaterial color="#d7dbe2" metalness={0.6} roughness={0.35} /></mesh>
       <Vendor item="chai" cook={[-0.7, 1.22, 0.2]} color="#d7452f" period={5} />
       {[0, 1, 2].map((i) => <mesh key={i} position={[0.55 + i * 0.22, 1.22, 0.32]}><cylinderGeometry args={[0.05, 0.04, 0.09, 10]} /><meshStandardMaterial color="#efe9df" /></mesh>)}
       <StallLights span={2.6} />
       <Billboard position={[0, 3.15, 0]}>
         <RoundedBox args={[2.1, 0.6, 0.08]} radius={0.28} smoothness={4}><meshStandardMaterial color="#1f6f3a" metalness={0.2} roughness={0.5} /></RoundedBox>
-        <Text position={[0, 0, 0.06]} fontSize={0.33} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.05}>CHAI · TEA</Text>
+        <Text position={[0, 0, 0.255]} fontSize={0.33} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.05}>CHAI · TEA</Text>
       </Billboard>
     </group>
   );
@@ -1144,7 +1259,7 @@ function PaanShop({ position, rotation = [0, 0, 0] }) {
       <Vendor item="paan" cook={[-0.3, 1.19, 0.05]} color="#8a2d5a" cap="#e0b23a" period={4.5} offset={1.3} />
       <Billboard position={[0, 3.1, 0]}>
         <RoundedBox args={[2.4, 0.6, 0.08]} radius={0.28} smoothness={4}><meshStandardMaterial color="#8a2d5a" metalness={0.2} roughness={0.5} /></RoundedBox>
-        <Text position={[0, 0, 0.06]} fontSize={0.3} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.04}>PAAN · BIDI</Text>
+        <Text position={[0, 0, 0.255]} fontSize={0.3} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.04}>PAAN · BIDI</Text>
       </Billboard>
     </group>
   );
@@ -1168,7 +1283,7 @@ function StallFrame({ position, rotation = [0, 0, 0], body, top, awning, edge, p
       {children}
       <Billboard position={[0, 3.15, 0]}>
         <RoundedBox args={[sign.length * 0.2 + 0.9, 0.6, 0.08]} radius={0.28} smoothness={4}><meshStandardMaterial color={signColor} metalness={0.2} roughness={0.5} /></RoundedBox>
-        <Text position={[0, 0, 0.06]} fontSize={0.3} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.04}>{sign}</Text>
+        <Text position={[0, 0, 0.255]} fontSize={0.3} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.04}>{sign}</Text>
       </Billboard>
     </group>
   );
@@ -1187,7 +1302,7 @@ function ChineseShop(props) {
       {[-0.9, 0, 0.9].map((x, i) => (
         <group key={`l${i}`} position={[x, 2.05, 0.72]}>
           <mesh position={[0, 0.17, 0]}><cylinderGeometry args={[0.01, 0.01, 0.2, 6]} /><meshStandardMaterial color="#3a2a1a" /></mesh>
-          <mesh><sphereGeometry args={[0.15, 12, 10]} /><meshStandardMaterial color="#e23a2c" emissive="#b31d12" emissiveIntensity={0.35} roughness={0.5} /></mesh>
+          <mesh><sphereGeometry args={[0.15, ...sph()]} /><meshStandardMaterial color="#e23a2c" emissive="#b31d12" emissiveIntensity={0.35} roughness={0.5} /></mesh>
         </group>
       ))}
     </StallFrame>
@@ -1258,13 +1373,15 @@ function EntryDoor({ position, rotation, dark }) {
 
 /* ----------------------------------------- private glass cabin (own door + sign) */
 /* A small name plate fixed on a wall or glass: white card, thin coloured border, spaced capitals. */
-function WallPlate({ text, accent, dark, position, size = 0.17 }) {
+function WallPlate({ text, accent, dark, position, rotation, size = 0.17 }) {
   const w = text.length * size * 0.72 + 0.4;
+  // the text in a darker shade of the colour, so light colours (orange) stay readable on the white plate
+  const ink = useMemo(() => (dark ? '#e6e9ff' : `#${new THREE.Color(accent).lerp(new THREE.Color('#000000'), 0.3).getHexString()}`), [accent, dark]);
   return (
-    <group position={position}>
+    <group position={position} rotation={rotation}>
       <RoundedBox args={[w, size * 2.1, 0.04]} radius={0.05} smoothness={3}><meshStandardMaterial color={dark ? '#1a2133' : '#ffffff'} roughness={0.6} /></RoundedBox>
       <mesh position={[0, 0, -0.005]}><boxGeometry args={[w + 0.06, size * 2.1 + 0.06, 0.02]} /><meshStandardMaterial color={accent} roughness={0.6} /></mesh>
-      <Text position={[0, 0, 0.03]} fontSize={size} color={dark ? '#e6e9ff' : accent} anchorX="center" anchorY="middle" letterSpacing={0.1}>{text}</Text>
+      <Text position={[0, 0, 0.045]} fontSize={size} color={ink} anchorX="center" anchorY="middle" letterSpacing={0.1}>{text}</Text>
     </group>
   );
 }
@@ -1310,7 +1427,7 @@ function Cabin({ position, title, accent, dark, exec }) {
         ))}
       </group>
       {/* a mat at the door */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[dl + DW / 2, 0.045, hd + 0.4]}><planeGeometry args={[DW - 0.1, 0.55]} /><meshStandardMaterial color={dark ? '#3a3f4a' : '#5b6270'} roughness={1} polygonOffset polygonOffsetFactor={-2} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[dl + DW / 2, 0.045, hd + 0.4]}><planeGeometry args={[DW - 0.1, 0.55]} /><meshStandardMaterial color={dark ? '#3a3f4a' : '#5b6270'} roughness={1} /></mesh>
       {/* small whiteboard on the cabin's back wall */}
       <group position={[0, 2.35, -hd + 0.06]} scale={0.62}><Whiteboard position={[0, 0, 0]} /></group>
       {/* desk, with the cabin's own chair behind it (facing the door) and a visitor chair in front */}
@@ -1321,10 +1438,10 @@ function Cabin({ position, title, accent, dark, exec }) {
         {/* monitor turned to the person behind the desk */}
         <group position={[0.2, 0.8, 0.12]} rotation={[0, Math.PI, 0]}>
           <mesh position={[0, 0.02, 0]}><boxGeometry args={[0.24, 0.02, 0.14]} /><meshStandardMaterial color="#2b2f36" /></mesh>
-          <mesh position={[0, 0.15, 0]}><boxGeometry args={[0.04, 0.26, 0.04]} /><meshStandardMaterial color="#2b2f36" /></mesh>
+          <mesh position={[0, 0.15, -0.02]}><boxGeometry args={[0.04, 0.26, 0.03]} /><meshStandardMaterial color="#2b2f36" /></mesh>
           <RoundedBox args={[0.82, 0.48, 0.04]} radius={0.03} smoothness={3} position={[0, 0.42, 0]}><meshStandardMaterial color="#0e1526" /></RoundedBox>
           <mesh position={[0, 0.42, 0.025]}><planeGeometry args={[0.76, 0.42]} /><meshStandardMaterial color="#123a6b" emissive="#123a6b" emissiveIntensity={0.6} toneMapped={false} /></mesh>
-          <mesh position={[0, 0.25, 0.026]}><planeGeometry args={[0.76, 0.03]} /><meshBasicMaterial color={accent} toneMapped={false} /></mesh>
+          <mesh position={[0, 0.25, 0.03]}><planeGeometry args={[0.76, 0.03]} /><meshBasicMaterial color={accent} toneMapped={false} /></mesh>
         </group>
         <mesh position={[0.2, 0.81, -0.2]}><boxGeometry args={[0.5, 0.02, 0.15]} /><meshStandardMaterial color="#e9ecf1" /></mesh>
         {/* papers, a pen holder and a desk lamp */}
@@ -1352,21 +1469,23 @@ function Cabin({ position, title, accent, dark, exec }) {
       <group position={[hw - 0.4, 0, hd - 0.45]} scale={0.75}><Plant position={[0, 0, 0]} /></group>
       {/* sign over the door */}
       {/* a small name plate on the glass beside the door */}
-      <WallPlate text={title} accent={accent} dark={dark} position={[dr + rw / 2 - 0.25, 2.2, hd + 0.04]} size={0.15} />
+      {/* name plate standing on the front beam, tilted to the viewer: on the glass it was hidden by the cabin in front */}
+      <WallPlate text={title} accent={accent} dark={dark} position={[0, H + 0.23, hd]} rotation={[-0.3, 0, 0]} size={0.15} />
     </group>
   );
 }
 
 /* a room's name: a plain white card fixed on the back wall, blue spaced-out letters and a thin border */
-function RoomSign({ text, color: given, position, dark }) {
+function RoomSign({ text, color: given, position, dark, maxWidth = Infinity }) {
   const theme = useMemo(() => given || themeColor(), [given]);
   const color = dark ? '#e6e9ff' : theme;
   const w = text.length * 0.36 + 1.2;
+  const fit = Math.min(1, maxWidth / (w + 0.08));     // a very long name ("+12" on the end) is shown a little smaller
   return (
-    <group position={position}>
+    <group position={position} scale={fit}>
       <RoundedBox args={[w + 0.08, 0.98, 0.05]} radius={0.12} smoothness={4} position={[0, 0, -0.03]}><meshStandardMaterial color={dark ? '#7d88c9' : '#c9cdf3'} roughness={0.6} /></RoundedBox>
       <RoundedBox args={[w, 0.9, 0.06]} radius={0.1} smoothness={4}><meshStandardMaterial color={dark ? '#1a2133' : '#fbfcff'} roughness={0.6} /></RoundedBox>
-      <Text position={[0, 0, 0.04]} fontSize={0.36} color={color} outlineWidth={0.012} outlineColor={color} anchorX="center" anchorY="middle" letterSpacing={0.16}>{text}</Text>
+      <Text position={[0, 0, 0.11]} fontSize={0.36} color={color} outlineWidth={0.012} outlineColor={color} anchorX="center" anchorY="middle" letterSpacing={0.16}>{text}</Text>
     </group>
   );
 }
@@ -1378,12 +1497,13 @@ function WallLogo({ position, dark }) {
   const color = dark ? '#e6e9ff' : theme;
   return (
     <group position={position}>
-      {/* a slim rooftop sign board: the name faces both ways, so it never reads backwards from behind */}
+      {/* a slim rooftop sign board: the name faces both ways, so it never reads backwards from behind. The logo sits
+          8 mm clear of the roof beam (its face is 6 cm out), or its lower edge flickered */}
       <mesh position={[-1.15, 0.92, 0]}><boxGeometry args={[13.2, 2.3, 0.08]} /><meshStandardMaterial color={dark ? '#1b2132' : '#f6f7fb'} roughness={0.6} /></mesh>
       <mesh position={[-1.15, 0.92, 0]}><boxGeometry args={[13.36, 2.46, 0.05]} /><meshStandardMaterial color={dark ? '#8fb6d6' : theme} roughness={0.5} /></mesh>
       {[1, -1].map((f) => (
         <group key={f} rotation={[0, f === 1 ? 0 : Math.PI, 0]} position={[f === 1 ? 0 : -2.3, 0, 0]}>
-          <mesh position={[-6.3, 0.95, 0.06]}><planeGeometry args={[1.9, 1.9]} /><meshBasicMaterial map={logo} transparent alphaTest={0.35} toneMapped={false} /></mesh>
+          <mesh position={[-6.3, 0.95, 0.068]}><planeGeometry args={[1.9, 1.9]} /><meshBasicMaterial map={logo} transparent alphaTest={0.35} toneMapped={false} /></mesh>
           <Text position={[-5.2, 0.9, 0.06]} fontSize={0.95} color={color} outlineWidth={0.04} outlineColor={color} anchorX="left" anchorY="middle" letterSpacing={0.04}>GENIUSBRIDGETECH</Text>
         </group>
       ))}
@@ -1416,7 +1536,7 @@ function Reception({ position, rotation = [0, 0, 0], dark }) {
       {/* monitor facing the receptionist */}
       <group position={[0.55, 1.12, -0.12]} rotation={[0, Math.PI, 0]}>
         <mesh position={[0, 0.02, 0]}><boxGeometry args={[0.25, 0.02, 0.15]} /><meshStandardMaterial color="#2b2f36" /></mesh>
-        <mesh position={[0, 0.15, 0]}><boxGeometry args={[0.04, 0.26, 0.04]} /><meshStandardMaterial color="#2b2f36" /></mesh>
+        <mesh position={[0, 0.15, -0.02]}><boxGeometry args={[0.04, 0.26, 0.03]} /><meshStandardMaterial color="#2b2f36" /></mesh>
         <RoundedBox args={[0.8, 0.48, 0.04]} radius={0.03} smoothness={3} position={[0, 0.42, 0]}><meshStandardMaterial color="#0e1526" /></RoundedBox>
         <mesh position={[0, 0.42, 0.025]}><planeGeometry args={[0.74, 0.42]} /><meshStandardMaterial color="#1d3d75" emissive="#1d3d75" emissiveIntensity={0.7} toneMapped={false} /></mesh>
       </group>
@@ -1439,7 +1559,7 @@ function Reception({ position, rotation = [0, 0, 0], dark }) {
 /* A robot asleep on its back (on the Director's sofa), with a floating "z z z". */
 function SleepingRobot({ name, color = '#6a4ad0' }) {
   const zz = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     if (!zz.current) return;
     const t = st.clock.elapsedTime;
     zz.current.position.y = 1.05 + 0.12 * Math.sin(t * 1.3);
@@ -1545,9 +1665,13 @@ function CommonWashroom({ position, dark }) {
         {/* door in the corridor wall, sign above and slippers outside */}
         <mesh position={[hw + 0.04, 1.15, dz]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[0.9, 2.3]} /><meshStandardMaterial color={accent} roughness={0.6} side={THREE.DoubleSide} /></mesh>
         <mesh position={[hw + 0.08, 1.15, dz - 0.3]}><sphereGeometry args={[0.05, 10, 10]} /><meshStandardMaterial color={trim} metalness={0.7} /></mesh>
-        <group position={[hw + 0.08, 2.55, dz]} rotation={[0, Math.PI / 2, 0]}>
+        {/* a blade sign sticking out from the wall over the door, facing the front, like a shop sign: flat on the
+            wall it faced sideways and was seen edge-on from the usual view */}
+        <mesh position={[hw + 0.12, 2.55, dz]}><boxGeometry args={[0.14, 0.06, 0.06]} /><meshStandardMaterial color={trim} metalness={0.6} /></mesh>
+        <group position={[hw + 0.8, 2.55, dz]}>
           <RoundedBox args={[1.3, 0.4, 0.05]} radius={0.18} smoothness={3}><meshStandardMaterial color={accent} /></RoundedBox>
-          <Text position={[0, 0, 0.04]} fontSize={0.19} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.06}>{label}</Text>
+          <Text position={[0, 0, 0.17]} fontSize={0.19} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.06}>{label}</Text>
+          <Text position={[0, 0, -0.17]} rotation={[0, Math.PI, 0]} fontSize={0.19} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.06}>{label}</Text>
         </group>
         <Slippers position={[hw + 0.45, 0, dz - 0.15]} rotation={[0, -Math.PI / 2, 0]} color={slip} />
         <Slippers position={[hw + 0.45, 0, dz + 0.25]} rotation={[0, -Math.PI / 2 + 0.3, 0]} color={slip} />
@@ -1575,7 +1699,7 @@ function CommonWashroom({ position, dark }) {
 /* A robot sitting in a chair, always busy on the computer: small typing bobs and a name card. */
 function SeatedWorker({ name, color = '#3c267e', position }) {
   const body = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     if (!body.current) return;
     const t = st.clock.elapsedTime;
     body.current.position.y = 0.32 + 0.015 * Math.abs(Math.sin(t * 9));
@@ -1586,7 +1710,7 @@ function SeatedWorker({ name, color = '#3c267e', position }) {
       <group ref={body} position={[0, 0.32, 0]}><Robot color={color} /></group>
       <Billboard position={[0, 1.6, 0]}>
         <RoundedBox args={[name.length * 0.13 + 0.45, 0.3, 0.04]} radius={0.14} smoothness={3}><meshStandardMaterial color="#ffffff" /></RoundedBox>
-        <Text position={[0, 0, 0.03]} fontSize={0.17} color="#2a2f3a" anchorX="center" anchorY="middle">{name}</Text>
+        <Text position={[0, 0, 0.135]} fontSize={0.17} color="#2a2f3a" anchorX="center" anchorY="middle">{name}</Text>
       </Billboard>
     </group>
   );
@@ -1606,11 +1730,13 @@ function WallAC({ position, width = 1.6 }) {
 /* A round wall clock with live hands — the second hand sweeps, the minute and hour hands creep. Face points +z. */
 function WallClock({ position, rotation = [0, 0, 0], dark }) {
   const sec = useRef(), min = useRef(), hr = useRef();
-  useFrame((st) => {
-    const t = st.clock.elapsedTime;
-    if (sec.current) sec.current.rotation.z = -t * (Math.PI * 2 / 60);
-    if (min.current) min.current.rotation.z = -t * (Math.PI * 2 / 600);
-    if (hr.current) hr.current.rotation.z = -t * (Math.PI * 2 / 7200);
+  // the real time on this PC (it used to count from 12:00 when the page opened)
+  useFrame(() => {
+    const d = new Date();
+    const s = d.getSeconds() + d.getMilliseconds() / 1000, m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;
+    if (sec.current) sec.current.rotation.z = -s * (Math.PI * 2 / 60);
+    if (min.current) min.current.rotation.z = -m * (Math.PI * 2 / 60);
+    if (hr.current) hr.current.rotation.z = -h * (Math.PI * 2 / 12);
   });
   const hand = (ref, len, w, color, z) => (
     <group ref={ref} position={[0, 0, z]}><mesh position={[0, len / 2 - 0.02, 0]}><boxGeometry args={[w, len, 0.012]} /><meshStandardMaterial color={color} roughness={0.5} /></mesh></group>
@@ -1662,7 +1788,7 @@ function Motorbike({ position, rotation, color = '#1f4fa8' }) {
       <mesh position={[-0.35, 0.82, 0]}><boxGeometry args={[0.6, 0.1, 0.28]} /><meshStandardMaterial color="#1b1b1f" roughness={0.8} /></mesh>
       <mesh position={[0.66, 0.68, 0]} rotation={[0, 0, -0.35]}><cylinderGeometry args={[0.03, 0.03, 0.8, 8]} /><meshStandardMaterial color="#c7ccd4" metalness={0.7} /></mesh>
       <mesh position={[0.55, 1.05, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.02, 0.02, 0.7, 8]} /><meshStandardMaterial color="#2a2d33" /></mesh>
-      <mesh position={[0.74, 0.95, 0]}><sphereGeometry args={[0.09, 12, 10]} /><meshStandardMaterial color="#fff6d8" emissive="#fff1b8" emissiveIntensity={0.5} /></mesh>
+      <mesh position={[0.74, 0.95, 0]}><sphereGeometry args={[0.09, ...sph()]} /><meshStandardMaterial color="#fff6d8" emissive="#fff1b8" emissiveIntensity={0.5} /></mesh>
       <mesh position={[-0.55, 0.45, 0.16]} rotation={[0, 0, Math.PI / 2 - 0.15]}><cylinderGeometry args={[0.04, 0.05, 0.55, 10]} /><meshStandardMaterial color="#c7ccd4" metalness={0.8} roughness={0.2} /></mesh>
     </group>
   );
@@ -1697,7 +1823,7 @@ function AutoRickshaw({ position, rotation }) {
       <mesh position={[-0.75, 0.9, 0]}><boxGeometry args={[0.5, 0.2, 1.15]} /><meshStandardMaterial color="#2a2d33" roughness={0.8} /></mesh>
       <mesh position={[-0.98, 1.2, 0]}><boxGeometry args={[0.1, 0.5, 1.15]} /><meshStandardMaterial color="#2a2d33" roughness={0.8} /></mesh>
       <mesh position={[0.35, 1.05, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.02, 0.02, 0.6, 8]} /><meshStandardMaterial color="#2a2d33" /></mesh>
-      <mesh position={[1.12, 0.85, 0]}><sphereGeometry args={[0.08, 12, 10]} /><meshStandardMaterial color="#fff6d8" emissive="#fff1b8" emissiveIntensity={0.5} /></mesh>
+      <mesh position={[1.12, 0.85, 0]}><sphereGeometry args={[0.08, ...sph()]} /><meshStandardMaterial color="#fff6d8" emissive="#fff1b8" emissiveIntensity={0.5} /></mesh>
     </group>
   );
 }
@@ -1739,6 +1865,12 @@ function useCanvasTex(paint, repeat, deps) {
     t.anisotropy = 4;
     return t;
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+}
+/** The same, freeing the picture's graphics memory when it is no longer used (leaving the page, a theme change). */
+function useCanvasTexFreed(paint, repeat, deps) {
+  const t = useCanvasTex(paint, repeat, deps);
+  useEffect(() => () => t?.dispose(), [t]);
+  return t;
 }
 
 /** A round leafy tree: trunk and three clumps of leaves. `s` scales it, `tint` shifts the green a little. */
@@ -1808,7 +1940,7 @@ function Festoon({ from, to, color = '#ffd27a', sag = 1.3, poleH = 4.0, dark }) 
 /* A little pigeon that pecks the ground and turns its head — a few scattered near the food stalls. */
 function Pigeon({ position = [0, 0, 0], rotation = [0, 0, 0], color = '#9aa3b0', phase = 0 }) {
   const head = useRef(), body = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     const t = st.clock.elapsedTime * 2.2 + phase;
     const peck = Math.max(0, Math.sin(t));
     if (head.current) { head.current.position.y = 0.14 - peck * 0.12; head.current.rotation.x = peck * 1.0; }
@@ -1832,7 +1964,7 @@ function Pigeon({ position = [0, 0, 0], rotation = [0, 0, 0], color = '#9aa3b0',
 /* A street dog sitting on its haunches, wagging its tail and glancing around — hangs about the food stalls. */
 function Dog({ position = [0, 0, 0], rotation = [0, 0, 0], color = '#b5885a' }) {
   const tail = useRef(), head = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     const t = st.clock.elapsedTime;
     if (tail.current) tail.current.rotation.z = 0.6 * Math.sin(t * 9);
     if (head.current) head.current.rotation.y = 0.3 * Math.sin(t * 0.8);
@@ -1845,13 +1977,13 @@ function Dog({ position = [0, 0, 0], rotation = [0, 0, 0], color = '#b5885a' }) 
       {[-0.09, 0.09].map((x) => <mesh key={x} position={[x, 0.15, 0.17]} castShadow><cylinderGeometry args={[0.045, 0.05, 0.3, 8]} />{fur}</mesh>)}
       {[-0.09, 0.09].map((x) => <mesh key={`p${x}`} position={[x, 0.02, 0.22]}><sphereGeometry args={[0.06, 8, 6]} /><meshStandardMaterial color={dark} roughness={0.9} /></mesh>)}
       {/* haunches + angled body up to the chest (sitting) */}
-      <mesh position={[0, 0.16, -0.18]} scale={[1, 0.9, 1.1]} castShadow><sphereGeometry args={[0.18, 12, 10]} />{fur}</mesh>
-      <mesh position={[0, 0.3, 0.02]} rotation={[0.5, 0, 0]} scale={[1, 1.25, 1]} castShadow><sphereGeometry args={[0.15, 12, 10]} />{fur}</mesh>
+      <mesh position={[0, 0.16, -0.18]} scale={[1, 0.9, 1.1]} castShadow><sphereGeometry args={[0.18, ...sph()]} />{fur}</mesh>
+      <mesh position={[0, 0.3, 0.02]} rotation={[0.5, 0, 0]} scale={[1, 1.25, 1]} castShadow><sphereGeometry args={[0.15, ...sph()]} />{fur}</mesh>
       {/* tail */}
       <group ref={tail} position={[0, 0.28, -0.32]}><mesh position={[0, 0.12, 0]} rotation={[0.4, 0, 0]}><coneGeometry args={[0.04, 0.3, 7]} />{fur}</mesh></group>
       {/* neck + head */}
       <group ref={head} position={[0, 0.52, 0.12]}>
-        <mesh castShadow><sphereGeometry args={[0.12, 12, 10]} />{fur}</mesh>
+        <mesh castShadow><sphereGeometry args={[0.12, ...sph()]} />{fur}</mesh>
         <mesh position={[0, -0.02, 0.12]} castShadow><boxGeometry args={[0.1, 0.09, 0.13]} />{fur}</mesh>
         <mesh position={[0, -0.03, 0.19]}><sphereGeometry args={[0.03, 8, 6]} /><meshStandardMaterial color={dark} roughness={0.7} /></mesh>
         {[-0.07, 0.07].map((x) => <mesh key={x} position={[x, 0.11, -0.01]} rotation={[0.2, 0, x < 0 ? 0.2 : -0.2]}><coneGeometry args={[0.04, 0.12, 6]} />{fur}</mesh>)}
@@ -1864,7 +1996,7 @@ function Dog({ position = [0, 0, 0], rotation = [0, 0, 0], color = '#b5885a' }) 
 /* A flag on a pole, its cloth rippling in the wind (vertices waved each frame). Left edge pinned to the pole. */
 function Flag({ position, poleH = 4.6, w = 1.7, h = 1.05, color = '#6a4ad0' }) {
   const geo = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     const g = geo.current; if (!g) return;
     const t = st.clock.elapsedTime, pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -1878,7 +2010,7 @@ function Flag({ position, poleH = 4.6, w = 1.7, h = 1.05, color = '#6a4ad0' }) {
     <group position={position}>
       <mesh position={[0, 0.08, 0]}><cylinderGeometry args={[0.3, 0.38, 0.16, 20]} /><meshStandardMaterial color="#3a404a" metalness={0.4} roughness={0.5} /></mesh>
       <mesh position={[0, poleH / 2, 0]}><cylinderGeometry args={[0.05, 0.06, poleH, 12]} /><meshStandardMaterial color="#c9ced6" metalness={0.7} roughness={0.3} /></mesh>
-      <mesh position={[0, poleH + 0.05, 0]}><sphereGeometry args={[0.08, 12, 10]} /><meshStandardMaterial color="#e2c35a" metalness={0.8} roughness={0.25} /></mesh>
+      <mesh position={[0, poleH + 0.05, 0]}><sphereGeometry args={[0.08, ...sph()]} /><meshStandardMaterial color="#e2c35a" metalness={0.8} roughness={0.25} /></mesh>
       <mesh position={[w / 2 + 0.05, poleH - h / 2 - 0.2, 0]} castShadow>
         <planeGeometry ref={geo} args={[w, h, 20, 10]} />
         <meshStandardMaterial color={color} side={THREE.DoubleSide} roughness={0.7} metalness={0.05} />
@@ -1913,7 +2045,7 @@ function Bench({ position, rotation = [0, 0, 0] }) {
  */
 function Garden({ position, dark }) {
   const jet = useRef(null), ripple = useRef(null), drops = useRef(null);
-  useFrame(({ clock }) => {
+  useFrame(({ clock }) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     const t = clock.elapsedTime;
     if (jet.current) jet.current.scale.y = 1 + Math.sin(t * 3) * 0.08;
     if (ripple.current) { const k = (t * 0.6) % 1; ripple.current.scale.setScalar(0.4 + k * 1.1); ripple.current.material.opacity = 0.5 * (1 - k); }
@@ -1925,9 +2057,9 @@ function Garden({ position, dark }) {
   return (
     <group position={position}>
       {/* the ring path and four spokes */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}><ringGeometry args={[R - 0.55, R + 0.55, 48]} /><meshStandardMaterial color={stone} roughness={0.9} polygonOffset polygonOffsetFactor={-5} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}><ringGeometry args={[R - 0.55, R + 0.55, 48]} /><meshStandardMaterial color={stone} roughness={0.9} /></mesh>
       {[0, 1, 2, 3].map((i) => (
-        <mesh key={i} rotation={[-Math.PI / 2, 0, i * Math.PI / 2 + Math.PI / 4]} position={[0, 0.021, 0]}><planeGeometry args={[R * 2 - 0.4, 0.9]} /><meshStandardMaterial color={stone} roughness={0.9} polygonOffset polygonOffsetFactor={-5} /></mesh>
+        <mesh key={i} rotation={[-Math.PI / 2, 0, i * Math.PI / 2 + Math.PI / 4]} position={[0, 0.021, 0]}><planeGeometry args={[R * 2 - 0.4, 0.9]} /><meshStandardMaterial color={stone} roughness={0.9} /></mesh>
       ))}
       {/* flower beds between the spokes */}
       {[0, 1, 2, 3].map((i) => {
@@ -1958,7 +2090,7 @@ function Garden({ position, dark }) {
           <mesh key={k} position={[Math.cos(k * Math.PI / 4) * 0.62, -0.25, Math.sin(k * Math.PI / 4) * 0.62]}><cylinderGeometry args={[0.015, 0.03, 0.55, 6]} /><meshStandardMaterial color="#d8f0ff" transparent opacity={0.55} depthWrite={false} /></mesh>
         ))}
       </group>
-      {dark && <pointLight position={[0, 1.2, 0]} intensity={0.5} distance={5} color="#8fd0ff" />}
+      {dark && <Lamp position={[0, 1.2, 0]} intensity={0.5} distance={5} color="#8fd0ff" />}
       {/* benches on the ring path, facing the fountain */}
       {[Math.PI / 2, -Math.PI / 2, Math.PI].map((a) => (
         <Bench key={a} position={[Math.cos(a) * (R + 1.05), 0, Math.sin(a) * (R + 1.05)]} rotation={[0, -a - Math.PI / 2, 0]} />
@@ -1969,7 +2101,7 @@ function Garden({ position, dark }) {
         return (
           <group key={`l${i}`} position={[Math.cos(a) * 2.2 + Math.cos(a + Math.PI / 2) * 0.62, 0, Math.sin(a) * 2.2 + Math.sin(a + Math.PI / 2) * 0.62]}>
             <mesh position={[0, 0.25, 0]}><cylinderGeometry args={[0.035, 0.045, 0.5, 8]} /><meshStandardMaterial color="#2b2f36" /></mesh>
-            <mesh position={[0, 0.55, 0]}><sphereGeometry args={[0.09, 12, 10]} /><meshStandardMaterial color="#fff3cf" emissive="#ffd98a" emissiveIntensity={dark ? 1.4 : 0.2} /></mesh>
+            <mesh position={[0, 0.55, 0]}><sphereGeometry args={[0.09, ...sph()]} /><meshStandardMaterial color="#fff3cf" emissive="#ffd98a" emissiveIntensity={dark ? 1.4 : 0.2} /></mesh>
           </group>
         );
       })}
@@ -1978,7 +2110,7 @@ function Garden({ position, dark }) {
 }
 
 function OutdoorYard({ dark, left, right, front, end }) {
-  const grass = useCanvasTex((g, S) => {
+  const grass = useCanvasTexFreed((g, S) => {
     g.fillStyle = dark ? '#33503a' : '#86b864'; g.fillRect(0, 0, S, S);
     for (let i = 0; i < 2600; i++) {
       const l = Math.random();
@@ -1986,7 +2118,7 @@ function OutdoorYard({ dark, left, right, front, end }) {
       g.fillRect(Math.random() * S, Math.random() * S, 1.2, 2.6);
     }
   }, [6, 3], [dark]);
-  const pavers = useCanvasTex((g, S) => {
+  const pavers = useCanvasTexFreed((g, S) => {
     const base = dark ? '#4a4d57' : '#d8cfc0', joint = dark ? '#363941' : '#b9ad9a';
     g.fillStyle = joint; g.fillRect(0, 0, S, S);
     const rows = 8, h = S / rows, w = S / 4;
@@ -2005,37 +2137,38 @@ function OutdoorYard({ dark, left, right, front, end }) {
   const walkD = 2.4;                                   // footpath depth, along the front wall
   const plaza = { l: 1.5, r: Math.min(right - 1, 38.5), f: front + walkD, b: end - 1.6 };
   const flat = (y) => ({ rotation: [-Math.PI / 2, 0, 0], receiveShadow: true, position: [0, y, 0] });
-  const pOff = (n) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n });
+  // the ground layers are kept apart by height alone (4 mm or more), with no depth pull: a pull of even 1 hid
+  // whatever lay a few centimetres above a layer (tree shadows, bay lines) and cut the feet off things standing on it
   return (
     <group>
       {/* grass over the whole outside ground */}
       <mesh {...flat(0.01)} position={[(left + right) / 2, 0.01, (front + end) / 2]}>
         <planeGeometry args={[W, D]} />
-        <meshStandardMaterial map={grass} roughness={1} {...pOff(1)} />
+        <meshStandardMaterial map={grass} roughness={1} />
       </mesh>
       {/* footpath along the building front, with a kerb */}
       <mesh {...flat(0.016)} position={[(left + right) / 2, 0.016, front + walkD / 2]}>
         <planeGeometry args={[W, walkD]} />
-        <meshStandardMaterial map={pavers} roughness={0.9} {...pOff(2)} />
+        <meshStandardMaterial map={pavers} roughness={0.9} />
       </mesh>
       <mesh position={[(left + right) / 2, 0.05, front + walkD]}><boxGeometry args={[W, 0.1, 0.16]} /><meshStandardMaterial color={dark ? '#5b5f6a' : '#e9e4da'} roughness={0.8} /></mesh>
       {/* plaza under the food stalls */}
       <mesh {...flat(0.017)} position={[(plaza.l + plaza.r) / 2, 0.017, (plaza.f + plaza.b) / 2]}>
         <planeGeometry args={[plaza.r - plaza.l, plaza.b - plaza.f]} />
-        <meshStandardMaterial map={pavers} roughness={0.9} {...pOff(3)} />
+        <meshStandardMaterial map={pavers} roughness={0.9} />
       </mesh>
       {[[plaza.l, 0], [plaza.r, 0]].map(([x]) => (
         <mesh key={x} position={[x, 0.05, (plaza.f + plaza.b) / 2]}><boxGeometry args={[0.16, 0.1, plaza.b - plaza.f]} /><meshStandardMaterial color={dark ? '#5b5f6a' : '#e9e4da'} roughness={0.8} /></mesh>
       ))}
       <mesh position={[(plaza.l + plaza.r) / 2, 0.05, plaza.b]}><boxGeometry args={[plaza.r - plaza.l + 0.16, 0.1, 0.16]} /><meshStandardMaterial color={dark ? '#5b5f6a' : '#e9e4da'} roughness={0.8} /></mesh>
       {/* asphalt round the parking and a driveway out to the road */}
-      <mesh {...flat(0.018)} position={[-8.5, 0.018, 20]}>
+      <mesh {...flat(0.021)} position={[-8.5, 0.021, 20]}>
         <planeGeometry args={[18.4, 9.6]} />
-        <meshStandardMaterial color={asphalt} roughness={0.95} {...pOff(4)} />
+        <meshStandardMaterial color={asphalt} roughness={0.95} />
       </mesh>
-      <mesh {...flat(0.018)} position={[-14.2, 0.018, (24.8 + end) / 2]}>
+      <mesh {...flat(0.021)} position={[-14.2, 0.021, (24.8 + end) / 2]}>
         <planeGeometry args={[4.2, end - 24.8]} />
-        <meshStandardMaterial color={asphalt} roughness={0.95} {...pOff(4)} />
+        <meshStandardMaterial color={asphalt} roughness={0.95} />
       </mesh>
       {/* trees round the edge, clear of the plaza and the driveway */}
       {[[left + 2, 16.5, 1.05, 0], [left + 2.2, 22.5, 0.9, 1], [left + 2, 26.6, 1.1, 2], [-8, 26.6, 0.95, 3], [-3.5, 26.8, 1.05, 1],
@@ -2133,6 +2266,8 @@ function SiteBase({ dark, left, right, back, roadFront, roadEnd, crossingX }) {
  * Traffic on the front road: each vehicle drives along its lane at its own speed and comes back in at the far end.
  * India drives on the left, so traffic going +x keeps to the lane nearer the building.
  */
+// always on the move: never watched by AutoBatch (it would only find them moved, check after check)
+const NO_BATCH = { noBatch: true };
 const TRAFFIC = [
   { kind: 'car', color: '#2d6fd6', lane: 0, speed: 5.2, start: 0.05 },
   { kind: 'auto', lane: 0, speed: 3.6, start: 0.55 },
@@ -2143,6 +2278,13 @@ const TRAFFIC = [
 function RoadTraffic({ left, right, laneZ }) {
   const refs = useRef([]);
   const span = right - left;
+  // fast mode: each car, auto and bike is drawn in a few pieces (body, glass, lights, tyres, rims) instead of one per
+  // part: about 30 draws fewer while the traffic is in view, and it still drives as one
+  useEffect(() => {
+    if (!MOTION.calm) return undefined;
+    const undo = refs.current.filter(Boolean).map((g) => joinOwnParts(g, true));
+    return () => undo.forEach((u) => u());
+  }, []);
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     TRAFFIC.forEach((v, i) => {
@@ -2155,7 +2297,7 @@ function RoadTraffic({ left, right, laneZ }) {
   return (
     <group>
       {TRAFFIC.map((v, i) => (
-        <group key={i} ref={(el) => { refs.current[i] = el; }} position={[0, 0, laneZ[v.lane]]} rotation={[0, v.lane === 0 ? 0 : Math.PI, 0]}>
+        <group key={i} ref={(el) => { refs.current[i] = el; }} position={[0, 0, laneZ[v.lane]]} rotation={[0, v.lane === 0 ? 0 : Math.PI, 0]} userData={NO_BATCH}>
           {v.kind === 'car' && <group scale={0.85}><Car position={[0, 0, 0]} rotation={[0, 0, 0]} color={v.color} /></group>}
           {v.kind === 'auto' && <AutoRickshaw position={[0, 0, 0]} rotation={[0, 0, 0]} />}
           {v.kind === 'bike' && <Motorbike position={[0, 0, 0]} rotation={[0, 0, 0]} color={v.color} />}
@@ -2188,7 +2330,7 @@ function Parking({ position }) {
         <mesh position={[0, 1.1, 0]}><cylinderGeometry args={[0.05, 0.05, 2.2, 10]} /><meshStandardMaterial color="#8d95a1" metalness={0.6} /></mesh>
         <Billboard position={[0, 2.35, 0]}>
           <RoundedBox args={[0.8, 0.8, 0.06]} radius={0.1} smoothness={3}><meshStandardMaterial color="#1f6fb5" /></RoundedBox>
-          <Text position={[0, 0, 0.05]} fontSize={0.55} color="#ffffff" anchorX="center" anchorY="middle">P</Text>
+          <Text position={[0, 0, 0.085]} fontSize={0.55} color="#ffffff" anchorX="center" anchorY="middle">P</Text>
         </Billboard>
       </group>
     </group>
@@ -2205,11 +2347,12 @@ function DirectorSuite({ position, dark }) {
   const Post = ({ pos, args, color = fr }) => <mesh position={pos}><boxGeometry args={args} /><meshStandardMaterial color={color} metalness={0.5} roughness={0.4} /></mesh>;
   const Box = ({ pos, args, color, rough = 0.6, metal = 0 }) => <mesh position={pos} castShadow><boxGeometry args={args} /><meshStandardMaterial color={color} roughness={rough} metalness={metal} /></mesh>;
   const lw = dx - dg + hw, rw = hw - (dx + dg);
+  const washWall = dark ? '#3a4356' : '#e9edf1';   // the same as the shared washroom (it stayed bright white at night)
   return (
     <group position={position}>
       {/* carpet */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.035, 0]}><planeGeometry args={[hw * 2, hd * 2]} /><meshStandardMaterial color={accent} transparent opacity={dark ? 0.22 : 0.12} roughness={1} depthWrite={false} /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-0.4, 0.04, 2.3]}><planeGeometry args={[4.2, 3.0]} /><meshStandardMaterial color="#d9cdb4" roughness={1} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-0.4, 0.04, 2.3]}><planeGeometry args={[4.2, 3.0]} /><meshStandardMaterial color={dark ? '#5e574b' : '#d9cdb4'} roughness={1} /></mesh>
       {/* glass walls, the door on the front */}
       <Pane args={[lw, H]} pos={[-hw + lw / 2, H / 2, hd]} />
       <Pane args={[rw, H]} pos={[hw - rw / 2, H / 2, hd]} />
@@ -2254,9 +2397,9 @@ function DirectorSuite({ position, dark }) {
         <Box pos={[0, -1.25, 0.25]} args={[2.2, 0.45, 0.45]} color="#3b2a1e" />
       </group>
 
-      {/* sofa facing the TV, with a coffee table — Devang is always asleep here */}
+      {/* sofa facing the TV, with a coffee table — Devang is always asleep here (the seat sits 1.5 cm inside the arms) */}
       <group position={[-0.6, 0, 2.3]} rotation={[0, Math.PI / 2, 0]}>
-        <RoundedBox args={[2.6, 0.42, 0.95]} radius={0.1} smoothness={3} position={[0, 0.32, 0]} castShadow><meshStandardMaterial color="#3d4f7a" roughness={0.8} /></RoundedBox>
+        <RoundedBox args={[2.6, 0.42, 0.92]} radius={0.1} smoothness={3} position={[0, 0.32, 0]} castShadow><meshStandardMaterial color="#3d4f7a" roughness={0.8} /></RoundedBox>
         <RoundedBox args={[2.6, 0.7, 0.25]} radius={0.1} smoothness={3} position={[0, 0.72, -0.36]} castShadow><meshStandardMaterial color="#34446b" roughness={0.8} /></RoundedBox>
         {[-1, 1].map((sx) => <RoundedBox key={sx} args={[0.25, 0.62, 0.95]} radius={0.1} smoothness={3} position={[sx * 1.3, 0.45, 0]} castShadow><meshStandardMaterial color="#34446b" roughness={0.8} /></RoundedBox>)}
         <mesh position={[0.95, 0.62, 0.05]} rotation={[0, 0, 0.2]}><boxGeometry args={[0.45, 0.14, 0.5]} /><meshStandardMaterial color="#f2efe6" roughness={0.9} /></mesh>
@@ -2272,13 +2415,14 @@ function DirectorSuite({ position, dark }) {
 
       {/* private washroom (back right): closed walls, its own door, a toilet and a basin */}
       <group position={[2.9, 0, -3.9]}>
-        <Box pos={[0, 1.4, -1.6]} args={[2.9, 2.8, 0.1]} color="#e9edf1" />
-        <Box pos={[-1.45, 1.4, 0]} args={[0.1, 2.8, 3.3]} color="#e9edf1" />
-        <Box pos={[0.55, 1.4, 1.6]} args={[1.8, 2.8, 0.1]} color="#e9edf1" />
+        <Box pos={[0, 1.4, -1.6]} args={[2.9, 2.8, 0.1]} color={washWall} />
+        <Box pos={[-1.45, 1.4, 0]} args={[0.1, 2.8, 3.3]} color={washWall} />
+        <Box pos={[0.55, 1.4, 1.6]} args={[1.8, 2.8, 0.1]} color={washWall} />
         <Box pos={[-1.0, 1.4, 1.6]} args={[0.08, 2.8, 0.12]} color="#c9ced6" />
-        <Box pos={[-0.6, 1.25, 1.62]} args={[0.75, 2.5, 0.06]} color="#a7b4c4" />
+        {/* the door stands 6 mm proud of the wall it overlaps, so the two never flicker */}
+        <Box pos={[-0.6, 1.25, 1.626]} args={[0.75, 2.5, 0.06]} color="#a7b4c4" />
         <mesh position={[-0.35, 1.25, 1.68]}><sphereGeometry args={[0.05, 10, 10]} /><meshStandardMaterial color="#c9ced6" metalness={0.7} /></mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}><planeGeometry args={[2.8, 3.1]} /><meshStandardMaterial color="#cfd8e3" roughness={0.4} /></mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}><planeGeometry args={[2.8, 3.1]} /><meshStandardMaterial color={dark ? '#4a5466' : '#cfd8e3'} roughness={0.4} /></mesh>
         {/* toilet */}
         <group position={[0.7, 0, -1.1]}>
           <mesh position={[0, 0.22, 0]}><cylinderGeometry args={[0.2, 0.16, 0.44, 18]} /><meshStandardMaterial color="#ffffff" roughness={0.3} /></mesh>
@@ -2293,13 +2437,13 @@ function DirectorSuite({ position, dark }) {
         </group>
         <Billboard position={[0.3, 3.15, 1.6]}>
           <RoundedBox args={[1.9, 0.42, 0.06]} radius={0.2} smoothness={4}><meshStandardMaterial color="#2d9cdb" /></RoundedBox>
-          <Text position={[0, 0, 0.05]} fontSize={0.2} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.06}>WASHROOM</Text>
+          <Text position={[0, 0, 0.185]} fontSize={0.2} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.06}>WASHROOM</Text>
         </Billboard>
       </group>
 
-      {/* sign over the door */}
-      {/* a small name plate on the wall beside the door */}
-      <WallPlate text="DIRECTOR" accent={accent} dark={dark} position={[dx + dg + 0.85, 2.3, hd + 0.04]} />
+      {/* name plate over the door, between the door posts (beside the door, at head height, it hid the sofa
+          behind it from the usual viewing angle) */}
+      <WallPlate text="DIRECTOR" accent={accent} dark={dark} size={0.15} position={[dx, 3.22, hd + 0.08]} />
     </group>
   );
 }
@@ -2353,7 +2497,7 @@ function Drink({ kind = 'cocktail', position, color = '#ff6b9a' }) {
 /* The bartender: a robot behind the counter, shaking a cocktail shaker. */
 function Bartender({ position, rotation = [0, 0, 0] }) {
   const shaker = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     if (!shaker.current) return;
     const t = st.clock.elapsedTime;
     const on = Math.sin(t * 0.8) > -0.2;                   // shakes for a while, then rests
@@ -2372,7 +2516,7 @@ function Bartender({ position, rotation = [0, 0, 0] }) {
       </group>
       <Billboard position={[0, 1.55, 0]}>
         <RoundedBox args={[1.25, 0.3, 0.04]} radius={0.14} smoothness={3}><meshStandardMaterial color="#ffffff" /></RoundedBox>
-        <Text position={[0, 0, 0.03]} fontSize={0.17} color="#2a2f3a" anchorX="center" anchorY="middle">Bartender</Text>
+        <Text position={[0, 0, 0.135]} fontSize={0.17} color="#2a2f3a" anchorX="center" anchorY="middle">Bartender</Text>
       </Billboard>
     </group>
   );
@@ -2391,7 +2535,7 @@ function DrinkingBar({ position, dark }) {
         <mesh position={[0, 1.01, 0.02]}><boxGeometry args={[6.7, 0.04, 0.66]} /><meshStandardMaterial color="#e9e6df" roughness={0.25} /></mesh>
         {[-2.2, 0, 2.2].map((x) => <mesh key={x} position={[x, 0.5, 0.305]}><planeGeometry args={[2.0, 0.8]} /><meshStandardMaterial color="#4a3526" roughness={0.5} /></mesh>)}
         <mesh position={[0, 2.05, -0.27]}><planeGeometry args={[6.4, 2.0]} /><meshStandardMaterial color="#8d9bb0" metalness={0.35} roughness={0.15} /></mesh>
-        <mesh position={[0, 2.05, -0.3]}><boxGeometry args={[6.7, 2.2, 0.04]} /><meshStandardMaterial color="#2a1d14" roughness={0.6} /></mesh>
+        <mesh position={[0, 2.05, -0.3]}><boxGeometry args={[6.68, 2.2, 0.04]} /><meshStandardMaterial color="#2a1d14" roughness={0.6} /></mesh>
         {[1.45, 1.98, 2.51].map((y, s) => (
           <group key={y} position={[0, y, -0.1]}>
             <mesh><boxGeometry args={[6.3, 0.04, 0.3]} /><meshStandardMaterial color="#e9e6df" transparent opacity={0.6} roughness={0.1} depthWrite={false} /></mesh>
@@ -2412,7 +2556,7 @@ function DrinkingBar({ position, dark }) {
         {/* the neon sign above the mirror */}
         <group position={[-1.9, 3.38, -0.2]}>
           <RoundedBox args={[1.9, 0.62, 0.06]} radius={0.08} smoothness={3}><meshStandardMaterial color="#1a1426" roughness={0.6} /></RoundedBox>
-          <Text position={[0, 0, 0.05]} fontSize={0.42} color={neon} outlineWidth={0.025} outlineColor={neon} outlineOpacity={0.5} anchorX="center" anchorY="middle" letterSpacing={0.22}>BAR</Text>
+          <Text position={[0, 0, 0.065]} fontSize={0.42} color={neon} outlineWidth={0.025} outlineColor={neon} outlineOpacity={0.5} anchorX="center" anchorY="middle" letterSpacing={0.22}>BAR</Text>
         </group>
       </group>
       {/* a raised floor behind the counter, so the bartender stands above it */}
@@ -2459,7 +2603,7 @@ function DrinkingBar({ position, dark }) {
           <mesh position={[0, 3.24, 0]}><cylinderGeometry args={[0.06, 0.12, 0.08, 14]} /><meshStandardMaterial color="#c9a24a" metalness={0.8} roughness={0.25} /></mesh>
         </group>
       ))}
-      <pointLight position={[0, 2.9, -0.8]} intensity={dark ? 0.9 : 0.45} distance={8} color="#ffd59a" />
+      <Lamp position={[0, 2.9, -0.8]} intensity={dark ? 0.9 : 0.45} distance={8} color="#ffd59a" />
       {/* two high tables with stools and drinks */}
       {[[-1.8, 2.6], [1.6, 2.9]].map(([x, z], k) => (
         <group key={k} position={[x, 0, z]}>
@@ -2472,12 +2616,12 @@ function DrinkingBar({ position, dark }) {
           <Guest position={[-0.75, 0.86, -0.02]} rotation={[0, Math.PI / 2, 0]} color={k ? '#1D9E75' : '#c0455f'} act="drink" drink={k ? 'whisky' : 'wine'} period={4.2} offset={k * 2} />
         </group>
       ))}
-      {/* a wine fridge on the side wall */}
+      {/* a wine fridge on the side wall; the bottle ends sit just in front of its lit glass (behind it they never showed) */}
       <group position={[-3.55, 0, 1.6]} rotation={[0, Math.PI / 2, 0]}>
         <mesh position={[0, 0.95, 0]} castShadow><boxGeometry args={[0.8, 1.9, 0.6]} /><meshStandardMaterial color="#1d2028" metalness={0.4} roughness={0.4} /></mesh>
         <mesh position={[0, 0.95, 0.305]}><planeGeometry args={[0.66, 1.72]} /><meshStandardMaterial color="#123a6b" emissive="#2f5fc4" emissiveIntensity={dark ? 0.9 : 0.45} toneMapped={false} /></mesh>
         {[0.35, 0.65, 0.95, 1.25, 1.55].map((y) => [-0.2, 0, 0.2].map((x) => (
-          <mesh key={`${y}${x}`} position={[x, y, 0.3]}><circleGeometry args={[0.045, 10]} /><meshStandardMaterial color={y > 1 ? '#7a1430' : '#d2e7c8'} roughness={0.3} /></mesh>
+          <mesh key={`${y}${x}`} position={[x, y, 0.312]}><circleGeometry args={[0.045, 10]} /><meshStandardMaterial color={y > 1 ? '#7a1430' : '#d2e7c8'} roughness={0.3} /></mesh>
         )))}
       </group>
     </group>
@@ -2487,7 +2631,7 @@ function DrinkingBar({ position, dark }) {
 /* A spa guest lying face down on a massage table, a therapist robot working beside it. Table along z. */
 function MassageTable({ position, guest, therapist }) {
   const hands = useRef();
-  useFrame((st) => {
+  useFrame((st) => { if (MOTION.calm) return;  // fast mode: held still, so its parts can be joined
     if (!hands.current) return;
     const t = st.clock.elapsedTime;
     hands.current.position.z = 0.25 * Math.sin(t * 1.4);
@@ -2516,9 +2660,19 @@ function MassageTable({ position, guest, therapist }) {
 
 /* The hot tub: a round teak rim, glowing water with bubbles and steam, a guest soaking. */
 function HotTub({ position, dark }) {
-  const bubbles = useRef([]), steam = useRef([]);
+  const bubbles = useRef([]), steam = useRef([]), posed = useRef(false);
   const B = useMemo(() => Array.from({ length: 10 }, (_, i) => ({ a: i * 2.4, r: 0.35 + (i % 4) * 0.3, s: 0.6 + (i % 3) * 0.25 })), []);
   useFrame((st) => {
+    // fast mode: held still so its parts can be joined, the bubbles resting on the water and no steam (left where
+    // they were made, all of them sat in one spot under the tub and the steam showed through the water)
+    if (MOTION.calm) {
+      if (posed.current) return;
+      posed.current = true;
+      B.forEach((b, i) => { const m = bubbles.current[i]; if (m) { m.position.set(Math.cos(b.a) * b.r, 0.52, Math.sin(b.a) * b.r); m.scale.setScalar(1); } });
+      steam.current.forEach((m) => { if (m) m.visible = false; });
+      return;
+    }
+    if (posed.current) { posed.current = false; steam.current.forEach((m) => { if (m) m.visible = true; }); }
     const t = st.clock.elapsedTime;
     B.forEach((b, i) => {
       const m = bubbles.current[i]; if (!m) return;
@@ -2542,11 +2696,11 @@ function HotTub({ position, dark }) {
       <mesh position={[0, 0.6, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[1.5, 1.78, 40]} /><meshStandardMaterial color="#8a5a32" roughness={0.55} side={THREE.DoubleSide} /></mesh>
       <mesh position={[0, 0.5, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[1.62, 40]} /><meshStandardMaterial color="#38c6d9" emissive="#1aa6c2" emissiveIntensity={dark ? 0.9 : 0.4} roughness={0.08} metalness={0.2} transparent opacity={0.88} /></mesh>
       {B.map((b, i) => <mesh key={i} ref={(el) => { bubbles.current[i] = el; }}><sphereGeometry args={[0.04, 8, 6]} /><meshStandardMaterial color="#ffffff" transparent opacity={0.7} /></mesh>)}
-      {[0, 1, 2, 3].map((i) => <mesh key={i} ref={(el) => { steam.current[i] = el; }}><sphereGeometry args={[0.35, 12, 10]} /><meshStandardMaterial color="#ffffff" transparent opacity={0.2} depthWrite={false} /></mesh>)}
+      {[0, 1, 2, 3].map((i) => <mesh key={i} ref={(el) => { steam.current[i] = el; }}><sphereGeometry args={[0.35, ...sph()]} /><meshStandardMaterial color="#ffffff" transparent opacity={0.2} depthWrite={false} /></mesh>)}
       {/* a guest soaking up to the chin, a drink on the rim */}
       <group position={[-0.5, -0.12, -0.4]} rotation={[0, 0.6, 0]}><Robot color="#e08a2b" /></group>
       <Drink kind="cocktail" color="#f2c94c" position={[0.9, 0.6, -1.35]} />
-      <pointLight position={[0, 1.2, 0]} intensity={dark ? 0.7 : 0.3} distance={5} color="#7fe3f0" />
+      <Lamp position={[0, 1.2, 0]} intensity={dark ? 0.7 : 0.3} distance={5} color="#7fe3f0" />
     </group>
   );
 }
@@ -2581,7 +2735,7 @@ function BambooPot({ position }) {
 /* The spa center: a teak deck with a hot tub, two massage tables, loungers, a living green wall, candles and stones,
    behind a wooden slat screen. Built facing +z, the screen on its -x side. */
 function SpaCenter({ position, dark }) {
-  const deck = useCanvasTex((g, S) => {
+  const deck = useCanvasTexFreed((g, S) => {
     g.fillStyle = dark ? '#6b5440' : '#c8a27a'; g.fillRect(0, 0, S, S);
     const n = 8, w = S / n;
     for (let i = 0; i < n; i++) {
@@ -2593,7 +2747,7 @@ function SpaCenter({ position, dark }) {
   const leaves = ['#3f8a3c', '#4f9a45', '#5fae4f', '#6bb95a', '#2f6f35'];
   return (
     <group position={position}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, -0.4]} receiveShadow><planeGeometry args={[7.3, 11.6]} /><meshStandardMaterial map={deck} color="#ffffff" roughness={0.85} polygonOffset polygonOffsetFactor={-3} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, -0.4]} receiveShadow><planeGeometry args={[7.3, 11.6]} /><meshStandardMaterial map={deck} color="#ffffff" roughness={0.85} /></mesh>
       {/* wooden slat screen between the bar and the spa, open at the front */}
       <group position={[-3.75, 0, -1.8]}>
         {Array.from({ length: 30 }, (_, k) => <mesh key={k} position={[0, 1.2, -4.35 + k * 0.3]}><boxGeometry args={[0.06, 2.4, 0.1]} /><meshStandardMaterial color="#a8743f" roughness={0.6} /></mesh>)}
@@ -2638,7 +2792,7 @@ function SpaCenter({ position, dark }) {
       </group>
       <BambooPot position={[-3.2, 0, 3.6]} />
       <BambooPot position={[3.3, 0, 3.6]} />
-      <pointLight position={[0, 2.8, 0]} intensity={dark ? 0.6 : 0.3} distance={8} color="#fff0dc" />
+      <Lamp position={[0, 2.8, 0]} intensity={dark ? 0.6 : 0.3} distance={8} color="#fff0dc" />
     </group>
   );
 }
@@ -2653,7 +2807,7 @@ function SpaCenter({ position, dark }) {
 function PrivateClub({ dark, tex }) {
   const fr = dark ? '#8fb6d6' : '#20242c';
   const WALL = 4.2, DOOR_Z = 9, DG = 1.0;
-  const barFloor = useCanvasTex((g, S) => {
+  const barFloor = useCanvasTexFreed((g, S) => {
     g.fillStyle = dark ? '#3a2a20' : '#6b4a32'; g.fillRect(0, 0, S, S);
     const rows = 8, h = S / rows;
     for (let r = 0; r < rows; r++) {
@@ -2667,7 +2821,7 @@ function PrivateClub({ dark, tex }) {
     <group>
       {/* floors: dark plank floor in the bar and the lounge (the spa has its own teak deck) */}
       <RoomMat tex={tex} dark={dark} left={-8} right={8} back={-13} front={13} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-3.65, 0.028, -3.6]} receiveShadow><planeGeometry args={[8.3, 18.6]} /><meshStandardMaterial map={barFloor} color="#ffffff" roughness={0.7} polygonOffset polygonOffsetFactor={-3} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-3.65, 0.03, -3.6]} receiveShadow><planeGeometry args={[8.3, 18.6]} /><meshStandardMaterial map={barFloor} color="#ffffff" roughness={0.7} /></mesh>
       {/* the glass wall shared with the Admin & Support wing, with the club's door near the front */}
       {(() => {
         const a = -13, b = DOOR_Z - DG, c = DOOR_Z + DG, d = 13;
@@ -2675,11 +2829,11 @@ function PrivateClub({ dark, tex }) {
           <group position={[-8, 0, 0]}>
             <Glass args={[b - a, WALL]} position={[0, WALL / 2, (a + b) / 2]} rotation={[0, Math.PI / 2, 0]} />
             <Glass args={[d - c, WALL]} position={[0, WALL / 2, (c + d) / 2]} rotation={[0, Math.PI / 2, 0]} />
-            <mesh position={[0, WALL, 0]}><boxGeometry args={[0.1, 0.1, 26]} /><meshStandardMaterial color="#9aa2b0" metalness={0.6} roughness={0.35} /></mesh>
+            <mesh position={[0, WALL, 0]}><boxGeometry args={[0.09, 0.1, 26]} /><meshStandardMaterial color="#9aa2b0" metalness={0.6} roughness={0.35} /></mesh>
             {[b, c].map((z) => <mesh key={z} position={[0, WALL / 2, z]}><boxGeometry args={[0.1, WALL, 0.08]} /><meshStandardMaterial color={fr} metalness={0.5} roughness={0.4} /></mesh>)}
             <group position={[0, 0, DOOR_Z]} rotation={[0, Math.PI / 2, 0]}><SlidingDoor width={DG * 2 - 0.08} height={WALL - 0.1} reach={2.4} /></group>
             {/* a VIP mat and a name plate on the corridor side */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-0.75, 0.04, DOOR_Z]}><planeGeometry args={[1.2, 1.9]} /><meshStandardMaterial color="#7a1430" roughness={1} polygonOffset polygonOffsetFactor={-4} /></mesh>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-0.75, 0.04, DOOR_Z]}><planeGeometry args={[1.2, 1.9]} /><meshStandardMaterial color="#7a1430" roughness={1} /></mesh>
             <group position={[-0.06, 2.75, DOOR_Z - DG - 1.0]} rotation={[0, -Math.PI / 2, 0]}><WallPlate text="PRIVATE CLUB" accent="#6a4ad0" dark={dark} size={0.15} /></group>
             <group position={[-0.06, 2.3, DOOR_Z - DG - 1.0]} rotation={[0, -Math.PI / 2, 0]}><WallPlate text="ADMINS ONLY" accent="#d14b4b" dark={dark} size={0.11} /></group>
           </group>
@@ -2690,8 +2844,8 @@ function PrivateClub({ dark, tex }) {
       <SpaCenter position={[4.2, 0, -6.6]} dark={dark} />
       {/* the VIP lounge at the front: two sofas round a low table on a rug, a lamp and plants */}
       <group position={[1.6, 0, 7.6]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.035, 0]}><planeGeometry args={[5.4, 3.8]} /><meshStandardMaterial color="#3c267e" roughness={1} polygonOffset polygonOffsetFactor={-4} /></mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.037, 0]}><ringGeometry args={[1.5, 1.6, 4, 1, Math.PI / 4]} /><meshStandardMaterial color="#c9a24a" roughness={1} polygonOffset polygonOffsetFactor={-5} /></mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.035, 0]}><planeGeometry args={[5.4, 3.8]} /><meshStandardMaterial color="#3c267e" roughness={1} /></mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.037, 0]}><ringGeometry args={[1.5, 1.6, 4, 1, Math.PI / 4]} /><meshStandardMaterial color="#c9a24a" roughness={1} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} /></mesh>
         <Furn url={COUCH_URL} fit={{ w: 2.8 }} position={[0, 0, -1.35]} />
         <Furn url={COUCH_URL} fit={{ w: 2.8 }} position={[0, 0, 1.35]} rotation={[0, Math.PI, 0]} />
         <RoundedBox args={[1.6, 0.1, 0.8]} radius={0.04} smoothness={2} position={[0, 0.42, 0]} castShadow><meshStandardMaterial color="#2a1d14" roughness={0.4} /></RoundedBox>
@@ -2755,12 +2909,12 @@ function RoomMat({ tex, dark, left, right, back, front }) {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(left + right) / 2, 0.025, (back + front) / 2]} receiveShadow>
         <planeGeometry args={[w, d]} />
-        <meshStandardMaterial map={own} color="#ffffff" roughness={0.95} polygonOffset polygonOffsetFactor={-2} />
+        <meshStandardMaterial map={own} color="#ffffff" roughness={0.95} />
       </mesh>
       {/* a thin edge strip so the mat reads as fitted to the room */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(left + right) / 2, 0.02, (back + front) / 2]}>
         <planeGeometry args={[w + 0.14, d + 0.14]} />
-        <meshStandardMaterial color={dark ? '#1a1f2b' : '#b9c1ce'} roughness={1} polygonOffset polygonOffsetFactor={-1} />
+        <meshStandardMaterial color={dark ? '#1a1f2b' : '#b9c1ce'} roughness={1} />
       </mesh>
     </group>
   );
@@ -2868,6 +3022,11 @@ const Office = React.memo(function Office({ dark, studios, onSelect, stats, club
     return tex;
   }, [dark]);
 
+  // the floor pictures are remade on a theme change: free the old ones' graphics memory
+  useEffect(() => () => floorTex?.dispose(), [floorTex]);
+  useEffect(() => () => checkerTex?.dispose(), [checkerTex]);
+  useEffect(() => () => woodTex?.dispose(), [woodTex]);
+
   return (
     <group>
       <OfficeBuilding dark={dark} count={studios.length} floorTex={floorTex} woodTex={woodTex} checkerTex={checkerTex} club={club} />
@@ -2908,8 +3067,8 @@ const OfficeBuilding = React.memo(function OfficeBuilding({ dark, count, floorTe
         <planeGeometry args={[18, 8]} />
         <meshStandardMaterial map={woodTex} color={woodTex ? '#ffffff' : (dark ? '#5a4a36' : '#dcc6a2')} roughness={0.85} metalness={0.02} />
       </mesh>
-      {/* a dark wooden edge so the lounge floor looks laid, not pasted on */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2, 0.018, 9]}>
+      {/* a dark wooden edge so the lounge floor looks laid, not pasted on (kept 6 mm under the rooms' edge strips it meets) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2, 0.014, 9]}>
         <planeGeometry args={[18.3, 8.3]} />
         <meshStandardMaterial color={dark ? '#2e261c' : '#9c7f58'} roughness={0.9} />
       </mesh>
@@ -2925,7 +3084,7 @@ const OfficeBuilding = React.memo(function OfficeBuilding({ dark, count, floorTe
       {[[xl, -DEPTH], [xr, -DEPTH], [xl, DEPTH], [xr, DEPTH]].map(([x, z]) => (
         <group key={'cp' + x + z} position={[x, 0, z]}>
           <mesh position={[0, WALL / 2, 0]}><cylinderGeometry args={[0.2, 0.2, WALL, 18]} /><meshStandardMaterial color={frame} metalness={0.6} roughness={0.35} /></mesh>
-          <mesh position={[0, WALL, 0]}><sphereGeometry args={[0.22, 12, 10]} /><meshStandardMaterial color={frame} metalness={0.6} roughness={0.35} /></mesh>
+          <mesh position={[0, WALL, 0]}><sphereGeometry args={[0.22, ...sph()]} /><meshStandardMaterial color={frame} metalness={0.6} roughness={0.35} /></mesh>
         </group>
       ))}
       {/* the company's name, standing on top of the back wall */}
@@ -2933,16 +3092,17 @@ const OfficeBuilding = React.memo(function OfficeBuilding({ dark, count, floorTe
       {/* soft overhead fill light per bay (no visible ceiling in the dollhouse view) */}
       {Array.from({ length: bays }).map((_, i) => {
         const cx = (i - half) * GAP;
-        return <pointLight key={'cl' + i} position={[cx, WALL - 1, -2]} intensity={dark ? 0.32 : 0.2} distance={16} color="#eaf2ff" />;
+        return <Lamp key={'cl' + i} position={[cx, WALL - 1, -2]} intensity={dark ? 0.32 : 0.2} distance={16} color="#eaf2ff" />;
       })}
-      {/* partitions divide only the back work area, so the front corridor is open (robots walk through doors, never walls) */}
+      {/* partitions divide only the back work area, so the front corridor is open (robots walk through doors, never walls).
+          Their roof beam is 1 cm narrower than the posts it meets, so the sides never flicker. */}
       {Array.from({ length: bays - 1 }).map((_, k) => {
         const px = (k + 1 - half) * GAP - GAP / 2;
         const pLen = DEPTH + 5, pCz = (-DEPTH + 5) / 2;   // from the back wall up to the department fronts (z=5)
         return (
           <group key={'part' + k}>
             <Glass args={[pLen, WALL]} position={[px, WALL / 2, pCz]} rotation={[0, Math.PI / 2, 0]} />
-            <mesh position={[px, WALL, pCz]}><boxGeometry args={[0.1, 0.1, pLen]} /><meshStandardMaterial color={frame} metalness={0.6} roughness={0.35} /></mesh>
+            <mesh position={[px, WALL, pCz]}><boxGeometry args={[0.09, 0.1, pLen]} /><meshStandardMaterial color={frame} metalness={0.6} roughness={0.35} /></mesh>
           </group>
         );
       })}
@@ -2951,7 +3111,8 @@ const OfficeBuilding = React.memo(function OfficeBuilding({ dark, count, floorTe
         <ServerDepartment dark={dark} tex={checkerTex} left={-GAP / 2} right={width / 2 - serverCx} back={-DEPTH} front={5} />
         {/* HR, IT and Support: a column of small cabins on the left */}
         {[['HR', '#1D9E75'], ['IT DEPT', '#2d9cdb'], ['SUPPORT', '#e08a2b']].map(([t, c], k) => (
-          <Cabin key={t} position={[-4.9, 0, -DEPTH + 2.6 + k * 5.0]} title={t} accent={c} dark={dark} />
+          // 6 apart: room to walk to each door (at 5 apart each door opened onto the next cabin's back wall)
+          <Cabin key={t} position={[-4.9, 0, -DEPTH + 2.6 + k * 6.0]} title={t} accent={c} dark={dark} />
         ))}
         {/* the Director's own suite on the right, apart from the other cabins */}
         <DirectorSuite position={[3.3, 0, -DEPTH + 6.5]} dark={dark} />
@@ -2962,7 +3123,7 @@ const OfficeBuilding = React.memo(function OfficeBuilding({ dark, count, floorTe
       {/* the Private Club, right after the Admin & Support wing (Director's suite): Admin and Sub Admins only */}
       {club && (
         <group position={[clubCx, 0, 0]}>
-          <pointLight position={[0, WALL - 1, -2]} intensity={dark ? 0.32 : 0.2} distance={16} color="#ffe9d0" />
+          <Lamp position={[0, WALL - 1, -2]} intensity={dark ? 0.32 : 0.2} distance={16} color="#ffe9d0" />
           <PrivateClub dark={dark} tex={checkerTex} />
         </group>
       )}
@@ -2972,7 +3133,7 @@ const OfficeBuilding = React.memo(function OfficeBuilding({ dark, count, floorTe
       <FloorLamp position={[-width / 2 + 5.2, 0, FRONT + 1.3]} />
       {/* washroom for everyone in the corridor's left corner, slippers at each door */}
       <CommonWashroom position={[-width / 2 + 2.3, 0, 9]} dark={dark} />
-      <MeetingArea position={[-2, 0, FRONT - 2.4]} />
+      <MeetingArea position={[MEETING_X, 0, FRONT - 2.4]} />
       <PoolTable position={[-width / 2 + 10, 0, FRONT - 3.2]} rotation={[0, 0, 0]} dark={dark} />
       {/* Deep and Jay, always playing pool */}
       <PoolPlayer name="Deep" color="#2d9cdb" position={[-width / 2 + 10 - 1.95, 0, FRONT - 3.2]} rotation={[0, Math.PI / 2, 0]} shooting />
@@ -2983,8 +3144,8 @@ const OfficeBuilding = React.memo(function OfficeBuilding({ dark, count, floorTe
       <EntryDoor position={[20, 0, DEPTH - 0.05]} rotation={[0, 0, 0]} dark={dark} />
       {/* a welcome mat just inside the entrance */}
       <group position={[20, 0, DEPTH - 1.7]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} receiveShadow><planeGeometry args={[2.6, 1.5]} /><meshStandardMaterial color={dark ? '#3a2f6b' : '#4b33b5'} roughness={0.95} polygonOffset polygonOffsetFactor={-3} /></mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]}><planeGeometry args={[2.3, 1.2]} /><meshStandardMaterial color={dark ? '#4a3f7f' : '#5b45c9'} roughness={0.95} polygonOffset polygonOffsetFactor={-4} /></mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} receiveShadow><planeGeometry args={[2.6, 1.5]} /><meshStandardMaterial color={dark ? '#3a2f6b' : '#4b33b5'} roughness={0.95} /></mesh>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]}><planeGeometry args={[2.3, 1.2]} /><meshStandardMaterial color={dark ? '#4a3f7f' : '#5b45c9'} roughness={0.95} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} /></mesh>
         <Text position={[0, 0.034, 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.32} color="#ffffff" anchorX="center" anchorY="middle" letterSpacing={0.14}>WELCOME</Text>
       </group>
       {/* reception, just inside the entrance on the right, facing the door */}
@@ -3024,7 +3185,6 @@ const OfficeBuilding = React.memo(function OfficeBuilding({ dark, count, floorTe
       <Parking position={[-8.5, 0, 20]} />
       <Plant position={[16.5, 0, 23.5]} />
       <Plant position={[23.5, 0, 23.5]} />
-      <ContactShadows frames={1} position={[(gl + gr) / 2, 0.02, 0]} opacity={0.4} scale={gr - gl} blur={2.2} far={9} />
     </group>
   );
 });
@@ -3042,7 +3202,7 @@ const StudioRoom = React.memo(function StudioRoom({ st, i, count, dark, checkerT
   return (
     <group position={[cx, 0, 0]}>
       <RoomMat tex={checkerTex} dark={dark} left={(i === 0 ? -width / 2 : cx - GAP / 2) - cx} right={GAP / 2} back={-DEPTH} front={5} />
-      <RoomSign text={(st.extra > 0 ? `${st.name}  +${st.extra}` : st.name).toUpperCase()} position={[1.9, 3.3, -DEPTH + 0.12]} dark={dark} />
+      <RoomSign text={(st.extra > 0 ? `${st.name}  +${st.extra}` : st.name).toUpperCase()} position={[1.9, 3.3, -DEPTH + 0.12]} dark={dark} maxWidth={8.3} />
       {st.workers.map((w) => <Workstation key={w.id} worker={w} ox={cx} onSelect={onSelect} breaks={breaks} spots={spots} />)}
       {/* free desks: at least two full rows, and the last row always complete */}
       {Array.from({ length: Math.min(PER_STUDIO, Math.max(MIN_DESKS, Math.ceil(st.workers.length / 4) * 4)) - st.workers.length }, (_, k) => {
@@ -3051,9 +3211,11 @@ const StudioRoom = React.memo(function StudioRoom({ st, i, count, dark, checkerT
       })}
       <Whiteboard position={[-4.4, 3.3, -DEPTH + 0.12]} />
       <WallAC position={[6.9, 3.3, -DEPTH + 0.2]} width={1.3} />
-      <WallClock position={[4.6, 3.5, -DEPTH + 0.16]} dark={dark} />
-      <Plant position={[-5.8, 0, DEPTH - 4.5]} />
-      <Plant position={[5.8, 0, DEPTH - 4.5]} />
+      {/* left of the whiteboard, mirroring the AC on the right (it used to sit on top of long department signs) */}
+      <WallClock position={[-6.9, 3.4, -DEPTH + 0.16]} dark={dark} />
+      {/* a plant in the corridor each side of the door, but none on the meeting set's rug (with an even number of
+          rooms one stood right inside the meeting table) */}
+      {[-5.8, 5.8].filter((x) => Math.abs(cx + x - MEETING_X) > 3.6).map((x) => <Plant key={x} position={[x, 0, DEPTH - 4.5]} />)}
       {/* the front of each studio: a water cooler and a printer, inside the glass */}
       <WaterCooler position={[-6.9, 0, 3.9]} />
       <Printer position={[6.6, 0, 3.9]} rotation={[0, -Math.PI / 2, 0]} />
@@ -3070,9 +3232,19 @@ function CardLiveScreen({ userId, dark }) {
   const [shot, setShot] = useState(null);
   useEffect(() => {
     if (!isAdminUser()) return undefined;
+    // a new picture shows within 0.3 s, but the card only redraws when something changed (and once a second for
+    // the "Ns ago" label), not 3 times a second
+    let lastTick = 0;
     const t = setInterval(() => {
       const e = LIVE.get(Number(userId));
-      setShot(e && e.live && e.url ? { url: e.url, at: e.at, title: e.title, host: e.host } : null);
+      const next = e && e.live && e.url ? { url: e.url, at: e.at, title: e.title, host: e.host } : null;
+      const now = Date.now(), tick = now - lastTick >= 1000;
+      setShot((p) => {
+        const same = p && next && p.url === next.url && p.at === next.at && p.title === next.title && p.host === next.host;
+        if ((same && !tick) || (!p && !next)) return p;
+        if (tick) lastTick = now;
+        return same ? { ...p } : next;
+      });
     }, 300);
     return () => clearInterval(t);
   }, [userId]);
@@ -3093,19 +3265,29 @@ function WorkerCard({ worker, dark, onClose }) {
   const navigate = useNavigate();
   const { startRemote } = useRemote();
   const [msg, setMsg] = useState('');
+  const [sending, setSending] = useState(false);
   const [act, setAct] = useState(null);
   const s = STATUS[worker.status];
 
+  const [opening, setOpening] = useState(false);
   const openChat = async () => {
+    if (opening) return;
+    setOpening(true);
     await api('createDirectChat', { target_user_id: worker.userId }).catch(() => { });
     navigate('/GBTConnect'); onClose();
   };
   const sendMsg = async () => {
+    if (!msg.trim() || sending) return;
+    setSending(true); setSendErr(false);
     const dm = await api('createDirectChat', { target_user_id: worker.userId }).catch(() => null);
     const id = dm?.error === 'False' ? dm.data?.id : null;
-    if (id && msg.trim()) await api('sendChatMessage', { conversation_id: id, message_type: 'text', message: msg.trim(), temp_id: `tmp_${Date.now()}` }).catch(() => { });
+    const sent = id ? await api('sendChatMessage', { conversation_id: id, message_type: 'text', message: msg.trim(), temp_id: `tmp_${Date.now()}` }).catch(() => null) : null;
+    // not sent (no connection, server error): stay on the card with the text kept, instead of leaving for Chat
+    // and losing it without a word
+    if (!sent || sent.error === 'True') { setSending(false); setSendErr(true); return; }
     navigate('/GBTConnect'); onClose();
   };
+  const [sendErr, setSendErr] = useState(false);
   const connect = () => { if (worker.online && startRemote) startRemote({ id: worker.userId, name: worker.name, can_control: worker.can_control }); };
   const loadActivity = async () => {
     setAct({ loading: true });
@@ -3114,34 +3296,41 @@ function WorkerCard({ worker, dark, onClose }) {
   };
 
   return (
-    <div style={{
+    <div role="dialog" aria-label={`${worker.name}: details`} style={{
+      animation: 'ws3dCard .18s ease-out', userSelect: 'text', WebkitUserSelect: 'text',
       position: 'absolute', top: 18, left: '50%', transform: 'translateX(-50%)', width: 360, maxWidth: '92%',
       background: dark ? '#1b1f2a' : '#fff', color: dark ? '#eef1f6' : '#1b2130',
       borderRadius: 18, boxShadow: '0 20px 60px rgba(10,15,30,.35)', border: '1px solid rgba(127,119,221,.2)', padding: 16, zIndex: 30,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div style={{ width: 44, height: 44, borderRadius: '50%', background: worker.color, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 18 }}>{(worker.name || '?')[0]}</div>
+        <div style={{ width: 44, height: 44, borderRadius: '50%', background: worker.color, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: 18, flexShrink: 0 }}>{String(worker.name || '?').trim().charAt(0).toUpperCase() || '?'}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 600, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-            {worker.name}
-            <span style={{ fontSize: 12, fontWeight: 500, color: s.dot, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ width: 7, height: 7, borderRadius: 999, background: s.dot }} />{s.label}
+          <div style={{ fontWeight: 600, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '0 1 auto', minWidth: 0 }}>{worker.name}</span>
+            {/* on a phone the status word gives way first (down to its dot), so a short name is never cut */}
+            <span style={{ fontSize: 12, fontWeight: 500, color: s.dot, display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 1000 auto', minWidth: 7, overflow: 'hidden' }}>
+              <span style={{ width: 7, height: 7, borderRadius: 999, background: s.dot, flexShrink: 0 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{s.label}</span>
             </span>
           </div>
-          <div style={{ fontSize: 13, opacity: .7 }}>{worker.role} · {worker.studio}</div>
+          <div style={{ fontSize: 13, opacity: .7, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[worker.role, worker.studio].filter(Boolean).join(' · ')}</div>
+          {(worker.att === 'Absent' || worker.att === 'Late') && (
+            <div style={{ fontSize: 12, fontWeight: 600, marginTop: 2, color: worker.att === 'Late' ? '#e08a2b' : '#d14b4b' }}>{worker.att === 'Late' ? 'Came in late today' : 'Not checked in today'}</div>
+          )}
         </div>
-        <button title="Open chat" onClick={openChat} style={iconBtn(dark)}><Maximize2 size={16} /></button>
-        <button title="Close" onClick={onClose} style={iconBtn(dark)}><X size={16} /></button>
+        <button className="ws3d-btn" title="Open chat" aria-label={`Open chat with ${worker.name}`} onClick={openChat} disabled={opening} style={iconBtn(dark)}>{opening ? <Loader2 size={16} className="animate-spin" /> : <Maximize2 size={16} />}</button>
+        <button className="ws3d-btn" title="Close (Esc)" aria-label="Close" onClick={onClose} style={iconBtn(dark)}><X size={16} /></button>
       </div>
       <CardLiveScreen userId={worker.userId} dark={dark} />
 
       {act ? (
-        <div style={{ marginTop: 12, background: dark ? '#141824' : '#f4f6fb', borderRadius: 12, padding: 12, fontSize: 14 }}>
+        <div style={{ position: 'relative', marginTop: 12, background: dark ? '#141824' : '#f4f6fb', borderRadius: 12, padding: 12, fontSize: 14 }}>
+          {!act.loading && <button className="ws3d-btn" onClick={() => setAct(null)} title="Hide activity" aria-label="Hide activity" style={{ position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 6, border: 'none', background: 'transparent', color: 'inherit', opacity: .6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}><X size={13} /></button>}
           {act.loading ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, opacity: .8 }}><Loader2 size={15} className="animate-spin" /> Loading activity…</span>
             : act.error ? 'Activity isn’t available for this person.'
               : act.has ? <div style={{ display: 'flex', gap: 10 }}>
-                <Stat dark={dark} label="Active today" value={`${Math.floor(act.active_mins / 60)}h ${act.active_mins % 60}m`} tone="#1D9E75" />
-                <Stat dark={dark} label="Idle today" value={`${Math.floor(act.idle_mins / 60)}h ${act.idle_mins % 60}m`} tone="#EF9F27" />
+                <Stat dark={dark} label="Active today" value={hm(act.active_mins)} tone="#1D9E75" />
+                <Stat dark={dark} label="Idle today" value={hm(act.idle_mins)} tone="#EF9F27" />
               </div> : 'No activity recorded today.'}
         </div>
       ) : (
@@ -3151,14 +3340,16 @@ function WorkerCard({ worker, dark, onClose }) {
       )}
 
       <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
-        <input value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sendMsg()} placeholder={`Message ${worker.name}…`}
-          style={{ flex: 1, height: 40, borderRadius: 10, border: '1px solid rgba(127,119,221,.3)', background: dark ? '#141824' : '#fff', color: 'inherit', padding: '0 12px', fontSize: 14, outline: 'none' }} />
-        <button onClick={sendMsg} style={{ height: 40, padding: '0 16px', borderRadius: 10, border: 'none', background: '#7F77DD', color: '#fff', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>Send <Send size={15} /></button>
+        <input value={msg} onChange={(e) => { setMsg(e.target.value); setSendErr(false); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) sendMsg(); else if (e.key === 'Escape') onClose(); }} placeholder={`Message ${worker.name}…`}
+          aria-label={`Message ${worker.name}`} maxLength={2000} style={{ flex: 1, minWidth: 0, height: 40, borderRadius: 10, border: '1px solid rgba(127,119,221,.3)', background: dark ? '#141824' : '#fff', color: 'inherit', padding: '0 12px', fontSize: 14, outline: 'none' }} />
+        <button className="ws3d-btn" onClick={sendMsg} disabled={!msg.trim() || sending} title={msg.trim() ? 'Send' : 'Type a message first'} style={{ height: 40, padding: '0 16px', borderRadius: 10, border: 'none', background: '#7F77DD', color: '#fff', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', cursor: msg.trim() && !sending ? 'pointer' : 'default', opacity: msg.trim() ? 1 : 0.55 }}>{sending ? <Loader2 size={15} className="animate-spin" /> : <>Send <Send size={15} /></>}</button>
       </div>
 
+      {sendErr && <div role="alert" style={{ marginTop: 6, fontSize: 12.5, color: '#d14b4b' }}>Could not send. Check your connection and try again.</div>}
+
       {isAdminUser() && <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
-        <button onClick={connect} disabled={!worker.online} style={{ ...chip(dark), opacity: worker.online ? 1 : 0.45, cursor: worker.online ? 'pointer' : 'not-allowed' }}><MonitorPlay size={15} /> Connect</button>
-        <button onClick={loadActivity} style={chip(dark)}><ActivityIcon size={15} /> Activity</button>
+        <button className="ws3d-btn" onClick={connect} disabled={!worker.online} title={worker.online ? `Connect to ${worker.name}'s PC` : 'Their PC is offline'} style={{ ...chip(dark), opacity: worker.online ? 1 : 0.45, cursor: worker.online ? 'pointer' : 'not-allowed' }}><MonitorPlay size={15} /> Connect</button>
+        <button className="ws3d-btn" onClick={loadActivity} disabled={act?.loading} title="Today's active and idle time" style={{ ...chip(dark), cursor: 'pointer' }}><ActivityIcon size={15} /> Activity</button>
       </div>}
     </div>
   );
@@ -3168,12 +3359,22 @@ function WorkerCard({ worker, dark, onClose }) {
  * has well over a thousand small parts (cups, pens, balls, chair wheels) whose shadows are too small to see.
  * Checks new parts every 5 s, so parts that appear later (a person sitting down) are trimmed too.
  */
+/** Speed: shadows are drawn again every third frame, not every frame (people walk slowly; it cannot be seen), so
+ *  most frames skip drawing the whole office a second time for the shadows. */
+function ShadowEvery({ n = 3 }) {
+  const gl = useThree((st) => st.gl);
+  const k = useRef(0);
+  useEffect(() => { gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; return () => { gl.shadowMap.autoUpdate = true; }; }, [gl]);
+  useFrame(() => { if (gl.shadowMap.enabled && ++k.current % n === 0) gl.shadowMap.needsUpdate = true; });
+  return null;
+}
+
 function ShadowTrim() {
-  const scene = useThree((st) => st.scene);
+  const scene = useThree((st) => st.scene), gl = useThree((st) => st.gl);
   const next = useRef(0);
-  useFrame(({ clock }) => {
-    if (clock.elapsedTime < next.current) return;
-    next.current = clock.elapsedTime + 5;
+  useFrame(() => {
+    if (!gl.shadowMap.enabled || nowSec() < next.current) return;   // fast mode has no shadows to trim
+    next.current = nowSec() + 5;
     scene.traverse((o) => {
       if (o.isMesh) trimShadow(o);
     });
@@ -3203,12 +3404,23 @@ const batchable = (o) => {
   for (let p = o; p; p = p.parent) if (!p.visible && !(p === o && o.userData.batchHidden)) return false;
   return true;
 };
-const matSig = (o) => {
+// noShadow: for fast mode, which draws no shadows · noColour: the colour is kept per corner of the joined piece instead
+const matSig = (o, noShadow = false, noColour = false) => {
   const m = o.material;
-  return [m.type, m.color?.getHexString(), m.emissive?.getHexString(), m.emissiveIntensity, m.roughness, m.metalness, m.opacity, m.transparent,
+  return [m.type, noColour ? '' : m.color?.getHexString(), m.emissive?.getHexString(), m.emissiveIntensity, m.roughness, m.metalness, m.opacity, m.transparent,
     m.side, m.flatShading, m.toneMapped, m.depthWrite, m.depthTest, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits,
-    m.vertexColors, m.alphaTest, m.wireframe, o.castShadow, o.receiveShadow, o.renderOrder].join('|');
+    m.vertexColors, m.alphaTest, m.wireframe, noShadow ? 0 : o.castShadow, noShadow ? 0 : o.receiveShadow, o.renderOrder].join('|');
 };
+// How parts are grouped into pieces: by finish (shine, glow, see-through, shadows…), not by colour, since each part
+// keeps its own colour on the corners of the joined piece: a few hundred draws fewer. See-through parts still group by
+// colour (their drawing order matters). Each half of the building and of the yard gets its own pieces, so one change
+// rebuilds only a quarter of the office (a slow PC would stall rebuilding one piece of the whole office).
+const _bp = new THREE.Vector3();
+const batchKey = (o) => {
+  _bp.setFromMatrixPosition(o.matrixWorld);
+  return matSig(o, false, !o.material.transparent) + '@' + (_bp.x < 8 ? 'L' : 'R') + (_bp.z < 13 ? 'B' : 'Y');
+};
+const WHITE = new THREE.Color(1, 1, 1);
 const _sz = new THREE.Vector3();
 /** Small parts cast no shadow (the same rule ShadowTrim uses), applied before a part is watched. */
 const trimShadow = (o) => {
@@ -3221,6 +3433,28 @@ const trimShadow = (o) => {
 
 // a part's place, compared as numbers (no text built every second)
 const sameMatrix = (a, m) => { const e = m.elements; for (let i = 0; i < 16; i++) if (Math.abs(a[i] - e[i]) > 1e-4) return false; return true; };
+// A joined part is hidden and its piece already holds it in place, so three.js need not work out its place again on
+// every frame (it did, for about 4,000 hidden parts: a third of the time spent drawing a frame). AutoBatch works it out
+// at its checks instead (placeNow), and from the moment the part is drawn on its own again it is every frame, as before.
+const joinedAway = (o) => {
+  o.userData.batched = true; o.userData.batchHidden = true; o.visible = false;
+  if (o.userData.frozen === undefined) { o.userData.frozen = [o.matrixAutoUpdate, o.matrixWorldAutoUpdate]; o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; }
+};
+const drawnAlone = (o) => {
+  delete o.userData.batched; delete o.userData.batchHidden; o.visible = true;
+  const f = o.userData.frozen;
+  if (!f) return;
+  delete o.userData.frozen; o.matrixAutoUpdate = f[0]; o.matrixWorldAutoUpdate = f[1];
+  if (f[0]) o.updateMatrix();
+  if (o.parent && f[1]) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);   // up to date at once
+};
+const _place = new THREE.Matrix4();
+const placeNow = (o) => {
+  const f = o.userData.frozen;
+  if (!f || !o.parent) return o.matrixWorld;
+  if (f[0]) o.updateMatrix();
+  return _place.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+};
 // a part's look as numbers (colour, glow, shine, see-through, shadows…): checked every second without building text
 const LOOK_N = 20;
 const lookInto = (o, a) => {
@@ -3235,74 +3469,178 @@ const lookInto = (o, a) => {
 };
 const _look = new Float64Array(LOOK_N);
 const sameLook = (a, o) => { lookInto(o, _look); for (let i = 0; i < LOOK_N; i++) if (a[i] !== _look[i]) return false; return true; };
+// real seconds since the page opened; the 3D clock starts again from 0 whenever the view pauses and resumes
+const nowSec = () => performance.now() / 1000;
 const parentsShown = (o, root) => { for (let p = o.parent; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
+// when a part last took a new colour, and the time before: a third new colour within 30 seconds marks a blinking light
+const blinking = (o, now) => now - (o.userData.lookAt2 ?? -1e9) < 30;
+const lookedAt = (o, now) => { o.userData.lookAt2 = o.userData.lookAt ?? -1e9; o.userData.lookAt = now; };
 
-function AutoBatch({ target }) {
+function AutoBatch({ target, dark }) {
   const scene = useThree((st) => st.scene);
   // seen: part → { m (place), ms (look), mat, geo, n (checks unchanged) } · groups: look → { mesh, members: Set }
   const st = useRef({ next: 0, seen: new Map(), groups: new Map(), out: null, addAt: 0, built: false });
   useEffect(() => () => {
     const b = st.current;
-    b.groups.forEach((g) => g.members.forEach((o) => { o.visible = true; delete o.userData.batched; delete o.userData.batchHidden; }));
+    b.groups.forEach((g) => g.members.forEach(drawnAlone));
     if (b.out) { scene.remove(b.out); b.out.traverse((c) => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } }); }
     // start clean: when React runs this and then mounts the helper again (development checks, Suspense), the old
     // group is gone from the scene, so keeping it would hide every joined part for good
     st.current = { next: 0, seen: new Map(), groups: new Map(), out: null, addAt: 0, built: false };
   }, [scene]);
 
+  // A theme switch is checked on the very next frame, even while the view moves, so the joined pieces take the new
+  // colours with everything else (they kept the old ones for up to 3 seconds: half the office in the old theme).
+  useEffect(() => { const b = st.current; b.next = 0; b.ranAt = 0; }, [dark]);
+
   // the look's text key (for grouping) is made only when a part is about to be joined
   const record = (o) => ({ m: Float32Array.from(o.matrixWorld.elements), look: lookInto(o, new Float64Array(LOOK_N)), mat: o.material.uuid, geo: o.geometry.uuid, n: 0 });
   const unchanged = (o, r) => r.mat === o.material.uuid && r.geo === o.geometry.uuid && sameMatrix(r.m, o.matrixWorld) && sameLook(r.look, o);
   // A part that moved three times (walking, turning, bobbing) is drawn on its own for good, and never checked again.
-  // A new colour now and then (dark mode, a desk turning "late") is fine; a colour that changes again within
-  // 30 seconds (a blinking light) also stays on its own.
+  // A new colour now and then (dark mode, even switched twice in a row; a desk turning "late") is fine; a part that
+  // takes a third new colour within 30 seconds (a blinking light) also stays on its own.
   const changedOnce = (o, r, now) => {
     const moved = !r || r.geo !== o.geometry.uuid || !sameMatrix(r.m, o.matrixWorld);
     if (moved) { o.userData.changes = (o.userData.changes || 0) + 1; if (o.userData.changes >= 3) o.userData.batchSkip = true; return; }
-    if (now - (o.userData.lookAt ?? -1e9) < 30) o.userData.batchSkip = true;
-    o.userData.lookAt = now;
+    if (blinking(o, now)) o.userData.batchSkip = true;
+    lookedAt(o, now);
   };
 
   const rebuild = (b, key) => {
     const g = b.groups.get(key);
     if (!g) return;
-    if (g.mesh) { b.out.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose(); g.mesh = null; }
+    const t0 = performance.now();
+    if (g.mesh) { b.out.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose(); g.mesh = null; g.ranges = null; }
+    g.parked = null;                              // the folded corners of walking robots go with the old piece
     const list = [...g.members];
     if (list.length < 2) {                        // a lone part gains nothing: draw it on its own
-      list.forEach((o) => { o.visible = true; delete o.userData.batched; delete o.userData.batchHidden; });
+      list.forEach(drawnAlone);
       b.groups.delete(key); return;
     }
+    // each part's own colour goes on its corners (the piece's material is white), and where its corners sit in the
+    // piece is kept, so a new colour can be painted in place later
+    const ranges = new Map();
+    let at = 0;
     const geos = list.map((o) => {
       const gg = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
       for (const k of Object.keys(gg.attributes)) if (k !== 'position' && k !== 'normal') gg.deleteAttribute(k);
       gg.clearGroups(); gg.applyMatrix4(o.matrixWorld);
+      const n = gg.attributes.position.count, c = o.material.color || WHITE, col = new Float32Array(n * 3);
+      for (let i = 0; i < n * 3; i += 3) { col[i] = c.r; col[i + 1] = c.g; col[i + 2] = c.b; }
+      gg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      ranges.set(o, [at, n]); at += n;
       return gg;
     });
     const merged = mergeGeometries(geos, false);
     geos.forEach((gg) => gg.dispose());
-    if (!merged) { list.forEach((o) => { o.visible = true; delete o.userData.batched; delete o.userData.batchHidden; }); b.groups.delete(key); return; }
+    if (!merged) { list.forEach(drawnAlone); b.groups.delete(key); return; }
     const src = list[0];
-    const mesh = new THREE.Mesh(merged, src.material.clone());
+    const mat = src.material.clone();
+    mat.vertexColors = true; mat.color?.setRGB(1, 1, 1);
+    const mesh = new THREE.Mesh(merged, mat);
+    g.ranges = ranges;
     mesh.castShadow = src.castShadow; mesh.receiveShadow = src.receiveShadow; mesh.renderOrder = src.renderOrder;
     mesh.userData.shadowChecked = true; mesh.userData.batchSkip = true;
     mesh.matrixAutoUpdate = false; mesh.raycast = () => {};
     mesh.updateMatrixWorld(true);
     b.out.add(mesh);
     g.mesh = mesh;
-    list.forEach((o) => { o.userData.batched = true; o.userData.batchHidden = true; o.visible = false; });
+    // the hidden originals no longer need their own copy in graphics memory (it is made again if one is shown)
+    list.forEach((o) => {
+      joinedAway(o);
+      if (!o.userData.gpuFreed) { o.userData.gpuFreed = true; o.geometry.dispose(); }
+    });
+    b.rebuilds = (b.rebuilds || 0) + 1; b.rebuildMs = (b.rebuildMs || 0) + performance.now() - t0;
+  };
+  // A joined part whose colour alone changed (a desk turning "late", day and night): its corners are painted again
+  // in place, so nothing is rebuilt. A third new colour within 30 seconds (a blinking light) is not: that part goes
+  // back to being drawn on its own, as before. See-through parts are rebuilt (they group by colour).
+  const recolour = (b, g, o, r) => {
+    const now = nowSec(), span = g.ranges?.get(o), attr = g.mesh?.geometry.attributes.color;
+    if (!span || !attr || o.material.transparent || blinking(o, now)) return false;
+    lookInto(o, _look);
+    for (let i = 3; i < LOOK_N; i++) if (r.look[i] !== _look[i]) return false;     // more than the colour changed
+    const c = o.material.color || WHITE;
+    for (let i = span[0], e = span[0] + span[1]; i < e; i++) attr.setXYZ(i, c.r, c.g, c.b);
+    attr.addUpdateRange(span[0] * 3, span[1] * 3); attr.needsUpdate = true;
+    r.look.set(_look);
+    lookedAt(o, now);
+    b.recolours = (b.recolours || 0) + 1;
+    return true;
   };
 
-  useFrame(({ clock }) => {
+  // A robot that just started to walk: its joined parts are drawn on their own again at once (see RELEASE). Their
+  // corners in the joined piece are folded onto one point, so nothing shows there any more and nothing is rebuilt now
+  // (rebuilding a big piece is a jolt on a slow PC). The folded corners are kept for the robot's return (unpark).
+  const release = (b) => {
+    RELEASE.forEach((r) => r.traverse((o) => {
+      if (!o.userData.batched) return;
+      for (const [key, g] of b.groups) {
+        if (!g.members.delete(o)) continue;
+        const span = g.ranges?.get(o), pos = g.mesh?.geometry.attributes.position;
+        if (span && pos) {
+          const a = pos.array, s = span[0] * 3, e = s + span[1] * 3;
+          for (let i = s + 3; i < e; i += 3) { a[i] = a[s]; a[i + 1] = a[s + 1]; a[i + 2] = a[s + 2]; }
+          pos.addUpdateRange(s, span[1] * 3); pos.needsUpdate = true;
+          g.ranges.delete(o);
+          (g.parked || (g.parked = new Map())).set(o, [span[0], span[1], o.geometry.uuid]);
+        }
+        if (!g.members.size && g.mesh) { b.out.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose(); b.groups.delete(key); }
+        break;
+      }
+      drawnAlone(o); b.seen.delete(o);
+    }));
+    RELEASE.clear();
+  };
+  // A robot back from a walk and standing still again: each part goes straight back into the corners it had in its
+  // joined piece (folded away since it left), at its new place, so nothing is rebuilt (5 big pieces at once were a
+  // jolt on a slow PC). Only when its piece was not made again in the meantime; otherwise it is joined as usual.
+  const unpark = (b, o) => {
+    const rec = b.seen.get(o), k = rec.ms || (rec.ms = batchKey(o)), g = b.groups.get(k), span = g?.parked?.get(o);
+    if (!span || !g.mesh || !g.ranges) return false;
+    g.parked.delete(o);
+    if (span[2] !== o.geometry.uuid) return false;
+    const gg = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    if (gg.attributes.position.count !== span[1]) { gg.dispose(); return false; }
+    gg.applyMatrix4(o.matrixWorld);
+    const geo = g.mesh.geometry, pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color;
+    const s = span[0] * 3, n = span[1] * 3, c = o.material.color || WHITE;
+    pos.array.set(gg.attributes.position.array, s);
+    nor.array.set(gg.attributes.normal.array, s);
+    for (let i = s; i < s + n; i += 3) { col.array[i] = c.r; col.array[i + 1] = c.g; col.array[i + 2] = c.b; }
+    for (const a of [pos, nor, col]) { a.addUpdateRange(s, n); a.needsUpdate = true; }
+    gg.computeBoundingSphere();
+    if (geo.boundingSphere && gg.boundingSphere) geo.boundingSphere.union(gg.boundingSphere);   // it may stand elsewhere now
+    gg.dispose();
+    g.members.add(o); g.ranges.set(o, [span[0], span[1]]);
+    joinedAway(o);
+    o.userData.gpuFreed = true; o.geometry.dispose();            // drawn by the piece again: free its own copy
+    b.unparked = (b.unparked || 0) + 1;
+    return true;
+  };
+
+  useFrame((state) => {
     const b = st.current, root = target.current;
-    if (!root || clock.elapsedTime < b.next) return;
-    b.next = clock.elapsedTime + 1;
+    if (!root) return;
+    if (RELEASE.size) release(b);
+    // While the view moves (dragging, zooming, a Recenter glide) the check waits: on a slow PC its few milliseconds
+    // would show as a jolt in the middle of the move. It never waits more than 5 seconds.
+    const e = state.camera.matrixWorld.elements, cam = b.cam || (b.cam = new Float64Array(16)), now = nowSec();
+    let moved = false;
+    for (let i = 0; i < 16; i++) if (cam[i] !== e[i]) { cam[i] = e[i]; moved = true; }
+    if (moved) b.viewAt = now;
+    if (now < b.next || (now - (b.viewAt ?? -1e9) < 0.5 && now - (b.ranAt ?? 0) < 5)) return;
+    b.ranAt = now;
+    // every second while things change; once the office has been still for 5 checks, every 3 seconds
+    b.quiet = b.busy ? 0 : (b.quiet || 0) + 1;
+    b.next = now + (b.quiet > 5 ? 3 : 1);
     const t0 = performance.now();
-    try { checkParts(b, root, clock); } finally {
+    try { checkParts(b, root); } finally {
       // development only: how long the check took (window.__ws3dBatch)
-      if (import.meta.env.DEV) window.__ws3dBatch = { ms: +(performance.now() - t0).toFixed(1), at: Math.round(clock.elapsedTime), groups: b.groups.size, seen: b.seen.size };
+      if (import.meta.env.DEV) window.__ws3dBatch = { ms: +(performance.now() - t0).toFixed(1), at: Math.round(nowSec()), groups: b.groups.size, seen: b.seen.size, rebuilds: b.rebuilds || 0, rebuildMs: Math.round(b.rebuildMs || 0), recolours: b.recolours || 0, unparked: b.unparked || 0 };
     }
   });
-  const checkParts = (b, root, clock) => {
+  const checkParts = (b, root) => {
     if (!b.out) { b.out = new THREE.Group(); b.out.name = 'auto-batch'; b.out.matrixAutoUpdate = false; scene.add(b.out); }
     const dirty = new Set();
 
@@ -3312,59 +3650,114 @@ function AutoBatch({ target }) {
         const r = b.seen.get(o);
         let gone = !o.parent;
         if (!gone) { let p = o; while (p && p !== root) p = p.parent; gone = !p; }
-        if (!gone && !o.visible && r && unchanged(o, r) && parentsShown(o, root)) continue;
+        if (!gone && !o.visible && r && parentsShown(o, root) && r.mat === o.material.uuid && r.geo === o.geometry.uuid && sameMatrix(r.m, placeNow(o))
+          && (sameLook(r.look, o) || recolour(b, g, o, r))) continue;
         g.members.delete(o); dirty.add(key);
-        delete o.userData.batched; delete o.userData.batchHidden;
-        if (!gone) { o.visible = true; changedOnce(o, r, clock.elapsedTime); b.seen.set(o, record(o)); } else b.seen.delete(o);
+        drawnAlone(o);
+        if (!gone) { changedOnce(o, r, nowSec()); b.seen.set(o, record(o)); } else b.seen.delete(o);
       }
     }
     dirty.forEach((key) => rebuild(b, key));
 
+    // 1b) every 30 s, parts marked "keeps moving" that have stood still since the last look may be joined again.
+    // Rooms shift a few times while the office fills in on opening; without this those parts were never joined.
+    const t = nowSec(), recheck = t >= (b.skipAt || 0);
+    if (recheck) b.skipAt = t + 30;
+
     // 2) new parts: joined once they stay the same for two checks in a row
-    const live = new Set(), ready = [];
+    const live = new Set();
+    let ready = [];
     const inPiece = new Set();
     for (const g of b.groups.values()) for (const o of g.members) inPiece.add(o);
-    root.traverse((o) => {
+    // a part that moves around (a robot while it walks, a ring that lights up on hover) is marked noBatch: it and
+    // everything inside it are skipped (only while marked: a robot standing still again is joined again)
+    const walk = (o) => {
+      if (o.userData.noBatch) return;
+      look(o);
+      for (let i = 0, ch = o.children; i < ch.length; i++) walk(ch[i]);
+    };
+    const look = (o) => {
       if (o.userData.batched) {
         // marked "joined" but in none of this helper's pieces (left over after the 3D view restarted or the page
         // code was updated while open): show it again, or it would stay invisible for good
-        if (!inPiece.has(o)) { o.visible = true; delete o.userData.batched; delete o.userData.batchHidden; b.seen.delete(o); return; }
+        if (!inPiece.has(o)) { drawnAlone(o); b.seen.delete(o); return; }
         live.add(o); return;
       }
-      if (o.userData.batchSkip || !batchable(o)) return;
+      if (o.userData.batchSkip) {
+        if (!recheck || !o.isMesh || o.isInstancedMesh) return;
+        const sm = o.userData.skipM;
+        if (sm && sameMatrix(sm, o.matrixWorld)) { delete o.userData.batchSkip; delete o.userData.changes; delete o.userData.lookAt; delete o.userData.lookAt2; delete o.userData.skipM; }
+        else { o.userData.skipM = Float32Array.from(o.matrixWorld.elements); return; }
+      }
+      if (!batchable(o)) return;
       live.add(o);
       trimShadow(o);
       const r = b.seen.get(o);
       if (!r) { b.seen.set(o, record(o)); return; }
-      if (!unchanged(o, r)) { changedOnce(o, r, clock.elapsedTime); b.seen.set(o, record(o)); return; }
+      if (!unchanged(o, r)) { changedOnce(o, r, nowSec()); b.seen.set(o, record(o)); return; }
       r.n++;
       if (r.n >= 2) ready.push(o);
-    });
+    };
+    walk(root);
     for (const o of b.seen.keys()) if (!live.has(o)) b.seen.delete(o);
+    if (ready.length) ready = ready.filter((o) => !unpark(b, o));     // robots back from a walk: no rebuild
 
+    b.busy = dirty.size > 0 || ready.length > 0;
     // joining is not urgent: all at once the first time, then at most every 6 seconds, one look's piece at a time
-    if (!ready.length || (b.built && clock.elapsedTime < b.addAt)) return;
+    if (!ready.length || (b.built && nowSec() < b.addAt)) return;
     const add = new Map();
-    ready.forEach((o) => { const rec = b.seen.get(o); const k = rec.ms || (rec.ms = matSig(o)); if (!add.has(k)) add.set(k, []); add.get(k).push(o); });
-    let worth = false;
+    ready.forEach((o) => { const rec = b.seen.get(o); const k = rec.ms || (rec.ms = batchKey(o)); if (!add.has(k)) add.set(k, []); add.get(k).push(o); });
+    // at most ~12 ms of joining per check, so a slow PC never freezes; the rest is joined on the next checks
+    let worth = false, more = false;
+    const t0 = performance.now();
     for (const [k, list] of add) {
+      if (performance.now() - t0 > 12) { more = true; break; }
       const g = b.groups.get(k);
       if ((g ? g.members.size : 0) + list.length < 2) continue;
       if (!g) b.groups.set(k, { mesh: null, members: new Set() });
       list.forEach((o) => b.groups.get(k).members.add(o));
       rebuild(b, k); worth = true;
     }
-    if (worth || !b.built) { b.built = true; b.addAt = clock.elapsedTime + 6; }
+    if (more) return;                       // keep going next second
+    if (worth || !b.built) { b.built = true; b.addAt = nowSec() + 6; }
   };
   return null;
 }
 
+/* Fast mode: words too small to read from where the view is (a name on the floor seen from across the office, a room
+   sign at the far end) are not drawn until the view comes close enough to read them. Over the whole office that is
+   about 60 draws fewer on a slow PC, and nothing readable is lost: at that size the letters were a grey smudge. */
+const TINY_PX = 3;   // a font smaller than this many page pixels on screen is hidden; it shows again from 15% bigger
+function TinyText() {
+  const st = useRef({ list: [], listAt: -1e9, at: 0, cam: new Float64Array(16) });
+  useFrame((state) => {
+    const b = st.current, now = nowSec(), cam = state.camera, e = cam.matrixWorld.elements;
+    if (now - b.listAt > 4) {               // words come and go with the office: listed again every 4 seconds
+      b.listAt = now; b.list = []; b.at = 0;
+      state.scene.traverse((o) => { if (o.isMesh && typeof o.sync === 'function' && o.fontSize !== undefined) b.list.push(o); });
+    }
+    let moved = false;
+    for (let i = 0; i < 16; i++) if (b.cam[i] !== e[i]) { b.cam[i] = e[i]; moved = true; }
+    if (!moved && now - b.at < 1) return;   // walking robots carry their names: checked every second anyway
+    b.at = now;
+    const k = state.size.height / (2 * Math.tan((cam.fov * Math.PI) / 360));
+    for (const o of b.list) {
+      const m = o.matrixWorld.elements, d = Math.hypot(m[12] - e[12], m[13] - e[13], m[14] - e[14]) || 1e-6;
+      const px = ((o.fontSize || 0.1) * o.matrixWorld.getMaxScaleOnAxis() * k) / d, ud = o.userData;
+      if (ud.tinyMask === undefined) { if (px < TINY_PX) { ud.tinyMask = o.layers.mask; o.layers.mask = 0; } }
+      else if (px >= TINY_PX * 1.15) { o.layers.mask = ud.tinyMask; delete ud.tinyMask; }
+    }
+  });
+  return null;
+}
+
 /* ---------------------------------------------------------- speed on weak PCs */
-// Light mode: no shadows, normal sharpness, no smoothing, 30 frames a second. Chosen by the button (kept on this
+// Fast mode: no shadows, normal sharpness, no smoothing, 30 frames a second. Chosen by the button (kept on this
 // computer), or by itself on a weak PC (4 cores or fewer, 4 GB or less, Intel HD/UHD graphics) or when the frame
 // rate kept dropping last time.
 const QUALITY_KEY = 'ws3dQuality';      // 'light' | 'full' | missing (= automatic)
-const AUTO_LOW_KEY = 'ws3dAutoLow';     // '1': the frame rate dropped here before
+const AUTO_LOW_KEY = 'ws3dAutoLow';
+const SLOW_ONCE_KEY = 'ws3dSlowOnce';   // when it was first slow (fast mode is remembered only on a second slow visit)     // '1': the frame rate dropped here before
 let weakGuess = null;
 const weakPC = () => {
   if (weakGuess !== null) return weakGuess;
@@ -3389,10 +3782,11 @@ const startsLight = () => {
   try { const at = Number(localStorage.getItem(AUTO_LOW_KEY)); if (at > 1 && Date.now() - at < 7 * 86400000) return true; } catch { /* ignore */ }
   return weakPC();
 };
-/** Light mode: draw 30 times a second (the canvas runs "on demand"; moving the camera draws at once). */
+/** Fast mode: draw 30 times a second (the canvas runs "on demand"; moving the camera draws at once). */
 function FrameCap({ fps = 30, on = true }) {
   const invalidate = useThree((st) => st.invalidate);
   useEffect(() => {
+    if (import.meta.env.DEV) window.__ws3dFps = on ? fps : null;   // development only: the cap in use now
     if (!on) return undefined;
     const t = setInterval(() => invalidate(), Math.round(1000 / fps));
     return () => clearInterval(t);
@@ -3400,19 +3794,124 @@ function FrameCap({ fps = 30, on = true }) {
   return null;
 }
 
-function SceneReady({ onReady }) {
+/**
+ * The camera shows the whole office, whatever the window's shape: on opening, when the window changes size (unless
+ * someone has moved the view since) and on Recenter. Same viewing angle as before; only the distance and the centre
+ * are worked out, leaving room at the top for the counters.
+ */
+const VIEW_DIR = new THREE.Vector3(-8, 41, 70).normalize();
+function CameraFit({ xMin, xMax, zMin = -14, zMax = 24, fitKey = 0 }) {
+  const camera = useThree((st) => st.camera), size = useThree((st) => st.size), controls = useThree((st) => st.controls), invalidate = useThree((st) => st.invalidate);
+  const moved = useRef(false), lastKey = useRef(0), glideRaf = useRef(0);
+  useEffect(() => {
+    if (!controls) return undefined;
+    const on = () => { moved.current = true; cancelAnimationFrame(glideRaf.current); };   // a manual move stops a Recenter glide
+    controls.addEventListener('start', on);
+    return () => controls.removeEventListener('start', on);
+  }, [controls]);
+  useEffect(() => { moved.current = false; }, [fitKey]);
+  useEffect(() => {
+    if (!controls || moved.current || !size.width || !size.height) return undefined;
+    const p0 = camera.position.clone(), t0 = controls.target.clone();      // where the view is now (for the glide)
+    const target = new THREE.Vector3((xMin + xMax) / 2, 1, (zMin + zMax) / 2);
+    const corners = [];
+    for (const x of [xMin, xMax]) for (const y of [0, 5]) for (const z of [zMin, zMax]) corners.push(new THREE.Vector3(x, y, z));
+    const top = 1 - (2 * 112) / size.height;          // the counters sit in the top 112 px
+    // a tall, narrow screen (phone) would make the whole office tiny: show the middle part big, drag to see the sides
+    const aspect = size.width / size.height;
+    const xLim = aspect >= 1 ? 0.97 : aspect >= 0.75 ? 1.3 : 2.1;
+    const fits = (d) => {
+      camera.position.copy(target).addScaledVector(VIEW_DIR, d);
+      camera.lookAt(target); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+      return corners.every((c) => { const v = c.clone().project(camera); return Math.abs(v.x) <= xLim && v.y <= top && v.y >= -0.97; });
+    };
+    // closest distance that shows it all, then slide the view so the office sits in the middle of the free space
+    const ground = new THREE.Vector3(-VIEW_DIR.x, 0, -VIEW_DIR.z).normalize();
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    let hi = 400;
+    for (let pass = 0; pass < 3; pass++) {
+      let lo = 15; hi = 400;
+      for (let k = 0; k < 24; k++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+      fits(hi);
+      let yMin = 1, yMax = -1;
+      corners.forEach((c) => { const v = c.clone().project(camera); yMin = Math.min(yMin, v.y); yMax = Math.max(yMax, v.y); });
+      const off = (yMax + yMin) / 2 - (top - 0.97) / 2;      // how far above the middle of the free space it sits
+      if (Math.abs(off) < 0.02) break;
+      target.addScaledVector(ground, off * hi * tanHalf * 0.9);
+    }
+    controls.maxDistance = Math.max(150, hi * 1.4);
+    // never let the far edge of the view cut the office off when the camera has to sit far back
+    const far = Math.max(260, controls.maxDistance + 120);
+    if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
+    const p1 = target.clone().addScaledVector(VIEW_DIR, hi);
+    // Recenter (the button or 0): glide back over half a second; opening and resizing: straight there
+    const glide = fitKey !== lastKey.current && fitKey > 0;
+    lastKey.current = fitKey;
+    if (!glide) {
+      camera.position.copy(p1); controls.target.copy(target); controls.update(); invalidate();
+      return undefined;
+    }
+    camera.position.copy(p0); controls.target.copy(t0);
+    const start = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - start) / 500), e = 1 - (1 - k) ** 3;
+      camera.position.lerpVectors(p0, p1, e); controls.target.lerpVectors(t0, target, e); controls.update(); invalidate();
+      if (k < 1) glideRaf.current = requestAnimationFrame(step);
+    };
+    glideRaf.current = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(glideRaf.current);
+  }, [camera, controls, invalidate, size.width, size.height, xMin, xMax, zMin, zMax, fitKey]);
+  return null;
+}
+
+function SceneReady({ onReady, onLost }) {
   useGLTF(COUCH_URL); useGLTF(PLANT_URL);
   const gl = useThree((st) => st.gl), scene = useThree((st) => st.scene), getState = useThree((st) => st.get);
   // development only: lets a check read how much is drawn (window.__ws3dGL.info.render, window.__ws3dScene)
   useEffect(() => { if (!import.meta.env.DEV) return undefined; window.__ws3dGL = gl; window.__ws3dScene = scene; window.__ws3dGet = getState; return () => { delete window.__ws3dGL; delete window.__ws3dScene; delete window.__ws3dGet; }; }, [gl, scene, getState]);
   useEffect(() => { onReady(); }, [onReady]);
+  // the graphics chip was reset (an old Intel driver, sleep, another app): build the 3D view again instead of
+  // leaving a frozen or black picture
+  useEffect(() => {
+    const el = gl.domElement;
+    const lost = (e) => { e.preventDefault(); onLost?.(); };
+    el.addEventListener('webglcontextlost', lost);
+    return () => el.removeEventListener('webglcontextlost', lost);
+  }, [gl, onLost]);
   return null;
 }
+
+/** Catches an error inside the 3D view, so the page shows a message with "Try again" instead of going blank. */
+class SceneGuard extends React.Component {
+  constructor(props) { super(props); this.state = { failed: false }; }
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(err) { console.warn('3D Workspace could not draw:', err?.message || err); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    const { dark, onRetry } = this.props;
+    return (
+      <div role="alert" style={{ position: 'absolute', inset: 0, zIndex: 16, background: dark ? '#1c2331' : '#eef2f8', display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center', color: dark ? '#cfd3dc' : '#5b6170', font: '500 15px ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif' }}>
+        <div style={{ maxWidth: 380, lineHeight: 1.5 }}>The 3D office could not be shown on this PC. Fast mode or updating the graphics driver may help.</div>
+        <button className="ws3d-btn" onClick={() => { this.setState({ failed: false }); onRetry(); }} style={{ height: 36, padding: '0 16px', borderRadius: 10, border: 'none', background: '#5b53c6', color: '#fff', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>Try again</button>
+      </div>
+    );
+  }
+}
+const hm = (mins) => { const m = Math.max(0, Math.round(Number(mins) || 0)); return `${Math.floor(m / 60)}h ${m % 60}m`; };
 function Stat({ dark, label, value, tone }) {
   return <div style={{ flex: 1 }}><div style={{ fontSize: 16, fontWeight: 600, color: tone }}>{value}</div><div style={{ fontSize: 11.5, opacity: .7 }}>{label}</div></div>;
 }
 const iconBtn = (dark) => ({ width: 32, height: 32, borderRadius: 8, border: '1px solid rgba(127,119,221,.25)', background: dark ? '#141824' : '#f4f6fb', color: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' });
 const chip = (dark) => ({ flex: 1, height: 38, borderRadius: 10, border: '1px solid rgba(127,119,221,.25)', background: dark ? '#141824' : '#f4f6fb', color: 'inherit', fontSize: 13, fontWeight: 500, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 });
+
+/** One count on the board ("3 Working"): the number keeps its width as it changes; hover shows what it means. */
+function CountChip({ dark, n, label, color, tip }) {
+  return (
+    <div title={tip} style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, background: dark ? 'rgba(27,31,42,.85)' : 'rgba(255,255,255,.9)', boxShadow: '0 4px 14px rgba(10,15,30,.12)', fontSize: 12.5, fontWeight: 600, color: dark ? '#eef1f6' : '#1b2130', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', cursor: 'default' }}>
+      <span style={{ width: 8, height: 8, borderRadius: 999, background: color }} />{n} <span style={{ fontWeight: 400, opacity: .65 }}>{label}</span>
+    </div>
+  );
+}
 
 /* ------------------------------------------------------------------ page */
 export default function Workspace3D() {
@@ -3427,13 +3926,18 @@ export default function Workspace3D() {
   const [presence, setPresence] = useState({}); // userId -> { active, idle_seconds, can_control }
   const [attendance, setAttendance] = useState(null); // userId -> status ('Present'|'Late'|'Absent'|...)
   const [feed, setFeed] = useState([]); // live event pop-ups (newest first), auto-dismissed
+  const [loadError, setLoadError] = useState(false);
+  const [loadTry, setLoadTry] = useState(0);         // bumped by "Try again", every 5 minutes and when the day changes
 
   // push a live pop-up onto the board; it fades out on its own after a few seconds
+  const feedTimers = useRef(new Set());
   const pushFeed = useCallback((item) => {
     const id = Date.now() + Math.random();
     setFeed((f) => [{ id, ...item }, ...f].slice(0, 4));
-    setTimeout(() => setFeed((f) => f.filter((x) => x.id !== id)), 6500);
+    const t = setTimeout(() => { feedTimers.current.delete(t); setFeed((f) => f.filter((x) => x.id !== id)); }, 6500);
+    feedTimers.current.add(t);
   }, []);
+  useEffect(() => () => { feedTimers.current.forEach(clearTimeout); feedTimers.current.clear(); }, []);
 
   // live sync with office data: a new attendance / sales entry updates the board and pops a toast, with no refresh
   useEffect(() => {
@@ -3445,7 +3949,7 @@ export default function Workspace3D() {
       if (uid != null) setAttendance((a) => ({ ...(a || {}), [uid]: status }));   // their robot takes its desk at once
       const who = d.name || d.username || 'A teammate';
       const late = status === 'Late';
-      pushFeed({ kind: 'attendance', color: late ? '#e08a2b' : '#2d9cdb', icon: '🟢',
+      pushFeed({ kind: 'attendance', color: late ? '#e08a2b' : '#2d9cdb', icon: late ? '🟠' : '🟢',
         title: late ? 'Checked in — late' : 'Checked in', body: `${who} started the day` });
     };
     const onSales = (d) => {
@@ -3473,43 +3977,73 @@ export default function Workspace3D() {
     return () => { delete window.__ws3dFeed; };
   }, [pushFeed]);
 
+  useEffect(() => {
+    let day = new Date().toDateString();
+    const t = setInterval(() => {
+      if (document.hidden) return;
+      const now = new Date().toDateString();
+      if (now !== day) { day = now; setLoadTry((k) => k + 1); return; }      // past midnight: today's attendance
+      setLoadTry((k) => k + 1);
+    }, 5 * 60000);
+    return () => clearInterval(t);
+  }, []);
+  const hasList = useRef(false);   // a later refresh that fails keeps the office on screen
+  const livePresence = useRef(false);   // this account gets live status updates over the connection
   // everyone on the staff sees the office: a short list (name, role, team, today's attendance, PC active or not)
   useEffect(() => {
     let alive = true;
     const d = new Date();
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     (async () => {
+      setLoadError(false);
       const b = await new Backend().init();
       const r = await b.call('getOfficeRoster', { date }).catch(() => null);
       if (!alive) return;
       if (r?.error === 'False' && r.data) {
+        hasList.current = true;
         setUsers(Array.isArray(r.data.people) ? r.data.people : []);
         setAttendance(r.data.attendance || {});
-        if (r.data.presence) setPresence((p) => ({ ...r.data.presence, ...p }));
+        // Admins / Managers get live status over the connection, which stays newer; everyone else takes the
+        // list's status as it is now (it used to keep the old one, so people who left stayed "Working")
+        if (r.data.presence) setPresence((p) => (livePresence.current ? p : r.data.presence));
         return;
       }
       // a server without the short list yet: the older full lists (Admin / Managers see everyone there)
       const [u, a] = await Promise.all([b.getUsers().catch(() => null), b.getUserAttendance({ date }).catch(() => null)]);
       if (!alive) return;
+      if (!r && !u) { if (!hasList.current) { setLoadError(true); setUsers([]); setAttendance({}); } return; }   // the server could not be reached
+      hasList.current = true;
       setUsers(u?.error === 'False' && Array.isArray(u.data) ? u.data : []);
       const m = {};
       if (a?.error === 'False' && Array.isArray(a.data)) a.data.forEach((x) => { if (x.user_id != null) m[x.user_id] = x.status || 'Present'; });
       setAttendance(m);
-    })().catch(() => { if (alive) { setUsers([]); setAttendance({}); } });
+    })().catch(() => { if (alive && !hasList.current) { setLoadError(true); setUsers([]); setAttendance({}); } });
     return () => { alive = false; };
-  }, []);
+  }, [loadTry]);
 
   useEffect(() => {
     if (!socket) return undefined;
     const apply = (devs) => setPresence(Object.fromEntries((devs || []).map((d) => [d.id, { active: !!d.active, idle_seconds: d.idle_seconds, can_control: d.can_control }])));
-    socket.emit('remote_watch', {}, (r) => { if (r?.ok) apply(r.devices); });   // Admins / Managers only; others keep the list's presence
+    // Admins / Managers only; others keep the list's presence. Asked again after the connection comes back,
+    // or the board would stop changing after a network drop
+    const watch = () => socket.emit('remote_watch', {}, (r) => { if (r?.ok) { livePresence.current = true; apply(r.devices); } });
+    watch();
+    socket.on('connect', watch);
     const onList = (d) => apply(d?.devices);
-    const onGone = (d) => setPresence((p) => { const n = { ...p }; delete n[d.id ?? d.user_id]; return n; });
-    const onActivity = (u) => setPresence((p) => ({ ...p, [u.user_id]: { ...(p[u.user_id] || {}), active: !!u.active, idle_seconds: u.idle_seconds } }));
+    // a message with no person in it is ignored (it used to stop the page with an error)
+    const onGone = (d) => { const id = d?.id ?? d?.user_id; if (id == null) return; setPresence((p) => { if (!(id in p)) return p; const n = { ...p }; delete n[id]; return n; }); };
+    const onActivity = (u) => {
+      if (u?.user_id == null) return;
+      setPresence((p) => {
+        const was = p[u.user_id] || {};
+        if (was.active === !!u.active && was.idle_seconds === u.idle_seconds) return p;   // nothing changed: no redraw
+        return { ...p, [u.user_id]: { ...was, active: !!u.active, idle_seconds: u.idle_seconds } };
+      });
+    };
     socket.on('remote_devices', onList);
     socket.on('remote_device_gone', onGone);
     socket.on('remote_activity_update', onActivity);
-    return () => { socket.emit('remote_unwatch'); socket.off('remote_devices', onList); socket.off('remote_device_gone', onGone); socket.off('remote_activity_update', onActivity); };
+    return () => { livePresence.current = false; socket.emit('remote_unwatch'); socket.off('connect', watch); socket.off('remote_devices', onList); socket.off('remote_device_gone', onGone); socket.off('remote_activity_update', onActivity); };
   }, [socket]);
 
   const lastStudios = useRef([]);
@@ -3565,9 +4099,10 @@ export default function Workspace3D() {
   const club = useMemo(canSeeClub, []);
   const controlsRef = useRef();
   const batchRoot = useRef(null);
-  // speed: light mode on weak PCs (from the start), when the frame rate keeps dropping, or by the button;
+  // speed: fast mode on weak PCs (from the start), when the frame rate keeps dropping, or by the button;
   // no drawing while the app is hidden
   const [lowGfx, setLowGfxState] = useState(startsLight);
+  MOTION.calm = lowGfx;              // read by the idle animations every frame
   const [glKey, setGlKey] = useState(0);   // smoothing (antialias) is fixed when the 3D view starts: restart it to change
   // The PerformanceMonitor saw the frame rate keep dropping. Counted only when it is real: the office is on screen
   // and finished loading 15 s ago (a hidden window or the first build is always slow), and only when no choice
@@ -3576,16 +4111,55 @@ export default function Workspace3D() {
   useEffect(() => { if (ready) readyAt.current = Date.now(); }, [ready]);
   const setLowGfx = (v) => {
     if (!v || readQuality() !== 'auto') return;
-    if (document.hidden || !readyAt.current || Date.now() - readyAt.current < 15000) return;
+    if (document.hidden || !document.hasFocus() || !readyAt.current || Date.now() - readyAt.current < 15000) return;
     setLowGfxState(true);
-    try { localStorage.setItem(AUTO_LOW_KEY, String(Date.now())); } catch { /* ignore */ }
+    setAutoNote(true);
+    // remembered (7 days) only when it was slow on two separate visits; one slow moment (a video call, a big
+    // download) only changes this visit
+    try {
+      const once = Number(localStorage.getItem(SLOW_ONCE_KEY)), now = Date.now();
+      if (once && now - once > 2 * 60000 && now - once < 7 * 86400000) localStorage.setItem(AUTO_LOW_KEY, String(now));
+      else localStorage.setItem(SLOW_ONCE_KEY, String(now));
+    } catch { /* ignore */ }
   };
+  const [autoNote, setAutoNote] = useState(false);     // "switched to fast mode by itself" notice, with Undo
+  useEffect(() => { if (!autoNote) return undefined; const t = setTimeout(() => setAutoNote(false), 12000); return () => clearTimeout(t); }, [autoNote]);
   const toggleQuality = () => {
     const next = !lowGfx;
+    setAutoNote(false);
     try { localStorage.setItem(QUALITY_KEY, next ? 'light' : 'full'); if (!next) localStorage.removeItem(AUTO_LOW_KEY); } catch { /* ignore */ }
     setLowGfxState(next); setReady(false); setGlKey((k) => k + 1);
   };
+  const onSceneReady = useCallback(() => setReady(true), []);
+  const [slowBuild, setSlowBuild] = useState(false);
+  useEffect(() => {
+    if (ready) { setSlowBuild(false); return undefined; }
+    const t = setTimeout(() => setSlowBuild(true), 12000);
+    return () => clearTimeout(t);
+  }, [ready]);
+  // graphics reset: a fresh 3D view a moment later (at most 3 times a minute, so a broken driver cannot loop)
+  const lostAt = useRef([]), lostTimer = useRef(0);
+  const onGlLost = useCallback(() => {
+    const now = Date.now();
+    lostAt.current = lostAt.current.filter((t) => now - t < 60000).concat(now);
+    if (lostAt.current.length > 3) return;
+    setReady(false);
+    clearTimeout(lostTimer.current);
+    lostTimer.current = setTimeout(() => setGlKey((k) => k + 1), 800);
+  }, []);
+  useEffect(() => () => clearTimeout(lostTimer.current), []);
   const [pageShown, setPageShown] = useState(() => typeof document === 'undefined' || !document.hidden);
+  // the app window is behind other windows (not minimised): keep the office live but draw only 8 times a second,
+  // so the PC stays free for the work people are doing in other apps
+  const [focused, setFocused] = useState(() => typeof document === 'undefined' || document.hasFocus());
+  useEffect(() => {
+    const on = () => setFocused(document.hasFocus());
+    window.addEventListener('focus', on); window.addEventListener('blur', on);
+    return () => { window.removeEventListener('focus', on); window.removeEventListener('blur', on); };
+  }, []);
+  // full speed (60 a second) only while the mouse is over the office; 30 a second when it is elsewhere
+  const [hot, setHot] = useState(false);
+  const capped = lowGfx || !focused || !hot;
   useEffect(() => {
     const on = () => setPageShown(!document.hidden);
     document.addEventListener('visibilitychange', on);
@@ -3597,67 +4171,165 @@ export default function Workspace3D() {
     window.__ws3dView = (pos, target) => { const c = controlsRef.current; if (!c) return false; c.target.set(...target); c.object.position.set(...pos); c.update(); return true; };    return () => { delete window.__ws3dView; };
   }, []);
 
+  // the open card shows the person as they are now (status changes while it is open), not as they were when clicked
+  useEffect(() => { PICKED.set(selected ? Number(selected.id) : null); }, [selected]);
+  useEffect(() => () => PICKED.set(null), []);
+  const selectedLive = useMemo(() => {
+    if (!selected) return null;
+    for (const st of studios) { const w = st.workers.find((x) => x.id === selected.id); if (w) return w; }
+    return selected;
+  }, [selected, studios]);
+
+  const lastCounts = useRef(null);
+  // the counts cover all staff, also those past the 28 desks a department shows ("+N" on its sign)
   const counts = useMemo(() => {
     let active = 0, idle = 0, off = 0, inToday = 0, late = 0, absent = 0;
-    studios.forEach((s) => s.workers.forEach((w) => {
-      if (w.status === 'active') active++; else if (w.status === 'idle') idle++; else off++;
-      if (w.att === 'Absent') absent++; else if (w.att === 'Late') late++; else if (w.att) inToday++;
-    }));
-    return { active, idle, off, inToday, late, absent };
-  }, [studios]);
+    (users || []).filter((u) => [1, 2, 3, 4].includes(parseInt(u.type, 10)) && parseInt(u.status, 10) !== 2).forEach((u) => {
+      const dev = presence[u.id];
+      if (dev?.active) active++; else if (dev) idle++; else off++;
+      if (!attendance) return;
+      const att = attendance[u.id] || 'Absent';
+      if (att === 'Absent') absent++; else if (att === 'Late') late++; else inToday++;
+    });
+    const next = { active, idle, off, inToday, late, absent }, prev = lastCounts.current;
+    // the same object while the numbers stay the same, or the whole 3D office would redraw on every status update
+    if (prev && Object.keys(next).every((k) => next[k] === prev[k])) return prev;
+    lastCounts.current = next;
+    return next;
+  }, [users, presence, attendance]);
 
+  // the zoom buttons grey out at the closest / furthest distance (checked when the view moves, saved only on change)
+  const [zoomEnd, setZoomEnd] = useState('');
+  useEffect(() => {
+    const c = controlsRef.current; if (!c) return undefined;
+    const on = () => {
+      const d = c.object.position.distanceTo(c.target);
+      const end = d <= c.minDistance + 0.5 ? 'in' : d >= c.maxDistance - 0.5 ? 'out' : '';
+      setZoomEnd((e) => (e === end ? e : end));
+    };
+    c.addEventListener('change', on);
+    return () => c.removeEventListener('change', on);
+  }, [glKey, ready]);
+  // + / − glide in about a quarter of a second, within the allowed distance
+  const zoomAnim = useRef(0), zoomTo = useRef(null);   // zoomTo: where a glide still running will end
   const zoom = (factor) => {
     const c = controlsRef.current; if (!c) return;
-    const t = c.target, cam = c.object;
-    cam.position.copy(t.clone().add(cam.position.clone().sub(t).multiplyScalar(factor)));
-    c.update();
+    c.dispatchEvent({ type: 'start' });          // counts as moving the view: a window resize keeps this zoom
+    const t = c.target.clone(), cam = c.object;
+    const dir = cam.position.clone().sub(t);
+    const d0 = dir.length(), d1 = THREE.MathUtils.clamp((zoomTo.current ?? d0) * factor, c.minDistance, c.maxDistance);
+    zoomTo.current = d1;                          // quick clicks add up
+    dir.normalize();
+    cancelAnimationFrame(zoomAnim.current);
+    const start = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - start) / 240), e = 1 - (1 - k) ** 3;
+      cam.position.copy(t).addScaledVector(dir, d0 + (d1 - d0) * e);
+      c.update();
+      if (k < 1) zoomAnim.current = requestAnimationFrame(step); else zoomTo.current = null;
+    };
+    zoomAnim.current = requestAnimationFrame(step);
   };
-  const recenter = () => {
-    const c = controlsRef.current; if (!c) return;
-    c.target.set(club ? 8 : 0, 2, 0); c.object.position.set(club ? 0 : -8, 42, 70); c.update();
+  useEffect(() => () => cancelAnimationFrame(zoomAnim.current), []);
+  // double-click a spot: the view glides there and moves in a bit closer (same angle)
+  const lookAt = (point) => {
+    const c = controlsRef.current; if (!c || !point) return;
+    c.dispatchEvent({ type: 'start' });
+    const cam = c.object, t0 = c.target.clone(), p0 = cam.position.clone();
+    const off = p0.clone().sub(t0);
+    const len = THREE.MathUtils.clamp(off.length() * 0.6, c.minDistance, c.maxDistance);
+    const t1 = new THREE.Vector3(point.x, Math.max(0, Math.min(point.y, 3)), point.z), p1 = t1.clone().add(off.setLength(len));
+    cancelAnimationFrame(zoomAnim.current); zoomTo.current = null;
+    const start = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - start) / 420), e = 1 - (1 - k) ** 3;
+      c.target.lerpVectors(t0, t1, e); cam.position.lerpVectors(p0, p1, e); c.update();
+      if (k < 1) zoomAnim.current = requestAnimationFrame(step);
+    };
+    zoomAnim.current = requestAnimationFrame(step);
   };
+  // a soft glow in the page colour behind the title and logo, so they stay readable over a busy close-up
+  const halo = dark ? '0 0 3px #1c2331, 0 0 8px #1c2331, 0 0 14px #1c2331' : '0 0 3px #eef2f8, 0 0 8px #eef2f8, 0 0 14px #eef2f8';
+  const [fitKey, setFitKey] = useState(0);
+  const recenter = () => setFitKey((k) => k + 1);   // CameraFit shows the whole office again
+  // keys: Esc closes a person's card, + / − zoom, 0 shows the whole office (not while typing in a box)
+  const keyActs = useRef(null);
+  keyActs.current = {
+    zoom, recenter, close: () => { setSelected(null); setAutoNote(false); },
+    // arrow keys slide the view across the office, along the ground as seen on screen
+    pan: (key) => {
+      const c = controlsRef.current; if (!c) return;
+      cancelAnimationFrame(zoomAnim.current); zoomTo.current = null;      // stop a zoom glide still running
+      c.dispatchEvent({ type: 'start' });
+      const cam = c.object, fwd = c.target.clone().sub(cam.position); fwd.y = 0; fwd.normalize();
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const step = Math.max(2, cam.position.distanceTo(c.target) * 0.08);
+      const d = key === 'ArrowUp' ? fwd.multiplyScalar(step) : key === 'ArrowDown' ? fwd.multiplyScalar(-step) : key === 'ArrowLeft' ? right.multiplyScalar(-step) : right.multiplyScalar(step);
+      c.target.add(d); cam.position.add(d); c.update();
+    },
+  };
+  const regionRef = useRef(null);
+  useEffect(() => {
+    const on = (e) => {
+      const el = e.target;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
+      // a pop-up or menu of the app is open over the page (or focus is in one): its keys are its own
+      const open = [...document.querySelectorAll('[aria-modal="true"], [role="dialog"], [role="menu"], [role="listbox"]')]
+        .some((d) => !regionRef.current?.contains(d) && d.getClientRects().length > 0);
+      if (open) return;
+      if (el instanceof Element && el !== document.body && regionRef.current && !regionRef.current.contains(el) && el.closest('[role="dialog"], [role="menu"], [role="listbox"]')) return;
+      const a = keyActs.current;
+      if (e.key === 'Escape') a.close();
+      else if (e.key === '+' || e.key === '=') a.zoom(0.82);
+      else if (e.key === '-' || e.key === '_') a.zoom(1.22);
+      else if (e.key === '0') a.recenter();
+      else if (e.key.startsWith('Arrow')) { e.preventDefault(); a.pan(e.key); }
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: 540, background: dark ? '#1c2331' : '#eef2f8', borderRadius: 14, overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', top: 15, left: 16, zIndex: 20, font: '600 15px/1 ui-sans-serif,system-ui', color: dark ? '#fff' : '#1b2130' }}>
+    <div ref={regionRef} role="region" aria-label="3D Workspace: the office with everyone's desk and status" onPointerEnter={() => setHot(true)} onPointerLeave={() => setHot(false)} style={{ position: 'relative', containerType: 'inline-size', containerName: 'ws3d', width: '100%', height: '100%', minHeight: 540, background: dark ? '#1c2331' : '#eef2f8', borderRadius: 14, overflow: 'hidden', userSelect: 'none', WebkitUserSelect: 'none' }}>
+      <div className="ws3d-title" style={{ position: 'absolute', top: 15, left: 16, zIndex: 20, font: '600 15px/1 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif', color: dark ? '#fff' : '#1b2130', textShadow: halo }}>
         3D Workspace
       </div>
 
-      {/* brand logo, centred at the top like the reference */}
-      <div style={{ position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 20, display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'none' }}>
+      {/* brand logo, centred at the top like the reference; hidden when the view is too narrow to fit it beside the title */}
+      <style>{'@container ws3d (max-width: 620px){.ws3d-logo{display:none!important}}@container ws3d (max-width: 480px){.ws3d-title{display:none}.ws3d-counts{top:12px!important}}'
+        + '.ws3d-btn{transition:background .15s,border-color .15s,transform .1s}.ws3d-btn:hover:not(:disabled){border-color:#7F77DD!important;filter:brightness(1.04)}'
+        + '.ws3d-btn:active:not(:disabled){transform:scale(.96)}.ws3d-btn:focus-visible{outline:2px solid #7F77DD;outline-offset:2px}'}</style>
+      <div className="ws3d-logo" style={{ position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 20, display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'none' }}>
         <div style={{ width: 30, height: 30, borderRadius: 9, background: 'linear-gradient(145deg,#8f87e6,#6f66d6)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(127,119,221,.4)' }}>
           <Bot size={19} color="#fff" />
         </div>
-        <span style={{ font: '800 19px/1 ui-sans-serif,system-ui', letterSpacing: '.02em', color: dark ? '#cdd4ff' : '#5b53c6' }}>
+        <span style={{ font: '800 19px/1 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif', letterSpacing: '.02em', color: dark ? '#cdd4ff' : '#5b53c6', textShadow: halo }}>
           Genius<span style={{ color: dark ? '#fff' : '#2a2f6b' }}>Bridge</span>Tech
         </span>
       </div>
 
-      {/* live "right now" stat strip */}
+      {/* live "right now" counts, then today's attendance; they wrap on a narrow view instead of running under the buttons */}
       {studios.length > 0 && (
-        <div style={{ position: 'absolute', top: 44, left: 16, zIndex: 20, display: 'flex', gap: 8 }}>
-          {[['Working', counts.active, '#1D9E75'], ['Away', counts.idle, '#EF9F27'], ['Offline', counts.off, '#9aa0ac']].map(([label, n, c]) => (
-            <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, background: dark ? 'rgba(27,31,42,.85)' : 'rgba(255,255,255,.9)', boxShadow: '0 4px 14px rgba(10,15,30,.12)', fontSize: 12.5, fontWeight: 600, color: dark ? '#eef1f6' : '#1b2130' }}>
-              <span style={{ width: 8, height: 8, borderRadius: 999, background: c }} />{n} <span style={{ fontWeight: 400, opacity: .65 }}>{label}</span>
+        <div className="ws3d-counts" style={{ position: 'absolute', top: 44, left: 16, right: 64, zIndex: 20, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'none' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <CountChip dark={dark} n={counts.active} label="Working" color="#1D9E75" tip="PC in use right now" />
+            <CountChip dark={dark} n={counts.idle} label="Away" color="#EF9F27" tip="PC on, but no one using it for a while" />
+            <CountChip dark={dark} n={counts.off} label="Offline" color="#9aa0ac" tip="PC off or GBT Office closed" />
+          </div>
+          {attendance && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <CountChip dark={dark} n={counts.inToday} label="In today" color="#2d9cdb" tip="Checked in on time today" />
+              <CountChip dark={dark} n={counts.late} label="Late" color="#e08a2b" tip="Checked in late today" />
+              <CountChip dark={dark} n={counts.absent} label="Not in" color="#d14b4b" tip="Not checked in today" />
             </div>
-          ))}
-        </div>
-      )}
-
-      {/* today's attendance summary */}
-      {studios.length > 0 && attendance && (
-        <div style={{ position: 'absolute', top: 76, left: 16, zIndex: 20, display: 'flex', gap: 8 }}>
-          {[['In today', counts.inToday, '#2d9cdb'], ['Late', counts.late, '#e08a2b'], ['Not in', counts.absent, '#d14b4b']].map(([label, n, c]) => (
-            <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999, background: dark ? 'rgba(27,31,42,.85)' : 'rgba(255,255,255,.9)', boxShadow: '0 4px 14px rgba(10,15,30,.12)', fontSize: 12.5, fontWeight: 600, color: dark ? '#eef1f6' : '#1b2130' }}>
-              <span style={{ width: 8, height: 8, borderRadius: 999, background: c }} />{n} <span style={{ fontWeight: 400, opacity: .65 }}>{label}</span>
-            </div>
-          ))}
+          )}
         </div>
       )}
 
       {/* live event pop-ups (new attendance / sales entries), synced from office data */}
-      <style>{'@keyframes ws3dPop{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}'}</style>
-      <div style={{ position: 'absolute', bottom: 16, right: 16, zIndex: 30, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end', pointerEvents: 'none' }}>
+      <style>{'@keyframes ws3dPop{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}@keyframes ws3dCard{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}'
+        + '@media (prefers-reduced-motion: reduce){.ws3d-btn{transition:none}[role=dialog],[role=status]{animation:none!important}}'}</style>
+      <div style={{ position: 'absolute', bottom: autoNote ? 72 : 16, right: 16, zIndex: 30, display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end', pointerEvents: 'none', maxWidth: 'calc(100% - 32px)' }}>
         {feed.map((f) => (
           <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 14, background: dark ? 'rgba(27,31,42,.95)' : 'rgba(255,255,255,.97)', boxShadow: '0 10px 28px rgba(10,15,30,.24)', borderLeft: `4px solid ${f.color}`, minWidth: 210, maxWidth: 300, animation: 'ws3dPop .3s ease-out' }}>
             <span style={{ fontSize: 20, lineHeight: 1 }}>{f.icon}</span>
@@ -3671,47 +4343,68 @@ export default function Workspace3D() {
 
       {/* controls: zoom + recenter + light/dark */}
       <div style={{ position: 'absolute', top: 12, right: 14, zIndex: 20, display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <button onClick={(e) => themeCtx && themeCtx.toggleTheme && themeCtx.toggleTheme(e)} title="Toggle light / dark" style={{ ...iconBtn(dark), width: 36, height: 36 }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
-        <button onClick={() => zoom(0.82)} title="Zoom in" style={{ ...iconBtn(dark), width: 36, height: 36, fontSize: 18, fontWeight: 600 }}>+</button>
-        <button onClick={() => zoom(1.22)} title="Zoom out" style={{ ...iconBtn(dark), width: 36, height: 36, fontSize: 18, fontWeight: 600 }}>−</button>
-        <button onClick={recenter} title="Recenter" style={{ ...iconBtn(dark), width: 36, height: 36 }}><Crosshair size={16} /></button>
-        <button onClick={toggleQuality} aria-pressed={lowGfx} aria-label={lowGfx ? 'Light mode is on: switch to full quality' : 'Switch to light mode (faster on slow PCs)'}
-          title={lowGfx ? 'Light mode (faster). Click for full quality' : 'Full quality. Click for light mode (faster on slow PCs)'}
-          style={{ ...iconBtn(dark), width: 36, height: 36, ...(lowGfx ? { background: '#5b53c6', color: '#fff', borderColor: '#5b53c6' } : {}) }}>
+        <button className="ws3d-btn" onClick={(e) => themeCtx && themeCtx.toggleTheme && themeCtx.toggleTheme(e)} title={dark ? 'Switch to light theme' : 'Switch to dark theme'} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} style={{ ...iconBtn(dark), width: 36, height: 36 }}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button>
+        <button className="ws3d-btn" onClick={() => zoom(0.82)} disabled={zoomEnd === 'in'} title={zoomEnd === 'in' ? 'As close as it goes' : 'Zoom in (+)'} aria-label="Zoom in" style={{ ...iconBtn(dark), width: 36, height: 36, fontSize: 18, fontWeight: 600, opacity: zoomEnd === 'in' ? 0.45 : 1 }}>+</button>
+        <button className="ws3d-btn" onClick={() => zoom(1.22)} disabled={zoomEnd === 'out'} title={zoomEnd === 'out' ? 'As far as it goes' : 'Zoom out (−)'} aria-label="Zoom out" style={{ ...iconBtn(dark), width: 36, height: 36, fontSize: 18, fontWeight: 600, opacity: zoomEnd === 'out' ? 0.45 : 1 }}>−</button>
+        <button className="ws3d-btn" onClick={recenter} title="Show the whole office (0). Arrow keys move the view; double-click a spot to look closer" aria-label="Recenter" style={{ ...iconBtn(dark), width: 36, height: 36 }}><Crosshair size={16} /></button>
+        <button className="ws3d-btn" onClick={toggleQuality} aria-pressed={lowGfx} aria-label={lowGfx ? 'Fast mode is on: switch to full quality' : 'Switch to fast mode (for slow PCs)'}
+          title={lowGfx ? 'Fast mode is on (fewer effects, smoother on slow PCs). Click for full quality' : 'Full quality. Click for fast mode (smoother on slow PCs)'}
+          style={{ ...iconBtn(dark), width: 36, height: 36, ...(lowGfx ? { background: '#5b53c6', color: '#fff', border: '1px solid #5b53c6' } : {}) }}>
           {lowGfx ? <Zap size={16} /> : <Sparkles size={16} />}
         </button>
       </div>
 
-      {users && studios.length === 0 && (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: dark ? '#cfd3dc' : '#5b6170', font: '500 15px ui-sans-serif' }}>No staff to show yet.</div>
-      )}
-      {!ready && (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center', justifyContent: 'center', color: dark ? '#cfd3dc' : '#5b6170', font: '500 15px ui-sans-serif', pointerEvents: 'none' }}>
-          <Loader2 size={26} className="animate-spin" /> Building the 3D office…
+      {autoNote && (
+        <div role="status" style={{ position: 'absolute', left: '50%', bottom: 16, transform: 'translateX(-50%)', zIndex: 31, display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px 10px 14px', borderRadius: 14, background: dark ? 'rgba(27,31,42,.96)' : 'rgba(255,255,255,.98)', color: dark ? '#eef1f6' : '#1b2130', boxShadow: '0 10px 28px rgba(10,15,30,.24)', fontSize: 13, fontWeight: 500, maxWidth: '92%', animation: 'ws3dPop .3s ease-out' }}>
+          <Zap size={16} color="#5b53c6" style={{ flexShrink: 0 }} />
+          <span>The 3D view was slow, so fast mode is on.</span>
+          <button className="ws3d-btn" onClick={toggleQuality} style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 'none', background: '#5b53c6', color: '#fff', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>Undo</button>
+          <button className="ws3d-btn" onClick={() => setAutoNote(false)} title="Keep fast mode" aria-label="Keep fast mode and close" style={{ width: 28, height: 28, borderRadius: 8, border: 'none', background: 'transparent', color: 'inherit', opacity: .6, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}><X size={15} /></button>
         </div>
       )}
 
-      <Canvas key={glKey} shadows={!lowGfx} dpr={lowGfx ? 1 : [1, 1.25]} frameloop={!pageShown ? 'never' : lowGfx ? 'demand' : 'always'} gl={{ powerPreference: lowGfx ? 'default' : 'high-performance', antialias: !lowGfx }} camera={{ position: [club ? 0 : -8, 42, 70], fov: 33, near: 2, far: 260 }} onPointerMissed={() => setSelected(null)}>
-        {/* slower PCs: when the frame rate keeps dropping, switch to light mode (no shadows, normal sharpness) */}
-        {!lowGfx && <PerformanceMonitor flipflops={2} onDecline={() => setLowGfx(true)} onFallback={() => setLowGfx(true)} />}
-        <FrameCap on={lowGfx && pageShown} />
+      {users && studios.length === 0 && (
+        <div role="status" style={{ position: 'absolute', inset: 0, zIndex: 15, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', justifyContent: 'center', color: dark ? '#cfd3dc' : '#5b6170', font: '500 15px ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif' }}>
+          {loadError ? 'Could not load the office. Check the internet connection.' : 'No staff to show yet.'}
+          {loadError && <button className="ws3d-btn" onClick={() => { setUsers(null); setLoadTry((k) => k + 1); }} style={{ height: 36, padding: '0 16px', borderRadius: 10, border: 'none', background: '#5b53c6', color: '#fff', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>Try again</button>}
+        </div>
+      )}
+      {!ready && (
+        <div role="status" aria-live="polite" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center', justifyContent: 'center', color: dark ? '#cfd3dc' : '#5b6170', font: '500 15px ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif', pointerEvents: 'none' }}>
+          <Loader2 size={26} className="animate-spin" /> Building the 3D office…
+          {slowBuild && <span style={{ fontSize: 13, opacity: .75, maxWidth: 320, textAlign: 'center', lineHeight: 1.45 }}>Still working on it. The first time takes longer on slower PCs.</span>}
+        </div>
+      )}
+
+      <SceneGuard key={'g' + glKey} dark={dark} onRetry={() => { setReady(false); setGlKey((k) => k + 1); }}>
+      <Canvas key={glKey} shadows={!lowGfx} dpr={lowGfx ? 1 : [1, 1.25]} frameloop={!pageShown ? 'never' : capped ? 'demand' : 'always'} gl={{ powerPreference: lowGfx ? 'default' : 'high-performance', antialias: !lowGfx, stencil: false }} camera={{ position: [club ? 0 : -8, 42, 70], fov: 33, near: 2, far: 260 }} onPointerMissed={() => setSelected(null)}>
+        {/* slower PCs: when the frame rate keeps dropping, switch to fast mode (no shadows, normal sharpness) */}
+        {/* judged only while drawing at full speed (60 a second): at 30 or 8 a second it would look "slow" */}
+        {!capped && <PerformanceMonitor flipflops={2} onDecline={() => setLowGfx(true)} onFallback={() => setLowGfx(true)} />}
+        {/* 30 a second; in fast mode 15 while the mouse is elsewhere (the cars and clocks still move, at half the work
+            for a slow PC; dragging, zooming and Recenter ask for their own frames); 8 when the window is behind others */}
+        <FrameCap on={capped && pageShown} fps={!focused ? 8 : lowGfx && !hot ? 15 : 30} />
         <ShadowTrim />
+        {!lowGfx && <ShadowEvery />}
         <color attach="background" args={[dark ? '#1c2331' : '#eef2f8']} />
         <hemisphereLight args={[0xffffff, 0xb6c0cf, dark ? 0.55 : 0.75]} />
-        <ambientLight intensity={dark ? 0.32 : 0.42} />
+        <ambientLight intensity={(dark ? 0.32 : 0.42) + (lowGfx ? (dark ? 0.24 : 0.12) : 0)} />{/* fast mode has no lamps: a little more general light, more at night */}
         <directionalLight color={dark ? '#cfe0ff' : '#fff4e2'} position={[16, 26, 14]} intensity={dark ? 1.05 : 1.25} castShadow={!lowGfx} shadow-mapSize={[1024, 1024]}>
           <orthographicCamera attach="shadow-camera" args={[-width / 2 - 2 - (club ? 16 : 0), width / 2 + 2 + (club ? 16 : 0), 18, -18, 1, 80]} />
         </directionalLight>
         <directionalLight position={[-10, 12, -6]} intensity={0.3} />
         <Suspense fallback={null}>
-          <SceneReady onReady={() => setReady(true)} />
-          <group ref={batchRoot}>{studios.length > 0 && <Office dark={dark} studios={studios} onSelect={setSelected} stats={counts} club={club} />}</group>
-          <AutoBatch target={batchRoot} />
+          <SceneReady onReady={onSceneReady} onLost={onGlLost} />
+          <group ref={batchRoot} onDoubleClick={(e) => { e.stopPropagation(); lookAt(e.point); }}>{studios.length > 0 && <Office dark={dark} studios={studios} onSelect={setSelected} stats={counts} club={club} />}</group>
+          <AutoBatch target={batchRoot} dark={dark} />
+          {lowGfx && <TinyText />}
         </Suspense>
+        <CameraFit xMin={-width / 2 - 1} xMax={width / 2 + (club ? 16 : 0) + 1} fitKey={fitKey} />
         <OrbitControls ref={controlsRef} makeDefault enableDamping dampingFactor={0.08} target={[club ? 8 : 0, 1, 0]} maxPolarAngle={Math.PI / 2.4} minDistance={14} maxDistance={150} />
       </Canvas>
+      </SceneGuard>
 
-      {selected && <WorkerCard worker={selected} dark={dark} onClose={() => setSelected(null)} />}
+      {selectedLive && <WorkerCard key={selectedLive.id} worker={selectedLive} dark={dark} onClose={() => setSelected(null)} />}
     </div>
   );
 }

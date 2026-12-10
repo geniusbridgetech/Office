@@ -107,23 +107,23 @@ export default function CredentialFormModal({ pipelineId, saleId, candidateUserI
   };
 
   return createPortal(
-    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Credential form" className="pop-panel w-full max-w-3xl max-h-[92vh] flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden">
-        <div className="pop-head flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
-          <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><ClipboardList size={18} aria-hidden="true" /></span>
+    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-3" onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label="Credential form" className="pop-panel w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl bg-white dark:bg-[#1e1c26] shadow-2xl overflow-hidden">
+        <div className="pop-head flex items-center gap-3 px-5 py-3.5 bg-brand-800 text-white">
+          <span className="w-11 h-11 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0"><ClipboardList size={21} aria-hidden="true" /></span>
           <div className="flex-1 min-w-0">
-            <h2 className="text-[15px] font-bold text-slate-900 dark:text-white truncate">Credential form · {title}</h2>
-            <p className="text-[12px] text-slate-500">
+            <h2 className="text-[17px] font-black text-white truncate">Credential form · {title}</h2>
+            <p className="text-[12.5px] text-white/80 mt-0.5">
               {info ? `${info.filled} of ${info.total} filled` : 'Loading…'}{info?.updated_at ? ` · last saved ${when(info.updated_at)}${info.updated_by ? ` by ${info.updated_by}` : ''}` : ''}
             </p>
           </div>
-          <div className="flex items-center gap-1" role="tablist">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-white/10" role="tablist">
             {[['form', 'Form', ClipboardList], ['history', `History${info ? ` (${info.history.length})` : ''}`, History]].map(([v, l, Icon]) => (
               <button key={v} type="button" role="tab" aria-selected={tab === v} onClick={() => setTab(v)}
-                className={`h-8 px-2.5 rounded-md text-[12px] font-bold inline-flex items-center gap-1 cursor-pointer ${tab === v ? 'bg-purple-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}><Icon size={13} /> {l}</button>
+                className={`h-8 px-3 rounded-lg text-[12.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${tab === v ? 'bg-white text-brand-800' : 'text-white/85 hover:bg-white/10'}`}><Icon size={14} /> {l}</button>
             ))}
           </div>
-          <button type="button" onClick={onClose} disabled={saving} className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer" aria-label="Close"><X size={17} /></button>
+          <button type="button" onClick={onClose} disabled={saving} className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><X size={18} /></button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
@@ -178,10 +178,10 @@ export default function CredentialFormModal({ pipelineId, saleId, candidateUserI
         </div>
 
         {info && tab === 'form' && (
-          <div className="flex items-center gap-2 px-4 py-2.5 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-2 px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-white/[0.02]">
             <p className="text-[11px] text-slate-500 flex-1">Every change is kept in the History.</p>
-            <button type="button" onClick={onClose} disabled={saving} className="h-9 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 text-[13px] font-bold cursor-pointer">Close</button>
-            <button type="button" onClick={save} disabled={saving} className="h-9 px-4 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
+            <button type="button" onClick={onClose} disabled={saving} className="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-[13px] font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer">Close</button>
+            <button type="button" onClick={save} disabled={saving} className="h-10 px-5 rounded-xl bg-brand-800 hover:bg-brand-700 text-white text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-md cursor-pointer disabled:opacity-60">
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save
             </button>
           </div>

@@ -385,7 +385,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
   const heroBtn = (b, main) => (
     <button type="button" onClick={b.onClick} disabled={isSaving} aria-disabled={b.locked || undefined}
       className={`w-full inline-flex items-center justify-center gap-2 px-3 rounded-xl whitespace-nowrap cursor-pointer disabled:opacity-60 active:scale-[0.99] transition-transform ${main
-        ? 'h-12 bg-white text-[#3c267e] text-[15.5px] font-black'
+        ? 'h-12 bg-white text-brand-800 text-[15.5px] font-black'
         : 'h-11 bg-white/10 active:bg-white/20 text-white text-[14px] font-bold'}`}>
       {main && isSaving ? <Loader2 size={17} className="animate-spin shrink-0" /> : <b.icon size={17} className="shrink-0" />}
       <span className="truncate">{b.label}</span>
@@ -581,7 +581,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
   );
 
   return (
-    <div className={`rounded-lg border shadow-xs overflow-hidden ${mobileHero ? 'relative rounded-3xl border-0 bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] shadow-lg shadow-[#3c267e]/20' : toneBox} ${className}`}>
+    <div className={`rounded-lg border shadow-xs overflow-hidden ${mobileHero ? 'relative rounded-3xl border-0 bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 shadow-lg shadow-brand-800/20' : toneBox} ${className}`}>
       {askOpen && state.kind === 'working' && endLocked && (
         <Modal title="End my day early" onClose={() => setAskOpen(false)}
           footer={<>

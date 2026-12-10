@@ -63,7 +63,7 @@ function Tile({ p, isMe, big, pinned, onPin, connecting }) {
 function CtrlBtn({ on = true, danger, onClick, label, icon: Icon, iconOff: IconOff, active, badge }) {
   return (
     <button type="button" onClick={onClick} aria-label={label} title={label} aria-pressed={active}
-      className={`relative h-12 rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap ${danger ? 'bg-red-600 hover:bg-red-700 text-white px-5 text-[14px] font-black' : !on ? 'w-12 bg-red-500 hover:bg-red-600 text-white' : active ? 'w-12 bg-white text-[#3c267e]' : 'w-12 bg-white/10 hover:bg-white/20 text-white'}`}>
+      className={`relative h-12 rounded-2xl flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap ${danger ? 'bg-red-600 hover:bg-red-700 text-white px-5 text-[14px] font-black' : !on ? 'w-12 bg-red-500 hover:bg-red-600 text-white' : active ? 'w-12 bg-white text-brand-800' : 'w-12 bg-white/10 hover:bg-white/20 text-white'}`}>
       {!on && IconOff ? <IconOff size={20} aria-hidden="true" /> : <Icon size={20} aria-hidden="true" />}
       {danger && <span>Leave</span>}
       {badge ? <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-amber-400 text-[#3b2a00] text-[11px] font-black flex items-center justify-center">{badge}</span> : null}
@@ -170,7 +170,7 @@ export default function CallScreen() {
             <div className="absolute top-4 left-1/2 -translate-x-1/2 max-w-[92%] flex items-center gap-3 pl-4 pr-2 py-2 rounded-2xl bg-black/45 backdrop-blur">
               <UserPlus size={18} className="shrink-0 text-white/80" aria-hidden="true" />
               <p className="text-[14px] font-bold truncate">You are the only one here. Send the link to invite people.</p>
-              <button type="button" onClick={copyLink} className="h-9 px-3.5 rounded-xl bg-white text-[#3c267e] text-[13px] font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
+              <button type="button" onClick={copyLink} className="h-9 px-3.5 rounded-xl bg-white text-brand-800 text-[13px] font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer">
                 {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? 'Copied' : 'Copy link'}
               </button>
             </div>
@@ -246,7 +246,7 @@ function ChatPanel() {
       <div className="p-2 border-t border-white/10 flex gap-2">
         <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="Send a message"
           className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-white/10 border border-white/10 text-sm outline-none focus:border-brand-500" aria-label="Message to everyone in the call" />
-        <button type="button" onClick={send} className="p-2 rounded-lg bg-white text-[#3c267e] hover:bg-white/90 cursor-pointer" aria-label="Send"><Send size={16} /></button>
+        <button type="button" onClick={send} className="p-2 rounded-lg bg-white text-brand-800 hover:bg-white/90 cursor-pointer" aria-label="Send"><Send size={16} /></button>
       </div>
     </>
   );

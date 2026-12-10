@@ -1,5 +1,6 @@
-import React, { useCallback, useState } from 'react';
-import { Smartphone, Phone, PhoneCall, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck, FileSignature, FileText, ClipboardList, CalendarClock, ListTodo, History } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Smartphone, Phone, PhoneCall, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck, FileSignature, FileText, ClipboardList, CalendarClock, ListTodo, History, MoreVertical } from 'lucide-react';
 import UserHistoryModal from './UserHistoryModal';
 import { useToast } from '../../context/ToastContext';
 import { teamLabel, getCurrentUserType, isManagementType, getCurrentUserTeam } from '../../Utils/roles';
@@ -18,6 +19,65 @@ const agreementState = (status) => {
   if (status === 'SENT') return { word: 'sent', hint: 'sent, waiting for the signature', tone: 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50' };
   return { word: 'agreement', hint: status === 'DRAFT' ? 'draft, not sent yet' : 'not made yet. Prepare and send it', tone: 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700' };
 };
+
+/**
+ * The ⋮ (three-dot) menu on a user row. One button that opens a dropdown with every action
+ * (Assign, agreements, CVs, Credentials, Interviews, Tasks, Chat, Voice, History, Salary, Verify KYC, Edit),
+ * so the row stays clean instead of showing a long line of buttons.
+ * `items` is a list of { key, label, Icon, onClick, show, disabled, tone }; items with show === false are left out.
+ */
+function RowActionsMenu({ items }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null);
+  const btnRef = useRef(null);
+  const menuRef = useRef(null);
+  const visible = items.filter((i) => i.show !== false);
+  useEffect(() => {
+    if (!open) return;
+    // close on a press outside the button AND outside the menu (the menu sits in a portal, so it is not inside the button)
+    const onDown = (e) => { if (btnRef.current?.contains(e.target) || menuRef.current?.contains(e.target)) return; setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onScroll = () => setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onScroll);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('resize', onScroll); };
+  }, [open]);
+  const toggle = () => {
+    if (!open && btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - r.bottom;
+      const spaceAbove = r.top;
+      const right = Math.max(8, window.innerWidth - r.right);
+      // Not enough room below (row near the bottom)? Open upward so the last items aren't cut off.
+      const openUp = spaceBelow < 320 && spaceAbove > spaceBelow;
+      if (openUp) setPos({ openUp: true, bottom: Math.max(8, window.innerHeight - r.top + 4), right, maxHeight: Math.max(160, spaceAbove - 12) });
+      else setPos({ openUp: false, top: r.bottom + 4, right, maxHeight: Math.max(160, spaceBelow - 12) });
+    }
+    setOpen((o) => !o);
+  };
+  return (
+    <>
+      <button ref={btnRef} type="button" onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label="More actions"
+        className={`p-1 rounded transition-colors cursor-pointer ${open ? 'text-purple-600 bg-purple-50 dark:bg-purple-950/40' : 'text-slate-400 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40'}`}
+        title="More actions">
+        <MoreVertical size={15} />
+      </button>
+      {open && pos && createPortal(
+        <div ref={menuRef} role="menu" style={{ position: 'fixed', ...(pos.openUp ? { bottom: pos.bottom } : { top: pos.top }), right: pos.right, zIndex: 950, maxHeight: pos.maxHeight }}
+          className="min-w-[210px] overflow-y-auto py-1 rounded-xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 shadow-xl">
+          {visible.map((i) => (
+            <button key={i.key} type="button" role="menuitem" disabled={i.disabled}
+              onClick={() => { setOpen(false); i.onClick(); }}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 text-[13px] font-semibold text-left hover:bg-slate-50 dark:hover:bg-white/5 disabled:opacity-50 cursor-pointer whitespace-nowrap ${i.tone || 'text-slate-700 dark:text-slate-200'}`}>
+              <i.Icon size={15} className="shrink-0" />
+              <span className="flex-1">{i.label}</span>
+            </button>
+          ))}
+        </div>, document.body)}
+    </>
+  );
+}
 
 export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true, showRole = true, showShift = true, onAgreementsChanged, card = false }) {
   // Admin: Chat in the phone app for this person (off unless allowed)
@@ -95,7 +155,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
     const isCand = Number(user.type) === 5;
     const active = Number(user.status) === 1;
     const me = getCurrentUserType();
-    const round = 'w-10 h-10 rounded-full bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 cursor-pointer active:bg-[#3c267e]/20';
+    const round = 'w-10 h-10 rounded-full bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 cursor-pointer active:bg-brand-800/20';
     const chip = 'inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[13px] font-bold whitespace-nowrap cursor-pointer disabled:opacity-50';
     const plain = 'bg-white dark:bg-[#16151c] border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200';
     const onTone = 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
@@ -109,7 +169,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
     return (
       <article className={`rounded-2xl border bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-4 border-slate-200/80 dark:border-slate-700/70 ${active ? '' : 'opacity-80'}`}>
         <div className="flex items-start gap-3">
-          <span className="w-11 h-11 rounded-full bg-[#3c267e] text-white flex items-center justify-center text-[16px] font-black uppercase shrink-0" aria-hidden="true">{(who || 'U').charAt(0)}</span>
+          <span className="w-11 h-11 rounded-full bg-brand-800 text-white flex items-center justify-center text-[16px] font-black uppercase shrink-0" aria-hidden="true">{(who || 'U').charAt(0)}</span>
           <div className="flex-1 min-w-0">
             <h3 className="text-[16px] font-black text-slate-900 dark:text-white flex items-center gap-1.5 min-w-0">
               <span className="truncate">{who}</span>
@@ -151,7 +211,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
         {linkedAccounts.length > 0 && (
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {linkedAccounts.map((acc, i) => (
-              <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white">
+              <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white">
                 <span className="opacity-70">{acc.platform ? acc.platform.slice(0, 2) : 'ID'}:</span><b className="truncate max-w-[150px]">{acc.handle}</b>
               </span>
             ))}
@@ -162,10 +222,10 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
         {canEdit ? (
           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/70 flex flex-wrap gap-2">
             {onAssignCandidates && [2, 3, 4].includes(Number(user.type)) && active && (
-              <button type="button" onClick={() => onAssignCandidates(user)} className={`${chip} border-[#3c267e]/30 bg-[#3c267e]/10 text-[#3c267e] dark:text-white dark:bg-white/10`}><UserCheck size={15} /> Assign</button>
+              <button type="button" onClick={() => onAssignCandidates(user)} className={`${chip} border-brand-800/30 bg-brand-800/10 text-brand-800 dark:text-white dark:bg-white/10`}><UserCheck size={15} /> Assign</button>
             )}
             {onAssignStaff && isCand && (
-              <button type="button" onClick={() => onAssignStaff(user)} className={`${chip} border-[#3c267e]/30 bg-[#3c267e]/10 text-[#3c267e] dark:text-white dark:bg-white/10`}><UserCheck size={15} /> Assign{(user.assignees || []).length ? ` (${user.assignees.length})` : ''}</button>
+              <button type="button" onClick={() => onAssignStaff(user)} className={`${chip} border-brand-800/30 bg-brand-800/10 text-brand-800 dark:text-white dark:bg-white/10`}><UserCheck size={15} /> Assign{(user.assignees || []).length ? ` (${user.assignees.length})` : ''}</button>
             )}
             {isCand && canAgreements && (
               <button type="button" onClick={() => setAgreementOpen(true)} className={`${chip} ${agreementState(user.joining_agreement_status).tone}`}>
@@ -217,7 +277,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
                 </button>
               </>
             )}
-            <button type="button" onClick={() => onEdit(user)} className={`${chip} ml-auto border-[#3c267e] bg-[#3c267e] text-white`}><Edit3 size={15} /> Edit</button>
+            <button type="button" onClick={() => onEdit(user)} className={`${chip} ml-auto border-brand-800 bg-brand-800 text-white`}><Edit3 size={15} /> Edit</button>
           </div>
         ) : (
           <p className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/70 text-[13px] font-bold text-slate-500">View only</p>
@@ -233,6 +293,40 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
       </article>
     );
   }
+
+  // Every row action, gathered into one list for the ⋮ menu (items with show:false are left out).
+  const me = getCurrentUserType();
+  const t = Number(user.type);
+  const isCand = t === 5;
+  const togglePhoneChat = async () => {
+    setPhoneChatBusy(true);
+    const r = await api('setPhoneChat', { user_id: user.id, on: !phoneChat }).catch(() => null);
+    setPhoneChatBusy(false);
+    if (r?.error === 'False') { setPhoneChat(!phoneChat); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
+  };
+  const toggleCloudVoice = async () => {
+    setCloudVoiceBusy(true);
+    const r = await api('setCloudVoice', { user_id: user.id, on: !cloudVoice }).catch(() => null);
+    setCloudVoiceBusy(false);
+    if (r?.error === 'False') { setCloudVoice(!cloudVoice); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
+  };
+  const rowActions = [
+    { key: 'assignC', label: 'Assign candidates', Icon: UserCheck, show: !!onAssignCandidates && [2, 3, 4].includes(t) && Number(user.status) === 1, tone: 'text-purple-700 dark:text-purple-300', onClick: () => onAssignCandidates(user) },
+    { key: 'assignS', label: `Assign to staff${(user.assignees || []).length ? ` (${user.assignees.length})` : ''}`, Icon: UserCheck, show: !!onAssignStaff && isCand, tone: 'text-purple-700 dark:text-purple-300', onClick: () => onAssignStaff(user) },
+    { key: 'joining', label: `Joining ${agreementState(user.joining_agreement_status).word}`, Icon: user.joining_agreement_status === 'SIGNED' ? CheckCircle2 : FileSignature, show: isCand && canAgreements, onClick: () => setAgreementOpen(true) },
+    { key: 'final', label: `Final ${agreementState(user.final_agreement_status).word}`, Icon: user.final_agreement_status === 'SIGNED' ? CheckCircle2 : FileSignature, show: isCand && canAgreements, onClick: () => setFinalOpen(true) },
+    { key: 'cvs', label: `CVs${user.cv_versions ? ` · v${user.cv_versions}` : ''}${user.has_original_cv ? ' ✓' : ''}`, Icon: FileText, show: isCand && canCvs, onClick: () => setCvOpen(true) },
+    { key: 'cred', label: 'Credentials', Icon: ClipboardList, show: isCand && canCredentials, onClick: () => setCredOpen(true) },
+    { key: 'interviews', label: 'Interviews', Icon: CalendarClock, show: isCand && [1, 3].includes(me), onClick: () => setIvOpen(true) },
+    { key: 'tasks', label: 'Tasks', Icon: ListTodo, show: isCand && [1, 3].includes(me), onClick: () => setTaskOpen(true) },
+    { key: 'accounts', label: `Linked accounts${linkedAccounts.length ? ` (${linkedAccounts.length})` : ''}`, Icon: Share2, show: true, onClick: () => onOpenLinkedAccounts && onOpenLinkedAccounts(user) },
+    { key: 'chat', label: `Phone chat ${phoneChat ? 'on' : 'off'}`, Icon: Smartphone, show: [2, 3, 4].includes(t) && me === 1, disabled: phoneChatBusy, tone: phoneChat ? 'text-emerald-700 dark:text-emerald-300' : undefined, onClick: togglePhoneChat },
+    { key: 'voice', label: `Cloud voice ${cloudVoice ? 'on' : 'off'}`, Icon: PhoneCall, show: [1, 2, 3, 4].includes(t) && me === 1 && cloudVoiceReady(), disabled: cloudVoiceBusy, tone: cloudVoice ? 'text-emerald-700 dark:text-emerald-300' : undefined, onClick: toggleCloudVoice },
+    { key: 'history', label: 'History', Icon: History, show: true, onClick: () => setHistoryOpen(true) },
+    { key: 'salary', label: 'Salary & attendance', Icon: IndianRupee, show: !isCand, onClick: () => onOpenSalary && onOpenSalary(user) },
+    { key: 'kyc', label: isVerified ? 'KYC verified' : 'Verify KYC', Icon: isVerified ? ShieldCheck : ShieldAlert, show: !isCand, tone: isVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300', onClick: () => onVerify && onVerify(user) },
+    { key: 'edit', label: 'Edit user', Icon: Edit3, show: true, onClick: () => onEdit(user) },
+  ];
 
   return (
     <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
@@ -384,173 +478,24 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
         </div>
       </td>
 
-      {/* Action Controls */}
+      {/* Action Controls — one ⋮ menu that holds every option, so the row stays clean */}
       <td className="py-1.5 px-3 text-right">
         {canEdit ? (
-          <div className="flex items-center justify-end gap-1">
-            {/* Assign pipeline candidates to this staff member (HR, Manager, User; active only) */}
-            {onAssignCandidates && [2, 3, 4].includes(Number(user.type)) && Number(user.status) === 1 && (
-              <button
-                onClick={() => onAssignCandidates(user)}
-                className="flex items-center gap-1 px-1.5 py-1 rounded text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors cursor-pointer whitespace-nowrap"
-                title={`Assign candidates to ${user.name || user.username}`}
-              >
-                <UserCheck size={12} /> Assign
-              </button>
-            )}
-            {/* Candidate login: choose the staff (one or many) who work with them */}
-            {onAssignStaff && Number(user.type) === 5 && (
-              <button
-                onClick={() => onAssignStaff(user)}
-                className="flex items-center gap-1 px-1.5 py-1 rounded text-[10px] font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors cursor-pointer whitespace-nowrap"
-                title={`Assign ${user.name || user.username} to staff`}
-              >
-                <UserCheck size={12} /> Assign{(user.assignees || []).length ? ` (${user.assignees.length})` : ''}
-              </button>
-            )}
-            {/* Linked Outreach & Social Accounts Dedicated Button */}
-            <button
-              onClick={() => onOpenLinkedAccounts && onOpenLinkedAccounts(user)}
-              className={`p-1 rounded transition-colors cursor-pointer flex items-center gap-0.5 ${
-                linkedAccounts.length > 0
-                  ? 'text-purple-600 hover:text-purple-700 hover:bg-purple-50 dark:hover:bg-purple-950/40 bg-purple-50/50 dark:bg-purple-950/20'
-                  : 'text-slate-400 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40'
-              }`}
-              title={`Linked Outreach & Social Accounts (${linkedAccounts.length})`}
-            >
-              <Share2 size={13} />
-              {linkedAccounts.length > 0 && (
-                <span className="text-[9px] font-bold font-mono px-1 rounded-full bg-purple-200 dark:bg-purple-800 text-purple-800 dark:text-purple-200">
-                  {linkedAccounts.length}
-                </span>
-              )}
-            </button>
-
-            {/* A candidate's Services Agreement */}
-            {Number(user.type) === 5 && canAgreements && (
-              <button type="button" onClick={() => setAgreementOpen(true)} title={`Joining Agreement: ${agreementState(user.joining_agreement_status).hint}`}
-                className={`flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${agreementState(user.joining_agreement_status).tone}`}>
-                {user.joining_agreement_status === 'SIGNED' ? <CheckCircle2 size={12} /> : <FileSignature size={12} />} Joining {agreementState(user.joining_agreement_status).word}
-              </button>
-            )}
-            {agreementOpen && <AgreementModal candidateUserId={user.id} title={user.name || user.username} onClose={() => { setAgreementOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
-            {Number(user.type) === 5 && canAgreements && (
-              <button type="button" onClick={() => setFinalOpen(true)} title={`Final Agreement of Payment: ${agreementState(user.final_agreement_status).hint}`}
-                className={`flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${agreementState(user.final_agreement_status).tone}`}>
-                {user.final_agreement_status === 'SIGNED' ? <CheckCircle2 size={12} /> : <FileSignature size={12} />} Final {agreementState(user.final_agreement_status).word}
-              </button>
-            )}
-            {Number(user.type) === 5 && canCvs && (
-              <button type="button" onClick={() => setCvOpen(true)} title="CVs: original (never changes) and the company CV with every version"
-                className="flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-purple-400">
-                <FileText size={12} /> CVs{user.cv_versions ? ` · v${user.cv_versions}` : ''}{user.has_original_cv ? ' ✓' : ''}
-              </button>
-            )}
-            {Number(user.type) === 5 && canCredentials && (
-              <button type="button" onClick={() => setCredOpen(true)} title="Credential form: the candidate's details from the recruiter's call"
-                className="flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-purple-400">
-                <ClipboardList size={12} /> Credentials
-              </button>
-            )}
-            {[2, 3, 4].includes(Number(user.type)) && getCurrentUserType() === 1 && (
-              <button type="button" disabled={phoneChatBusy}
-                onClick={async () => {
-                  setPhoneChatBusy(true);
-                  const r = await api('setPhoneChat', { user_id: user.id, on: !phoneChat }).catch(() => null);
-                  setPhoneChatBusy(false);
-                  if (r?.error === 'False') { setPhoneChat(!phoneChat); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
-                }}
-                title={phoneChat ? 'Chat is on in the phone app. Click to turn it off.' : 'Chat is off in the phone app. Click to allow it.'}
-                aria-pressed={phoneChat}
-                className={`flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap disabled:opacity-50 ${phoneChat ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-purple-400'}`}>
-                <Smartphone size={12} /> Chat {phoneChat ? 'on' : 'off'}
-              </button>
-            )}
-            {[1, 2, 3, 4].includes(Number(user.type)) && getCurrentUserType() === 1 && cloudVoiceReady() && (
-              <button type="button" disabled={cloudVoiceBusy}
-                onClick={async () => {
-                  setCloudVoiceBusy(true);
-                  const r = await api('setCloudVoice', { user_id: user.id, on: !cloudVoice }).catch(() => null);
-                  setCloudVoiceBusy(false);
-                  if (r?.error === 'False') { setCloudVoice(!cloudVoice); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
-                }}
-                title={cloudVoice ? 'GBT Cloud Voice is on: this person has the Phone screen. Click to turn it off.' : 'GBT Cloud Voice is off. Click to give this person the company phone.'}
-                aria-pressed={cloudVoice}
-                className={`flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap disabled:opacity-50 ${cloudVoice ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-purple-400'}`}>
-                <PhoneCall size={12} /> Voice {cloudVoice ? 'on' : 'off'}
-              </button>
-            )}
-            {Number(user.type) === 5 && [1, 3].includes(getCurrentUserType()) && (
-              <button type="button" onClick={() => setIvOpen(true)} title="Job interviews: dates, times and meeting links the candidate sees"
-                className="flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-purple-400">
-                <CalendarClock size={12} /> Interviews
-              </button>
-            )}
-            {Number(user.type) === 5 && [1, 3].includes(getCurrentUserType()) && (
-              <button type="button" onClick={() => setTaskOpen(true)} title="Tasks for the candidate: availability for a new interview time, questions, confirmations"
-                className="flex items-center gap-1 px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-purple-400">
-                <ListTodo size={12} /> Tasks
-              </button>
-            )}
-            {taskOpen && <TasksModal candidate={{ id: user.id, name: user.name || user.username }} onClose={() => setTaskOpen(false)} />}
-            {ivOpen && <InterviewsModal candidate={{ id: user.id, name: user.name || user.username }} onClose={() => setIvOpen(false)} />}
-            {credOpen && <CredentialFormModal candidateUserId={user.id} title={user.name || user.username} onClose={() => setCredOpen(false)} />}
-            {cvOpen && <CvModal candidateUserId={user.id} title={user.name || user.username} onClose={() => { setCvOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
-            {finalOpen && <AgreementModal kind="FINAL" candidateUserId={user.id} title={user.name || user.username} onClose={() => { setFinalOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
-
-            {/* History: early end-of-day requests and sign-in / sign-out times (two tabs) */}
-            <button
-              type="button"
-              onClick={() => setHistoryOpen(true)}
-              className="p-1 rounded text-slate-400 hover:text-[#3c267e] hover:bg-purple-50 dark:hover:bg-purple-950/40 transition-colors cursor-pointer"
-              title="History: End my day requests and sign-in / sign-out times"
-              aria-label={`History of ${user.name || user.username}`}
-            >
-              <History size={13} />
-            </button>
-            {historyOpen && <UserHistoryModal user={user} onClose={closeHistory} />}
-
-            {/* Salary and KYC verification are for staff only, never for candidates */}
-            {Number(user.type) !== 5 && (
-              <>
-            {/* Salary & Biometric Attendance Button */}
-            <button
-              onClick={() => onOpenSalary && onOpenSalary(user)}
-              className="p-1 rounded text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
-              title="Salary & Biometric Punch Machine Attendance"
-            >
-              <IndianRupee size={13} className="text-emerald-600 dark:text-emerald-400" />
-            </button>
-
-            {/* KYC Document Verification Button */}
-            <button
-              onClick={() => onVerify && onVerify(user)}
-              className={`p-1 rounded transition-colors cursor-pointer ${
-                isVerified
-                  ? 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
-                  : 'text-amber-500 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40'
-              }`}
-              title={isVerified ? "KYC Documents Verified" : "Verify KYC Documents (Aadhar, PAN, Letters)"}
-            >
-              {isVerified ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
-            </button>
-              </>
-            )}
-
-            {/* Edit User Button */}
-            <button
-              onClick={() => onEdit(user)}
-              className="p-1 rounded text-slate-400 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 transition-colors cursor-pointer"
-              title="Edit User Details"
-            >
-              <Edit3 size={13} />
-            </button>
+          <div className="flex items-center justify-end">
+            <RowActionsMenu items={rowActions} />
           </div>
         ) : (
           <span className="text-[10px] font-semibold text-slate-400 bg-slate-100 dark:bg-slate-800/60 px-2 py-0.5 rounded">
             View Only
           </span>
         )}
+        {agreementOpen && <AgreementModal candidateUserId={user.id} title={user.name || user.username} onClose={() => { setAgreementOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+        {finalOpen && <AgreementModal kind="FINAL" candidateUserId={user.id} title={user.name || user.username} onClose={() => { setFinalOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+        {cvOpen && <CvModal candidateUserId={user.id} title={user.name || user.username} onClose={() => { setCvOpen(false); onAgreementsChanged && onAgreementsChanged(); }} />}
+        {credOpen && <CredentialFormModal candidateUserId={user.id} title={user.name || user.username} onClose={() => setCredOpen(false)} />}
+        {ivOpen && <InterviewsModal candidate={{ id: user.id, name: user.name || user.username }} onClose={() => setIvOpen(false)} />}
+        {taskOpen && <TasksModal candidate={{ id: user.id, name: user.name || user.username }} onClose={() => setTaskOpen(false)} />}
+        {historyOpen && <UserHistoryModal user={user} onClose={closeHistory} />}
       </td>
     </tr>
   );

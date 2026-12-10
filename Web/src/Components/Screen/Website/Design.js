@@ -42,7 +42,7 @@ function Address({ address, onSaved }) {
     <form className="mt-3" onSubmit={(e) => { e.preventDefault(); if (fits && !busy) save(typed); }}>
       <label htmlFor="site-address-name" className="block text-[13px] font-bold text-slate-700 dark:text-slate-200 mb-1">Name in the address</label>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center min-w-[240px] flex-1 max-w-[460px] h-10 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] focus-within:border-[#3c267e] focus-within:ring-2 focus-within:ring-[#3c267e]/25">
+        <div className="flex items-center min-w-[240px] flex-1 max-w-[460px] h-10 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] focus-within:border-brand-800 focus-within:ring-2 focus-within:ring-brand-800/25">
           <input id="site-address-name" value={name} maxLength={40} autoComplete="off" spellCheck={false} onChange={(e) => { setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); setProblem(''); }}
             aria-describedby="site-address-help" aria-invalid={!!problem} className="flex-1 min-w-0 h-full px-3 bg-transparent outline-none text-[15px] text-slate-900 dark:text-white" placeholder="yourcompany" />
           <span className="pr-3 text-[15px] text-slate-500 dark:text-slate-400 whitespace-nowrap">.{address.domain}</span>
@@ -115,7 +115,7 @@ function OwnDomain({ own, onChange }) {
           <div className="flex flex-wrap items-center gap-2">
             <input id="site-own-domain" value={name} maxLength={253} autoComplete="off" spellCheck={false} inputMode="url" placeholder="www.yourcompany.com"
               onChange={(e) => { setName(e.target.value); setProblem(''); }} aria-describedby="site-own-domain-help" aria-invalid={!!problem}
-              className="min-w-[240px] flex-1 max-w-[460px] h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/25 text-[15px] text-slate-900 dark:text-white" />
+              className="min-w-[240px] flex-1 max-w-[460px] h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/25 text-[15px] text-slate-900 dark:text-white" />
             <Btn primary type="submit" disabled={!typed || !!busy}>{busy === 'set' ? <Loader2 size={15} className="animate-spin" /> : null} Continue</Btn>
           </div>
           <p id="site-own-domain-help" className={cx('mt-1.5 text-[13px]', problem ? 'text-red-700 dark:text-red-400 font-bold' : 'text-slate-600 dark:text-slate-400')} role={problem ? 'alert' : undefined}>

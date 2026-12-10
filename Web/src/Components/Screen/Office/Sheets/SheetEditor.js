@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import {
-  api, useOfficeFile, TitleBar, MenuBarButton, Menu, ShareDialog, Modal, Btn, cx, iconBtn, presenceColor, myId, kindInfo, SaveState,
+  api, createOfficeFile, copyOfficeFile, useOfficeFile, Floating, TitleBar, MenuBarButton, Menu, ShareDialog, Modal, Btn, cx, iconBtn, presenceColor, myId, kindInfo, SaveState,
 } from '../officeCommon';
 import {
   key, parseKey, colName, normRange, rangeKey, makeWorkbook, formatValue, isErr, parseInput, shiftFormula, adjustFormulaForStructure,
@@ -752,7 +752,7 @@ export default function SheetEditor({ id }) {
   const importInto = async (f) => {
     try {
       const content = await importSheetFile(f);
-      const r = await api('createOfficeFile', { kind: 'sheet', title: f.name.replace(/\.[^.]+$/, ''), content });
+      const r = await createOfficeFile({ kind: 'sheet', title: f.name.replace(/\.[^.]+$/, ''), content });
       if (r?.error !== 'False') throw new Error(r?.message);
       navigate(`/Sheets/${r.data.id}`);
       window.location.reload();
@@ -1112,7 +1112,7 @@ export default function SheetEditor({ id }) {
         { label: 'New spreadsheet', icon: Plus, onClick: async () => { const r = await api('createOfficeFile', { kind: 'sheet' }); if (r?.data?.id) { navigate(`/Sheets/${r.data.id}`); window.location.reload(); } } },
         { label: 'Open…', icon: FileSpreadsheet, onClick: () => navigate('/Sheets') },
         { label: 'Import a file (.xlsx, .csv)…', icon: Download, onClick: () => importRef.current?.click() },
-        { label: 'Make a copy', icon: Copy, onClick: async () => { const r = await api('copyOfficeFile', { id }); if (r?.data?.id) { toast.success('Copy made'); navigate(`/Sheets/${r.data.id}`); window.location.reload(); } } },
+        { label: 'Make a copy', icon: Copy, onClick: async () => { const r = await copyOfficeFile(id); if (r?.data?.id) { toast.success('Copy made'); navigate(`/Sheets/${r.data.id}`); window.location.reload(); } } },
         { divider: true },
         { label: 'Share', icon: Share2, onClick: () => setShare(true) },
         { header: 'Download' },
@@ -1437,7 +1437,7 @@ export function ColorPalette({ value, onPick, onClose, className = 'left-0 top-8
     return () => document.removeEventListener('mousedown', down);
   }, [onClose]);
   return (
-    <div ref={ref} className={cx('absolute z-[900] p-2 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 w-[196px]', className)}>
+    <Floating ref={ref} className={cx('absolute z-[900] p-2 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 w-[196px]', className)}>
       <button type="button" onClick={() => onPick(undefined)} className="w-full mb-1.5 h-7 text-[13px] rounded hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer text-left px-2">Reset</button>
       <div className="grid grid-cols-6 gap-1">
         {COLORS.map((c) => (
@@ -1448,7 +1448,7 @@ export function ColorPalette({ value, onPick, onClose, className = 'left-0 top-8
       <label className="mt-2 flex items-center gap-2 text-[13px] cursor-pointer">
         <input type="color" value={value || '#000000'} onChange={(e) => onPick(e.target.value)} className="w-7 h-7 cursor-pointer" /> Custom…
       </label>
-    </div>
+    </Floating>
   );
 }
 

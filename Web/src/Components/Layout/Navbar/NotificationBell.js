@@ -1,10 +1,10 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, Trash2, Hourglass, UserPlus, FileText, Megaphone, Info } from 'lucide-react';
+import { Bell, CheckCheck, Trash2, Hourglass, UserPlus, FileText, Megaphone, Info, LifeBuoy, ShieldCheck } from 'lucide-react';
 import { api } from '../../Screen/Office/officeCommon';
 import SocketContext from '../../context/SocketContext';
 
-const KIND_ICON = { early_end: Hourglass, candidate: UserPlus, document: FileText, announcement: Megaphone };
+const KIND_ICON = { early_end: Hourglass, candidate: UserPlus, document: FileText, announcement: Megaphone, ticket: LifeBuoy, bgc: ShieldCheck };
 
 const ago = (iso) => {
   if (!iso) return '';

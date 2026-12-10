@@ -46,7 +46,7 @@ export default function AppCloseGuard() {
       <form onSubmit={close} role="dialog" aria-modal="true" aria-label="Close GBT Office"
         className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 shadow-2xl p-5">
         <div className="flex items-start gap-3">
-          <span className="w-10 h-10 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><Lock size={19} aria-hidden="true" /></span>
+          <span className="w-10 h-10 rounded-xl bg-brand-800 text-white flex items-center justify-center shrink-0"><Lock size={19} aria-hidden="true" /></span>
           <div className="flex-1">
             <h2 className="text-[17px] font-black text-slate-900 dark:text-white">Close GBT Office?</h2>
             <p className="text-[13px] text-slate-600 dark:text-slate-300">Closing the app needs the close password from an Admin. You can minimise it instead.</p>

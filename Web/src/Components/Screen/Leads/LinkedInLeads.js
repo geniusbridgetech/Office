@@ -96,7 +96,7 @@ export default function LinkedInLeads() {
           <p className="text-[14px] text-slate-600 dark:text-slate-400">{data?.all ? 'LinkedIn outreach requests, candidate replies, and who joined.' : 'The LinkedIn candidates you reached out to and closed.'}</p>
         </div>
         {isSalesUser() && (
-          <Link to="/LinkedInBot" className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#3c267e] hover:bg-[#4a2f9c] text-white text-[14px] font-bold">
+          <Link to="/LinkedInBot" className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-brand-800 hover:bg-[#4a2f9c] text-white text-[14px] font-bold">
             <Bot size={16} /> Open LinkedIn Bot
           </Link>
         )}
@@ -164,7 +164,7 @@ export default function LinkedInLeads() {
             <div className={cx(card, 'p-4 text-[15px] text-slate-600 dark:text-slate-300')}>
               <p>No LinkedIn leads in these days yet.</p>
               {isSalesUser() && (
-                <Link to="/LinkedInBot" className="mt-3 inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#3c267e] hover:bg-[#4a2f9c] text-white text-[14px] font-bold">
+                <Link to="/LinkedInBot" className="mt-3 inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-brand-800 hover:bg-[#4a2f9c] text-white text-[14px] font-bold">
                   <Bot size={15} /> Start LinkedIn Bot
                 </Link>
               )}

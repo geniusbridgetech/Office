@@ -9,6 +9,7 @@ import Users from '../Screen/Users/Users';
 import Shifts from '../Screen/Shifts/Shifts';
 import Marketing from '../Screen/Marketing/Marketing';
 import Resumes from '../Screen/Resumes/Resumes';
+import AutoApply from '../Screen/AutoApply/AutoApply';
 import BGC from '../Screen/BGC/BGC';
 import Placement from '../Screen/Placement/Placement';
 import { getCurrentUserType, isManagementType } from '../Utils/roles';
@@ -27,6 +28,8 @@ import Agents from '../Screen/Agents/Agents';
 import { BotPage } from '../Screen/Agents/GBTBot';
 import CalendarPage from '../Screen/Calendar/Calendar';
 import WorkReports from '../Screen/Reports/Reports';
+import Tickets from '../Screen/Tickets/Tickets';
+import Board from '../Screen/Dashboard/Board';
 import CandidateUpdates from '../Screen/Progress/CandidateUpdates';
 import WebsiteInbox from '../Screen/Website/Website';
 import Parents from '../Screen/Parents/Parents';
@@ -56,7 +59,11 @@ import Expenses from '../Screen/Expenses/Expenses';
 import Payroll from '../Screen/Payroll/Payroll';
 import LiveScreens from '../Screen/Browser/LiveScreens';
 import BrowsingReport from '../Screen/Browser/BrowsingReport';
+import BrowserHistory from '../Screen/Browser/BrowserHistory';
 import CallProvider from '../Calls/CallProvider';
+import RemoteProvider from '../Remote/RemoteProvider';
+import GBTDesk from '../Screen/Remote/GBTDesk';
+import Workspace3D from '../Screen/Workspace3D/Workspace3D';
 import VoiceProvider from '../Voice/VoiceProvider';
 import { hasCloudVoice, cloudVoiceReady } from '../Voice/voiceApi';
 import Phone from '../Screen/Phone/Phone';
@@ -66,7 +73,7 @@ import CandidateHome from '../Screen/Home/CandidateHome';
 import { GuestShell } from '../Screen/Meet/GuestMeet';
 import DesktopSignIn from '../Screen/Login/DesktopSignIn';
 import { isPersonal } from '../Utils/workspace';
-import { appMode, appAvailable, pathAllowed, suiteUrl } from '../Utils/appMode';
+import { appMode, appAvailable, pathAllowed, suiteUrl, hrPayrollAllowed } from '../Utils/appMode';
 
 /** Shown at a one-app address (mail., meet., …) when this kind of account doesn't have that app. */
 function AppUnavailable({ app }) {
@@ -76,7 +83,7 @@ function AppUnavailable({ app }) {
       <div className="max-w-lg mx-auto mt-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26] p-6 text-center">
         <h1 className="text-[22px] font-black text-slate-900 dark:text-white">{app.label} isn’t part of your account</h1>
         <p className="mt-2 text-[15px] text-slate-600 dark:text-slate-300">You are signed in, but your account doesn’t include {app.name}. Use the profile button to sign out, or open the full app.</p>
-        {office && <a href={office} className="mt-4 inline-flex h-10 px-4 items-center rounded-lg bg-[#3c267e] text-white font-bold">Open GBT Office</a>}
+        {office && <a href={office} className="mt-4 inline-flex h-10 px-4 items-center rounded-lg bg-brand-800 text-white font-bold">Open GBT Office</a>}
       </div>
     </AuthLayout>
   );
@@ -117,7 +124,8 @@ export default function Auth() {
   const one = appMode();
   if (one) {
     if (!appAvailable({ candidate: userType === 5, personal: isPersonal() })) return <AppUnavailable app={one} />;
-    if (!pathAllowed(pathname)) return <Navigate to={one.home} replace />;
+    // Right after sign-in (and on a fresh start) staff land on the Team board; Home is the next icon
+    if (!pathAllowed(pathname)) return <Navigate to={one.id === 'sales' && (pathname === '/' || pathname === '/Home') && one.paths.includes('/Board') ? '/Board' : one.home} replace />;
   }
 
   // Candidates: their application, chat with their own staff, mail and files (the server enforces the same list)
@@ -183,6 +191,8 @@ export default function Auth() {
       <CallProvider>
       {/* GBT Cloud Voice: the company phone, for the people an Admin gave it to (the call box shows on every screen) */}
       <VoiceProvider enabled={cloudVoice}>
+      {/* Remote connect and PC activity: this PC can be seen/controlled by an Admin, and reports its activity */}
+      <RemoteProvider>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/Home" element={<Home />} />
@@ -208,6 +218,8 @@ export default function Auth() {
         {[1, 2, 3, 4].includes(userType) && <Route path="/Social" element={<SocialPage />} />}
         <Route path="/Parents" element={<Parents />} />
         {[1, 2, 3, 4].includes(userType) && <Route path="/Voice" element={<Voice />} />}
+        {[1, 2, 3, 4].includes(userType) && <Route path="/Tickets" element={<Tickets />} />}
+        {[1, 2, 3, 4].includes(userType) && <Route path="/Board" element={<Board />} />}
         {[1, 2, 3, 4].includes(userType) && <Route path="/HR" element={<HrDesk />} />}
         {[1, 2, 3, 4].includes(userType) && <Route path="/HR/:view" element={<HrDesk />} />}
         <Route path="/LinkedInLeads" element={<LinkedInLeads />} />
@@ -216,13 +228,17 @@ export default function Auth() {
         {/* the browser itself is KeptBrowser below: it stays open while other screens are used */}
         <Route path="/Browser" element={null} />
         <Route path="/BrowsingReport" element={<BrowsingReport />} />
+        <Route path="/BrowserHistory" element={<BrowserHistory />} />
         <Route path="/Dashboard" element={<Dashboard />} />
         <Route path="/Billing" element={userType === 1 ? <Billing /> : <Navigate to="/" replace />} />
         <Route path="/Expenses" element={userType === 1 ? <Expenses /> : <Navigate to="/" replace />} />
-        <Route path="/Payroll" element={userType === 1 ? <Payroll /> : <Navigate to="/" replace />} />
+        <Route path="/Payroll" element={userType === 1 || (userType === 2 && hrPayrollAllowed()) ? <Payroll /> : <Navigate to="/" replace />} />
         <Route path="/Calling" element={userType === 1 ? <Calling /> : <Navigate to="/" replace />} />
         <Route path="/Phone" element={cloudVoice || (getCurrentUserType() === 1 && cloudVoiceReady()) ? <Phone /> : <Navigate to="/" replace />} />
         <Route path="/LiveScreens" element={[1, 3].includes(userType) ? <LiveScreens /> : <Navigate to="/" replace />} />
+        <Route path="/GBTDesk" element={[1, 2, 3, 4].includes(userType) ? <GBTDesk /> : <Navigate to="/" replace />} />
+        <Route path="/OfficePCs" element={<Navigate to="/GBTDesk" replace />} />
+        <Route path="/Workspace3D" element={[1, 2, 3, 4].includes(userType) ? <Workspace3D /> : <Navigate to="/" replace />} />
         <Route path="/Hiring" element={[1, 2, 3].includes(userType) ? <Hiring /> : <Navigate to="/" replace />} />
         <Route path="/Agents" element={<Agents />} />
         <Route path="/Bot" element={<BotPage />} />
@@ -238,6 +254,7 @@ export default function Auth() {
         <Route path="/MyCandidates" element={<MyCandidates />} />
         <Route path="/Resumes" element={<Resumes />} />
         <Route path="/Resume" element={<Navigate to="/Resumes" replace />} />
+        <Route path="/AutoApply" element={<AutoApply />} />
         {/* Marketing: Admin, HR and Managers only — staff (type 4) are sent to the dashboard */}
         <Route path="/Marketing" element={mgmt ? <Marketing /> : <Navigate to="/" replace />} />
         <Route path="/Applications" element={<Applications />} />
@@ -257,6 +274,7 @@ export default function Auth() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <KeptBrowser />
+      </RemoteProvider>
       </VoiceProvider>
       </CallProvider>
     </AuthLayout>

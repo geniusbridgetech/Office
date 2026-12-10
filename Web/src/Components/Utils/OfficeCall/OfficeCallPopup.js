@@ -53,7 +53,7 @@ export default function OfficeCallPopup() {
   };
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center p-5 bg-[#1d1447]/85 backdrop-blur-sm" role="alertdialog" aria-modal="true" aria-label={`${call.from_name} is calling you`}>
-      <div className="w-full max-w-[400px] rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white p-6 text-center shadow-2xl">
+      <div className="w-full max-w-[400px] rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-6 text-center shadow-2xl">
         <span className="relative mx-auto w-20 h-20 flex items-center justify-center">
           <span className="absolute inset-0 rounded-full bg-[#f4c145] opacity-30 motion-safe:animate-ping" aria-hidden="true" />
           <span className="relative w-20 h-20 rounded-full bg-[#f4c145] text-[#3b2a00] flex items-center justify-center"><BellRing size={34} /></span>
@@ -65,7 +65,7 @@ export default function OfficeCallPopup() {
         <div className="mt-6 space-y-2.5">
           {ANSWERS.map(([id, text], i) => (
             <button key={id} type="button" autoFocus={i === 0} onClick={() => answer(id)}
-              className={`w-full h-12 rounded-xl text-[16px] font-black whitespace-nowrap cursor-pointer ${i === 0 ? 'bg-white text-[#3c267e]' : 'bg-white/10 hover:bg-white/20 text-white'}`}>{text}</button>
+              className={`w-full h-12 rounded-xl text-[16px] font-black whitespace-nowrap cursor-pointer ${i === 0 ? 'bg-white text-brand-800' : 'bg-white/10 hover:bg-white/20 text-white'}`}>{text}</button>
           ))}
         </div>
       </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useContext, useMemo, useCallback } from 'react';
-import { MessagesSquare, Lock } from 'lucide-react';
+import { MessagesSquare, Lock, BellRing } from 'lucide-react';
 import Backend from '../../Backend/Backend';
 import SocketContext from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
@@ -9,11 +9,15 @@ import { chatStorage } from './utils/chatStorage';
 import ChatList, { convTitle } from './chat/ChatList';
 import ConversationPane from './chat/ConversationPane';
 import InfoPanel from './chat/InfoPanel';
+import StaffNotifications from './chat/StaffNotifications';
 import { NewChatDialog, AddMembersDialog, ForwardDialog, MessageInfoDialog, DeleteDialog, Lightbox } from './chat/Dialogs';
 import { fileToDataUrl, IMAGE_EXT, AUDIO_EXT, VIDEO_EXT } from './chat/format';
 import { startLiveLocation, stopLiveLocation, isSharing } from './utils/liveLocation';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
+import { startE2E, refreshE2E, sealFor, sealFile, willSeal, bytesToBase64, openMessage, openMessages, openConversations, openPreview, isSealed, mentionIds } from '../../Utils/e2e';
+import { attachmentUrl, isLockedFile } from './chat/secureFile';
+import SecureChatBar from './chat/SecureChatBar';
 
 const useIsMobile = () => {
   const [m, setM] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
@@ -84,6 +88,7 @@ export default function GBTConnect() {
   const [editing, setEditing] = useState(null);
   const [pendingFile, setPendingFile] = useState(null);
   const [dialog, setDialog] = useState(null); // { kind, ... }
+  const [staffBell, setStaffBell] = useState(false); // Admin: other people's notifications
   const [lightbox, setLightbox] = useState(null);
   const [pdf, setPdf] = useState(null); // { url, name }
   const navigate = useNavigate();
@@ -110,10 +115,10 @@ export default function GBTConnect() {
 
   // ---------- Loading ----------
   const loadConversations = useCallback(async () => {
-    const res = await api('getChatConversations');
+    const [res] = await Promise.all([api('getChatConversations'), startE2E(api, me.id)]);
     setLoadingConvs(false);
     if (res?.error !== 'False') return [];
-    const list = res.data || [];
+    const list = await openConversations(res.data || []);
     setConversations(list);
     window.dispatchEvent(new Event('gbt_chat_refresh'));
     setPresence((p) => {
@@ -124,7 +129,7 @@ export default function GBTConnect() {
       return next;
     });
     return list;
-  }, [api]);
+  }, [api, me.id]);
 
   const loadDirectory = useCallback(async () => {
     const res = await api('getChatUsers');
@@ -166,7 +171,9 @@ export default function GBTConnect() {
       toast.error(res?.message || 'Could not load messages');
       return;
     }
-    const msgs = res.data || [];
+    await startE2E(api, me.id);
+    const msgs = await openMessages(res.data || []);
+    if (String(activeIdRef.current) !== String(id)) return;
     const firstUnread = Number(conv?.unread_count) > 0
       ? msgs.find((m) => m.id > lastRead && Number(m.sender_id) !== me.id && m.message_type !== 'system')?.id
       : null;
@@ -186,6 +193,31 @@ export default function GBTConnect() {
     window.dispatchEvent(new CustomEvent('gbt_chat_read', { detail: { id } }));
   }, [api]);
 
+  // Secure chat: a key reached this device (backup code entered, a member handed one over) → open what was locked
+  const messagesRef = useRef([]);
+  messagesRef.current = messages;
+  const conversationsRef = useRef([]);
+  conversationsRef.current = conversations;
+  useEffect(() => {
+    let t;
+    const on = () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        if (conversationsRef.current.some((c) => c.last_message === 'Encrypted message')) loadConversations();
+        const id = activeIdRef.current;
+        if (!id || !messagesRef.current.some((m) => m.e2e === 'locked')) return;
+        const res = await api('getChatMessages', { conversation_id: id, limit: Math.min(200, Math.max(50, messagesRef.current.length)), keep_unread: 1 });
+        if (res?.error !== 'False' || String(activeIdRef.current) !== String(id)) return;
+        const fresh = new Map((await openMessages(res.data || [])).map((m) => [m.id, m]));
+        setMessages((prev) => prev.map((m) => (m.e2e === 'locked' && fresh.has(m.id) && fresh.get(m.id).e2e !== 'locked' ? fresh.get(m.id) : m)));
+      }, 400);
+    };
+    window.addEventListener('gbt_e2e', on);
+    return () => { clearTimeout(t); window.removeEventListener('gbt_e2e', on); };
+  }, [api, loadConversations]);
+  // A new chat or a new member: the chats' keys may have changed
+  useEffect(() => { if (activeId) refreshE2E(); }, [activeId]);
+
   // The workspace sidebar highlights the open chat and clears its unread count
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('gbt_chat_active', { detail: { id: activeId } }));
@@ -199,6 +231,60 @@ export default function GBTConnect() {
     window.addEventListener('gbt_chat_new', onNewChat);
     return () => { window.removeEventListener('gbt_chat_open', onOpen); window.removeEventListener('gbt_chat_new', onNewChat); };
   }, []);
+
+  // Catch up: messages sent while this app slept (phone in the background, computer asleep, window hidden, network
+  // dropped) never arrived live. Fetch the newest ones for the open chat and the chat list again.
+  const catchingUp = useRef(0);
+  const catchUp = useCallback(async () => {
+    if (Date.now() - catchingUp.current < 1500) return;
+    catchingUp.current = Date.now();
+    loadConversations();
+    const id = activeIdRef.current;
+    if (!id) return;
+    const res = await api('getChatMessages', { conversation_id: id, limit: 50, keep_unread: 1 });
+    if (res?.error !== 'False' || String(activeIdRef.current) !== String(id)) return;
+    const fresh = await openMessages(res.data || []);
+    if (String(activeIdRef.current) !== String(id)) return;
+    setMessages((prev) => {
+      const byId = new Map(fresh.map((m) => [m.id, m]));
+      const kept = prev.filter((m) => !m.temp_id || !fresh.some((f) => f.temp_id && f.temp_id === m.temp_id)).map((m) => byId.get(m.id) || m);
+      const have = new Set(kept.map((m) => m.id));
+      const added = fresh.filter((m) => !have.has(m.id));
+      if (!added.length && kept.every((m, i) => m === prev[i]) && kept.length === prev.length) return prev;
+      return [...kept, ...added].sort((a, b) => (a.id && b.id ? a.id - b.id : 0));
+    });
+    if (inFront() && getPrefs().startAt !== 'newestUnread') {
+      api('markChatRead', { conversation_id: id });
+      setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
+    }
+  }, [api, loadConversations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const catchUpRef = useRef(catchUp);
+  catchUpRef.current = catchUp;
+  useEffect(() => {
+    const onBack = () => { if (document.visibilityState === 'visible') catchUpRef.current(); };
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('focus', onBack);
+    window.addEventListener('online', onBack);
+    return () => { document.removeEventListener('visibilitychange', onBack); window.removeEventListener('focus', onBack); window.removeEventListener('online', onBack); };
+  }, []);
+  // back online after a drop: catch up (the first connection loads everything anyway)
+  useEffect(() => {
+    if (!socket) return undefined;
+    let before = socket.connected;
+    const on = () => { if (before) catchUpRef.current(); before = true; };
+    socket.on('connect', on);
+    return () => socket.off('connect', on);
+  }, [socket]);
+  // a phone notification tapped while this screen is already open: open that chat (or catch up if it is open)
+  const firstKey = useRef(true);
+  useEffect(() => {
+    if (firstKey.current) { firstKey.current = false; return; } // on opening, the loading step above handles it
+    const wanted = location.state?.openChat;
+    if (!wanted) return;
+    navigate('.', { replace: true, state: null });
+    if (String(wanted) === String(activeIdRef.current)) catchUpRef.current();
+    else openRef.current?.(wanted);
+  }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Join the active conversation's live room (and again after reconnects)
   useEffect(() => {
@@ -218,7 +304,8 @@ export default function GBTConnect() {
     const res = await api('getChatMessages', { conversation_id: activeId, before_id: messages.find((m) => m.id)?.id });
     setLoadingOlder(false);
     if (res?.error === 'False') {
-      setMessages((prev) => [...(res.data || []), ...prev]);
+      const older = await openMessages(res.data || []);
+      setMessages((prev) => [...older, ...prev]);
       setHasMore(!!res.has_more);
     }
   }, [activeId, loadingOlder, hasMore, messages, api]);
@@ -259,8 +346,11 @@ export default function GBTConnect() {
     if (!socket) return undefined;
     const isActive = (id) => String(id) === String(activeIdRef.current);
 
-    const onNew = (msg) => {
-      if (!isActive(msg.conversation_id)) return;
+    // Encrypted chats: what arrives is locked text; it is opened here, so the rest of the screen works with plain text
+    const plainPreview = async (d) => (isSealed(d.last_message) ? { ...d, last_message: await openPreview(d.conversation_id, d.last_message) } : d);
+    const onNew = async (sealedMsg) => {
+      if (!isActive(sealedMsg.conversation_id)) return;
+      const msg = await openMessage(sealedMsg);
       setMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
         if (msg.temp_id && prev.some((m) => m.temp_id === msg.temp_id)) return prev.map((m) => (m.temp_id === msg.temp_id ? msg : m));
@@ -277,7 +367,8 @@ export default function GBTConnect() {
       }
     };
 
-    const onConvUpdated = (u) => {
+    const onConvUpdated = async (sealedUpdate) => {
+      const u = await plainPreview(sealedUpdate);
       const mineMsg = Number(u.sender_id) === me.id;
       const viewing = isActive(u.conversation_id) && inFront();
       let known = false;
@@ -321,8 +412,13 @@ export default function GBTConnect() {
 
     const patch = (id, fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m)));
     const onReaction = (d) => isActive(d.conversation_id) && patch(d.message_id, { reactions: d.reactions });
-    const onEdited = (d) => isActive(d.conversation_id) && patch(d.message_id, { message: d.message, is_edited: 1, edited_by_name: d.edited_by_name || null });
-    const onDeleted = (d) => {
+    const onEdited = async (d) => {
+      if (!isActive(d.conversation_id)) return;
+      const m = await openMessage({ conversation_id: d.conversation_id, message: d.message });
+      patch(d.message_id, { message: m.message, ...(m.e2e ? { e2e: m.e2e } : {}), is_edited: 1, edited_by_name: d.edited_by_name || null });
+    };
+    const onDeleted = async (sealedDelete) => {
+      const d = await plainPreview(sealedDelete);
       // The chat list preview moves back to the newest message that is still there
       if (d.last_message !== undefined) {
         setConversations((prev) => prev.map((c) => (String(c.id) === String(d.conversation_id)
@@ -374,11 +470,30 @@ export default function GBTConnect() {
   };
 
   // ---------- Sending ----------
-  const uploadFile = async (file) => {
+  const uploadFile = async (file, convId) => {
+    // An encrypted chat: the file and its name are locked here; the server stores them without knowing what they are
+    // (it is told only the kind of file, by its ending).
+    const locked = await sealFile(convId, await file.arrayBuffer(), file.name);
+    if (locked) {
+      const ext = (String(file.name).match(/\.[A-Za-z0-9]+$/) || [''])[0];
+      const res = await api('uploadChatAttachment', { base64: bytesToBase64(locked.bytes), filename: `file${ext}`, sealed: 1 });
+      if (res?.error !== 'False') throw new Error(res?.message || 'Upload failed');
+      return { ...res.data, name: locked.name };
+    }
     const base64 = await fileToDataUrl(file);
     const res = await api('uploadChatAttachment', { base64, filename: file.name });
     if (res?.error !== 'False') throw new Error(res?.message || 'Upload failed');
     return res.data;
+  };
+
+  /** A message's file, ready to send to another chat: used as it is when neither chat is encrypted; otherwise it is
+   *  opened here and uploaded again the way the other chat needs it (locked with that chat's key, or plain). */
+  const fileForChat = async (m, convId) => {
+    if (!m.attachment_url) return { url: null, name: null, size: null };
+    if (!isLockedFile(m.attachment_url) && !(await willSeal(convId))) return { url: m.attachment_url, name: m.attachment_name, size: m.attachment_size };
+    const blob = await (await fetch(await attachmentUrl(m))).blob();
+    const up = await uploadFile(new File([blob], m.attachment_name || 'file', { type: blob.type }), convId);
+    return { url: up.url, name: up.name, size: m.attachment_size || up.size };
   };
 
   const send = async ({ text, file, voice, replyOverride }) => {
@@ -396,16 +511,19 @@ export default function GBTConnect() {
     const replyId = replyTo?.id || null;
     if (!replyOverride) setReplyTo(null);
     try {
+      const sealed = await sealFor(active.id, text); // locked text in an encrypted chat, the text itself in any other
       let att = null;
-      if (file) att = await uploadFile(file);
+      if (file) att = await uploadFile(file, active.id);
       const res = await api('sendChatMessage', {
-        conversation_id: active.id, message: text, message_type: type, temp_id, reply_to_id: replyId,
+        conversation_id: active.id, message: sealed, message_type: type, temp_id, reply_to_id: replyId,
         attachment_url: att?.url || null, attachment_name: att?.name || null, attachment_size: att?.size || null,
+        ...(isSealed(sealed) ? { mention_ids: mentionIds(text, active.participants) } : {}),
       });
       if (res?.error !== 'False') throw new Error(res?.message || 'Message not sent');
+      const sent = await openMessage(res.data);
       setMessages((prev) => {
-        const already = prev.some((m) => m.id === res.data.id);
-        return already ? prev.filter((m) => m.temp_id !== temp_id || m.id) : prev.map((m) => (m.temp_id === temp_id ? res.data : m));
+        const already = prev.some((m) => m.id === sent.id);
+        return already ? prev.filter((m) => m.temp_id !== temp_id || m.id) : prev.map((m) => (m.temp_id === temp_id ? sent : m));
       });
       return true;
     } catch (err) {
@@ -443,7 +561,11 @@ export default function GBTConnect() {
     if (!m || text === m.message) return;
     const byOther = Number(m.sender_id) !== Number(me.id);
     setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, message: text, is_edited: 1, edited_by_name: byOther ? me.name : null } : x)));
-    const res = await api('editChatMessage', { message_id: m.id, message: text });
+    let res;
+    try {
+      // a message that was sent locked stays locked; one from before encryption stays as it was
+      res = await api('editChatMessage', { message_id: m.id, message: m.e2e ? await sealFor(m.conversation_id || activeId, text) : text });
+    } catch (err) { res = { message: err.message }; }
     if (res?.error !== 'False') {
       setMessages((prev) => prev.map((x) => (x.id === m.id ? m : x)));
       toast.error(res?.message || 'Could not edit message');
@@ -509,9 +631,13 @@ export default function GBTConnect() {
     setDialog(null);
     let ok = 0;
     for (const id of ids) {
+      if (m.e2e === 'locked') break; // nothing readable to forward
+      let body = m.message || '';
+      let file;
+      try { body = await sealFor(id, body); file = await fileForChat(m, id); } catch (e) { continue; }
       const res = await api('sendChatMessage', {
-        conversation_id: id, message: m.message_type === 'text' ? m.message : (m.message || ''), message_type: m.message_type === 'broadcast' ? 'text' : m.message_type,
-        attachment_url: m.attachment_url, attachment_name: m.attachment_name, attachment_size: m.attachment_size,
+        conversation_id: id, message: body, message_type: m.message_type === 'broadcast' ? 'text' : m.message_type,
+        attachment_url: file.url, attachment_name: file.name, attachment_size: file.size,
       });
       if (res?.error === 'False') ok++;
     }
@@ -532,6 +658,7 @@ export default function GBTConnect() {
         : isAdmin ? { ...x, is_deleted: 1, reactions: [] }
           : { ...x, is_deleted: 1, message: '', attachment_url: null, reply_to: null, reactions: [] })));
       if (res.data && res.data.last_message !== undefined) {
+        res.data.last_message = await openPreview(m.conversation_id || activeId, res.data.last_message);
         setConversations((prev) => prev.map((c) => (String(c.id) === String(m.conversation_id || activeId)
           ? { ...c, last_message: res.data.last_message, last_message_sender: res.data.last_message_sender ?? c.last_message_sender, last_message_time: res.data.last_message_time || c.last_message_time } : c)));
       }
@@ -602,7 +729,11 @@ export default function GBTConnect() {
     return () => { document.title = document.title.replace(/^\(\d+\)\s*/, ''); };
   }, [totalUnread]);
 
-  openRef.current = (id) => { if (id != null && String(id) !== String(activeIdRef.current)) openConversation(id); };
+  openRef.current = (id) => {
+    if (id == null) return;
+    if (String(id) !== String(activeIdRef.current)) openConversation(id);
+    else catchUpRef.current();   // a notification for the chat already open: show what came in
+  };
 
   // ---------- Layout ----------
   const showList = !sidebarHasList && (!isMobile || !activeId);
@@ -631,6 +762,7 @@ export default function GBTConnect() {
             onNewChat={() => setDialog({ kind: 'new', mode: 'direct' })}
             onNewGroup={() => setDialog({ kind: 'new', mode: 'group' })}
             onNewBroadcast={openAnnouncements}
+            onStaffNotifications={isAdmin ? () => setStaffBell(true) : undefined}
           />
         </div>
       )}
@@ -641,11 +773,19 @@ export default function GBTConnect() {
           <h2 className="mt-4 text-lg font-semibold text-slate-800 dark:text-slate-100">GBTConnect</h2>
           <p className="mt-1 text-sm text-slate-500 max-w-sm">Choose a channel or direct message on the left, or start a new one with a colleague.</p>
           <p className="mt-6 flex items-center gap-1.5 text-xs text-slate-400"><Lock size={12} aria-hidden="true" /> Only members of a chat can read its messages</p>
+          {isAdmin && (
+            <button type="button" onClick={() => setStaffBell(true)}
+              className="mt-6 h-11 px-4 rounded-xl bg-brand-800 hover:bg-[#2f1d66] text-white text-[14.5px] font-black inline-flex items-center gap-2 whitespace-nowrap cursor-pointer">
+              <BellRing size={17} aria-hidden="true" /> People's notifications
+            </button>
+          )}
         </div>
       )}
 
       {showConversation && (
-        <div className="flex-1 min-w-0 h-full min-h-0">
+        <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col">
+          <SecureChatBar conversationId={active.id} />
+          <div className="flex-1 min-h-0">
           <ConversationPane
             conversation={active}
             messages={shownMessages}
@@ -656,6 +796,7 @@ export default function GBTConnect() {
             currentUserType={me.type}
             showDeleted={showDeleted}
             onToggleDeleted={isAdmin ? toggleShowDeleted : undefined}
+            onStaffNotifications={isAdmin ? () => setStaffBell(true) : undefined}
             presence={presence}
             typingNames={getPrefs().showTyping ? Object.values(typing[active.id] || {}) : []}
             firstUnreadId={firstUnreadId}
@@ -684,6 +825,7 @@ export default function GBTConnect() {
               onDropFile: (f) => setPendingFile(f),
             }}
           />
+          </div>
         </div>
       )}
 
@@ -731,6 +873,7 @@ export default function GBTConnect() {
         />
       )}
       {lightbox && <Lightbox url={lightbox} onClose={() => setLightbox(null)} />}
+      {staffBell && isAdmin && <StaffNotifications onClose={() => setStaffBell(false)} />}
       {pdf && createPortal(
         <div className="fixed inset-0 z-[70] flex flex-col bg-slate-900/95" role="dialog" aria-modal="true" aria-label={pdf.name || 'PDF'}>
           <div className="flex items-center gap-3 px-4 h-12 text-white shrink-0">

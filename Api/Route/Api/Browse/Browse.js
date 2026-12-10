@@ -5,7 +5,7 @@ const crypto = require("crypto");
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const tenant = require("../../../Database/tenant");
-const { ROLES, userTeam } = require("../../../Utils/Security");
+const { ROLES, userTeam, isMainAdmin } = require("../../../Utils/Security");
 
 /**
  * Work browser. The desktop app has its own browser; while someone uses it, the app reports which website
@@ -29,6 +29,13 @@ const serverToday = () => { const d = new Date(); return `${d.getFullYear()}-${p
 const canSeeAll = (u) => [ROLES.ADMIN, ROLES.MANAGER].includes(Number(u?.type));
 /** Whose browsing each role sees: Admin everyone, HR the Managers and staff, Managers the staff (recruiters, Sales) and HR. */
 const seenTypes = (u) => ({ [ROLES.ADMIN]: [2, 3, 4], [ROLES.SUPER]: [3, 4], [ROLES.MANAGER]: [2, 4] }[Number(u?.type)] || []);
+/** SQL for "the people `u` may see": their types, and for the main Admin also the Sub Admins (type 1 + sub_admin). */
+const seenSql = (u) => {
+    const t = seenTypes(u);
+    const plain = t.length ? `(type IN (${t.join(",")}))` : "0";
+    return isMainAdmin(u) ? `(${plain} OR (type = 1 AND COALESCE(sub_admin, 0) = 1))` : plain;
+};
+const subLabel = (u) => (Number(u?.type) === 1 ? "Sub Admin" : null);
 const LIVE_SECONDS = 90; // the desktop app reports about every 30 seconds while a page is open and the app is in front
 const TEAM_LABEL = { SALES: "Sales", MARKETING: "Marketing", RESUME: "Resume", COMPLIANCE: "Compliance" };
 
@@ -65,6 +72,9 @@ const ensureTables = once(async () => {
             date_created DATETIME DEFAULT CURRENT_TIMESTAMP,
             INDEX idx_bv (user_id, day)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    // GBT Browser profiles: each page remembers the profile it was opened in (empty = the Main profile)
+    await excuteQuery("ALTER TABLE browse_visits ADD COLUMN IF NOT EXISTS profile VARCHAR(40) NULL").catch(() => { });
+    await excuteQuery("ALTER TABLE user ADD COLUMN IF NOT EXISTS sub_admin TINYINT NOT NULL DEFAULT 0").catch(() => { }); // Sub Admins (Utils/Security.js)
     // Screen replay: a picture of the open work browser page about every 10 seconds (files on disk, kept 90 days)
     await excuteQuery(`
         CREATE TABLE IF NOT EXISTS browse_shots (
@@ -113,12 +123,13 @@ const LogBrowsing = async (req, reply) => {
             budget -= seconds;
             const opened = it.opened ? 1 : 0;
             const title = String(it.title || "").trim().slice(0, 300) || null;
+            const profile = profileId(it.profile);
             if (!seconds && !opened) continue;
             await excuteQuery(
                 `INSERT INTO browse_time (user_id, day, host, seconds, visits, last_title) VALUES (?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE seconds = seconds + VALUES(seconds), visits = visits + VALUES(visits), last_title = COALESCE(VALUES(last_title), last_title)`,
                 [me.id, day, u.host, seconds, opened, title]);
-            if (opened) await excuteQuery("INSERT INTO browse_visits (user_id, day, host, url, title) VALUES (?, ?, ?, ?, ?)", [me.id, day, u.host, u.url, title]);
+            if (opened) await excuteQuery("INSERT INTO browse_visits (user_id, day, host, url, title, profile) VALUES (?, ?, ?, ?, ?, ?)", [me.id, day, u.host, u.url, title, profile === "main" ? null : profile]);
             saved++;
             if (seconds > 0) live = { ...u, title };
         }
@@ -137,8 +148,16 @@ const LogBrowsing = async (req, reply) => {
 
 const sitesOf = async (userId, day) => (await excuteQuery("SELECT host, seconds, visits, last_title FROM browse_time WHERE user_id = ? AND day = ? ORDER BY seconds DESC, visits DESC", [userId, day]))
     .map((r) => ({ host: r.host, seconds: r.seconds, visits: r.visits, title: r.last_title || "" }));
-const visitsOf = async (userId, day) => (await excuteQuery("SELECT id, host, url, title, date_created FROM browse_visits WHERE user_id = ? AND day = ? ORDER BY id DESC LIMIT 500", [userId, day]))
-    .map((r) => ({ id: r.id, host: r.host, url: r.url, title: r.title || "", time: r.date_created }));
+/** A GBT Browser profile id ("main", or the id the browser made for a new profile). */
+const profileId = (v) => { const s = String(v || "").trim(); return /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : "main"; };
+/** The pages opened on a day. With `profile`, only that profile's pages (pages from before profiles were kept count as Main). */
+const visitsOf = async (userId, day, profile) => {
+    const one = profile ? profileId(profile) : null;
+    const rows = await excuteQuery(
+        `SELECT id, host, url, title, date_created, profile FROM browse_visits WHERE user_id = ? AND day = ?${one ? " AND COALESCE(profile, 'main') = ?" : ""} ORDER BY id DESC LIMIT 500`,
+        one ? [userId, day, one] : [userId, day]);
+    return rows.map((r) => ({ id: r.id, host: r.host, url: r.url, title: r.title || "", time: r.date_created, profile: r.profile || "main" }));
+};
 
 /** My own day: websites with time, and the pages I opened. */
 const GetMyBrowsing = async (req, reply) => {
@@ -146,7 +165,7 @@ const GetMyBrowsing = async (req, reply) => {
         await ensureTables();
         const d = body(req);
         const day = validDate(d.date) ? d.date : serverToday();
-        const visits = await visitsOf(req.userdata.id, day);
+        const visits = await visitsOf(req.userdata.id, day, d.profile);
         // HR and staff: only the pages they opened (no time spent)
         if (!canSeeAll(req.userdata)) return ok(reply, { date: day, today: serverToday(), plain: true, visits, can_see_all: false });
         const sites = await sitesOf(req.userdata.id, day);
@@ -175,7 +194,7 @@ const GetBrowsingReport = async (req, reply) => {
         const teams = Object.entries(TEAM_LABEL).map(([key, label]) => ({ key, label }));
 
         if (userId) {
-            const [u] = await excuteQuery(`SELECT id, name, username, team, department FROM user WHERE id = ? AND type IN (${types.join(",")})`, [userId]);
+            const [u] = await excuteQuery(`SELECT id, name, username, team, department FROM user WHERE id = ? AND ${seenSql(req.userdata)}`, [userId]);
             if (!u) return fail(reply, "Person not found");
             const sites = await sitesOf(userId, day);
             const [lv] = day === serverToday()
@@ -185,7 +204,7 @@ const GetBrowsingReport = async (req, reply) => {
                 total_seconds: sites.reduce((n, s) => n + s.seconds, 0), sites, visits: await visitsOf(userId, day) });
         }
 
-        const staff = await excuteQuery(`SELECT id, name, username, team, department, type FROM user WHERE status = 1 AND type IN (${types.join(",")}) ORDER BY name`);
+        const staff = await excuteQuery(`SELECT id, name, username, team, department, type FROM user WHERE status = 1 AND ${seenSql(req.userdata)} ORDER BY name`);
         // Live now: the page each person had open in the last minute and a half (today only)
         const liveRows = day === serverToday()
             ? await excuteQuery(`SELECT user_id, host, url, title, updated_at, TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS ago FROM browse_live WHERE TIMESTAMPDIFF(SECOND, updated_at, NOW()) <= ${LIVE_SECONDS}`).catch(() => [])
@@ -194,7 +213,7 @@ const GetBrowsingReport = async (req, reply) => {
         const rows = await excuteQuery("SELECT user_id, host, seconds, visits FROM browse_time WHERE day = ? ORDER BY seconds DESC", [day]);
         const people = (staff || []).map((u) => {
             const mine = (rows || []).filter((r) => Number(r.user_id) === Number(u.id));
-            return { id: u.id, name: u.name || u.username, team: userTeam(u) || "", team_label: Number(u.type) === 2 ? "HR" : Number(u.type) === 3 ? "Manager" : (TEAM_LABEL[userTeam(u)] || u.department || ""),
+            return { id: u.id, name: u.name || u.username, team: userTeam(u) || "", team_label: subLabel(u) || (Number(u.type) === 2 ? "HR" : Number(u.type) === 3 ? "Manager" : (TEAM_LABEL[userTeam(u)] || u.department || "")),
                 live: liveBy.get(Number(u.id)) || null,
                 total_seconds: mine.reduce((n, r) => n + r.seconds, 0), pages: mine.reduce((n, r) => n + r.visits, 0), sites: mine.slice(0, 6).map((r) => ({ host: r.host, seconds: r.seconds, visits: r.visits })) };
         }).filter((p) => !team || p.team === team).sort((a, b) => b.total_seconds - a.total_seconds || a.name.localeCompare(b.name));
@@ -350,7 +369,7 @@ const GetLiveScreens = async (req, reply) => {
         if (!canWatch(me)) return fail(reply, "Only Admin and Managers can watch live screens", 403);
         watchers.set(wsKey(), Date.now());
         const types = seenTypes(me);
-        const staff = await excuteQuery(`SELECT id, name, username, team, department, type FROM user WHERE status = 1 AND type IN (${types.join(",")}) ORDER BY name`);
+        const staff = await excuteQuery(`SELECT id, name, username, team, department, type FROM user WHERE status = 1 AND ${seenSql(req.userdata)} ORDER BY name`);
         const live = await excuteQuery(`SELECT user_id, host, url, title, TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS ago FROM browse_live WHERE TIMESTAMPDIFF(SECOND, updated_at, NOW()) <= ${LIVE_SECONDS}`).catch(() => []);
         const liveBy = new Map((live || []).map((r) => [Number(r.user_id), r]));
         const now = Date.now();
@@ -360,7 +379,7 @@ const GetLiveScreens = async (req, reply) => {
             const l = liveBy.get(Number(u.id));
             return {
                 id: u.id, name: u.name || u.username,
-                team_label: Number(u.type) === 2 ? "HR" : Number(u.type) === 3 ? "Manager" : (TEAM_LABEL[userTeam(u)] || u.department || ""),
+                team_label: subLabel(u) || (Number(u.type) === 2 ? "HR" : Number(u.type) === 3 ? "Manager" : (TEAM_LABEL[userTeam(u)] || u.department || "")),
                 live: !!l || (!!fresh && now - fresh.at < 30000), page: fresh ? { title: fresh.title, url: fresh.url, host: fresh.host } : l ? { title: l.title || "", url: l.url || "", host: l.host || "" } : null,
                 frame_at: fresh ? fresh.at : null, frame_age: fresh ? Math.round((now - fresh.at) / 1000) : null,
             };
@@ -375,7 +394,7 @@ const GetLiveScreens = async (req, reply) => {
 /** Is this person someone `me` may watch? */
 const mayWatch = async (me, uid) => {
     if (!canWatch(me) || !uid) return false;
-    const [u] = await excuteQuery(`SELECT id FROM user WHERE id = ? AND type IN (${seenTypes(me).join(",")})`, [uid]);
+    const [u] = await excuteQuery(`SELECT id FROM user WHERE id = ? AND ${seenSql(me)}`, [uid]);
     return !!u;
 };
 

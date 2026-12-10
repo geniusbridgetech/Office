@@ -54,3 +54,40 @@ export async function shareNatively({ blob, name, text, url }) {
   }
   return navigator.share({ title: name, text, url });
 }
+
+/**
+ * A one-page PDF that holds the picture, at its true size (`scale` = picture pixels for one screen pixel).
+ * Written by hand (a JPEG inside a PDF page), so no extra library is needed.
+ */
+export async function imageBlobToPdf(blob, { scale = 4 } = {}) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not make the PDF.')); i.src = url; });
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0);
+    const jpg = new Uint8Array(await (await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.95))).arrayBuffer());
+    const w = +((c.width / scale) * 0.75).toFixed(2); // screen pixels → points
+    const h = +((c.height / scale) * 0.75).toFixed(2);
+    const enc = new TextEncoder();
+    const parts = []; const at = []; let size = 0;
+    const add = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); size += b.length; };
+    const obj = (n, head, stream) => {
+      at[n] = size;
+      add(`${n} 0 obj\n${head}\n`);
+      if (stream) { add('stream\n'); add(stream); add('\nendstream\n'); }
+      add('endobj\n');
+    };
+    const draw = enc.encode(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`);
+    add('%PDF-1.4\n');
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+    obj(4, `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`, jpg);
+    obj(5, `<< /Length ${draw.length} >>`, draw);
+    const xref = size;
+    add(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map((n) => `${String(at[n]).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: 'application/pdf' });
+  } finally { URL.revokeObjectURL(url); }
+}

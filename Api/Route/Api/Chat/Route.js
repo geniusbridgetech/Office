@@ -28,6 +28,25 @@ function chatRoutes(fastify, options, done) {
     fastify.post("/uploadChatAttachment", ChatController.UploadChatAttachment);
     fastify.post("/updateGroupParticipants", ChatController.UpdateGroupParticipants);
 
+    // End-to-end encryption: public keys and the chats' keys (locked for each member)
+    const E2E = require("./E2E");
+    fastify.post("/getE2EState", E2E.GetE2EState);
+    fastify.post("/setE2EKey", E2E.SetE2EKey);
+    fastify.post("/setE2EBackup", E2E.SetE2EBackup);
+    // a new phone or computer asks my other device for the key (no backup code needed)
+    fastify.post("/askE2EDevice", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, E2E.AskE2EDevice);
+    fastify.post("/listE2EDevices", E2E.ListE2EDevices);
+    fastify.post("/answerE2EDevice", E2E.AnswerE2EDevice);
+    fastify.post("/getE2EDevice", E2E.GetE2EDevice);
+    fastify.post("/saveE2ESafe", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, E2E.SaveE2ESafe);
+    fastify.post("/getE2ESafe", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, E2E.GetE2ESafe);
+    fastify.post("/getE2EChatKeys", E2E.GetE2EChatKeys);
+    fastify.post("/saveE2EChatKeys", E2E.SaveE2EChatKeys);
+    fastify.post("/getE2ECompany", E2E.GetE2ECompany);
+    fastify.post("/setE2ECompany", E2E.SetE2ECompany);
+    fastify.post("/saveE2ECompanyKeys", E2E.SaveE2ECompanyKeys);
+    fastify.post("/setE2ECompanyData", E2E.SetE2ECompanyData);
+
     // Calls and meetings
     const Calls = require("./Calls");
     fastify.post("/getCallConfig", Calls.GetCallConfig);

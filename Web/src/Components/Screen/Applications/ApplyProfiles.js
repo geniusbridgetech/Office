@@ -7,6 +7,7 @@ import { Button, Card, Badge, Field, EmptyState, inputClass } from '../../Utils/
 import StageBadge from '../Pipeline/StageBadge';
 import { PROFILE_SECTIONS } from './applyConfig';
 import { playSuccess } from '../../Sound/SoundManager';
+import { urlBoxProps } from '../../Utils/fixUrl';
 
 const Completeness = ({ value }) => (
   <div className="flex items-center gap-2 min-w-[120px]" title={`Profile ${value}% complete`}>
@@ -189,7 +190,7 @@ function ProfileEditor({ id, onClose, onSaved }) {
                       ) : opt.textarea ? (
                         <textarea rows={2} className={inputClass} value={profile[key] || ''} onChange={set(key)} />
                       ) : (
-                        <input type={opt.type || 'text'} className={inputClass} value={profile[key] || ''} onChange={set(key)} readOnly={!!opt.readOnly} disabled={!!opt.readOnly} />
+                        <input {...(opt.type === 'url' ? urlBoxProps((v) => { setProfile((pr) => ({ ...pr, [key]: v })); setDirty(true); }) : { type: opt.type || 'text' })} className={inputClass} value={profile[key] || ''} onChange={set(key)} readOnly={!!opt.readOnly} disabled={!!opt.readOnly} />
                       )}
                     </Field>
                   ))}

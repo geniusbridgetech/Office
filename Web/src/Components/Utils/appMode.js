@@ -25,7 +25,7 @@ const APPS = {
 // Sales only: while this is true, staff on the full Office address (and the desktop app) see only the Sales,
 // Chat and Users screens. Candidates and personal accounts are not affected. Set it to false to bring every screen back.
 export const SALES_ONLY = true;
-const SALES_APP = { id: 'sales', name: 'GBT Sales', label: 'Sales', home: '/Dashboard', paths: ['/Dashboard', '/Sales', '/MyCandidates', '/Users', '/GBTConnect', '/Activity', '/Attendance', '/Calendar', '/Browser', '/BrowsingReport', '/Reports', '/Mail', '/Meet', '/Docs', '/Sheets', '/Agents', '/Bot', '/Phone', '/Social', '/HR', '/Voice'], rail: ['dashboard', 'sales', 'candidates', 'chat', 'attendance', 'reports', 'browser', 'mail', 'meet', 'docs', 'sheets', 'users'], tagline: 'Sales, chat and users' };
+const SALES_APP = { id: 'sales', name: 'GBT Sales', label: 'Sales', home: '/Dashboard', paths: ['/Dashboard', '/AutoApply', '/Sales', '/MyCandidates', '/Users', '/GBTConnect', '/Activity', '/Attendance', '/Calendar', '/Browser', '/BrowsingReport', '/BrowserHistory', '/Reports', '/Mail', '/Meet', '/Docs', '/Sheets', '/Agents', '/Bot', '/Phone', '/Social', '/HR', '/Voice', '/Tickets', '/Board', '/GBTDesk', '/Workspace3D'], rail: ['board', 'dashboard', 'sales', 'candidates', 'chat', 'attendance', 'reports', 'browser', 'mail', 'meet', 'docs', 'sheets', 'users', 'autoapply'], tagline: 'Sales, chat and users' };
 const ALIASES = { sheets: 'excel', sheet: 'excel', connect: 'chat', meeting: 'meet', email: 'mail', doc: 'docs' };
 // Pages every address keeps: your profile and the legal / sign-in helper pages
 const ALWAYS = ['/Profile', '/Terms', '/Privacy', '/DesktopSignIn', '/Download', '/Consent', '/Agreement', '/ID'];
@@ -56,18 +56,27 @@ export const canUseSales = () => {
 };
 // Recruiters outside Sales: the same mode without the Sales screen; My candidates is their home
 const NO_SALES_APP = { ...SALES_APP, home: '/Dashboard', paths: SALES_APP.paths.filter((p) => p !== '/Sales'), rail: SALES_APP.rail.filter((r) => r !== 'sales') };
-// HR: hiring new staff is their home; no Sales, Users or work Reports (and no recruiter Candidates screen)
-const HR_HIDDEN = ['/Sales', '/Users', '/Reports', '/MyCandidates'];
-const HR_APP = { ...SALES_APP, name: 'GBT Office', tagline: 'Hiring, chat and attendance', home: '/Dashboard', paths: ['/Hiring', '/IdCards', '/Shifts', ...SALES_APP.paths.filter((p) => !HR_HIDDEN.includes(p))], rail: ['hiring', ...SALES_APP.rail.filter((r) => !['sales', 'users', 'reports', 'candidates'].includes(r))] };
+// HR: hiring new staff is their home; no Sales or Users (and no recruiter Candidates screen). They send their own work report too
+const HR_HIDDEN = ['/Sales', '/Users', '/MyCandidates'];
+const HR_APP = { ...SALES_APP, name: 'GBT Office', tagline: 'Hiring, chat and attendance', home: '/Dashboard', paths: ['/Hiring', '/IdCards', '/Shifts', '/BGC', ...SALES_APP.paths.filter((p) => !HR_HIDDEN.includes(p))], rail: ['hiring', ...SALES_APP.rail.filter((r) => !['sales', 'users', 'candidates'].includes(r))] };
 // Admin and Managers: everything in Sales mode, plus Hiring (they approve new staff)
-const MGMT_APP = { ...SALES_APP, paths: [...SALES_APP.paths, '/Hiring', '/LiveScreens', '/IdCards'], rail: [...SALES_APP.rail, 'hiring'] };
+const MGMT_APP = { ...SALES_APP, paths: [...SALES_APP.paths, '/Hiring', '/LiveScreens', '/IdCards', '/BGC', '/Shifts'], rail: [...SALES_APP.rail, 'hiring'] };
 // The Sales team's own recruiters: no "My candidates" screen (that is for recruiters outside Sales)
 const SALES_TEAM_APP = { ...SALES_APP, paths: SALES_APP.paths.filter((p) => p !== '/MyCandidates'), rail: SALES_APP.rail.filter((r) => r !== 'candidates') };
+// Office departments (IT, Support, Social Media, BGC): no Sales and no candidates.
+// Social Media keeps the Social page; BGC gets the background check page.
+const teamNow = () => { try { return String(JSON.parse(localStorage.getItem('userdata') || '{}')?.team || '').toUpperCase(); } catch { return ''; } };
+const OFFICE_TEAMS = ['IT', 'SUPPORT', 'SOCIAL', 'BGC'];
+const officeApp = (team) => ({
+  ...NO_SALES_APP, name: 'GBT Office', tagline: 'Chat, mail and attendance',
+  paths: [...NO_SALES_APP.paths.filter((p) => p !== '/MyCandidates' && p !== '/Board' && (p !== '/Social' || team === 'SOCIAL')), ...(team === 'BGC' ? ['/BGC'] : [])],
+  rail: NO_SALES_APP.rail.filter((r) => r !== 'candidates' && r !== 'board'),
+});
 // Admin only: Billing (tax invoices), Expenses, Payroll, Calling and Cameras (office CCTV)
-const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Billing', '/Expenses', '/Payroll', '/Calling', '/Cameras', '/Security', '/Shifts', '/Website'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'cameras', 'users'] };
+const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Billing', '/Expenses', '/Payroll', '/Calling', '/Cameras', '/Security', '/Shifts', '/Website'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'cameras', 'users', 'autoapply'] };
 // Phone app (iPhone / Android) for recruiters, Sales, HR and Managers: only Attendance, Calendar, Profile and GBT Bot.
 // Everything else is on the computer (desktop app or website).
-const PHONE_STAFF_APP = { id: 'phonestaff', name: 'GBT Office', label: 'Attendance', home: '/Attendance', paths: ['/Attendance', '/Calendar', '/Browser', '/Parents', '/Bot', '/HR', '/Hiring', '/Voice'], rail: ['attendance'], tagline: 'Attendance, parents, calendar and profile' };
+const PHONE_STAFF_APP = { id: 'phonestaff', name: 'GBT Office', label: 'Attendance', home: '/Attendance', paths: ['/Attendance', '/Calendar', '/Browser', '/Parents', '/Bot', '/HR', '/Hiring', '/Voice', '/Tickets', '/Board'], rail: ['attendance'], tagline: 'Attendance, parents, calendar and profile' };
 const phoneStaff = () => {
   try {
     const t = parseInt(localStorage.getItem('userType') || localStorage.getItem('user_type') || '0', 10) || 0;
@@ -84,10 +93,18 @@ const phoneStaffApp = () => {
   // Managers do everyone's work (HR, recruiter, Sales), so on the phone they get every page they have on the computer.
   // Chat stays an Admin switch per person.
   const mgr = userTypeNow() === 3 ? MGMT_APP.paths.filter((p) => !['/GBTConnect', '/Activity'].includes(p)) : [];
-  const paths = [...new Set([...PHONE_STAFF_APP.paths, ...(userTypeNow() === 4 ? PHONE_WORK_PATHS : []), ...mgr, ...(phoneChatAllowed() ? ['/GBTConnect', '/Activity'] : [])])];
+  // HR set up shifts and power hours, so they get Shifts on the phone too (Managers have it in their list above)
+  const paths = [...new Set([...PHONE_STAFF_APP.paths, ...(userTypeNow() === 2 ? ['/Shifts', '/Reports'] : []), ...(userTypeNow() === 4 ? PHONE_WORK_PATHS : []), ...mgr, ...(phoneChatAllowed() ? ['/GBTConnect', '/Activity'] : [])])];
   return { ...PHONE_STAFF_APP, paths, rail: phoneChatAllowed() ? [...PHONE_STAFF_APP.rail, 'chat'] : PHONE_STAFF_APP.rail };
 };
-const current = () => DETECTED || (phoneStaff() ? phoneStaffApp() : null) || (salesOnly() ? (userTypeNow() === 2 ? HR_APP : userTypeNow() === 1 ? ADMIN_APP : userTypeNow() === 3 ? MGMT_APP : canUseSales() ? (userTypeNow() === 4 ? SALES_TEAM_APP : SALES_APP) : NO_SALES_APP) : null);
+// Payroll for HR only while an Admin keeps it switched on (AuthLayout stores it as payrollAccess)
+export const hrPayrollAllowed = () => { try { return localStorage.getItem('payrollAccess') === '1'; } catch { return false; } };
+const hrApp = () => (hrPayrollAllowed() ? { ...HR_APP, paths: [...HR_APP.paths, '/Payroll'], rail: [...HR_APP.rail, 'payroll'] } : HR_APP);
+// The Team board is only for Admin, Managers and recruiters (staff with no team): not HR, Sales or any other team
+const boardAllowed = () => [1, 3].includes(userTypeNow()) || (userTypeNow() === 4 && !teamNow());
+const noBoard = (a) => (!a || boardAllowed() || !a.paths.includes('/Board') ? a : { ...a, paths: a.paths.filter((p) => p !== '/Board'), rail: a.rail.filter((r) => r !== 'board') });
+const current = () => noBoard(currentRaw());
+const currentRaw = () => DETECTED || (phoneStaff() ? phoneStaffApp() : null) || (salesOnly() ? (userTypeNow() === 2 ? hrApp() : userTypeNow() === 1 ? ADMIN_APP : userTypeNow() === 3 ? MGMT_APP : canUseSales() ? (userTypeNow() === 4 ? SALES_TEAM_APP : SALES_APP) : (userTypeNow() === 4 && OFFICE_TEAMS.includes(teamNow())) ? officeApp(teamNow()) : NO_SALES_APP) : null);
 
 /** The single app this address is for, or null on the full Office address. */
 export const appMode = () => current();

@@ -19,6 +19,9 @@ const { mainQuery } = require("../../../Database/db");
 const DOMAIN = () => String(process.env.MAIL_DOMAIN || "geniusbridgetech.com").toLowerCase();
 const EMAIL_RE = /^[^\s@<>(),;:"\\[\]]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const PAGE = 50;
+const openGate = new Map();   // message+reader → when an open was last being saved
+// Where outside mail apps fetch the read-receipt image from (this API's public address)
+const TRACK_URL = () => String(process.env.MAIL_TRACK_URL || "https://office.geniusbridgetech.com:2100").replace(/\/+$/, "");
 
 const ensureTables = once(async () => {
     await excuteQuery(`
@@ -69,6 +72,23 @@ const ensureTables = once(async () => {
             UNIQUE KEY uq_mb (user_id, message_id),
             INDEX idx_mb_thread (user_id, thread_key)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    // Read receipts: every time a sent mail is opened (in GBT Mail, or by an outside person through the tracking image)
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS mail_opens (
+            id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            message_id INT NOT NULL,
+            user_id INT NULL,
+            reader VARCHAR(320) NULL,
+            reader_name VARCHAR(200) NULL,
+            kind VARCHAR(10) NOT NULL DEFAULT 'app',
+            opened_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            last_seen DATETIME DEFAULT CURRENT_TIMESTAMP,
+            seconds INT NOT NULL DEFAULT 0,
+            ip VARCHAR(64) NULL,
+            agent VARCHAR(300) NULL,
+            INDEX idx_mo_msg (message_id, opened_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    await excuteQuery("ALTER TABLE mail_messages ADD COLUMN track_token VARCHAR(64) NULL, ADD INDEX idx_mm_track (track_token)").catch(() => { });
     await excuteQuery(`
         CREATE TABLE IF NOT EXISTS mail_labels (
             id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -85,6 +105,44 @@ const ensureTables = once(async () => {
             vacation_on TINYINT(1) NOT NULL DEFAULT 0,
             vacation_subject VARCHAR(255) NULL,
             vacation_html TEXT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    // Extra addresses an Admin made (info@, hr@, support@…): a mailbox with no person behind it.
+    // Its mail is kept under the owner id -<this id>, so it never mixes with a real user's mail.
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS mail_addresses (
+            id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            local_part VARCHAR(64) NOT NULL,
+            name VARCHAR(200) NOT NULL,
+            created_by INT NULL,
+            status TINYINT(1) NOT NULL DEFAULT 1,
+            date_created DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_ma (local_part)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    // Signatures, like Gmail: several named ones, one for new mail, one for replies and forwards
+    const cols = (await excuteQuery("SHOW COLUMNS FROM mail_settings").catch(() => [])).map((c) => c.Field);
+    if (cols.length && !cols.includes("signatures")) {
+        await excuteQuery("ALTER TABLE mail_settings ADD COLUMN signatures LONGTEXT NULL, ADD COLUMN sig_new VARCHAR(40) NULL, ADD COLUMN sig_reply VARCHAR(40) NULL, ADD COLUMN sig_before_quote TINYINT(1) NOT NULL DEFAULT 1").catch(() => { });
+    }
+    // What an Admin switched off for a mailbox. owner_id = the user's id, or -<mail_addresses.id> for a company address.
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS mail_controls (
+            owner_id INT NOT NULL PRIMARY KEY,
+            no_access TINYINT(1) NOT NULL DEFAULT 0,
+            no_receive TINYINT(1) NOT NULL DEFAULT 0,
+            no_send TINYINT(1) NOT NULL DEFAULT 0,
+            disabled TINYINT(1) NOT NULL DEFAULT 0,
+            changed_by INT NULL,
+            date_changed DATETIME DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    // Who may work in such an address (an Admin or Manager gives it to people)
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS mail_address_users (
+            address_id INT NOT NULL,
+            user_id INT NOT NULL,
+            assigned_by INT NULL,
+            date_created DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (address_id, user_id),
+            INDEX idx_mau_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 });
 
@@ -145,6 +203,13 @@ const usersByAddress = async (addresses) => {
     const names = mine.map((a) => a.slice(0, -(DOMAIN().length + 1)));
     const rows = await excuteQuery(`SELECT id, username, name FROM user WHERE status = 1 AND LOWER(username) IN (${names.map(() => "?").join(",")})`, names);
     const out = new Map((rows || []).map((u) => [addressOf(u.username), u]));
+    // Addresses an Admin made (info@…): their own mailbox, owner id below zero
+    const left = mine.filter((a) => !out.has(a));
+    if (left.length) {
+        const locals = left.map((a) => a.slice(0, -(DOMAIN().length + 1)));
+        const shared = await excuteQuery(`SELECT id, local_part, name FROM mail_addresses WHERE status = 1 AND local_part IN (${locals.map(() => "?").join(",")})`, locals).catch(() => []);
+        for (const x of shared || []) out.set(addressOf(x.local_part), { id: -Number(x.id), username: x.local_part, name: x.name, shared: true });
+    }
     const rest = mine.filter((a) => !out.has(a));
     if (rest.length) {
         const marks = rest.map(() => "?").join(",");
@@ -179,12 +244,97 @@ const cleanAttachments = (list) => (Array.isArray(list) ? list : [])
     .slice(0, 30)
     .map((a) => ({ url: a.url, name: String(a.name || "file").slice(0, 255), size: String(a.size || "").slice(0, 20), type: String(a.type || "").slice(0, 100) }));
 
+const newSigId = () => `s${crypto.randomBytes(5).toString("hex")}`;
+/** The saved signatures of a mailbox: [{ id, name, html }] (at most 20). An older single signature becomes "My signature". */
+const readSignatures = (s) => {
+    const list = parseJSON(s?.signatures, null);
+    if (Array.isArray(list)) return list.filter((x) => x && x.id).map((x) => ({ id: String(x.id), name: String(x.name || "Signature"), html: String(x.html || "") }));
+    return s?.signature_html ? [{ id: "s1", name: "My signature", html: s.signature_html }] : [];
+};
 const getSettings = async (userId) => {
     const [s] = await excuteQuery("SELECT * FROM mail_settings WHERE user_id = ?", [userId]);
-    return { signature_html: s?.signature_html || "", undo_seconds: s?.undo_seconds ?? 5, vacation_on: !!s?.vacation_on, vacation_subject: s?.vacation_subject || "", vacation_html: s?.vacation_html || "" };
+    const signatures = readSignatures(s);
+    const legacy = !Array.isArray(parseJSON(s?.signatures, null));   // saved before signatures had names
+    const pick = (id) => (signatures.some((x) => x.id === id) ? id : null);
+    const sig_new = legacy ? signatures[0]?.id || null : pick(s?.sig_new);
+    const sig_reply = legacy ? signatures[0]?.id || null : pick(s?.sig_reply);
+    return {
+        // signature_html: what older apps (before 1.2.6) put under a new message
+        signature_html: signatures.find((x) => x.id === sig_new)?.html || "",
+        signatures, sig_new, sig_reply, sig_before_quote: s ? s.sig_before_quote !== 0 : true,
+        undo_seconds: s?.undo_seconds ?? 5, vacation_on: !!s?.vacation_on, vacation_subject: s?.vacation_subject || "", vacation_html: s?.vacation_html || "",
+    };
 };
 
-const notify = (userId, event, payload) => emitUser(userId, event, payload);
+const isAdmin = (user) => Number(user.type) === 1;
+/** Admins and Managers make mail addresses and give them to people. */
+const canManage = (user) => [1, 3].includes(Number(user.type));
+const stop = (message) => Object.assign(new Error(message), { user: true });
+/** Who still gets into a mailbox whose access is suspended: an Admin always; a Manager for company addresses (not for their own). */
+const exempt = (me, ownerId) => isAdmin(me) || (Number(ownerId) < 0 && canManage(me));
+
+// ---------- what an Admin switched off for a mailbox ----------
+const NO_CONTROL = { no_access: false, no_receive: false, no_send: false, disabled: false };
+const controlsOf = async (ownerIds) => {
+    const ids = [...new Set(ownerIds.map(Number))].filter((n) => n);
+    const out = new Map();
+    if (!ids.length) return out;
+    const rows = await excuteQuery(`SELECT * FROM mail_controls WHERE owner_id IN (${ids.map(() => "?").join(",")})`, ids).catch(() => []);
+    for (const r of rows) out.set(Number(r.owner_id), { no_access: !!r.no_access, no_receive: !!r.no_receive, no_send: !!r.no_send, disabled: !!r.disabled });
+    return out;
+};
+const controlOf = async (ownerId) => (await controlsOf([ownerId])).get(Number(ownerId)) || NO_CONTROL;
+/** A disabled mailbox is closed in every way. */
+const blocks = (c, what) => !!(c && (c.disabled || c[what]));
+
+/**
+ * A person's mail changed: tell their screens.
+ * For an address an Admin made (owner id below zero): new mail pops up for the people it was given to
+ * (for the Admins when it was given to nobody yet); quiet refreshes also reach Admins and Managers, who can open it.
+ */
+const notify = (userId, event, payload) => {
+    if (Number(userId) > 0) return emitUser(userId, event, payload);
+    const id = -Number(userId);
+    return (async () => {
+        const given = (await excuteQuery("SELECT a.user_id AS id FROM mail_address_users a JOIN user u ON u.id = a.user_id AND u.status = 1 WHERE a.address_id = ?", [id])).map((r) => Number(r.id));
+        const bosses = (await excuteQuery(`SELECT id FROM user WHERE status = 1 AND type IN (${event === "mail_new" ? "1" : "1,3"})`)).map((r) => Number(r.id));
+        const to = event === "mail_new" && given.length ? given : [...new Set([...given, ...bosses])];
+        to.forEach((uid) => emitUser(uid, event, { ...payload, mailbox_id: Number(userId) }));
+    })().catch(() => { });
+};
+
+/**
+ * Whose mailbox this request works in. Normally the signed-in person's own.
+ * An Admin may send as_address to work inside any address: one they made (info@…) or a colleague's.
+ * Returns { id, username, name, type } like getAuthUser, plus acting: 'shared' | 'person' when it is not their own.
+ */
+const mailUser = async (req) => {
+    const who = await mailUserOf(req);
+    // Suspended access / disabled mailbox: the people who use it are kept out. Admins and Managers still get in, to look and to switch it back on.
+    if (who.id && !exempt(getAuthUser(req), who.id)) {
+        const c = await controlOf(who.id);
+        if (blocks(c, "no_access")) throw Object.assign(stop(c.disabled ? `The mailbox ${addressOf(who.username)} is disabled. Ask your Admin.` : `Access to ${addressOf(who.username)} is suspended. Ask your Admin.`), { code: "mail_suspended" });
+    }
+    return who;
+};
+const mailUserOf = async (req) => {
+    const me = getAuthUser(req);
+    const as = String(body(req).as_address || "").trim().toLowerCase();
+    if (!as || !me.id || as === addressOf(me.username)) return me;
+    if (!isInternal(as)) throw stop("This address is not on the company domain");
+    const local = as.slice(0, -(DOMAIN().length + 1));
+    const [x] = await excuteQuery("SELECT id, local_part, name FROM mail_addresses WHERE status = 1 AND local_part = ?", [local]);
+    if (x) {
+        // an address someone made: Admins and Managers, and the people it was given to
+        const [mine] = canManage(me) ? [1] : await excuteQuery("SELECT 1 FROM mail_address_users WHERE address_id = ? AND user_id = ?", [x.id, me.id]);
+        if (!mine) throw stop("This mail address was not given to you");
+        return { id: -Number(x.id), username: x.local_part, name: x.name, type: me.type, acting: "shared", by: me.id };
+    }
+    if (!isAdmin(me)) throw stop("Only an Admin can open a colleague's mail");
+    const [u] = await excuteQuery("SELECT id, username, name FROM user WHERE status = 1 AND LOWER(username) = ?", [local]);
+    if (u) return { id: Number(u.id), username: u.username, name: u.name || u.username, type: me.type, acting: "person", by: me.id };
+    throw stop("This mail address was not found");
+};
 
 // ---------- delivery ----------
 /**
@@ -211,13 +361,16 @@ const deliver = async (messageId) => {
             [m.from_user_id, m.id]
         );
     }
+    const closed = await controlsOf([...internal.values()].map((u) => u.id));
+    const refused = [];
     for (const u of uniqueUsers(internal)) {
+        if (blocks(closed.get(Number(u.id)), "no_receive")) { refused.push(addressOf(u.username)); continue; }
         await excuteQuery(
             `INSERT INTO mail_box (user_id, message_id, thread_key, in_inbox, is_read) VALUES (?, ?, ?, 1, ?)
              ON DUPLICATE KEY UPDATE in_inbox = 1`,
             [u.id, m.id, m.thread_key, Number(u.id) === Number(m.from_user_id) ? 0 : 0]
         );
-        notify(u.id, "mail_new", { thread_key: m.thread_key, subject: m.subject, from_name: m.from_name || m.from_address });
+        notify(u.id, "mail_new", { thread_key: m.thread_key, subject: m.subject, from_name: m.from_name || m.from_address, mailbox: addressOf(u.username), shared: !!u.shared });
         autoReply(u, m).catch(() => { });
     }
     for (const { ws, addresses } of elsewhere.values()) {
@@ -229,8 +382,16 @@ const deliver = async (messageId) => {
         await tenant.run(ws, () => receiveExternal(copy)).catch((e) => console.error("[Mail] cross-workspace delivery", e.message));
     }
 
-    let error = null;
+    let error = refused.length ? `${refused.join(", ")} ${refused.length === 1 ? "is" : "are"} not receiving mail right now` : null;
+    if (error) await excuteQuery("UPDATE mail_messages SET send_error = ? WHERE id = ?", [error.slice(0, 2000), m.id]);
     if (external.length) {
+        // a tiny invisible image: when the outside person's mail app loads it, we know the mail was opened
+        let html = m.body_html || "";
+        if (html) {
+            const token = m.track_token || `${tenant.current().id}-${m.id}-${crypto.randomBytes(9).toString("hex")}`;
+            if (!m.track_token) await excuteQuery("UPDATE mail_messages SET track_token = ? WHERE id = ?", [token, m.id]);
+            html += `<img src="${TRACK_URL()}/m/o/${token}.gif" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0" />`;
+        }
         try {
             const atts = parseJSON(m.attachments, []).map((a) => ({ filename: a.name, path: publicFilePath(a.url) })).filter((a) => a.path);
             await transport.send({
@@ -238,11 +399,11 @@ const deliver = async (messageId) => {
                 to: to.filter(isOutside), cc: cc.filter(isOutside), bcc: bcc.filter(isOutside),
                 // GBT colleagues still appear in the headers so outside people can "reply all"
                 headerTo: to, headerCc: cc,
-                subject: m.subject || "", html: m.body_html || "", text: m.body_text || "", messageId: m.message_id,
+                subject: m.subject || "", html, text: m.body_text || "", messageId: m.message_id,
                 inReplyTo: m.in_reply_to || undefined, references: m.refs || undefined, attachments: atts,
             });
         } catch (e) {
-            error = e.message || "Could not send to outside addresses";
+            error = [error, e.message || "Could not send to outside addresses"].filter(Boolean).join(". ");
             await excuteQuery("UPDATE mail_messages SET status = 'failed', send_error = ? WHERE id = ?", [error.slice(0, 2000), m.id]);
         }
     }
@@ -254,6 +415,7 @@ const deliver = async (messageId) => {
 const autoReply = async (recipient, m) => {
     const s = await getSettings(recipient.id);
     if (!s.vacation_on || !m.from_address || Number(m.from_user_id) === Number(recipient.id)) return;
+    if (blocks(await controlOf(recipient.id), "no_send")) return;
     if (/^(no-?reply|mailer-daemon|postmaster)@/i.test(m.from_address) || /^auto:/i.test(m.subject || "")) return;
     const recent = await excuteQuery(
         `SELECT 1 FROM mail_messages WHERE from_user_id = ? AND status = 'sent' AND date_sent > NOW() - INTERVAL 4 DAY AND to_list LIKE ? AND subject LIKE 'Auto:%' LIMIT 1`,
@@ -297,12 +459,14 @@ const receiveExternal = async (p) => {
             String(p.subject || "").slice(0, 998), html, p.text ? String(p.text).slice(0, 20000) : toText(html), JSON.stringify(p.attachments || []),
             p.messageId || null, p.inReplyTo || null, p.references || null, p.date || new Date()]
     );
+    const closedIn = await controlsOf([...users.values()].map((u) => u.id));
     for (const u of uniqueUsers(users)) {
+        if (blocks(closedIn.get(Number(u.id)), "no_receive")) continue;
         await excuteQuery(
             "INSERT IGNORE INTO mail_box (user_id, message_id, thread_key, in_inbox, is_spam) VALUES (?, ?, ?, ?, ?)",
             [u.id, r.insertId, threadKey, p.spam ? 0 : 1, p.spam ? 1 : 0]
         );
-        if (!p.spam) notify(u.id, "mail_new", { thread_key: threadKey, subject: p.subject, from_name: from.name || from.address });
+        if (!p.spam) notify(u.id, "mail_new", { thread_key: threadKey, subject: p.subject, from_name: from.name || from.address, mailbox: addressOf(u.username), shared: !!u.shared });
         autoReply(u, { ...p, from_address: from.address, from_name: from.name, thread_key: threadKey, message_id: p.messageId, subject: p.subject }).catch(() => { });
     }
     return users.size;
@@ -314,7 +478,15 @@ const sendDue = async () => {
     const due = await excuteQuery("SELECT id FROM mail_messages WHERE status = 'scheduled' AND scheduled_at <= NOW() LIMIT 50");
     for (const d of due) {
         const r = await excuteQuery("UPDATE mail_messages SET status = 'sending' WHERE id = ? AND status = 'scheduled'", [d.id]);
-        if (r.affectedRows) await deliver(d.id);
+        if (!r.affectedRows) continue;
+        const [m] = await excuteQuery("SELECT from_user_id FROM mail_messages WHERE id = ?", [d.id]);
+        if (m?.from_user_id && blocks(await controlOf(m.from_user_id), "no_send")) {
+            await excuteQuery("UPDATE mail_messages SET status = 'failed', send_error = 'Sending from this mailbox is suspended' WHERE id = ?", [d.id]);
+            await excuteQuery("UPDATE mail_box SET is_scheduled = 0, is_draft = 1 WHERE message_id = ? AND user_id = ?", [d.id, m.from_user_id]);
+            await excuteQuery("UPDATE mail_messages SET status = 'draft', scheduled_at = NULL WHERE id = ?", [d.id]);
+            continue;
+        }
+        await deliver(d.id);
     }
 };
 let schedulerStarted = false;
@@ -384,7 +556,8 @@ const summarizeThreads = async (userId, keys, folder) => {
     if (!keys.length) return [];
     const rows = await excuteQuery(
         `SELECT b.*, m.subject, m.from_user_id, m.from_address, m.from_name, m.to_list, m.body_text, m.attachments, m.status, m.scheduled_at, m.send_error,
-                COALESCE(m.date_sent, m.date_created) AS date
+                COALESCE(m.date_sent, m.date_created) AS date,
+                (SELECT COUNT(*) FROM mail_opens o WHERE o.message_id = m.id) AS opens
          FROM mail_box b JOIN mail_messages m ON m.id = b.message_id
          WHERE b.user_id = ? AND b.thread_key IN (${keys.map(() => "?").join(",")}) ${folder === "trash" ? "" : "AND b.is_trashed = 0"}
          ORDER BY date ASC, m.id ASC`,
@@ -424,6 +597,9 @@ const summarizeThreads = async (userId, keys, folder) => {
             failed: list.some((r) => r.status === "failed"),
             in_inbox: list.some((r) => r.in_inbox),
             draft_id: folder === "drafts" ? last.message_id : null,
+            opens: folder === "sent" ? mineSent.reduce((n, r) => n + (Number(r.opens) || 0), 0) : undefined,
+            // ticks: sending = 1, delivered = 2 grey, read = 2 blue
+            sent_status: folder === "sent" ? last.status : undefined,
         };
     }).filter(Boolean);
 };
@@ -431,7 +607,7 @@ const summarizeThreads = async (userId, keys, folder) => {
 const GetMailbox = async (req, reply) => {
     try {
         await ensureTables(); startScheduler();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         if (!user.id) return fail(reply, "Please sign in");
         const { folder = "inbox", label, q = "", page = 0 } = body(req);
         const where = ["b.user_id = ?"]; const params = [user.id];
@@ -450,6 +626,7 @@ const GetMailbox = async (req, reply) => {
         const threads = await summarizeThreads(user.id, keys, label ? "label" : folder);
         return ok(reply, { threads, total: rows.length, page: p, page_size: PAGE });
     } catch (e) {
+        if (e.user) return fail(reply, e.message);
         console.error("[Mail] GetMailbox", e);
         return fail(reply, "Could not load mail", { data: { threads: [], total: 0 } });
     }
@@ -458,7 +635,7 @@ const GetMailbox = async (req, reply) => {
 const GetMailThread = async (req, reply) => {
     try {
         await ensureTables();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         const { thread_key, include_trashed } = body(req);
         const rows = await excuteQuery(
             `SELECT b.id AS box_id, b.is_read, b.is_starred, b.is_important, b.is_draft, b.is_spam, b.is_trashed, b.in_inbox, b.labels, b.snoozed_until,
@@ -470,7 +647,29 @@ const GetMailThread = async (req, reply) => {
             [user.id, String(thread_key || "")]
         );
         if (!rows.length) return fail(reply, "This conversation was not found", { code: "not_found" });
-        await excuteQuery("UPDATE mail_box SET is_read = 1 WHERE user_id = ? AND thread_key = ? AND is_read = 0", [user.id, String(thread_key)]);
+        // an Admin looking into a colleague's mailbox leaves their unread marks as they are
+        if (user.acting !== "person") await excuteQuery("UPDATE mail_box SET is_read = 1 WHERE user_id = ? AND thread_key = ? AND is_read = 0", [user.id, String(thread_key)]);
+        // read receipts: someone else's sent mail opened by its reader (not an Admin looking in, not the sender)
+        const openIds = {};
+        if (user.acting !== "person") {
+            for (const r of rows) {
+                if (r.is_draft || Number(r.from_user_id) === Number(user.id) || !["sent", "received"].includes(r.status) || r.is_external) continue;
+                // a refresh within a minute is the same open (two loads at the same moment too)
+                const gate = `${tenant.current().id}:${r.id}:${user.id}`;
+                if (Date.now() - (openGate.get(gate) || 0) < 3000) { await new Promise((ok2) => setTimeout(ok2, 400)); }
+                openGate.set(gate, Date.now());
+                if (openGate.size > 5000) openGate.clear();
+                const [recent] = await excuteQuery("SELECT id FROM mail_opens WHERE message_id = ? AND user_id = ? AND kind = 'app' AND last_seen > NOW() - INTERVAL 60 SECOND ORDER BY id DESC LIMIT 1", [r.id, user.id]);
+                if (recent) { openIds[r.id] = recent.id; continue; }
+                const ins = await excuteQuery("INSERT INTO mail_opens (message_id, user_id, reader, reader_name, kind) VALUES (?, ?, ?, ?, 'app')",
+                    [r.id, user.id, addressOf(user.username), user.name || user.username]);
+                openIds[r.id] = ins.insertId;
+                if (Number(r.from_user_id)) notify(r.from_user_id, "mail_opened", { thread_key });
+            }
+        }
+        const mineIds = rows.filter((r) => Number(r.from_user_id) === Number(user.id) && !r.is_draft).map((r) => r.id);
+        const opens = mineIds.length ? await excuteQuery(
+            `SELECT message_id, reader, reader_name, kind, opened_at, last_seen, seconds FROM mail_opens WHERE message_id IN (${mineIds.map(() => "?").join(",")}) ORDER BY opened_at`, mineIds) : [];
         const messages = rows.map((r) => ({
             id: r.id, thread_key: r.thread_key, mine: Number(r.from_user_id) === Number(user.id),
             from: { address: r.from_address, name: r.from_name || "" },
@@ -481,10 +680,15 @@ const GetMailThread = async (req, reply) => {
             status: r.status, send_error: r.send_error, scheduled_at: r.scheduled_at, is_external: !!r.is_external,
             is_draft: !!r.is_draft, is_starred: !!r.is_starred, is_important: !!r.is_important, was_unread: !r.is_read,
             labels: parseJSON(r.labels, []), is_spam: !!r.is_spam, is_trashed: !!r.is_trashed, in_inbox: !!r.in_inbox,
+            open_id: openIds[r.id] || null,
+            opens: mineIds.includes(r.id) ? opens.filter((o) => o.message_id === r.id).map((o) => ({
+                reader: o.reader, name: o.reader_name || "", kind: o.kind, at: o.opened_at, seconds: Number(o.seconds) || 0,
+            })) : undefined,
         }));
         notify(user.id, "mail_changed", { thread_key });
         return ok(reply, { thread_key, subject: messages.find((m) => !m.is_draft)?.subject || messages[0].subject, messages });
     } catch (e) {
+        if (e.user) return fail(reply, e.message);
         console.error("[Mail] GetMailThread", e);
         return fail(reply, "Could not open this conversation");
     }
@@ -569,7 +773,7 @@ const upsertOutgoing = async (user, d, status) => {
 const SendMail = async (req, reply) => {
     try {
         await ensureTables(); startScheduler();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         if (!user.id) return fail(reply, "Please sign in");
         const d = body(req);
         let when = null;
@@ -579,6 +783,8 @@ const SendMail = async (req, reply) => {
             if (when.getTime() < Date.now() + 30000) when = null;
             else if (when.getTime() > Date.now() + 365 * 86400000) return fail(reply, "You can schedule up to a year ahead");
         }
+        const mine = await controlOf(user.id);
+        if (blocks(mine, "no_send")) return fail(reply, mine.disabled ? `The mailbox ${addressOf(user.username)} is disabled, so it cannot send mail.` : `Sending from ${addressOf(user.username)} is suspended. Ask your Admin.`);
         const row = await upsertOutgoing(user, { ...d, scheduled_at: when }, when ? "scheduled" : "sending");
         if (when) {
             if (!tenant.isMain()) await workspaces.ensure().then(() => mainQuery("INSERT INTO workspace_mail_due (workspace_id, due_at) VALUES (?, ?)", [tenant.current().id, when]));
@@ -586,7 +792,7 @@ const SendMail = async (req, reply) => {
             return ok(reply, { ...row, scheduled_at: when }, "Send scheduled");
         }
         const r = await deliver(row.id);
-        if (!r.ok) return ok(reply, { ...row, warning: r.error }, `Delivered inside GBT, but sending outside failed: ${r.error}`);
+        if (!r.ok) return ok(reply, { ...row, warning: r.error }, `Sent, but not to everyone: ${r.error}`);
         return ok(reply, row, "Message sent");
     } catch (e) {
         if (e.user) return fail(reply, e.message);
@@ -598,7 +804,7 @@ const SendMail = async (req, reply) => {
 const SaveMailDraft = async (req, reply) => {
     try {
         await ensureTables();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         if (!user.id) return fail(reply, "Please sign in");
         const row = await upsertOutgoing(user, body(req), "draft");
         notify(user.id, "mail_changed", { thread_key: row.thread_key });
@@ -612,7 +818,7 @@ const SaveMailDraft = async (req, reply) => {
 
 const GetMailDraft = async (req, reply) => {
     try {
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         const id = parseInt(body(req).draft_id, 10);
         const [m] = await excuteQuery(
             `SELECT m.* FROM mail_messages m JOIN mail_box b ON b.message_id = m.id AND b.user_id = ? WHERE m.id = ? AND m.from_user_id = ? AND m.status IN ('draft','scheduled')`,
@@ -637,7 +843,7 @@ const GetMailDraft = async (req, reply) => {
 const DeleteMailDraft = async (req, reply) => {
     try {
         await ensureTables();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         const id = parseInt(body(req).draft_id, 10);
         const [m] = await excuteQuery(
             "SELECT m.id, m.thread_key FROM mail_messages m JOIN mail_box b ON b.message_id = m.id AND b.user_id = ? WHERE m.id = ? AND m.from_user_id = ? AND m.status IN ('draft','scheduled')",
@@ -665,7 +871,7 @@ const ACTIONS = {
 const UpdateMailThreads = async (req, reply) => {
     try {
         await ensureTables();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         const { thread_keys, action, value } = body(req);
         const keys = (Array.isArray(thread_keys) ? thread_keys : [thread_keys]).map(String).filter(Boolean).slice(0, 500);
         if (!keys.length) return fail(reply, "Choose at least one conversation");
@@ -717,6 +923,7 @@ const UpdateMailThreads = async (req, reply) => {
         notify(user.id, "mail_changed", { thread_keys: keys });
         return ok(reply, { thread_keys: keys, action }, "Done");
     } catch (e) {
+        if (e.user) return fail(reply, e.message);
         console.error("[Mail] UpdateMailThreads", e);
         return fail(reply, "Could not update");
     }
@@ -725,7 +932,7 @@ const UpdateMailThreads = async (req, reply) => {
 const GetMailCounts = async (req, reply) => {
     try {
         await ensureTables(); startScheduler();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         const count = async (cond) => (await excuteQuery(
             `SELECT COUNT(DISTINCT b.thread_key) AS n FROM mail_box b WHERE b.user_id = ? AND ${cond}`, [user.id]
         ))[0].n;
@@ -742,6 +949,7 @@ const GetMailCounts = async (req, reply) => {
             labels: labels.map((l) => ({ ...l, unread: labelUnread[l.name] || 0 })),
         });
     } catch (e) {
+        if (e.user) return fail(reply, e.message);
         console.error("[Mail] GetMailCounts", e);
         return fail(reply, "Could not load counts", { data: { inbox: 0, labels: [] } });
     }
@@ -750,7 +958,7 @@ const GetMailCounts = async (req, reply) => {
 const SaveMailLabel = async (req, reply) => {
     try {
         await ensureTables();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         const { name, color, old_name } = body(req);
         const n = String(name || "").trim().slice(0, 80);
         if (!n) return fail(reply, "Label name can't be empty");
@@ -773,7 +981,7 @@ const SaveMailLabel = async (req, reply) => {
 
 const DeleteMailLabel = async (req, reply) => {
     try {
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         const n = String(body(req).name || "");
         await excuteQuery("DELETE FROM mail_labels WHERE user_id = ? AND name = ?", [user.id, n]);
         const rows = await excuteQuery("SELECT id, labels FROM mail_box WHERE user_id = ? AND labels LIKE ?", [user.id, like(JSON.stringify(n))]);
@@ -788,10 +996,15 @@ const DeleteMailLabel = async (req, reply) => {
 const GetMailSettings = async (req, reply) => {
     try {
         await ensureTables();
-        const user = getAuthUser(req);
+        const user = await mailUserOf(req);   // loads even when access is suspended, so the screen can say so
         return ok(reply, {
             ...(await getSettings(user.id)),
             address: addressOf(user.username), name: user.name, domain: DOMAIN(),
+            controls: await controlOf(user.id), kept_out: !exempt(getAuthUser(req), user.id) && blocks(await controlOf(user.id), "no_access"),
+            acting: user.acting || null, can_manage_addresses: canManage(getAuthUser(req)),
+            // show the address picker: people who manage addresses, and people who were given one
+            can_switch_address: canManage(getAuthUser(req)) || (await excuteQuery(
+                "SELECT 1 FROM mail_address_users a JOIN mail_addresses m ON m.id = a.address_id AND m.status = 1 WHERE a.user_id = ? LIMIT 1", [getAuthUser(req).id])).length > 0,
             can_send_outside: transport.canSend(), can_receive_outside: transport.canReceive(),
         });
     } catch (e) {
@@ -802,17 +1015,43 @@ const GetMailSettings = async (req, reply) => {
 const SaveMailSettings = async (req, reply) => {
     try {
         await ensureTables();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         const d = body(req);
         const undo = [0, 5, 10, 20, 30].includes(Number(d.undo_seconds)) ? Number(d.undo_seconds) : 5;
+        const before = await getSettings(user.id);
+        let signatures; let sigNew; let sigReply; let beforeQuote = before.sig_before_quote;
+        if (Array.isArray(d.signatures)) {
+            signatures = d.signatures.slice(0, 20).map((x) => ({
+                id: /^[A-Za-z0-9_-]{1,40}$/.test(String(x?.id || "")) ? String(x.id) : newSigId(),
+                name: String(x?.name || "").trim().slice(0, 80) || "Signature",
+                html: cleanMailHtml(x?.html || "").slice(0, 10000),
+            }));
+            const has = (id) => (signatures.some((x) => x.id === id) ? id : null);
+            sigNew = has(String(d.sig_new || "")); sigReply = has(String(d.sig_reply || ""));
+            beforeQuote = d.sig_before_quote !== false && d.sig_before_quote !== 0;
+        } else {
+            // an older app: one signature box. It becomes (or updates) the signature used for new mail
+            const html = cleanMailHtml(d.signature_html || "").slice(0, 10000);
+            signatures = before.signatures.slice();
+            const at = signatures.findIndex((x) => x.id === before.sig_new);
+            if (at >= 0) signatures[at] = { ...signatures[at], html };
+            else if (html) signatures.unshift({ id: newSigId(), name: "My signature", html });
+            sigNew = at >= 0 ? before.sig_new : signatures[0]?.id || null;
+            sigReply = before.sig_reply || sigNew;
+        }
+        const sigHtml = signatures.find((x) => x.id === sigNew)?.html || "";
         await excuteQuery(
-            `INSERT INTO mail_settings (user_id, signature_html, undo_seconds, vacation_on, vacation_subject, vacation_html) VALUES (?, ?, ?, ?, ?, ?)
+            `INSERT INTO mail_settings (user_id, signature_html, undo_seconds, vacation_on, vacation_subject, vacation_html, signatures, sig_new, sig_reply, sig_before_quote) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE signature_html = VALUES(signature_html), undo_seconds = VALUES(undo_seconds), vacation_on = VALUES(vacation_on),
-             vacation_subject = VALUES(vacation_subject), vacation_html = VALUES(vacation_html)`,
-            [user.id, cleanMailHtml(d.signature_html || "").slice(0, 10000), undo, d.vacation_on ? 1 : 0, String(d.vacation_subject || "").slice(0, 255), cleanMailHtml(d.vacation_html || "").slice(0, 10000)]
+             vacation_subject = VALUES(vacation_subject), vacation_html = VALUES(vacation_html), signatures = VALUES(signatures), sig_new = VALUES(sig_new),
+             sig_reply = VALUES(sig_reply), sig_before_quote = VALUES(sig_before_quote)`,
+            [user.id, sigHtml, undo, d.vacation_on ? 1 : 0, String(d.vacation_subject || "").slice(0, 255), cleanMailHtml(d.vacation_html || "").slice(0, 10000),
+                JSON.stringify(signatures), sigNew, sigReply, beforeQuote ? 1 : 0]
         );
         return ok(reply, await getSettings(user.id), "Settings saved");
     } catch (e) {
+        if (e.user) return fail(reply, e.message);
+        console.error("[Mail] SaveMailSettings", e);
         return fail(reply, "Could not save settings");
     }
 };
@@ -821,13 +1060,17 @@ const SaveMailSettings = async (req, reply) => {
 const GetMailContacts = async (req, reply) => {
     try {
         await ensureTables();
-        const user = getAuthUser(req);
+        const user = await mailUser(req);
         let staff = await excuteQuery("SELECT id, username, name, department, type FROM user WHERE status = 1 ORDER BY name");
         // Candidates: only the staff on their application. Staff: candidates only when assigned to them (management: all)
         const Portal = require("../Portal/Portal");
         if (Number(user.type) === 5) { const ok2 = new Set(await Portal.contactIdsOf(user.id)); staff = staff.filter((u) => ok2.has(Number(u.id))); }
         else { const mine = await Portal.candidateIdsFor(user); if (mine) { const set = new Set(mine); staff = staff.filter((u) => Number(u.type) !== 5 || set.has(Number(u.id))); } }
         const out = (staff || []).map((u) => ({ address: addressOf(u.username), name: u.name || u.username, internal: true, user_id: u.id, department: u.department || "" }));
+        if (Number(user.type) !== 5) {
+            const shared = await excuteQuery("SELECT local_part, name FROM mail_addresses WHERE status = 1 ORDER BY name").catch(() => []);
+            for (const x of shared || []) out.push({ address: addressOf(x.local_part), name: x.name, internal: true, department: "Shared address" });
+        }
         const seen = new Set(out.map((c) => c.address));
         const recent = await excuteQuery(
             `SELECT m.from_address, m.from_name, m.to_list, m.cc_list, m.from_user_id FROM mail_box b JOIN mail_messages m ON m.id = b.message_id
@@ -845,6 +1088,159 @@ const GetMailContacts = async (req, reply) => {
     }
 };
 
+// ---------- Admin: mail addresses ----------
+/**
+ * Switch parts of a mailbox off: no_access (people cannot open it), no_receive, no_send, disabled (all three).
+ * A company address: Admin or Manager. A colleague's own address: Admin only. Nobody does it to their own.
+ */
+const SetMailControls = async (req, reply) => {
+    try {
+        await ensureTables();
+        const me = getAuthUser(req);
+        const d = body(req);
+        const owner = parseInt(d.owner_id, 10) || 0;
+        if (!owner) return fail(reply, "Choose a mailbox");
+        let address; let people = [];
+        if (owner < 0) {
+            if (!canManage(me)) return fail(reply, "Only an Admin or a Manager can change this");
+            const [x] = await excuteQuery("SELECT id, local_part FROM mail_addresses WHERE id = ? AND status = 1", [-owner]);
+            if (!x) return fail(reply, "Address not found");
+            address = addressOf(x.local_part);
+            people = (await excuteQuery("SELECT user_id FROM mail_address_users WHERE address_id = ?", [x.id])).map((r) => Number(r.user_id));
+        } else {
+            if (!isAdmin(me)) return fail(reply, "Only an Admin can change a colleague's mailbox");
+            if (owner === Number(me.id)) return fail(reply, "You cannot switch off your own mailbox");
+            const [u] = await excuteQuery("SELECT id, username FROM user WHERE id = ? AND status = 1", [owner]);
+            if (!u) return fail(reply, "User not found");
+            address = addressOf(u.username); people = [owner];
+        }
+        const c = { no_access: d.no_access ? 1 : 0, no_receive: d.no_receive ? 1 : 0, no_send: d.no_send ? 1 : 0, disabled: d.disabled ? 1 : 0 };
+        await excuteQuery(
+            `INSERT INTO mail_controls (owner_id, no_access, no_receive, no_send, disabled, changed_by, date_changed) VALUES (?, ?, ?, ?, ?, ?, NOW())
+             ON DUPLICATE KEY UPDATE no_access = VALUES(no_access), no_receive = VALUES(no_receive), no_send = VALUES(no_send), disabled = VALUES(disabled), changed_by = VALUES(changed_by), date_changed = NOW()`,
+            [owner, c.no_access, c.no_receive, c.no_send, c.disabled, me.id]
+        );
+        // their Mail screen shows the new state at once
+        people.forEach((uid) => emitUser(uid, "mail_addresses_changed", { address, controls: true }));
+        const off = c.disabled ? "disabled" : [c.no_access && "access", c.no_receive && "receiving", c.no_send && "sending"].filter(Boolean).join(", ");
+        return ok(reply, { owner_id: owner, controls: { no_access: !!c.no_access, no_receive: !!c.no_receive, no_send: !!c.no_send, disabled: !!c.disabled } },
+            c.disabled ? `${address} is disabled` : off ? `${address}: ${off} suspended` : `${address} works normally again`);
+    } catch (e) {
+        console.error("[Mail] SetMailControls", e);
+        return fail(reply, "Could not save");
+    }
+};
+
+const LOCAL_RE = /^[a-z0-9](?:[a-z0-9._-]{0,38}[a-z0-9])?$/;
+const RESERVED = new Set(["postmaster", "abuse", "mailer-daemon", "root", "noreply", "no-reply"]);
+
+/**
+ * The addresses this person can work in, with unread counts.
+ *  - Admin: the made addresses (with who has each), and every colleague's own address.
+ *  - Manager: the made addresses (with who has each). Staff list to give them to people.
+ *  - Everyone else: the made addresses that were given to them.
+ */
+const GetMailAddresses = async (req, reply) => {
+    try {
+        await ensureTables();
+        const me = getAuthUser(req);
+        if (!me.id) return fail(reply, "Please sign in", { data: { shared: [], people: [], staff: [] } });
+        const manage = canManage(me);
+        const unread = await excuteQuery(
+            "SELECT user_id, COUNT(DISTINCT thread_key) AS n FROM mail_box WHERE in_inbox = 1 AND is_read = 0 AND is_trashed = 0 AND is_spam = 0 AND is_draft = 0 GROUP BY user_id");
+        const un = new Map(unread.map((r) => [Number(r.user_id), Number(r.n)]));
+        const shared = manage
+            ? await excuteQuery("SELECT id, local_part, name FROM mail_addresses WHERE status = 1 ORDER BY name")
+            : await excuteQuery("SELECT m.id, m.local_part, m.name FROM mail_addresses m JOIN mail_address_users a ON a.address_id = m.id AND a.user_id = ? WHERE m.status = 1 ORDER BY m.name", [me.id]);
+        const given = manage ? await excuteQuery(
+            "SELECT a.address_id, u.id, u.name, u.username FROM mail_address_users a JOIN user u ON u.id = a.user_id AND u.status = 1 ORDER BY u.name") : [];
+        const staff = manage ? await excuteQuery("SELECT id, username, name, department, type FROM user WHERE status = 1 AND type <> 5 ORDER BY name") : [];
+        const ctl = await controlsOf([me.id, ...shared.map((x) => -Number(x.id)), ...staff.map((u) => u.id)]);
+        const ctlOf = (ownerId) => ctl.get(Number(ownerId)) || NO_CONTROL;
+        const person = (u) => ({ user_id: u.id, owner_id: Number(u.id), address: addressOf(u.username), name: u.name || u.username, department: u.department || "", unread: un.get(Number(u.id)) || 0, me: Number(u.id) === Number(me.id), controls: ctlOf(u.id) });
+        return ok(reply, {
+            mine: { address: addressOf(me.username), name: me.name, unread: un.get(Number(me.id)) || 0, me: true, owner_id: Number(me.id), controls: ctlOf(me.id) },
+            domain: DOMAIN(), can_manage: manage, can_open_people: isAdmin(me),
+            shared: shared.map((x) => ({
+                id: x.id, owner_id: -Number(x.id), address: addressOf(x.local_part), name: x.name, unread: un.get(-Number(x.id)) || 0, controls: ctlOf(-Number(x.id)),
+                users: given.filter((g) => Number(g.address_id) === Number(x.id)).map((g) => ({ id: g.id, name: g.name || g.username })),
+            })),
+            people: isAdmin(me) ? staff.filter((u) => Number(u.id) !== Number(me.id)).map(person) : [],
+            staff: staff.map((u) => ({ id: u.id, name: u.name || u.username, department: u.department || "", address: addressOf(u.username) })),
+        });
+    } catch (e) {
+        console.error("[Mail] GetMailAddresses", e);
+        return fail(reply, "Could not load the mail addresses", { data: { shared: [], people: [], staff: [] } });
+    }
+};
+
+/** Admin or Manager chooses who works in an address: user_ids is the full list (people left out lose it). */
+const AssignMailAddress = async (req, reply) => {
+    try {
+        await ensureTables();
+        const me = getAuthUser(req);
+        if (!canManage(me)) return fail(reply, "Only an Admin or a Manager can give a mail address to people");
+        const d = body(req);
+        const id = parseInt(d.id, 10) || 0;
+        const [x] = await excuteQuery("SELECT id, local_part, name FROM mail_addresses WHERE id = ? AND status = 1", [id]);
+        if (!x) return fail(reply, "Address not found");
+        const want = [...new Set((Array.isArray(d.user_ids) ? d.user_ids : []).map((n) => parseInt(n, 10)).filter((n) => n > 0))].slice(0, 500);
+        const okUsers = want.length ? await excuteQuery(`SELECT id, name, username FROM user WHERE status = 1 AND type <> 5 AND id IN (${want.map(() => "?").join(",")})`, want) : [];
+        const before = (await excuteQuery("SELECT user_id FROM mail_address_users WHERE address_id = ?", [id])).map((r) => Number(r.user_id));
+        const now = okUsers.map((u) => Number(u.id));
+        await excuteQuery("DELETE FROM mail_address_users WHERE address_id = ?", [id]);
+        for (const uid of now) await excuteQuery("INSERT INTO mail_address_users (address_id, user_id, assigned_by) VALUES (?, ?, ?)", [id, uid, me.id]);
+        // their Mail screen shows or hides the address at once
+        [...new Set([...before, ...now])].forEach((uid) => emitUser(uid, "mail_addresses_changed", { address: addressOf(x.local_part), given: now.includes(uid) && !before.includes(uid) }));
+        return ok(reply, { id, users: okUsers.map((u) => ({ id: u.id, name: u.name || u.username })) }, now.length ? `${addressOf(x.local_part)} is given to ${now.length} ${now.length === 1 ? "person" : "people"}` : `Nobody has ${addressOf(x.local_part)} now`);
+    } catch (e) {
+        console.error("[Mail] AssignMailAddress", e);
+        return fail(reply, "Could not save who has this address");
+    }
+};
+
+/** Admin makes a new address (info@, hr@…): it gets its own mailbox at once. */
+const CreateMailAddress = async (req, reply) => {
+    try {
+        await ensureTables();
+        const me = getAuthUser(req);
+        if (!canManage(me)) return fail(reply, "Only an Admin or a Manager can create a mail address");
+        const d = body(req);
+        const local = String(d.local_part || "").trim().toLowerCase().replace(/@.*$/, "");
+        const name = String(d.name || "").trim().slice(0, 200) || local;
+        if (!LOCAL_RE.test(local) || /[._-]{2}/.test(local)) return fail(reply, "Use 1 to 40 small letters, numbers, dots or dashes, for example info or hr.team");
+        if (RESERVED.has(local)) return fail(reply, "This name is kept for the mail system. Choose another");
+        const [u] = await excuteQuery("SELECT id FROM user WHERE LOWER(username) = ? LIMIT 1", [local]);
+        if (u) return fail(reply, `${addressOf(local)} already belongs to a user`);
+        const ws = await workspaces.workspaceOfUsername(local).catch(() => null);
+        if (ws && ws.id !== tenant.current().id) return fail(reply, `${addressOf(local)} is already used in another workspace`);
+        const [old] = await excuteQuery("SELECT id, status FROM mail_addresses WHERE local_part = ?", [local]);
+        if (old && old.status === 1) return fail(reply, `${addressOf(local)} already exists`);
+        let id = old?.id;
+        if (old) await excuteQuery("UPDATE mail_addresses SET status = 1, name = ?, created_by = ? WHERE id = ?", [name, me.id, old.id]);
+        else id = (await excuteQuery("INSERT INTO mail_addresses (local_part, name, created_by) VALUES (?, ?, ?)", [local, name, me.id])).insertId;
+        return ok(reply, { id, address: addressOf(local), name, unread: 0, users: [] }, `${addressOf(local)} is ready`);
+    } catch (e) {
+        if (e.code === "ER_DUP_ENTRY") return fail(reply, "This address already exists");
+        console.error("[Mail] CreateMailAddress", e);
+        return fail(reply, "Could not create the address");
+    }
+};
+
+/** Admin removes an address they made. Its mail is kept, so making the same address again brings it back. */
+const DeleteMailAddress = async (req, reply) => {
+    try {
+        await ensureTables();
+        const me = getAuthUser(req);
+        if (!canManage(me)) return fail(reply, "Only an Admin or a Manager can remove a mail address");
+        const r = await excuteQuery("UPDATE mail_addresses SET status = 0 WHERE id = ?", [parseInt(body(req).id, 10) || 0]);
+        if (!r.affectedRows) return fail(reply, "Address not found");
+        return ok(reply, {}, "Address removed");
+    } catch (e) {
+        return fail(reply, "Could not remove the address");
+    }
+};
+
 /** Outside mail from the catch-all mailbox: each workspace with a recipient gets its copy. */
 const routeIncoming = async (p) => {
     const addrs = [...(p.to || []), ...(p.cc || []), ...(p.deliveredTo || [])].map(parseAddress).filter(Boolean).map((a) => a.address).filter(isInternal);
@@ -852,6 +1248,8 @@ const routeIncoming = async (p) => {
     for (const a of addrs) {
         const ws = await workspaces.workspaceOfUsername(a.slice(0, -(DOMAIN().length + 1))).catch(() => null);
         if (ws && !seen.has(ws.id)) seen.set(ws.id, ws);
+        // no user has this name: it may be an address an Admin made in the main workspace (info@…)
+        if (!ws && !seen.has(tenant.main().id)) seen.set(tenant.main().id, tenant.main());
     }
     let n = 0;
     for (const ws of seen.values()) n += await tenant.run(ws, () => receiveExternal(p));
@@ -861,8 +1259,57 @@ transport.onIncoming(routeIncoming);
 transport.startReceiving();
 startScheduler();
 
+/** While a reader keeps a mail open, the app adds the seconds to that open (for "read for 2m 10s"). */
+const MailReadPing = async (req, reply) => {
+    try {
+        await ensureTables();
+        const user = await mailUser(req);
+        const id = parseInt(body(req).open_id, 10) || 0;
+        const secs = Math.max(0, Math.min(60, parseInt(body(req).seconds, 10) || 0));
+        if (!id || !secs) return ok(reply, {});
+        const r = await excuteQuery("UPDATE mail_opens SET seconds = seconds + ?, last_seen = NOW() WHERE id = ? AND user_id = ?", [secs, id, user.id]);
+        if (r.affectedRows) {
+            const [m] = await excuteQuery("SELECT m.from_user_id, m.thread_key FROM mail_opens o JOIN mail_messages m ON m.id = o.message_id WHERE o.id = ?", [id]);
+            if (Number(m?.from_user_id)) notify(m.from_user_id, "mail_opened", { thread_key: m.thread_key });
+        }
+        return ok(reply, {});
+    } catch (e) {
+        return fail(reply, e.user ? e.message : "Could not save");
+    }
+};
+
+/** The tracking image (no sign-in): an outside person's mail app loaded it, so the mail was opened. Always answers with the image. */
+const PIXEL = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+const TrackOpen = async (req, reply) => {
+    try {
+        const token = String(req.params.token || "").replace(/\.gif$/, "");
+        const mt = /^(\d+)-(\d+)-([a-f0-9]{18})$/.exec(token);
+        if (mt) {
+            const ws = await workspaces.byId(mt[1]).catch(() => null);
+            if (ws) await tenant.run(ws, async () => {
+                await ensureTables();
+                const [m] = await excuteQuery("SELECT id, from_user_id, thread_key, to_list FROM mail_messages WHERE id = ? AND track_token = ?", [mt[2], token]);
+                if (!m) return;
+                const ip = String(req.headers["x-forwarded-for"] || req.ip || "").split(",")[0].trim().slice(0, 64);
+                const agent = String(req.headers["user-agent"] || "").slice(0, 300);
+                // the same reader's mail app often loads it twice in a row: one open
+                const [recent] = await excuteQuery("SELECT id FROM mail_opens WHERE message_id = ? AND kind = 'outside' AND ip = ? AND opened_at > NOW() - INTERVAL 30 SECOND LIMIT 1", [m.id, ip]);
+                if (recent) return;
+                const to = parseJSON(m.to_list, []).filter((a) => !isInternal(a.address));
+                const reader = to.length === 1 ? to[0] : null;
+                await excuteQuery("INSERT INTO mail_opens (message_id, reader, reader_name, kind, ip, agent) VALUES (?, ?, ?, 'outside', ?, ?)",
+                    [m.id, reader?.address || null, reader?.name || null, ip, agent]);
+                if (Number(m.from_user_id)) notify(m.from_user_id, "mail_opened", { thread_key: m.thread_key });
+            });
+        }
+    } catch (e) { console.error("[Mail] open", e.message); }
+    return reply.header("content-type", "image/gif").header("cache-control", "no-store, no-cache, must-revalidate, max-age=0").header("pragma", "no-cache").send(PIXEL);
+};
+
 module.exports = {
+    MailReadPing, TrackOpen,
     ensureTables, receiveExternal, routeIncoming, parseSearch, parseList,
     GetMailbox, GetMailThread, SendMail, SaveMailDraft, GetMailDraft, DeleteMailDraft, UpdateMailThreads, GetMailCounts,
     SaveMailLabel, DeleteMailLabel, GetMailSettings, SaveMailSettings, GetMailContacts,
+    GetMailAddresses, CreateMailAddress, DeleteMailAddress, AssignMailAddress, SetMailControls,
 };

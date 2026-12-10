@@ -2,14 +2,24 @@ const sanitizeHtml = require("sanitize-html");
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const { getAuthUser, body, ok, fail, emitTo, emitUser, parseJSON } = require("./common");
+const E2E = require("../Chat/E2E");
 
 /**
  * Sheets and Docs: files people own or that were shared with them (viewer / editor).
  * Live editing: everyone with the file open joins socket room office_file_<id>. Sheet cell edits are
  * sent as small patches that the server merges, so two people can type in different cells at once.
+ *
+ * End-to-end encryption: a file that is `sealed` holds its content locked ("e2e1:…") by the app, with the file's own
+ * key. The server cannot read it, so it cannot merge patches or clean it: the app sends the whole locked content with
+ * the version it was built on, and the locked patch is only passed on to the others who have the file open.
+ * The file's key is kept in e2e_file_keys (scope "office"), locked for the owner, for each person the file is shared
+ * with, and for the company when everyone can see the file. Titles are not locked (lists and search need them).
  */
 const KINDS = ["sheet", "doc"];
 const MAX_CONTENT = 20 * 1024 * 1024;
+const MAX_SEALED = 28 * 1024 * 1024; // a locked copy is a third longer than what it holds
+const SCOPE = "office";
+const isSealedText = (c) => typeof c === "string" && c.startsWith(E2E.PREFIX) && c.length > 40;
 
 const ensureTables = once(async () => {
     await excuteQuery(`
@@ -54,6 +64,9 @@ const ensureTables = once(async () => {
         await excuteQuery("ALTER TABLE office_files ADD COLUMN visibility ENUM('private','people','everyone') NOT NULL DEFAULT 'private' AFTER owner_name");
         await excuteQuery("UPDATE office_files f SET visibility = 'people' WHERE EXISTS (SELECT 1 FROM office_file_shares s WHERE s.file_id = f.id)");
     }
+    const sealed = await excuteQuery("SHOW COLUMNS FROM office_files LIKE 'sealed'");
+    if (!sealed?.length) await excuteQuery("ALTER TABLE office_files ADD COLUMN sealed TINYINT(1) NOT NULL DEFAULT 0 AFTER content");
+    await E2E.ensure();
 });
 
 const VISIBILITY = ["private", "people", "everyone"];
@@ -111,6 +124,37 @@ const kickLostAccess = async (fileId) => {
 };
 
 // ---------- content ----------
+// ---------- keys of locked files ----------
+/** Who may hold a locked file's key: the owner, the people it is shared with, and the company (0) when everyone sees it. */
+const keyHolders = async (fileId) => {
+    const [f] = await excuteQuery("SELECT visibility FROM office_files WHERE id = ?", [fileId]);
+    if (!f) return [];
+    const ids = (await memberIds(fileId)).map(Number);
+    if (f.visibility === "everyone") ids.push(0);
+    return ids;
+};
+/** Holders who have a key pair but no lock of this file's key yet: [{ user_id, key_id, public_key }]. */
+const keyNeeds = async (fileId) => {
+    const have = await excuteQuery("SELECT user_id, key_id FROM e2e_file_keys WHERE scope = ? AND ref_id = ?", [SCOPE, fileId]);
+    const out = [];
+    for (const uid of await keyHolders(fileId)) {
+        const k = uid === 0 ? await E2E.companyNow() : await E2E.userKey(uid);
+        if (!k) continue;
+        if (!have.some((h) => Number(h.user_id) === uid && h.key_id === k.key_id)) out.push({ user_id: uid, key_id: k.key_id, public_key: k.public_key });
+    }
+    return out;
+};
+/** The lock a person sends for themselves with a file they lock: it must be made for their current key pair. */
+const ownWrap = async (user, wraps) => {
+    const mine = (Array.isArray(wraps) ? wraps : []).find((w) => w && Number(w.user_id) === Number(user.id));
+    const k = await E2E.userKey(user.id);
+    return mine && k && String(mine.key_id) === k.key_id && typeof mine.wrapped === "string" && mine.wrapped.length >= 20 ? mine : null;
+};
+const dropKeys = (fileId, userId) => excuteQuery(
+    `DELETE FROM e2e_file_keys WHERE scope = ? AND ref_id = ?${userId == null ? "" : " AND user_id = ?"}`,
+    userId == null ? [SCOPE, fileId] : [SCOPE, fileId, userId]
+).catch(() => { });
+
 const cleanDocHtml = (html) => sanitizeHtml(String(html || ""), {
     allowedTags: sanitizeHtml.defaults.allowedTags.concat(["img", "h1", "h2", "span", "u", "s", "del", "ins", "sub", "sup", "font", "mark", "hr", "colgroup", "col", "figure", "figcaption"]),
     allowedAttributes: {
@@ -170,7 +214,7 @@ const fileRow = (f, userId) => ({
     id: f.id, kind: f.kind, title: f.title, version: f.version, owner_id: f.owner_id, owner_name: f.owner_name,
     is_trashed: !!f.is_trashed, updated_by_name: f.updated_by_name, date_created: f.date_created, date_updated: f.date_updated,
     role: Number(f.owner_id) === Number(userId) ? "owner" : f.role || null, is_starred: !!f.is_starred, last_opened: f.last_opened || null,
-    share_count: Number(f.share_count || 0), visibility: f.visibility || "private",
+    share_count: Number(f.share_count || 0), visibility: f.visibility || "private", sealed: !!Number(f.sealed || 0),
 });
 
 // ---------- endpoints ----------
@@ -192,7 +236,7 @@ const ListOfficeFiles = async (req, reply) => {
         if (filter === "starred") where.push("u.is_starred = 1");
         if (String(q).trim()) { where.push("f.title LIKE ?"); params.push(`%${String(q).trim().replace(/[%_\\]/g, "\\$&")}%`); }
         const list = await excuteQuery(
-            `SELECT f.id, f.kind, f.title, f.version, f.owner_id, f.owner_name, f.visibility, f.is_trashed, f.updated_by_name, f.date_created, f.date_updated,
+            `SELECT f.id, f.kind, f.title, f.version, f.owner_id, f.owner_name, f.visibility, f.sealed, f.is_trashed, f.updated_by_name, f.date_created, f.date_updated,
                     s.role, u.is_starred, u.last_opened,
                     (SELECT COUNT(*) FROM office_file_shares x WHERE x.file_id = f.id) AS share_count
              FROM office_files f
@@ -214,20 +258,25 @@ const CreateOfficeFile = async (req, reply) => {
     try {
         await ensureTables();
         const user = getAuthUser(req);
-        const { kind, title, content, visibility = "private", user_ids = [] } = body(req);
+        const { kind, title, content, visibility = "private", user_ids = [], e2e_keys } = body(req);
         if (!user.id) return fail(reply, "Please sign in");
         if (!KINDS.includes(kind)) return fail(reply, "kind must be sheet or doc");
         if (!VISIBILITY.includes(visibility)) return fail(reply, "visibility must be private, people or everyone");
         if (visibility === "everyone" && Number(user.type) === CANDIDATE) return fail(reply, "Candidates can't share with everyone");
         const name = String(title || "").trim().slice(0, 255) || (kind === "sheet" ? "Untitled spreadsheet" : "Untitled document");
-        const c = content ? cleanContent(kind, content) : blankContent(kind);
+        // content locked by the app is stored as it is, with its key locked for the person who made it
+        const locked = isSealedText(content);
+        const mine = locked ? await ownWrap(user, e2e_keys) : null;
+        if (locked && !mine) return fail(reply, "The file's key did not arrive. Please try again.");
+        const c = locked ? content : content ? cleanContent(kind, content) : blankContent(kind);
         if (!c) return fail(reply, "The file content is not valid");
-        const json = JSON.stringify(c);
-        if (json.length > MAX_CONTENT) return fail(reply, "The file is too large (over 20 MB)");
+        const json = locked ? c : JSON.stringify(c);
+        if (json.length > (locked ? MAX_SEALED : MAX_CONTENT)) return fail(reply, "The file is too large (over 20 MB)");
         const r = await excuteQuery(
-            "INSERT INTO office_files (kind, title, content, owner_id, owner_name, visibility, updated_by_name, date_updated) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())",
-            [kind, name, json, user.id, user.name, visibility, user.name]
+            "INSERT INTO office_files (kind, title, content, sealed, owner_id, owner_name, visibility, updated_by_name, date_updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+            [kind, name, json, locked ? 1 : 0, user.id, user.name, visibility, user.name]
         );
+        if (locked) await E2E.saveFileKeys(SCOPE, r.insertId, [mine], [Number(user.id)]);
         await excuteQuery("INSERT INTO office_file_user (file_id, user_id, last_opened) VALUES (?, ?, NOW())", [r.insertId, user.id]);
         const added = visibility === "people" ? await addShares(user, r.insertId, user_ids, "viewer") : [];
         return ok(reply, { id: r.insertId, kind, title: name, visibility, shared_with: added }, "File created");
@@ -244,12 +293,26 @@ const GetOfficeFile = async (req, reply) => {
         const role = await roleOf(user.id, id);
         if (!role) return fail(reply, "This file does not exist or was not shared with you", { code: "no_access" });
         const [f] = await excuteQuery("SELECT * FROM office_files WHERE id = ?", [id]);
+        // an app from before encryption cannot open a locked file
+        if (Number(f.sealed) && !body(req).e2e) return fail(reply, "Update the app to open this file", { code: "update" });
         await excuteQuery(
             "INSERT INTO office_file_user (file_id, user_id, last_opened) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE last_opened = NOW()",
             [id, user.id]
         );
         const [u] = await excuteQuery("SELECT is_starred FROM office_file_user WHERE file_id = ? AND user_id = ?", [id, user.id]);
-        return ok(reply, { ...fileRow({ ...f, role, is_starred: u?.is_starred }, user.id), role, content: parseJSON(f.content, blankContent(f.kind)) });
+        const sealed = !!Number(f.sealed);
+        const key = sealed ? await E2E.fileKeyFor(SCOPE, id, user) : null;
+        // locked and this person's key has not arrived: ask the apps of the people who hold it to hand it over
+        if (sealed && !key && (await E2E.userKey(user.id))) {
+            (await memberIds(id)).filter((m) => Number(m) !== Number(user.id)).forEach((m) => emitUser(m, "office_key_wanted", { id }));
+        }
+        return ok(reply, {
+            ...fileRow({ ...f, role, is_starred: u?.is_starred }, user.id), role,
+            content: sealed ? f.content : parseJSON(f.content, blankContent(f.kind)),
+            e2e: sealed ? { key, need: key ? await keyNeeds(id) : [] } : null,
+            // a plain file may be locked by the app now, unless everyone sees it and the company has no key yet
+            can_seal: !sealed && (f.visibility !== "everyone" || !!(await E2E.companyNow())),
+        });
     } catch (e) {
         console.error("[Office] GetOfficeFile", e);
         return fail(reply, "Could not open the file");
@@ -263,15 +326,39 @@ const GetOfficeFile = async (req, reply) => {
 const SaveOfficeFile = async (req, reply) => {
     try {
         const user = getAuthUser(req);
-        const { id: rawId, content, patch, base_version, client_id } = body(req);
+        const { id: rawId, content, patch, base_version, client_id, relay, e2e_keys } = body(req);
         const id = parseInt(rawId, 10);
         const role = await roleOf(user.id, id);
         if (!role) return fail(reply, "This file was not shared with you", { code: "no_access" });
         if (!canEdit(role)) return fail(reply, "You can only view this file", { code: "read_only" });
 
         for (let attempt = 0; attempt < 5; attempt++) {
-            const [f] = await excuteQuery("SELECT kind, content, version, is_trashed FROM office_files WHERE id = ?", [id]);
+            const [f] = await excuteQuery("SELECT kind, content, version, is_trashed, sealed FROM office_files WHERE id = ?", [id]);
             if (f.is_trashed) return fail(reply, "This file is in the trash");
+            const wasSealed = !!Number(f.sealed);
+            if (wasSealed || isSealedText(content)) {
+                // Locked content: the whole file, built on the version stored now. A locked file never goes back to plain.
+                if (!isSealedText(content)) return fail(reply, "This file is encrypted now. It is loading again.", { code: "sealed" });
+                if (base_version == null || Number(base_version) !== Number(f.version)) {
+                    return fail(reply, "Someone else changed this file", { code: "conflict", data: { version: f.version, sealed: wasSealed, content: wasSealed ? f.content : parseJSON(f.content, null) } });
+                }
+                if (content.length > MAX_SEALED) return fail(reply, "The file is too large (over 20 MB)");
+                // locking a file for the first time: its key comes with it, locked for the person who locks it
+                const mine = wasSealed ? null : await ownWrap(user, e2e_keys);
+                if (!wasSealed && !mine) return fail(reply, "The file's key did not arrive. Please try again.");
+                const r = await excuteQuery(
+                    "UPDATE office_files SET content = ?, sealed = 1, version = version + 1, updated_by_name = ?, date_updated = NOW() WHERE id = ? AND version = ? AND sealed = ?",
+                    [content, user.name, id, f.version, wasSealed ? 1 : 0]
+                );
+                if (!r.affectedRows) continue;
+                if (!wasSealed) { await dropKeys(id); await E2E.saveFileKeys(SCOPE, id, [mine], [Number(user.id)]); }
+                const version = Number(f.version) + 1;
+                emitTo(`office_file_${id}`, "office_file_changed", {
+                    id, version, client_id: client_id || null, by_id: user.id, by_name: user.name, sealed: true, first: !wasSealed,
+                    ...(isSealedText(relay) && relay.length < MAX_SEALED ? { relay } : { content }),
+                });
+                return ok(reply, { version, sealed: true }, "Saved");
+            }
             let next;
             if (patch) {
                 if (f.kind !== "sheet") return fail(reply, "Patches are only for spreadsheets");
@@ -370,6 +457,7 @@ const DeleteOfficeFile = async (req, reply) => {
         await excuteQuery("DELETE FROM office_file_shares WHERE file_id = ?", [id]);
         await excuteQuery("DELETE FROM office_file_user WHERE file_id = ?", [id]);
         await excuteQuery("DELETE FROM office_files WHERE id = ?", [id]);
+        await dropKeys(id);
         members.forEach((m) => emitUser(m, "office_files_changed", { id }));
         return ok(reply, { id }, "Deleted forever");
     } catch (e) {
@@ -382,7 +470,9 @@ const CopyOfficeFile = async (req, reply) => {
         const user = getAuthUser(req);
         const id = parseInt(body(req).id, 10);
         if (!(await roleOf(user.id, id))) return fail(reply, "No access");
-        const [f] = await excuteQuery("SELECT kind, title, content FROM office_files WHERE id = ?", [id]);
+        const [f] = await excuteQuery("SELECT kind, title, content, sealed FROM office_files WHERE id = ?", [id]);
+        // a locked file is copied by the app, which can open it and lock the copy with a key of its own
+        if (Number(f.sealed)) return fail(reply, "This file is encrypted: the app makes the copy", { code: "sealed" });
         const r = await excuteQuery(
             "INSERT INTO office_files (kind, title, content, owner_id, owner_name, updated_by_name, date_updated) VALUES (?, ?, ?, ?, ?, ?, NOW())",
             [f.kind, `Copy of ${f.title}`.slice(0, 255), f.content, user.id, user.name, user.name]
@@ -427,6 +517,7 @@ const ShareOfficeFile = async (req, reply) => {
         if (Number(own?.owner_id) === target) return fail(reply, "That person owns this file");
         if (role == null || role === "remove") {
             await excuteQuery("DELETE FROM office_file_shares WHERE file_id = ? AND user_id = ?", [id, target]);
+            await dropKeys(id, target);
             if (global.io) global.io.in(`user_id_${target}`).socketsLeave(`office_file_${id}`);
         } else {
             if (!["viewer", "editor"].includes(role)) return fail(reply, "role must be viewer or editor");
@@ -485,6 +576,7 @@ const SetOfficeFileVisibility = async (req, reply) => {
         const [before] = await excuteQuery("SELECT visibility FROM office_files WHERE id = ?", [id]);
         const before_ids = await memberIds(id);
         await excuteQuery("UPDATE office_files SET visibility = ? WHERE id = ?", [visibility, id]);
+        if (visibility !== "everyone") await dropKeys(id, 0); // the company no longer opens it
         if (visibility === "people" && user_ids) await addShares(user, id, user_ids, "viewer");
         await kickLostAccess(id);
         // Lists change for the people who gained or lost it; 'everyone' changes every list
@@ -498,7 +590,79 @@ const SetOfficeFileVisibility = async (req, reply) => {
     }
 };
 
+/** A locked file's key as this person can open it, and who still waits for it: { key, need }. */
+const GetOfficeFileKeys = async (req, reply) => {
+    try {
+        const user = getAuthUser(req);
+        const id = parseInt(body(req).id, 10);
+        if (!(await roleOf(user.id, id))) return fail(reply, "No access");
+        const [f] = await excuteQuery("SELECT sealed FROM office_files WHERE id = ?", [id]);
+        if (!Number(f?.sealed)) return ok(reply, { key: null, need: [] });
+        const key = await E2E.fileKeyFor(SCOPE, id, user);
+        return ok(reply, { key, need: key ? await keyNeeds(id) : [] });
+    } catch (e) {
+        return fail(reply, "Could not load the file's key", { data: { key: null, need: [] } });
+    }
+};
+
+/**
+ * Someone who can open a locked file hands its key to the people who still wait for it.
+ * keys: [{ user_id (0 = the company), key_id, wrapped }]. A lock that already works is never replaced.
+ */
+const SaveOfficeFileKeys = async (req, reply) => {
+    try {
+        const user = getAuthUser(req);
+        const { id: rawId, keys } = body(req);
+        const id = parseInt(rawId, 10);
+        if (!(await roleOf(user.id, id))) return fail(reply, "No access");
+        const [f] = await excuteQuery("SELECT sealed FROM office_files WHERE id = ?", [id]);
+        if (!Number(f?.sealed)) return fail(reply, "This file is not encrypted");
+        if (!(await E2E.fileKeyFor(SCOPE, id, user))) return fail(reply, "This device does not hold the file's key");
+        const saved = await E2E.saveFileKeys(SCOPE, id, keys, (await keyNeeds(id)).map((n) => n.user_id));
+        saved.filter(Boolean).forEach((uid) => emitUser(uid, "office_file_key", { id }));
+        if (saved.includes(0)) emitTo(`office_file_${id}`, "office_file_key", { id });
+        return ok(reply, { saved });
+    } catch (e) {
+        console.error("[Office] SaveOfficeFileKeys", e);
+        return fail(reply, "Could not save the file's key");
+    }
+};
+
+/** Locked files this person can open where someone with access still waits for the key: [file id…]. */
+const OfficeKeyNeeds = async (req, reply) => {
+    try {
+        await ensureTables();
+        const user = getAuthUser(req);
+        if (!user.id) return fail(reply, "Please sign in", { data: [] });
+        const uid = Number(user.id);
+        const staff = Number(user.type) !== CANDIDATE;
+        const access = `(f.owner_id = ${uid} OR (f.visibility <> 'private' AND EXISTS (SELECT 1 FROM office_file_shares a WHERE a.file_id = f.id AND a.user_id = ${uid}))${staff ? " OR f.visibility = 'everyone'" : ""})`;
+        const people = await excuteQuery(
+            `SELECT DISTINCT f.id FROM office_files f
+             JOIN (SELECT id AS file_id, owner_id AS user_id FROM office_files WHERE sealed = 1
+                   UNION SELECT file_id, user_id FROM office_file_shares) m ON m.file_id = f.id
+             JOIN e2e_user_keys k ON k.user_id = m.user_id
+             LEFT JOIN e2e_file_keys w ON w.scope = ? AND w.ref_id = f.id AND w.user_id = m.user_id AND w.key_id = k.key_id
+             WHERE f.sealed = 1 AND f.is_trashed = 0 AND w.user_id IS NULL AND ${access} LIMIT 40`, [SCOPE]);
+        const company = await E2E.companyNow();
+        const forAll = company ? await excuteQuery(
+            `SELECT f.id FROM office_files f
+             LEFT JOIN e2e_file_keys w ON w.scope = ? AND w.ref_id = f.id AND w.user_id = 0 AND w.key_id = ?
+             WHERE f.sealed = 1 AND f.is_trashed = 0 AND f.visibility = 'everyone' AND w.user_id IS NULL AND ${access} LIMIT 40`, [SCOPE, company.key_id]) : [];
+        const ids = [];
+        for (const id of new Set([...people, ...forAll].map((r) => r.id))) {
+            if (await E2E.fileKeyFor(SCOPE, id, user)) ids.push(id);
+            if (ids.length >= 30) break;
+        }
+        return ok(reply, ids);
+    } catch (e) {
+        console.error("[Office] OfficeKeyNeeds", e);
+        return fail(reply, "Could not check the files' keys", { data: [] });
+    }
+};
+
 module.exports = {
+    GetOfficeFileKeys, SaveOfficeFileKeys, OfficeKeyNeeds,
     ensureTables, roleOf, applyPatch, cleanDocHtml,
     ListOfficeFiles, CreateOfficeFile, GetOfficeFile, SaveOfficeFile, RenameOfficeFile, StarOfficeFile,
     TrashOfficeFile, DeleteOfficeFile, CopyOfficeFile, GetOfficeFileShares, ShareOfficeFile, SetOfficeFileVisibility,

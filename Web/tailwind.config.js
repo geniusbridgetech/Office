@@ -59,7 +59,8 @@ export default {
       colors: {
         // One calm brand colour (muted GeniusBridgeTech purple). purple / violet / fuchsia / pink
         // all map to it so older gradient classes render as a single flat colour.
-        brand: BRAND_VARS,
+        // plum: the second colour of the big cards' gradient (house: #5b1d5c; a theme sets --brand-plum)
+        brand: { ...BRAND_VARS, plum: 'rgb(var(--brand-plum, 91 29 92) / <alpha-value>)' },
         aub: AUB,
         slate: NEUTRAL,
         ok: { 50: '#e8f5ee', 500: '#12a150', 600: '#007a5a', 700: '#006a4e' },

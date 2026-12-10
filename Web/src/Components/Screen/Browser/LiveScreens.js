@@ -100,14 +100,14 @@ export default function LiveScreens() {
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><MonitorPlay size={22} /></span>
+        <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center shrink-0"><MonitorPlay size={22} /></span>
         <div className="flex-1 min-w-[220px]">
           <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">Live screens</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">What each person has open in the work browser, in real time. Open a screen to watch it live. Past screens: Browsing report → a person → Screen replay.</p>
         </div>
         <span className="text-[14px] font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2"><Dot on /> {data ? `${data.live_count} live` : '…'}</span>
         <label className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 text-[13px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-2 cursor-pointer select-none">
-          <input type="checkbox" checked={onlyLive} onChange={(e) => setOnlyLive(e.target.checked)} className="w-4 h-4 accent-[#3c267e]" /> Only people in the browser
+          <input type="checkbox" checked={onlyLive} onChange={(e) => setOnlyLive(e.target.checked)} className="w-4 h-4 accent-brand-800" /> Only people in the browser
         </label>
         <button type="button" onClick={() => nav('/BrowsingReport')} className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 text-[13px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"><History size={15} /> Browsing report</button>
       </div>

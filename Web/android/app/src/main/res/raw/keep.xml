@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the chat push sound is named only by the notification channel, so keep it when unused resources are removed -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/gbt_chime" />

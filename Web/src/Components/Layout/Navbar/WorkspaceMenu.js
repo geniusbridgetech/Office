@@ -90,7 +90,7 @@ function AddWorkspace({ onClose }) {
     if (r?.error !== 'False') { setError(r?.message || 'Could not create the workspace. Try again.'); return; }
     setDone({ name: r.data?.workspace?.name || company.trim(), email: r.data?.owner_email || email.trim() });
   };
-  const field = 'w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#16151c] text-[14px] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#3c267e]/40';
+  const field = 'w-full h-10 px-3 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#16151c] text-[14px] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-800/40';
   const label = 'block text-[13px] font-bold text-slate-800 dark:text-slate-200 mb-1';
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
@@ -103,14 +103,14 @@ function AddWorkspace({ onClose }) {
           <div className="mt-4">
             <p className="flex items-center gap-2 text-[15px] font-bold text-emerald-700 dark:text-emerald-400"><Check size={18} /> {done.name} is ready</p>
             <p className="mt-2 text-[14px] text-slate-600 dark:text-slate-300">Its owner signs in with <b>{done.email}</b> and the password you set, then adds the team from Users. You stay signed in here.</p>
-            <button type="button" onClick={onClose} className="mt-5 w-full h-10 rounded-lg bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[14px] font-bold cursor-pointer">Done</button>
+            <button type="button" onClick={onClose} className="mt-5 w-full h-10 rounded-lg bg-brand-800 hover:bg-brand-900 text-white text-[14px] font-bold cursor-pointer">Done</button>
           </div>
         ) : (
           <form onSubmit={submit} className="mt-4 space-y-3">
             <div role="radiogroup" aria-label="Workspace type" className="grid grid-cols-2 gap-2">
               {[['business', Building2, 'Business', 'A company or team'], ['personal', User, 'Personal', 'Just one person']].map(([k, Icon, t, sub]) => (
                 <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-                  className={`p-3 rounded-xl border-2 text-left cursor-pointer ${kind === k ? 'border-[#3c267e] bg-[#3c267e]/5 dark:border-fuchsia-300' : 'border-slate-200 dark:border-white/10'}`}>
+                  className={`p-3 rounded-xl border-2 text-left cursor-pointer ${kind === k ? 'border-brand-800 bg-brand-800/5 dark:border-fuchsia-300' : 'border-slate-200 dark:border-white/10'}`}>
                   <Icon size={17} aria-hidden="true" />
                   <span className="block mt-1 text-[14px] font-bold">{t}</span>
                   <span className="block text-[12px] text-slate-500">{sub}</span>
@@ -132,7 +132,7 @@ function AddWorkspace({ onClose }) {
               </div>
               <p className="mt-1 text-[12px] text-slate-500">The owner is the new workspace’s Admin.</p></div>
             {error && <p role="alert" className="text-[13px] font-bold text-rose-700 dark:text-rose-400">{error}</p>}
-            <button type="submit" disabled={busy} className="w-full h-10 rounded-lg bg-[#3c267e] hover:bg-[#2f1f63] disabled:opacity-60 text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer">
+            <button type="submit" disabled={busy} className="w-full h-10 rounded-lg bg-brand-800 hover:bg-brand-900 disabled:opacity-60 text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 cursor-pointer">
               {busy ? <><Loader2 size={16} className="animate-spin" /> Creating…</> : 'Create workspace'}
             </button>
           </form>

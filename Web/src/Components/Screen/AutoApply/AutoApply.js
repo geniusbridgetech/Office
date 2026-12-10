@@ -775,9 +775,10 @@ function JobCard({ job, onApply }) {
             {m.skills_found.slice(0, 8).map((s) => <span key={s} className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/10 text-[11.5px] font-semibold text-slate-600 dark:text-slate-300">{s}</span>)}
           </div>
         )}
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex items-center justify-end gap-3">
+          {job.url_note === 'Search' && <span className="text-[12px] text-slate-500">Opens a search for the employer's own job page</span>}
           <button type="button" onClick={onApply} className="h-9 px-4 rounded-full bg-emerald-400 hover:bg-emerald-500 text-slate-900 text-[13px] font-black whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer">
-            APPLY <ExternalLink size={14} />
+            {job.url_note === 'Search' ? 'FIND & APPLY' : 'APPLY'} <ExternalLink size={14} />
           </button>
         </div>
       </div>

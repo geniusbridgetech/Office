@@ -89,34 +89,35 @@ export default function UserLinkedAccountsModal({ isOpen, onClose, user, onSaveA
   };
 
   return createPortal(
-    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3 sm:p-4 animate-in fade-in duration-150 overflow-y-auto">
-      <div className="pop-panel relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[90vh] flex flex-col my-auto">
+    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-3 sm:p-4 animate-in fade-in duration-150 overflow-y-auto">
+      <div className="pop-panel relative w-full max-w-xl rounded-2xl bg-white dark:bg-[#1e1c26] shadow-2xl overflow-hidden max-h-[90vh] flex flex-col my-auto">
         
         {/* Header */}
-        <div className="pop-head px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
+        <div className="pop-head px-5 py-4 flex items-center justify-between gap-3 bg-brand-800 text-white shrink-0">
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="pop-icon p-2.5 rounded-xl bg-purple-600 text-white shadow-md shrink-0">
-              <Share2 size={18} />
+            <div className="pop-icon w-11 h-11 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
+              <Share2 size={21} />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h3 className="whitespace-nowrap text-sm font-bold text-slate-900 dark:text-white">
-                  Linked Outreach Accounts
+                <h3 className="whitespace-nowrap text-[17px] font-black text-white">
+                  Linked accounts
                 </h3>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 font-mono font-bold border border-purple-200 dark:border-purple-800">
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/15 text-white font-mono font-bold">
                   @{user.username}
                 </span>
               </div>
-              <p className="pop-sub text-[11px] text-slate-400 mt-0.5">
+              <p className="pop-sub text-[12.5px] text-white/80 mt-0.5">
                 Configure LinkedIn handles, WhatsApp, and outreach IDs for {user.name || user.username}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Close"
+            className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"
           >
-            <X size={16} />
+            <X size={18} />
           </button>
         </div>
 
@@ -258,7 +259,7 @@ export default function UserLinkedAccountsModal({ isOpen, onClose, user, onSaveA
               <button
                 type="button"
                 onClick={handleAddAccount}
-                className="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shrink-0 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-sm "
+                className="px-4 py-2 rounded-lg bg-brand-800 hover:bg-brand-700 text-white font-bold text-xs whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-sm "
               >
                 <Plus size={14} />
                 <span>Add to List</span>
@@ -273,7 +274,7 @@ export default function UserLinkedAccountsModal({ isOpen, onClose, user, onSaveA
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-xs"
+            className="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer text-[13px] whitespace-nowrap"
           >
             Cancel
           </button>
@@ -281,7 +282,7 @@ export default function UserLinkedAccountsModal({ isOpen, onClose, user, onSaveA
             type="button"
             onClick={handleSave}
             disabled={isSaving}
-            className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold shadow-md transition-all cursor-pointer disabled:opacity-60 flex items-center gap-1.5 text-xs"
+            className="h-10 px-5 rounded-xl bg-brand-800 hover:bg-brand-700 text-white font-bold shadow-md transition-all cursor-pointer disabled:opacity-60 flex items-center gap-1.5 text-[13px] whitespace-nowrap"
           >
             <CheckCircle2 size={15} />
             <span>{isSaving ? 'Saving Changes...' : 'Save Linked Accounts'}</span>

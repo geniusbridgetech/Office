@@ -31,7 +31,7 @@ export const STATUS = {
   WAITING: { label: 'Waiting approval', tone: 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200' },
   APPROVED: { label: 'Approved', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200' },
   HIRING: { label: 'Approved', tone: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200' },
-  HIRED: { label: 'Hired', tone: 'bg-[#3c267e] text-white' },
+  HIRED: { label: 'Hired', tone: 'bg-brand-800 text-white' },
   REJECTED: { label: 'Rejected', tone: 'bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200' },
   CLOSED: { label: 'Not selected', tone: 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400' },
 };

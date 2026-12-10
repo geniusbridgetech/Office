@@ -5,7 +5,7 @@ import WorkspaceMenu from './WorkspaceMenu';
 import { isInstalledApp } from '../../Utils/platform';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { NavPill } from '../../Utils/Motion/Motion';
-import { appMode, appName, itemAllowed, suiteUrl, canUseSales } from '../../Utils/appMode';
+import { appMode, appName, itemAllowed, suiteUrl, canUseSales, hrPayrollAllowed } from '../../Utils/appMode';
 import { hasCloudVoice } from '../../Voice/voiceApi';
 import { openHelp } from '../../Utils/HelpTour/HelpTour';
 import {
@@ -56,6 +56,8 @@ import {
   Globe,
   History,
   MonitorPlay,
+  MonitorSmartphone,
+  Boxes,
   CalendarClock,
   ListTodo,
   Receipt,
@@ -70,6 +72,7 @@ import {
   Share2,
   Mic,
   PhoneCall,
+  LifeBuoy, Presentation, WandSparkles,
 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { api as officeApi } from '../../Screen/Office/officeCommon';
@@ -78,7 +81,7 @@ import { useChatNav } from '../../context/ChatNavContext';
 import { convTitle } from '../../Screen/GBTConnect/chat/ChatList';
 import { listTime, initials as chatInitials, avatarColor } from '../../Screen/GBTConnect/chat/format';
 import { useAuth } from '../../context/AuthContext';
-import { getCurrentUser, getCurrentUserType, getCurrentUserTeam, isManagementType, isSalesUser, manageableTypes, roleLabel, teamLabel, isCandidateUser } from '../../Utils/roles';
+import { myRoleLabel, getCurrentUser, getCurrentUserType, getCurrentUserTeam, isManagementType, isSalesUser, manageableTypes, roleLabel, teamLabel, isCandidateUser, isOfficeTeam } from '../../Utils/roles';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { playLogout } from '../../Sound/SoundManager';
@@ -121,9 +124,12 @@ function useWorkspace() {
   const name = localStorage.getItem('name') || getCurrentUser().name || username;
   const type = getCurrentUserType();
   const team = getCurrentUserTeam();
-  const role = roleLabel(type) + (team ? ` · ${teamLabel(team)}` : '');
+  const role = (Number(type) === getCurrentUserType() ? myRoleLabel() : roleLabel(type)) + (team ? ` · ${teamLabel(team)}` : '');
   const mgmt = isManagementType(type);
   const staff = type === 4;
+  // IT, Support and Social Media do not work with candidates
+  const office = staff && isOfficeTeam(team);
+  const recruiting = staff && !office;
   const inTeam = (t) => mgmt || team === t;
 
   const personal = isPersonal();
@@ -171,7 +177,11 @@ function useWorkspace() {
             { label: 'Browsing report', path: '/BrowsingReport', icon: History, title: 'Websites each person opened in the work browser, and who is working right now' },
             { label: 'Live screens', path: '/LiveScreens', icon: MonitorPlay, title: 'A live mini screen of each person’s work browser' },
           ] : null },
+        { label: 'GBTDesk', path: '/GBTDesk', icon: MonitorSmartphone, title: 'Remote connect to any office PC by its ID, like AnyDesk', show: [1, 2, 3, 4].includes(type) },
+        { label: '3D Workspace', path: '/Workspace3D', icon: Boxes, title: 'A 3D office of your team: see who is active, click a person to chat, connect or view activity', show: [1, 2, 3, 4].includes(type) },
         { label: 'Work reports', path: '/Reports', icon: ClipboardList, title: 'Daily work report: submit yours, or read your team’s', show: true },
+        { label: 'Team board', path: '/Board', icon: Presentation, title: 'Each recruiter’s candidates with role and time, like the office whiteboard', show: [1, 2, 3].includes(type) || (type === 4 && !isOfficeTeam(getCurrentUserTeam())) },
+        { label: 'Tickets', path: '/Tickets', icon: LifeBuoy, title: 'Ask Support for help. Support can pass a ticket to IT', show: [1, 2, 3, 4].includes(type) },
         { label: mgmt ? 'HR desk' : 'Leave and exit', path: '/HR', icon: mgmt ? BriefcaseBusiness : CalendarClock, title: mgmt ? 'Leave, resignations, warnings, salary, documents and the daily HR report' : 'Ask for leave, read notices from HR, or resign', show: true },
         { label: 'Parents', path: '/Parents', icon: HeartHandshake, title: 'Consent from parents (video and signature) before a trip or event', show: true },
         { label: 'Playbooks', path: '/Playbooks', icon: ListChecks, title: 'Step-by-step routines the app walks you through', show: true },
@@ -182,19 +192,20 @@ function useWorkspace() {
     {
       title: 'Candidates',
       items: [
-        { label: 'My candidates', path: '/MyCandidates', icon: GraduationCap, title: 'The candidates assigned to you', show: staff },
-        { label: 'Candidate updates', path: '/CandidateUpdates', icon: UserRoundCheck, title: 'Daily candidate update: interviews, calls, screenings, prospects', show: true },
+        { label: 'My candidates', path: '/MyCandidates', icon: GraduationCap, title: 'The candidates assigned to you', show: recruiting },
+        { label: 'Candidate updates', path: '/CandidateUpdates', icon: UserRoundCheck, title: 'Daily candidate update: interviews, calls, screenings, prospects', show: !office },
         { label: 'Website', path: '/Website', icon: Globe, title: 'Leads, job applications and reviews from geniusbridgetech.com', show: mgmt },
-        { label: 'Social', path: '/Social', icon: Share2, title: 'Connect your social accounts and post to all of them from one place', show: mgmt || staff },
+        { label: 'Social', path: '/Social', icon: Share2, title: 'Connect your social accounts and post to all of them from one place', show: mgmt || recruiting || team === 'SOCIAL' },
         { label: 'Sales', path: '/Sales', icon: TrendingUp, show: inTeam('SALES') },
         { label: 'LinkedIn leads', path: '/LinkedInLeads', icon: LinkedInIcon, title: 'Connection requests from the GBT Sales Helper, and who joined', show: inTeam('SALES') },
         { label: 'LinkedIn Bot', path: '/LinkedInBot', icon: Bot, title: 'Automated LinkedIn outreach, 10 approach messages & live seat tracker', show: isSalesUser() },
-        { label: 'Resumes', path: '/Resumes', icon: FileText, show: mgmt || staff },
+        { label: 'Resumes', path: '/Resumes', icon: FileText, show: mgmt || recruiting },
+        { label: 'Auto Apply', path: '/AutoApply', icon: WandSparkles, title: 'Apply to jobs for candidates automatically', show: mgmt || recruiting },
         // Staff (type 4) do not see Marketing
         { label: 'Marketing', path: '/Marketing', icon: Megaphone, show: mgmt },
-        { label: 'Applications', path: '/Applications', icon: Send, title: 'Job applications and the Apply Assistant', show: mgmt || staff },
+        { label: 'Applications', path: '/Applications', icon: Send, title: 'Job applications and the Apply Assistant', show: mgmt || recruiting },
         { label: 'Placement', path: '/Placement', icon: Award, show: inTeam('COMPLIANCE') },
-        { label: 'BGC', path: '/BGC', icon: ShieldCheck, title: 'Background checks', show: inTeam('COMPLIANCE') },
+        { label: 'BGC', path: '/BGC', icon: ShieldCheck, title: 'Background checks', show: inTeam('COMPLIANCE') || team === 'BGC' },
       ],
     },
     {
@@ -203,9 +214,9 @@ function useWorkspace() {
         { label: 'Users', path: '/Users', icon: Users, show: manageableTypes(type).length > 0 },
         { label: 'Billing', path: '/Billing', icon: Receipt, title: 'Tax invoices (Admin only)', show: type === 1 },
         { label: 'Expenses', path: '/Expenses', icon: Wallet, title: 'Company expenses (Admin only)', show: type === 1 },
-        { label: 'Payroll', path: '/Payroll', icon: Banknote, title: 'Pay slips from working days (Admin only)', show: type === 1 },
+        { label: 'Payroll', path: '/Payroll', icon: Banknote, title: 'Pay slips from working days', show: type === 1 || (type === 2 && hrPayrollAllowed()) },
         { label: 'Festivals', path: '/Festivals', icon: PartyPopper, title: 'Festival themes for India and the USA: logo, greeting and colours', show: type === 1 || type === 2 },
-        { label: 'Shifts', path: '/Shifts', icon: Clock, title: 'Shift times and breaks, and who works which shift', show: type === 1 || type === 2 },
+        { label: 'Shifts', path: '/Shifts', icon: Clock, title: 'Shift times, breaks and power hours, and who works which shift', show: type === 1 || type === 2 || type === 3 },
         { label: 'Cameras', path: '/Cameras', icon: Cctv, title: 'Office cameras, live (Admin only)', show: type === 1 },
         { label: 'Suspicious activity', path: '/Security', icon: ShieldAlert, title: 'Developer tools opened and people marked for review (Admin only)', show: type === 1 },
         { label: 'System logs', path: '/Logs', icon: FileCode2, show: type === 1 },
@@ -329,14 +340,16 @@ function useRailMode() {
   if (appMode()?.id === 'sales' && pathname.startsWith('/Reports')) return 'reports';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Hiring')) return 'hiring';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Dashboard')) return 'dashboard';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Board')) return 'board';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Billing')) return 'billing';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Calling')) return 'calling';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Phone')) return 'phone';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Expenses')) return 'expenses';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Payroll')) return 'payroll';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Cameras')) return 'cameras';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/AutoApply')) return 'autoapply';
   if (appMode()?.id === 'sales' && (pathname.startsWith('/Attendance') || pathname.startsWith('/Calendar'))) return 'attendance';
-  if (appMode()?.id === 'sales' && (pathname.startsWith('/Browser') || pathname.startsWith('/BrowsingReport') || pathname.startsWith('/LiveScreens'))) return 'browser';
+  if (appMode()?.id === 'sales' && (pathname.startsWith('/Browser') || pathname.startsWith('/BrowsingReport') || pathname.startsWith('/LiveScreens') || pathname.startsWith('/GBTDesk'))) return 'browser';
   if (pathname.startsWith('/MyTasks')) return 'tasks';
   if (pathname.startsWith('/MyInterviews')) return 'interviews';
   if (pathname.startsWith('/MyReport')) return 'report';
@@ -391,7 +404,7 @@ let lastRailTabs = [];
 export const currentRailTabs = () => lastRailTabs.map((t) => ({ ...t, locked: RAIL_LOCKED.includes(t.id) }));
 
 /** Narrow icon rail (large screens): Home, DMs, Activity, Meet, then New and your profile at the bottom. */
-/** Rail width: wide with big labelled icons while the sidebar is open, narrow when it's closed. */
+/** Rail width: wide with big labelled icons (the same with the sidebar open or closed). */
 const railWidth = (big) => (big ? 'w-[76px]' : 'w-[56px]');
 
 export function Rail({ onProfile }) {
@@ -460,7 +473,9 @@ export function Rail({ onProfile }) {
   const one = appMode();
   const allRailItems = !one ? items : one.id === 'chat'
     ? items.filter((it) => one.rail.includes(it.id)).map((it) => (it.id === 'home' ? { ...it, label: 'Chat', go: () => { saveMode('home'); navigate('/GBTConnect'); } } : it))
-    : [...(one.id === 'sales' ? [{ id: 'dashboard', label: 'Home', icon: LayoutDashboard, go: () => navigate('/Dashboard') }] : []), ({
+    : [// the team board comes first, then Home
+      ...(one.id === 'sales' ? [{ id: 'board', label: 'Board', icon: Presentation, go: () => navigate('/Board') }] : []),
+      ...(one.id === 'sales' ? [{ id: 'dashboard', label: 'Home', icon: LayoutDashboard, go: () => navigate('/Dashboard') }] : []), ({
       mail: { id: 'mail', label: 'Mail', icon: MailIcon, badge: mailUnread, go: () => navigate('/Mail') },
       meet: { id: 'meet', label: 'Meet', icon: Video, go: () => navigate('/Meet') },
       docs: { id: 'docs', label: 'Docs', icon: NotebookText, go: () => navigate('/Docs') },
@@ -483,17 +498,21 @@ export function Rail({ onProfile }) {
       { id: 'sheets', label: 'Sheets', icon: SheetIcon, go: () => navigate('/Sheets') },
     ] : []),
     ...(one.id === 'sales' && Number(getCurrentUserType()) === 1 ? [{ id: 'billing', label: 'Billing', icon: Receipt, go: () => navigate('/Billing') }, { id: 'expenses', label: 'Expenses', icon: Wallet, go: () => navigate('/Expenses') }, { id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }, { id: 'cameras', label: 'Cameras', icon: Cctv, go: () => navigate('/Cameras') }] : []),
+    // HR: Payroll while an Admin keeps it switched on
+    ...(one.id === 'sales' && Number(getCurrentUserType()) === 2 && hrPayrollAllowed() ? [{ id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }] : []),
     ...(one.id === 'sales' && manageableTypes(getCurrentUserType()).length
-      ? [{ id: 'users', label: 'Users', icon: Users, go: () => navigate('/Users') }] : [])].filter(Boolean)
-      // only what this person's version of the app has (HR: no Sales, Users or Reports)
+      ? [{ id: 'users', label: 'Users', icon: Users, go: () => navigate('/Users') }] : []),
+    // Auto Apply: Admin, HR, Managers and recruiters (not IT, Support or Social Media)
+    ...(one.id === 'sales' && (isManagementType(getCurrentUserType()) || (Number(getCurrentUserType()) === 4 && !isOfficeTeam(getCurrentUserTeam())))
+      ? [{ id: 'autoapply', label: 'Auto Apply', icon: WandSparkles, go: () => navigate('/AutoApply') }] : [])].filter(Boolean)
+      // only what this person's version of the app has (HR: no Sales or Users)
       .filter((it) => one.id !== 'sales' || one.rail.includes(it.id));
   lastRailTabs = allRailItems.map(({ id, label }) => ({ id, label }));
   // Preferences → Navigation: tabs you turned off
   const railItems = allRailItems.filter((it) => RAIL_LOCKED.includes(it.id) || !prefs.hiddenRail.includes(it.id));
   const officeUrl = one && one.id !== 'sales' ? suiteUrl('office') : null;
-  // Sidebar open: big icons with their names. Sidebar closed: small icons only. The change is animated.
-  const sidebarHidden = useSidebarHidden();
-  const big = !sidebarHidden;
+  // The rail looks the same whether the sidebar is open or closed: big icons with their names.
+  const big = true;
   const showLabels = big && !prefs.railIconsOnly;
   return (
     <nav className={`hidden lg:flex ${railWidth(big)} shrink-0 min-h-0 flex-col items-center pt-1 pb-2.5 gap-2 text-white transition-[width] duration-300 ease-out motion-reduce:transition-none`} aria-label="Main">
@@ -1075,7 +1094,7 @@ export default function Navbar() {
     <>
       {/* ─── Large screens: top bar with back / forward, search and theme ─── */}
       <header className="hidden lg:flex h-[52px] shrink-0 items-center gap-2 px-2 text-white">
-        <div className={`${railWidth(!sidebarHidden)} shrink-0 transition-[width] duration-300 ease-out`} />
+        <div className={`${railWidth(true)} shrink-0 transition-[width] duration-300 ease-out`} />
         <div className="flex items-center gap-0.5 p-0.5 rounded-xl bg-white/[0.08] shrink-0">
           <button type="button" onClick={toggleSidebar} hidden={noSidebar()}
             aria-label={sidebarHidden ? 'Show sidebar' : 'Hide sidebar'} aria-pressed={!sidebarHidden}
@@ -1087,6 +1106,10 @@ export default function Navbar() {
             className="w-8 h-8 flex items-center justify-center rounded-[10px] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"><ArrowLeft size={17} /></button>
           <button type="button" onClick={() => navigate(1)} aria-label="Forward" title="Forward"
             className="w-8 h-8 flex items-center justify-center rounded-[10px] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"><ArrowRight size={17} /></button>
+          {[1, 2, 3, 4].includes(Number(getCurrentUserType())) && (
+            <button type="button" onClick={() => navigate('/Workspace3D')} aria-label="3D Workspace" title="3D Workspace"
+              className="w-8 h-8 flex items-center justify-center rounded-[10px] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer"><Boxes size={17} /></button>
+          )}
         </div>
         <div className="flex-1 max-w-[760px] mx-auto flex items-center gap-2 min-w-0">
           <button type="button" onClick={() => setSwitcherOpen(true)} data-tour="search"
@@ -1107,7 +1130,7 @@ export default function Navbar() {
             </>
           )}
         </div>
-        <div className={`${railWidth(!sidebarHidden).replace('w-', 'min-w-')} flex items-center justify-end gap-1.5 shrink-0 pr-1`}>
+        <div className={`${railWidth(true).replace('w-', 'min-w-')} flex items-center justify-end gap-1.5 shrink-0 pr-1`}>
           <NotificationBell className="w-9 h-9 rounded-xl bg-white/[0.08]" size={18} />
           <button type="button" onClick={openHelp} data-tour="help"
             className="w-9 h-9 flex items-center justify-center rounded-xl bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer" title="Help and tour" aria-label="Help and tour">

@@ -297,7 +297,7 @@ function List() {
   return (
     <Shell>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><ListChecks size={22} /></span>
+        <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center shrink-0"><ListChecks size={22} /></span>
         <div className="flex-1 min-w-0">
           <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">Playbooks</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">Write a routine once as steps. The app walks you through it, opens each page and can draft the text. You do the clicking.</p>

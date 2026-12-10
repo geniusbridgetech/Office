@@ -3,10 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { FileText, Sheet, Mail, Plus, Pencil, Loader2, ArrowRight, Star, Inbox } from 'lucide-react';
 import { api, kindInfo } from '../Office/officeCommon';
 import { listTime } from '../GBTConnect/chat/format';
+import MyReminders from './MyReminders';
 
 const greeting = () => {
   const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
 /** Home for a Personal space: create something, pick up recent files, see new mail. */
@@ -36,6 +37,7 @@ export default function PersonalHome() {
     <div className="max-w-5xl w-full mx-auto">
       <h1 className="text-[28px] sm:text-[32px] font-black text-slate-900 dark:text-white">{greeting()}{name ? `, ${name}` : ''}</h1>
       <p className="mt-1 text-[16px] text-slate-600 dark:text-slate-400">Your personal space for documents, spreadsheets and mail.</p>
+      <div className="mt-5"><MyReminders /></div>
 
       <section className="mt-6 grid gap-3 sm:grid-cols-3" aria-label="Create">
         <button type="button" className={tile} disabled={!!busy} onClick={() => create('doc')}>

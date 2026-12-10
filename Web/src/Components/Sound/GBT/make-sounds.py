@@ -59,6 +59,9 @@ render('success', [note(E5, 0, .35, .45), note(A5, .07, .5, .5)], 0.6, 0.7)
 render('error', [note(A4, 0, .35, .5, 'low'), note(E4, .12, .5, .5, 'low')], 0.7, 0.7)
 # punch: attendance punch in/out, a single clean tick-chime
 render('punch', [note(C6, 0, .3, .5), note(G5, .0, .4, .25, 'bell')], 0.5, 0.7)
+# chime: GBT's own message notification (in the app, the desktop app and Android pushes): a bright
+# rising three-note signature, marimba with a bell on top, short enough to not annoy
+render('chime', [note(E5, 0, .35, .45), note(A5, .09, .4, .5), note(E6, .18, .7, .4, 'bell'), note(A5, .18, .5, .2, 'bell')], 0.85, 0.85)
 print('ok')
 # ring: incoming call, gentle two-bell phrase (played in a loop)
 render('ring', [note(E5, 0, .9, .5, 'bell'), note(G5, .18, .9, .5, 'bell'), note(E5, .55, .9, .45, 'bell'), note(G5, .73, 1.0, .5, 'bell')], 2.2, 0.8)

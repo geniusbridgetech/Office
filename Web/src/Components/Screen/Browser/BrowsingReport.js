@@ -35,7 +35,7 @@ function Sites({ sites, total }) {
         {sites.map((s) => (
           <tr key={s.host} className="border-t border-slate-100 dark:border-slate-800 text-slate-800 dark:text-slate-200">
             <td className="py-1.5 pr-2"><span className="flex items-center gap-1.5 font-semibold"><Globe size={14} className="text-slate-400 shrink-0" /><span className="break-all">{s.host}</span></span>{s.title && <span className="block pl-5 text-[12px] text-slate-500 truncate max-w-[320px]">{s.title}</span>}</td>
-            <td className="py-1.5 hidden sm:table-cell"><div className="h-2 rounded-full bg-slate-100 dark:bg-white/10"><div className="h-2 rounded-full bg-[#3c267e] dark:bg-brand-300" style={{ width: `${Math.max(2, (s.seconds / max) * 100)}%` }} /></div></td>
+            <td className="py-1.5 hidden sm:table-cell"><div className="h-2 rounded-full bg-slate-100 dark:bg-white/10"><div className="h-2 rounded-full bg-brand-800 dark:bg-brand-300" style={{ width: `${Math.max(2, (s.seconds / max) * 100)}%` }} /></div></td>
             <td className="py-1.5 text-right tabular-nums font-bold whitespace-nowrap">{dur(s.seconds)}{total > 0 && <span className="font-normal text-slate-500"> · {Math.round((s.seconds / total) * 100)}%</span>}</td>
             <td className="py-1.5 pl-3 text-right tabular-nums">{s.visits}</td>
           </tr>
@@ -120,13 +120,13 @@ export default function BrowsingReport() {
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><History size={22} /></span>
+        <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center shrink-0"><History size={22} /></span>
         <div className="flex-1 min-w-[200px]">
           <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">{plain ? 'History' : 'Browsing report'}</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">{all ? 'Who is working in the browser right now, the websites each person opened, and the time on each.' : plain ? 'The pages you opened in the work browser, newest first. While you use the work browser, Admin and Managers can see its screen live and play it back (kept 90 days).' : 'The websites you opened in the work browser, and the time on each.'}</p>
         </div>
         {[1, 3].includes(parseInt(localStorage.getItem('userType') || '0', 10)) && (
-          <button type="button" onClick={() => nav('/LiveScreens')} className="h-10 px-4 rounded-lg bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[14px] font-bold inline-flex items-center gap-2 cursor-pointer"><MonitorPlay size={17} /> Live screens</button>
+          <button type="button" onClick={() => nav('/LiveScreens')} className="h-10 px-4 rounded-lg bg-brand-800 hover:bg-brand-900 text-white text-[14px] font-bold inline-flex items-center gap-2 cursor-pointer"><MonitorPlay size={17} /> Live screens</button>
         )}
       </div>
 

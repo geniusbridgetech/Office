@@ -285,7 +285,7 @@ export function PhonePermissionGate({ children }) {
   return (
     <div className="max-w-md mx-auto py-4 space-y-4">
       <div className="text-center">
-        <span className="mx-auto w-14 h-14 rounded-2xl bg-[#3c267e] text-white flex items-center justify-center"><Camera size={26} /></span>
+        <span className="mx-auto w-14 h-14 rounded-2xl bg-brand-800 text-white flex items-center justify-center"><Camera size={26} /></span>
         <h1 className="mt-3 text-[20px] font-black text-slate-900 dark:text-white">Allow camera and location</h1>
         <p className="mt-1 text-[14px] text-slate-600 dark:text-slate-300">Attendance needs both: a photo and your location are saved when you start your day.</p>
       </div>
@@ -302,7 +302,7 @@ export function PhonePermissionGate({ children }) {
       {blocked ? (
         <>
           <button type="button" onClick={openSettings}
-            className="w-full h-12 rounded-2xl bg-[#3c267e] text-white text-[16px] font-black inline-flex items-center justify-center gap-2">
+            className="w-full h-12 rounded-2xl bg-brand-800 text-white text-[16px] font-black inline-flex items-center justify-center gap-2">
             Open Settings
           </button>
           <button type="button" onClick={check} disabled={busy}
@@ -312,7 +312,7 @@ export function PhonePermissionGate({ children }) {
         </>
       ) : (
         <button type="button" onClick={allow} disabled={busy}
-          className="w-full h-12 rounded-2xl bg-[#3c267e] text-white text-[16px] font-black inline-flex items-center justify-center gap-2 disabled:opacity-60">
+          className="w-full h-12 rounded-2xl bg-brand-800 text-white text-[16px] font-black inline-flex items-center justify-center gap-2 disabled:opacity-60">
           {busy ? <Loader2 size={18} className="animate-spin" /> : null} Allow
         </button>
       )}

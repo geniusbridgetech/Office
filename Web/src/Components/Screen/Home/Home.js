@@ -10,10 +10,11 @@ import { ACTIVE_STAGES, stageById, formatMoney, formatDate } from '../Pipeline/p
 import StageBadge from '../Pipeline/StageBadge';
 import CandidateDrawer from '../Pipeline/CandidateDrawer';
 import FollowUpAlert from '../Sales/FollowUps';
+import MyReminders from './MyReminders';
 
 const greeting = () => {
   const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
 function Stat({ label, value, hint }) {
@@ -109,6 +110,9 @@ export default function Home() {
           </>
         }
       />
+
+      {/* what the person asked GBT Bot to remind them of: first, above everything else */}
+      <MyReminders />
 
       {(userType === 1 || userType === 3) && <EarlyEndRequests /> /* people asking to end the day early */}
       {userType !== 1 && <QuickPunchWidget /> /* Admin does not punch in */}

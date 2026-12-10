@@ -25,18 +25,70 @@ contextBridge.exposeInMainWorld('electronAPI', {
   isMaximized: () => ipcRenderer.invoke('window-is-maximized'),
   // Work browser: is the app in front, and links that asked for a new window
   isFocused: () => ipcRenderer.invoke('window-is-focused'),
+  // An extension asked to switch to a tab that is already open (the tab's page id)
+  onWorkBrowserFocusTab: (callback) => {
+    const subscription = (event, id) => callback(Number(id) || 0);
+    ipcRenderer.on('work-browser-focus-tab', subscription);
+    return () => ipcRenderer.removeListener('work-browser-focus-tab', subscription);
+  },
   onWorkBrowserOpenTab: (callback) => {
-    const subscription = (event, url, partition) => callback(url, partition);
+    const subscription = (event, url, partition, background) => callback(url, partition, !!background);
     ipcRenderer.on('work-browser-open-tab', subscription);
     return () => ipcRenderer.removeListener('work-browser-open-tab', subscription);
   },
+  // An extension asked for its side panel: it opens beside the page
+  onWorkBrowserSidePanel: (callback) => {
+    const subscription = (event, panel) => callback(panel);
+    ipcRenderer.on('work-browser-side-panel', subscription);
+    return () => ipcRenderer.removeListener('work-browser-side-panel', subscription);
+  },
+  // Files from this computer in the work browser: pick some ("Open file"), turn a typed path into a tab address,
+  // and the files the computer's "Open with" list sent to the app
+  pickWorkBrowserFiles: () => ipcRenderer.invoke('work-browser-pick-file'),
+  workBrowserFileUrl: (text) => ipcRenderer.invoke('work-browser-file-url', String(text || '')),
+  takeWorkBrowserFiles: () => ipcRenderer.invoke('work-browser-take-files'),
+  waitingWorkBrowserFiles: () => ipcRenderer.invoke('work-browser-waiting-files'),
+  onWorkBrowserFiles: (callback) => {
+    const subscription = () => callback();
+    ipcRenderer.on('work-browser-files', subscription);
+    return () => ipcRenderer.removeListener('work-browser-files', subscription);
+  },
+  // Downloads of the work browser: the list, what to do with one (open, show, cancel, pause, resume, remove, clear), live changes
+  workBrowserDownloads: () => ipcRenderer.invoke('work-browser-downloads'),
+  workBrowserDownloadDo: (what, id) => ipcRenderer.invoke('work-browser-download-do', String(what || ''), String(id || '')),
+  onWorkBrowserDownloads: (callback) => {
+    const subscription = (event, list) => callback(Array.isArray(list) ? list : []);
+    ipcRenderer.on('work-browser-downloads', subscription);
+    return () => ipcRenderer.removeListener('work-browser-downloads', subscription);
+  },
+  onWorkBrowserDownloadStarted: (callback) => {
+    const subscription = (event, name) => callback(String(name || ''));
+    ipcRenderer.on('work-browser-download-started', subscription);
+    return () => ipcRenderer.removeListener('work-browser-download-started', subscription);
+  },
+  // Saved passwords of the work browser: the "Save password?" question, the list, and show / delete one
+  onWorkBrowserPasswordOffer: (callback) => {
+    const subscription = (event, offer) => callback(offer);
+    ipcRenderer.on('work-browser-password-offer', subscription);
+    return () => ipcRenderer.removeListener('work-browser-password-offer', subscription);
+  },
+  answerWorkBrowserPassword: (id, what) => ipcRenderer.invoke('work-browser-password-answer', String(id || ''), String(what || '')),
+  workBrowserPasswords: (partition) => ipcRenderer.invoke('work-browser-passwords', String(partition || '')),
+  workBrowserPasswordDo: (what, key, partition) => ipcRenderer.invoke('work-browser-password-do', String(what || ''), String(key || ''), String(partition || '')),
+  // Autofill of the work browser (cards, contact info, identity docs, travel): the list, and get / save / delete one
+  workBrowserAutofill: (partition) => ipcRenderer.invoke('work-browser-autofill', String(partition || '')),
+  workBrowserAutofillDo: (what, payload, partition) => ipcRenderer.invoke('work-browser-autofill-do', String(what || ''), payload ?? null, String(partition || '')),
+  // Clear browsing data of one profile: { cookies, site, cache, downloads }
+  clearWorkBrowserData: (partition, what) => ipcRenderer.invoke('work-browser-clear-data', String(partition || ''), what || {}),
   // Work browser profiles: delete a removed profile's cookies and storage
   clearWorkBrowserProfile: (partition) => ipcRenderer.invoke('work-browser-clear-profile', String(partition || '')),
+  // Auto Apply: open a candidate's own Google Chrome profile at Google sign-in, or at a website from its list (key: [a-z0-9], name: the candidate)
+  openCandidateChrome: (key, name, url) => ipcRenderer.invoke('candidate-chrome-open', String(key || ''), String(name || ''), url ? String(url) : ''),
   // Each profile in a browser window of its own (like Chrome); "main" brings the app's window to its Browser
   openWorkBrowserWindow: (id, newWindow) => ipcRenderer.invoke('work-browser-open-window', String(id || ''), !!newWindow),
   setWorkBrowserWindowTitle: (title) => ipcRenderer.send('work-browser-window-title', String(title || '')),
   // A profile window's own taskbar icon (PNG data URL: the app icon with the profile's letter)
-  setWorkBrowserWindowIcon: (dataUrl, name) => ipcRenderer.send('work-browser-window-icon', String(dataUrl || ''), String(name || '')),
+  setWorkBrowserWindowIcon: (dataUrl, name, badge) => ipcRenderer.send('work-browser-window-icon', String(dataUrl || ''), String(name || ''), String(badge || '')),
   // Ctrl/Cmd + / - / 0 changed the app's size: the new size in percent
   onAppZoom: (callback) => {
     const subscription = (event, percent) => callback(Number(percent) || 100);
@@ -61,6 +113,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     chrome: () => ipcRenderer.invoke('wbx-chrome'),
     addFromChrome: (profileDir, id) => ipcRenderer.invoke('wbx-add-chrome', String(profileDir || ''), String(id || '')),
     addFolder: () => ipcRenderer.invoke('wbx-add-folder'),
+    addFromStore: (id) => ipcRenderer.invoke('wbx-add-store', String(id || '')),
     setEnabled: (id, on) => ipcRenderer.invoke('wbx-enable', String(id || ''), !!on),
     remove: (id) => ipcRenderer.invoke('wbx-remove', String(id || '')),
     open: (id, partition, kind, near) => ipcRenderer.invoke('wbx-open', String(id || ''), String(partition || ''), kind === 'options' ? 'options' : 'popup', near || null),
@@ -71,6 +124,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal: (url) => ipcRenderer.send('open-external', url),
   showNotification: (options) => ipcRenderer.send('show-notification', options),
   requestAttention: (on) => ipcRenderer.send('request-attention', on !== false),
+  // the answer typed in a chat notification's Reply box (Mac): { route, text }
+  onNotificationReply: (callback) => {
+    const subscription = (event, data) => callback(data);
+    ipcRenderer.on('notification-reply', subscription);
+    return () => ipcRenderer.removeListener('notification-reply', subscription);
+  },
   onNotificationOpen: (callback) => {
     const subscription = (event, route) => callback(route);
     ipcRenderer.on('notification-open', subscription);
@@ -88,5 +147,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const subscription = (event, isMaximized) => callback(isMaximized);
     ipcRenderer.on('window-state-changed', subscription);
     return () => ipcRenderer.removeListener('window-state-changed', subscription);
+  },
+  // Remote connect and activity (desktop only)
+  remote: {
+    idleSeconds: () => ipcRenderer.invoke('remote-idle'),
+    screens: () => ipcRenderer.invoke('remote-screens'),
+    permissions: (prompt) => ipcRenderer.invoke('remote-permissions', !!prompt),
+    // open the macOS Screen Recording settings page so the person can allow GBT Office
+    openScreenSettings: () => ipcRenderer.invoke('remote-open-screen-settings'),
+    // this PC is being viewed / controlled: show or hide the "Admin is connected" banner
+    setBanner: (on, name) => ipcRenderer.send('remote-banner', !!on, String(name || '')),
+    // one mouse / keyboard event from the admin to apply on this PC
+    sendInput: (ev) => ipcRenderer.send('remote-input', ev),
   }
 });

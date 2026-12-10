@@ -1,5 +1,6 @@
 const { requireTeam } = require("../../../Utils/Security");
 const SalesController = require("./Sales");
+const Targets = require("./Targets");
 
 function salesRoutes(fastify, options, done) {
     // Sales & leads: Admin, HR, Managers and the Sales department
@@ -16,6 +17,11 @@ function salesRoutes(fastify, options, done) {
     fastify.post("/createCandidateFromSale", SalesController.CreateCandidateFromSale);
     fastify.post("/editSale", SalesController.EditSale);
     fastify.post("/deleteSale", SalesController.DeleteSale);
+
+    // Sales targets: levels with an incentive and a reward (Manager / Admin set them)
+    fastify.post("/getSalesTargets", Targets.GetSalesTargets);
+    fastify.post("/saveSalesTargets", Targets.SaveSalesTargets);
+    fastify.post("/seenSalesTarget", Targets.SeenSalesTarget);
 
     done();
 }

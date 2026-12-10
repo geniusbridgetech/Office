@@ -23,7 +23,7 @@ const stepOf = (c) => ({ NEW: 1, INTERVIEW: c.interviews?.some((i) => i.status =
 const Section = ({ icon: Icon, title, right, children }) => (
   <section className="rounded-xl border border-slate-200 dark:border-slate-700 p-4">
     <div className="flex items-center gap-2 mb-3">
-      <Icon size={17} className="text-[#3c267e] dark:text-purple-300" aria-hidden="true" />
+      <Icon size={17} className="text-brand-800 dark:text-purple-300" aria-hidden="true" />
       <h3 className="flex-1 text-[15px] font-black text-slate-900 dark:text-white">{title}</h3>
       {right}
     </div>
@@ -150,7 +150,7 @@ export default function JobCardPanel({ id, onClose, onChanged }) {
     <div className="fixed inset-0 z-[900] flex justify-end bg-black/40" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside role="dialog" aria-modal="true" aria-label={c ? `Job card: ${c.name}` : 'Job card'} className="w-full max-w-2xl h-full bg-white dark:bg-[#16151c] shadow-2xl flex flex-col">
         <header className="flex items-center gap-3 px-4 sm:px-5 h-16 border-b border-slate-200 dark:border-slate-700 shrink-0">
-          <span className="w-10 h-10 rounded-full bg-[#3c267e] text-white font-black flex items-center justify-center shrink-0">{(c?.name || '?').charAt(0).toUpperCase()}</span>
+          <span className="w-10 h-10 rounded-full bg-brand-800 text-white font-black flex items-center justify-center shrink-0">{(c?.name || '?').charAt(0).toUpperCase()}</span>
           <div className="flex-1 min-w-0">
             <h2 className="text-[18px] font-black text-slate-900 dark:text-white truncate">{c?.name || 'Job card'}</h2>
             {c && <Pill status={c.status} />}
@@ -299,7 +299,7 @@ function Assessment({ c, run, busy }) {
       {prev && !showForm && (
         <div className="space-y-2 text-[14px]">
           <div className="flex flex-wrap gap-2">
-            <span className="h-7 px-2.5 rounded-full bg-[#3c267e] text-white text-[13px] font-bold inline-flex items-center">Average {prev.average}/5</span>
+            <span className="h-7 px-2.5 rounded-full bg-brand-800 text-white text-[13px] font-bold inline-flex items-center">Average {prev.average}/5</span>
             <span className="h-7 px-2.5 rounded-full bg-slate-100 dark:bg-white/10 text-[13px] font-bold inline-flex items-center">{RESULTS[prev.result]}</span>
             <span className="h-7 px-2.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200 text-[13px] font-bold inline-flex items-center">For {jobLabel(prev.job)}</span>
           </div>
@@ -324,7 +324,7 @@ function Assessment({ c, run, busy }) {
                 <div className="flex gap-1" role="radiogroup" aria-label={l}>
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button key={n} type="button" role="radio" aria-checked={f.scores[k] === n} onClick={() => setF({ ...f, scores: { ...f.scores, [k]: n } })}
-                      className={`w-9 h-9 rounded-lg text-[14px] font-black cursor-pointer border ${f.scores[k] === n ? 'bg-[#3c267e] border-[#3c267e] text-white' : f.scores[k] > n ? 'bg-purple-100 border-purple-200 text-purple-900 dark:bg-purple-950/50 dark:border-purple-900 dark:text-purple-200' : 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>{n}</button>
+                      className={`w-9 h-9 rounded-lg text-[14px] font-black cursor-pointer border ${f.scores[k] === n ? 'bg-brand-800 border-brand-800 text-white' : f.scores[k] > n ? 'bg-purple-100 border-purple-200 text-purple-900 dark:bg-purple-950/50 dark:border-purple-900 dark:text-purple-200' : 'border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>{n}</button>
                   ))}
                 </div>
               </div>

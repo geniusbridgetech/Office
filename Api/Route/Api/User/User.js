@@ -1,4 +1,4 @@
-const { hashPassword, canManageUserType, manageableTypes, roleName, TEAMS } = require("../../../Utils/Security");
+const { hashPassword, canManageUserType, manageableTypes, roleName, TEAMS, SUB_ADMIN, kindOf } = require("../../../Utils/Security");
 
 // Department (team) only applies to Users (type 4); anything else is stored as NULL
 const cleanTeam = (team, userType) => {
@@ -70,6 +70,8 @@ const ensureUserColumns = once(async () => {
     await excuteQuery("SELECT team FROM user LIMIT 1").catch(async () => {
         await excuteQuery("ALTER TABLE user ADD COLUMN team VARCHAR(30) NULL").catch(() => { });
     });
+    // Sub Admin: an Admin account that cannot manage Admin accounts (Utils/Security.js)
+    await excuteQuery("ALTER TABLE user ADD COLUMN IF NOT EXISTS sub_admin TINYINT NOT NULL DEFAULT 0").catch(() => { });
 });
 const ensureDocumentRecordsTable = once(ensureDocumentRecordsTableRaw); // runs once per server start, not on every request
 
@@ -100,7 +102,7 @@ const GetUsers = async (req, reply) => {
                 COALESCE(doc.other_certificate, '') AS other_certificate,
                 COALESCE(doc.experience_letter, '') AS experience_letter,
                 COALESCE(doc.is_verified, 0) AS is_verified, 
-                u.type, u.status, u.department, u.team, COALESCE(u.phone_chat, 0) AS phone_chat, COALESCE(u.cloud_voice, 0) AS cloud_voice, u.calling_number,
+                u.type, COALESCE(u.sub_admin, 0) AS sub_admin, u.status, u.department, u.team, COALESCE(u.phone_chat, 0) AS phone_chat, COALESCE(u.cloud_voice, 0) AS cloud_voice, u.calling_number,
                 u.date_created, u.date_updated, u.last_login_date,
                 u.esi_number, u.bank_account, u.bank_ifsc, u.linked_accounts
             FROM user u
@@ -122,8 +124,12 @@ const GetUsers = async (req, reply) => {
         } else {
             const requested = parseInt(type);
             const types = visibleTypes.includes(requested) ? [requested] : visibleTypes;
-            query += ` AND u.type IN (${types.map(() => '?').join(',')})`;
-            params.push(...types);
+            // a Sub Admin (7) is stored as an Admin (1) with the sub_admin mark
+            const plain = types.filter((t) => t !== SUB_ADMIN);
+            const parts = [];
+            if (plain.length) { parts.push(`(u.type IN (${plain.map(() => '?').join(',')}) AND COALESCE(u.sub_admin, 0) = 0)`); params.push(...plain); }
+            if (types.includes(SUB_ADMIN)) parts.push(`(u.type = 1 AND COALESCE(u.sub_admin, 0) = 1)`);
+            query += ` AND (${parts.join(' OR ')})`;
         }
 
         // Status filter (1: Active, 0: Disabled)
@@ -145,6 +151,7 @@ const GetUsers = async (req, reply) => {
             console.error("GetUsers Query Error:", err);
             return [];
         });
+        for (const u of users || []) if (Number(u.sub_admin) === 1 && Number(u.type) === 1) u.type = SUB_ADMIN; // shown as Sub Admin
 
         // Each person's assigned shift (shown in the Users screen); candidates have none
         if (users && users.length) {
@@ -202,7 +209,7 @@ const GetUsers = async (req, reply) => {
                 u.pipeline_id = info?.pipeline_id || null;
                 u.assignees = info?.list || [];
                 const cv = cvByPipe.get(Number(u.pipeline_id)) || {};
-                u.has_original_cv = !!cv.orig;
+                u.has_original_cv = Number(req.userdata?.type) === 1 && !!cv.orig; // the original: Admin / Sub Admin only
                 u.cv_versions = cv.v || 0;
                 const ag = agByPipe.get(Number(u.pipeline_id)) || {};
                 u.joining_agreement_status = ag.joining || "";
@@ -283,14 +290,15 @@ const CreateUser = async (req, reply) => {
             });
         }
 
-        const userType = parseInt(type) || 4; // 1: Admin, 2: HR, 3: Manager, 4: User, 5: Candidate
+        await ensureUserColumns();
+        const userType = parseInt(type) || 4; // 1: Admin, 2: HR, 3: Manager, 4: User, 5: Candidate, 7: Sub Admin
 
         // Company hierarchy: Admin → HR/Manager/User, HR → Manager/User, Manager → User
         if (!canManageUserType(req.userdata, userType)) {
             const allowed = manageableTypes(req.userdata).map(roleName).join(", ");
             return reply.code(403).send({
                 error: "True",
-                message: `Permission denied: as ${roleName(loggedInUserType)} you can only create: ${allowed}.`,
+                message: `Permission denied: as ${roleName(kindOf(req.userdata))} you can only create: ${allowed}.`,
             });
         }
 
@@ -334,7 +342,7 @@ const CreateUser = async (req, reply) => {
 
         // Map department based on role type
         let deptName = 'Recruiter';
-        if (userType === 1) deptName = 'Administration';
+        if (userType === 1 || userType === SUB_ADMIN) deptName = 'Administration';
         else if (userType === 2) deptName = 'Human Resources';
         else if (userType === 3) deptName = 'Management';
         else if (userType === 5) deptName = 'Candidate';
@@ -354,6 +362,7 @@ const CreateUser = async (req, reply) => {
                 team = ?,
                 linked_accounts = ?,
                 calling_number = ?,
+                sub_admin = ?,
                 date_created = NOW()
         `;
 
@@ -363,12 +372,13 @@ const CreateUser = async (req, reply) => {
             cleanMobile,
             cleanEmail,
             encryptedPass,
-            userType,
+            userType === SUB_ADMIN ? 1 : userType,
             userStatus,
             deptName,
-            cleanTeam(team, userType),
+            cleanTeam(team, userType === SUB_ADMIN ? 1 : userType),
             linkedAccountsStr,
-            callingNumber
+            callingNumber,
+            userType === SUB_ADMIN ? 1 : 0
         ];
 
         let result;
@@ -454,7 +464,7 @@ const EditUser = async (req, reply) => {
 
         // Check if target user exists
         const userRows = await excuteQuery(
-            "SELECT id, username, type FROM user WHERE id = ? LIMIT 1",
+            "SELECT id, username, type, COALESCE(sub_admin, 0) AS sub_admin FROM user WHERE id = ? LIMIT 1",
             [id]
         );
 
@@ -469,7 +479,7 @@ const EditUser = async (req, reply) => {
 
         // Anyone may edit their own profile; otherwise the target must be below you in the hierarchy
         const isSelf = Number(targetUser.id) === Number(req.userdata.id);
-        if (!isSelf && !canManageUserType(req.userdata, targetUser.type)) {
+        if (!isSelf && !canManageUserType(req.userdata, kindOf(targetUser))) {
             return reply.code(403).send({
                 error: "True",
                 message: `Permission denied: as ${roleName(loggedInUserType)} you cannot edit ${roleName(targetUser.type)} accounts.`,
@@ -517,7 +527,7 @@ const EditUser = async (req, reply) => {
         }
 
         // User Role / Type is strictly immutable once created - reject any attempt to modify type
-        if (type !== undefined && type !== null && type !== '' && parseInt(type) !== parseInt(targetUser.type)) {
+        if (type !== undefined && type !== null && type !== '' && parseInt(type) !== parseInt(targetUser.type) && parseInt(type) !== kindOf(targetUser)) {
             return reply.send({
                 error: "True",
                 message: "User Role / Type cannot be changed once created.",
@@ -623,12 +633,13 @@ const ToggleUserStatus = async (req, reply) => {
             });
         }
 
-        const targetRows = await excuteQuery("SELECT id, type FROM user WHERE id = ? LIMIT 1", [id]);
+        await ensureUserColumns();
+        const targetRows = await excuteQuery("SELECT id, type, COALESCE(sub_admin, 0) AS sub_admin FROM user WHERE id = ? LIMIT 1", [id]);
         if (!targetRows.length) {
             return reply.send({ error: "True", message: "User not found" });
         }
         if (Number(targetRows[0].id) === Number(req.userdata.id) ||
-            !canManageUserType(req.userdata, targetRows[0].type)) {
+            !canManageUserType(req.userdata, kindOf(targetRows[0]))) {
             return reply.code(403).send({
                 error: "True",
                 message: "You do not have permission to modify this user.",
@@ -678,12 +689,13 @@ const DeleteUser = async (req, reply) => {
             });
         }
 
-        const targetRows = await excuteQuery("SELECT id, type FROM user WHERE id = ? LIMIT 1", [id]);
+        await ensureUserColumns();
+        const targetRows = await excuteQuery("SELECT id, type, COALESCE(sub_admin, 0) AS sub_admin FROM user WHERE id = ? LIMIT 1", [id]);
         if (!targetRows.length) {
             return reply.send({ error: "True", message: "User not found" });
         }
         if (Number(targetRows[0].id) === Number(req.userdata.id) ||
-            !canManageUserType(req.userdata, targetRows[0].type)) {
+            !canManageUserType(req.userdata, kindOf(targetRows[0]))) {
             return reply.code(403).send({
                 error: "True",
                 message: "You do not have permission to modify this user.",

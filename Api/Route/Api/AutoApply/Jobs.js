@@ -282,7 +282,8 @@ const adzunaJobs = async (q, keys) => {
     const pages = await Promise.all([1, 2].map((p) => get(`https://api.adzuna.com/v1/api/jobs/us/search/${p}?app_id=${encodeURIComponent(keys.adzuna_id)}&app_key=${encodeURIComponent(keys.adzuna_key)}&results_per_page=50&max_days_old=45&what_phrase=${encodeURIComponent(q)}&content-type=application/json`)));
     const jobs = pages.flatMap((j) => j?.results || []).map((x) => ({
         id: `az-${x.id}`, source: "Adzuna", company: x.company?.display_name || "Company", title: plain(x.title), location: x.location?.display_name || "United States",
-        url: x.redirect_url, posted: x.created, text: plain(x.description), workplace: /remote/i.test(`${x.title} ${x.description}`) ? "remote" : "",
+        // Adzuna's own pages only open from the US, so the link searches for the employer's own posting instead
+        url: `https://www.google.com/search?q=${encodeURIComponent(`${x.company?.display_name || ""} "${plain(x.title)}" careers apply`)}`, url_note: "Search", posted: x.created, text: plain(x.description), workplace: /remote/i.test(`${x.title} ${x.description}`) ? "remote" : "",
         salary: x.salary_min && x.salary_max && !x.salary_is_predicted ? `$${Math.round(x.salary_min / 1000)}K/yr - $${Math.round(x.salary_max / 1000)}K/yr` : "",
         kind: [x.contract_time, x.contract_type].filter(Boolean).join(" ").replace("_", "-"),
     }));
@@ -471,7 +472,7 @@ const findJobs = async ({ title, titles, modes, h1b, similar = true, cv, keys = 
         const days = j.posted ? Math.max(0, Math.floor((Date.now() - new Date(j.posted).getTime()) / 86400000)) : null;
         const about = ABOUT[j.slug] || ["", "Other", ""];
         out.push({
-            id: j.id, company: j.company, industry: about[0], sector: about[1], stage: about[2], source: j.source || "Company careers page",
+            id: j.id, url_note: j.url_note || "", company: j.company, industry: about[0], sector: about[1], stage: about[2], source: j.source || "Company careers page",
             job_type: jobTypeOf(j), title: j.title, location: j.location.split(";").slice(0, 3).join("; "), url: j.url,
             posted: j.posted, days, mode, shown_as: as, salary: salaryOf(j),
             h1b: h1bState, relocation_help: relocationHelp, similar: j.own_fit < 0.5,

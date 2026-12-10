@@ -2,7 +2,19 @@ import React from 'react';
 import { X, UserPlus, UserMinus, Mail, Phone, Star, FileText } from 'lucide-react';
 import Avatar from './Avatar';
 import { convTitle } from './ChatList';
-import { fileUrl } from './MessageBubble';
+import { fileUrl, useAttachment, saveAttachment, isLockedFile } from './secureFile';
+
+/** A photo in the grid (a photo of an encrypted chat is opened on this device first). */
+function MediaThumb({ m, onOpenImage }) {
+  const att = useAttachment(m);
+  return (
+    <button type="button" onClick={() => att.url && onOpenImage(att.url)} className="aspect-square cursor-zoom-in">
+      {att.url
+        ? <img src={att.url} alt={m.attachment_name || 'Photo'} loading="lazy" className="w-full h-full object-cover rounded" />
+        : <span className="block w-full h-full rounded bg-slate-200 dark:bg-slate-700" />}
+    </button>
+  );
+}
 import { lastSeenText, previewText, listTime } from './format';
 import { roleLabel, teamLabel } from '../../../Utils/roles';
 
@@ -55,9 +67,7 @@ export default function InfoPanel({
           {media.length > 0 && (
             <div className="grid grid-cols-3 gap-1.5">
               {media.slice(-9).reverse().map((m) => (
-                <button key={m.id} type="button" onClick={() => onOpenImage(fileUrl(m.attachment_url))} className="aspect-square cursor-zoom-in">
-                  <img src={fileUrl(m.attachment_url)} alt={m.attachment_name || 'Photo'} loading="lazy" className="w-full h-full object-cover rounded" />
-                </button>
+                <MediaThumb key={m.id} m={m} onOpenImage={onOpenImage} />
               ))}
             </div>
           )}
@@ -65,7 +75,7 @@ export default function InfoPanel({
             <ul className="mt-2 space-y-1">
               {files.slice(-6).reverse().map((m) => (
                 <li key={m.id}>
-                  <a href={fileUrl(m.attachment_url)} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200 hover:underline">
+                  <a href={isLockedFile(m.attachment_url) ? '#' : fileUrl(m.attachment_url)} onClick={isLockedFile(m.attachment_url) ? (e) => { e.preventDefault(); saveAttachment(m).catch(() => { }); } : undefined} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200 hover:underline">
                     <FileText size={15} className="text-slate-400 shrink-0" /><span className="truncate">{m.attachment_name}</span>
                     <span className="ml-auto text-xs text-slate-500 shrink-0">{m.attachment_size}</span>
                   </a>

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, Notification, nativeImage, session, powerMonitor, Menu, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Notification, nativeImage, session, powerMonitor, Menu, powerSaveBlocker, dialog } = require('electron');
 
 // Minimized or behind other windows, the app must keep its live connection, so messages and alerts still pop and sound.
 // Without this, Chromium slows background windows down and macOS App Nap / Windows efficiency mode put the app to sleep:
@@ -7,8 +7,13 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 const path = require('path');
+const fs = require('fs');
+const { pathToFileURL, fileURLToPath } = require('url');
 const { startWithUpdateCheck } = require('./updater.cjs');
 const workExtensions = require('./extensions.cjs');
+const workPasswords = require('./passwords.cjs');
+const workAutofill = require('./autofill.cjs');
+const workRemote = require('./remote.cjs');
 
 let mainWindow = null;
 // Windows: the app's taskbar id, the same as its Start menu shortcut (build.appId), so they share one taskbar button
@@ -116,15 +121,33 @@ const keysOn = new Set();
 ipcMain.on('work-browser-keys', (e, on) => { if (!isAppContents(e.sender)) return; if (on) keysOn.add(e.sender.id); else keysOn.delete(e.sender.id); });
 function workBrowserKey(input) {
   if (input.type !== 'keyDown') return '';
-  const k = String(input.key || '').toLowerCase();
-  if (input.key === 'F5') return 'reload';
-  if (input.control && input.key === 'Tab') return input.shift ? 'prev-tab' : 'next-tab';
-  const mod = process.platform === 'darwin' ? input.meta : input.control;
+  const key = String(input.key || '');
+  const k = key.toLowerCase();
+  const mac = process.platform === 'darwin';
+  const mod = mac ? input.meta : input.control;
+  if (key === 'F5') return input.shift || input.control ? 'hard-reload' : 'reload';
+  if (key === 'F3') return input.shift ? 'find-prev' : 'find-next';
+  if (key === 'F6' && !mod && !input.alt) return 'focus-address';
+  if (input.control && key === 'Tab') return input.shift ? 'prev-tab' : 'next-tab';
+  // Ctrl+PageDown / PageUp: the next / previous tab; with Shift the tab itself moves right / left
+  if (input.control && !input.alt && (key === 'PageDown' || key === 'PageUp')) {
+    if (input.shift) return key === 'PageDown' ? 'move-tab-right' : 'move-tab-left';
+    return key === 'PageDown' ? 'next-tab' : 'prev-tab';
+  }
+  if (!mac && input.control && !input.alt && key === 'F4') return 'close-tab';
+  // Windows and Linux: Alt+Left / Right (back, forward), Alt+Home (home page), Alt+D (address box)
+  if (!mac && input.alt && !input.control && !input.shift && !input.meta) return { arrowleft: 'back', arrowright: 'forward', home: 'home', d: 'focus-address' }[k] || '';
+  // Mac: ⌥⌘→ / ⌥⌘← (next / previous tab)
+  if (mac && input.meta && input.alt && !input.shift) return { arrowright: 'next-tab', arrowleft: 'prev-tab', u: 'view-source', 'ü': 'view-source' }[k] || (input.code === 'KeyU' ? 'view-source' : '');
   if (!mod || input.alt) return '';
   if (k === '=' || k === '+') return 'zoom-in';
-  if (input.shift) return { t: 'reopen-tab', b: 'bookmarks-bar' }[k] || '';
+  if (input.shift && (key === 'Delete' || key === 'Backspace')) return 'clear-data';
+  if (input.shift) return { t: 'reopen-tab', n: 'incognito', b: 'bookmarks-bar', ...(mac ? { j: 'downloads' } : {}), r: 'hard-reload', g: 'find-prev', ']': 'next-tab', '}': 'next-tab', '[': 'prev-tab', '{': 'prev-tab', ...(mac ? { h: 'home' } : {}) }[k] || '';
   if (/^[1-8]$/.test(k)) return `tab-${k}`;
-  return { t: 'new-tab', n: 'new-window', w: 'close-tab', l: 'focus-address', r: 'reload', f: 'find', d: 'bookmark', p: 'print', '-': 'zoom-out', '0': 'zoom-reset', '9': 'tab-last', '[': 'back', ']': 'forward' }[k] || '';
+  return {
+    t: 'new-tab', o: 'open-file', n: 'new-window', w: 'close-tab', l: 'focus-address', e: 'focus-address', r: 'reload', f: 'find', g: 'find-next', d: 'bookmark', p: 'print',
+    '-': 'zoom-out', '0': 'zoom-reset', '9': 'tab-last', '[': 'back', ']': 'forward', ...(mac ? { y: 'history' } : { h: 'history', j: 'downloads', u: 'view-source' }),
+  }[k] || '';
 }
 function sendWorkBrowserKey(e, input, host) {
   if (!host || host.isDestroyed() || !keysOn.has(host.id)) return false;
@@ -170,6 +193,74 @@ function appKeys(wc) {
   wc.on('did-finish-load', () => applyZoom(wc));
 }
 const isWebUrl = (url) => /^https?:\/\//i.test(String(url || ''));
+
+// ---------------- Files from this computer in the work browser ----------------
+// A PDF, picture, text or web page saved on this computer opens in a tab (typed in the address bar, picked with
+// "Open file", or sent by the computer's "Open with" list). Only these kinds; programs and folders never open.
+const DOC_TYPES = ['pdf', 'html', 'htm', 'txt', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'json', 'xml', 'csv', 'log', 'md', 'mp4', 'webm', 'mp3', 'wav'];
+const isDocPath = (file) => DOC_TYPES.includes(path.extname(String(file || '')).slice(1).toLowerCase());
+const isLocalDoc = (url) => {
+  try { const u = new URL(String(url || '')); return u.protocol === 'file:' && isDocPath(fileURLToPath(u)); } catch { return false; }
+};
+// a website, a document from this computer, or a page of an extension that was added (its options, its dashboard)
+/** "View page source": the text of a web page, in a tab of its own */
+const isSourceUrl = (url) => /^view-source:https?:\/\//i.test(String(url || ''));
+const canOpenInTab = (url) => isSourceUrl(url) || canOpenInTabPlain(url);
+const canOpenInTabPlain = (url) => isWebUrl(url) || isLocalDoc(url) || workExtensions.isExtensionUrl(url);
+/** A file on disk → its address for a tab ('' when it is missing or not a kind the browser shows). */
+function docUrl(file) {
+  try {
+    const full = path.resolve(String(file || ''));
+    if (!isDocPath(full) || !fs.statSync(full).isFile()) return '';
+    return pathToFileURL(full).href;
+  } catch { return ''; }
+}
+// Files waiting for the Browser page (the app may still be starting, or the person has not signed in yet)
+const waitingFiles = [];
+function bringForward() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+function openFiles(files) {
+  const urls = (files || []).map(docUrl).filter(Boolean);
+  if (!urls.length) return false;
+  urls.forEach((u) => { if (!waitingFiles.includes(u)) waitingFiles.push(u); });
+  if (mainWindow && !mainWindow.isDestroyed()) { bringForward(); mainWindow.webContents.send('work-browser-files'); }
+  return true;
+}
+/** The files named when the app was started ("Open with" on Windows and Linux). */
+const filesInArgs = (argv) => (argv || []).slice(1).filter((a) => a && !String(a).startsWith('-') && isDocPath(a));
+ipcMain.handle('work-browser-take-files', (e) => (mainWindow && !mainWindow.isDestroyed() && e.sender === mainWindow.webContents ? waitingFiles.splice(0) : []));
+ipcMain.handle('work-browser-waiting-files', (e) => (isAppContents(e.sender) ? waitingFiles.length : 0));
+// "Open file": pick files from this computer. What the browser can show comes back as tab addresses; anything else
+// (Word, Excel …) opens in its own program.
+ipcMain.handle('work-browser-pick-file', async (e) => {
+  if (!isAppContents(e.sender)) return [];
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Open file',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Documents and pictures', extensions: [...DOC_TYPES, 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'rtf'] }, { name: 'All files', extensions: ['*'] }],
+  });
+  if (r.canceled) return [];
+  const urls = [];
+  for (const f of r.filePaths.slice(0, 20)) {
+    const u = docUrl(f);
+    if (u) urls.push(u);
+    else if (/\.(docx?|xlsx?|pptx?|rtf|odt|ods)$/i.test(f)) shell.openPath(f).catch(() => { });
+  }
+  return urls;
+});
+// A typed address like C:\Users\me\cv.pdf or /Users/me/cv.pdf → its tab address ('' when it is not such a file)
+ipcMain.handle('work-browser-file-url', (e, text) => (isAppContents(e.sender) ? docUrl(String(text || '').slice(0, 2000)) : ''));
+// Mac: "Open with" and files dropped on the Dock icon
+app.on('open-file', (e, file) => { e.preventDefault(); openFiles([file]); });
+// One copy of the app: opening a file while it is running brings it forward and opens the file there
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', (e, argv) => { if (!openFiles(filesInArgs(argv))) bringForward(); });
+openFiles(filesInArgs(process.argv));
 
 // ---------------- Spelling and right-click in text boxes ----------------
 // Right-click in a text box of the app's own pages: suggested spellings for a misspelled word (one click fixes
@@ -235,6 +326,10 @@ function setupSpelling() {
 
 // Profiles: each one has its own cookies and sign-ins (persist:gbt-work-browser-p<id>); the first is the default.
 const PROFILE_PARTITION = /^persist:gbt-work-browser(-p[a-z0-9]{1,24})?$/;
+// Incognito windows share one storage that lives in memory only: nothing of it is written to this computer, and it
+// is emptied when the last Incognito window closes. Extensions do not run there (as in Chrome).
+const INCOGNITO_PARTITION = 'gbt-work-browser-incognito';
+const okPartition = (name) => PROFILE_PARTITION.test(String(name || '')) || name === INCOGNITO_PARTITION;
 const hardened = new Map(); // session → partition name
 function lockSession(partition) {
   const ses = session.fromPartition(partition);
@@ -243,8 +338,39 @@ function lockSession(partition) {
   ses.setPermissionRequestHandler((webContents, permission, callback) => callback(allowed.has(permission)));
   ses.setPermissionCheckHandler((webContents, permission) => allowed.has(permission));
   hardened.set(ses, partition);
-  workExtensions.attach(ses).catch(() => { }); // the Chrome extensions the person added
+  // Look like plain Chrome to websites. With "Electron/…" or the app's own name in the browser name, Teams shows a
+  // blank page and Google, Microsoft and others refuse to sign in ("this browser may not be secure").
+  try {
+    const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const names = [app.getName(), String(app.getName() || '').replace(/\s+/g, '')].filter(Boolean).map(esc);
+    let ua = ses.getUserAgent().replace(/\sElectron\/[\d.]+/i, '');
+    for (const n of names) ua = ua.replace(new RegExp(`\\s${n}\\/[\\w.-]+`, 'i'), '');
+    ses.setUserAgent(ua);
+  } catch { /* keep the default */ }
+  // the Chrome Web Store's Chrome-only features would close the app (see webstore-guard.cjs)
+  try { ses.registerPreloadScript({ type: 'frame', id: 'gbt-webstore-guard', filePath: path.join(__dirname, 'webstore-guard.cjs') }); } catch { /* older app */ }
+  if (partition !== INCOGNITO_PARTITION) workExtensions.attach(ses).catch(() => { }); // the Chrome extensions the person added
+  if (partition !== INCOGNITO_PARTITION) workPasswords.attach(ses);                   // saved passwords: fill, and offer to save
+  watchDownloads(ses, partition);
   return ses;
+}
+
+// Dev only (GBT_TAB_LOG=<file>): what a website in a tab complains about, to find why a site fails here.
+// Email addresses and long numbers are hidden.
+const devLogged = new Set();
+function devTabLog(contents) {
+  const file = process.env.GBT_TAB_LOG;
+  const mask = (s) => String(s || '').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>').replace(/\b\d{6,}\b/g, '<num>').slice(0, 400);
+  const out = (...a) => { try { fs.appendFileSync(file, `${new Date().toISOString().slice(11, 19)} ${a.map(mask).join(' ')}\n`); } catch { /* ignore */ } };
+  contents.on('console-message', (e, level, message) => { if (level >= 2) out('CONSOLE', level === 3 ? 'error' : 'warn', message); });
+  contents.on('did-fail-load', (e, code, desc, url, main) => out('LOADFAIL', code, desc, main ? 'page' : 'frame', url));
+  contents.on('did-navigate', (e, url) => out('NAV', url));
+  const ses = contents.session;
+  if (devLogged.has(ses)) return;
+  devLogged.add(ses);
+  const skip = /googletagmanager|google-analytics|pendo|cookielaw|\.(woff2?|png|jpe?g|gif|svg|css)(\?|$)/i;
+  ses.webRequest.onCompleted((d) => { if (!skip.test(d.url) && (d.statusCode >= 400 || d.method !== 'GET')) out('RESP', d.method, d.statusCode, d.resourceType, d.url); });
+  ses.webRequest.onErrorOccurred((d) => { if (!skip.test(d.url)) out('FAIL', d.method, d.error, d.resourceType, d.url); });
 }
 
 function hardenWorkBrowser() {
@@ -260,21 +386,88 @@ function hardenWorkBrowser() {
       webPreferences.sandbox = true;
       webPreferences.webSecurity = true;
       // A profile's own storage, or the default one; never the app's own storage
-      const partition = PROFILE_PARTITION.test(String(params.partition || '')) ? params.partition : WORK_BROWSER_PARTITION;
+      const partition = okPartition(params.partition) ? params.partition : WORK_BROWSER_PARTITION;
       lockSession(partition);
       params.partition = partition;
-      if (!isWebUrl(params.src) && params.src !== 'about:blank') e.preventDefault();
+      if (!canOpenInTab(params.src) && params.src !== 'about:blank') e.preventDefault();
     });
     if (contents.getType() !== 'webview') return;
+    if (process.env.GBT_TAB_LOG) devTabLog(contents); // dev only: website errors written to a file
     // Inside a tab: links that want a new window open as a new tab; only web addresses load
-    contents.setWindowOpenHandler(({ url }) => {
-      // the new tab opens in the same profile as the page that asked for it
-      // (in the window that holds the tab: the app's own window or that profile's window)
+    contents.setWindowOpenHandler(({ url, disposition, features }) => {
       const host = contents.hostWebContents;
-      if (isWebUrl(url) && host && !host.isDestroyed()) host.send('work-browser-open-tab', url, hardened.get(contents.session) || WORK_BROWSER_PARTITION);
+      // A real pop-up (window.open with a size: "Continue with Google", PayPal, a site's own sign-in box) opens as a
+      // small window that stays joined to the page that opened it. Opened as a tab it would lose that link and the
+      // sign-in would end on a white page. It gets the page's own profile and the same locks as a tab.
+      if (disposition === 'new-window' && (isWebUrl(url) || url === 'about:blank' || !url)) {
+        const size = (name, fallback, min, max) => {
+          const m = new RegExp(`(?:^|,)\\s*${name}\\s*=\\s*(\\d+)`, 'i').exec(String(features || ''));
+          return Math.min(max, Math.max(min, m ? parseInt(m[1], 10) : fallback));
+        };
+        const parent = host && !host.isDestroyed() ? BrowserWindow.fromWebContents(host) : null;
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            width: size('width', 520, 320, 1200), height: size('height', 680, 320, 900),
+            parent: parent || undefined, autoHideMenuBar: true, minimizable: false, fullscreenable: false,
+            title: 'GBT Browser', icon: path.join(__dirname, '../public/icon.png'),
+            webPreferences: { nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true },
+          },
+        };
+      }
+      // A site that opens an empty tab first and sends it to the address a moment later (many "Apply" and "Pay"
+      // buttons: window.open('about:blank') and then tab.location = …). Refusing the empty tab leaves the button
+      // dead, so the page gets a hidden window to steer; the address it is sent to opens as a tab (see below).
+      if ((url === 'about:blank' || !url) && host && !host.isDestroyed()) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            show: false, width: 400, height: 300, skipTaskbar: true, focusable: false, title: 'GBT Browser',
+            webPreferences: { nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true },
+          },
+        };
+      }
+      // anything else that asks for a new window opens as a new tab, in the same profile as the page that asked
+      // (in the window that holds the tab: the app's own window or that profile's window)
+      // a file on this computer may be opened only from another such file, never from a website
+      const ok = isWebUrl(url) || (isLocalDoc(url) && isLocalDoc(contents.getURL())) || (workExtensions.isExtensionUrl(url) && workExtensions.isExtensionUrl(contents.getURL()));
+      // Ctrl/⌘+click and the mouse wheel button: the tab opens behind the page being read (like Chrome)
+      if (ok && host && !host.isDestroyed()) host.send('work-browser-open-tab', url, hardened.get(contents.session) || WORK_BROWSER_PARTITION, disposition === 'background-tab');
       return { action: 'deny' };
     });
-    contents.on('will-navigate', (e, url) => { if (!isWebUrl(url) && url !== 'about:blank') e.preventDefault(); });
+    // The pop-up window itself: only web addresses, and what it opens goes to a tab
+    contents.on('did-create-window', (win, details) => {
+      const wc = win.webContents;
+      const host = contents.hostWebContents;
+      const partition = hardened.get(contents.session) || WORK_BROWSER_PARTITION;
+      win.setMenuBarVisibility(false);
+      // The hidden window of an empty tab (see above): the first web address it is sent to opens as a real tab,
+      // and the hidden window goes away. It also goes away when nothing arrives within a minute.
+      if (details && details.disposition !== 'new-window' && (details.url === 'about:blank' || !details.url)) {
+        let done = false;
+        const end = () => { if (!win.isDestroyed()) win.destroy(); };
+        const timer = setTimeout(end, 60000);
+        win.on('closed', () => clearTimeout(timer));
+        const toTab = (e, url) => {
+          if (done || !isWebUrl(url)) return;
+          done = true;
+          try { e.preventDefault(); } catch { /* an event that cannot be stopped */ }
+          if (host && !host.isDestroyed()) host.send('work-browser-open-tab', url, partition, details.disposition === 'background-tab');
+          setImmediate(end);
+        };
+        wc.on('will-navigate', toTab);
+        wc.on('will-redirect', toTab);
+        wc.on('did-start-navigation', (e, url, isInPlace, isMainFrame) => { if (isMainFrame) toTab(e, url); });
+        wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+        return;
+      }
+      wc.on('will-navigate', (e, url) => { if (!isWebUrl(url) && url !== 'about:blank') e.preventDefault(); });
+      wc.setWindowOpenHandler(({ url }) => {
+        if (isWebUrl(url) && host && !host.isDestroyed()) host.send('work-browser-open-tab', url, partition);
+        return { action: 'deny' };
+      });
+    });
+    contents.on('will-navigate', (e, url) => { if (!isWebUrl(url) && url !== 'about:blank' && !(isSourceUrl(url) && isSourceUrl(contents.getURL())) && !(isLocalDoc(url) && isLocalDoc(contents.getURL())) && !(workExtensions.isExtensionUrl(url) && workExtensions.isExtensionUrl(contents.getURL()))) e.preventDefault(); });
     contents.on('before-input-event', (e, input) => sendWorkBrowserKey(e, input, contents.hostWebContents));
   });
 }
@@ -289,7 +482,88 @@ ipcMain.handle('work-browser-clear-profile', async (e, partition) => {
   if (wins.length) { wins.forEach((w) => w.destroy()); await new Promise((r) => setTimeout(r, 300)); }
   const ses = session.fromPartition(name);
   try { await ses.clearStorageData(); await ses.clearCache(); await ses.clearAuthCache(); } catch { return false; }
+  workPasswords.forget(name);
+  workAutofill.forget(name);
   return true;
+});
+
+// ---------------- Downloads ----------------
+// Files a website gives: the computer asks where to save, then the file is listed on the Downloads box (Ctrl+J).
+// The list of finished files is kept on this computer; Incognito downloads leave the list when Incognito closes.
+const downloadsFile = () => path.join(app.getPath('userData'), 'work-browser-downloads.json');
+let downloads = [];
+try { const saved = JSON.parse(fs.readFileSync(downloadsFile(), 'utf8')); if (Array.isArray(saved)) downloads = saved.filter((d) => d && d.id && d.state !== 'progressing').slice(0, 200); } catch { /* none yet */ }
+const liveDownloads = new Map(); // id → DownloadItem
+const watchedDownloads = new WeakSet();
+let downloadsTimer = null;
+const shownDownloads = () => downloads.map(({ id, name, url, file, total, received, state, at, paused }) => ({ id, name, url, file, total, received, state, at, paused: !!paused }));
+function tellDownloads(now) {
+  const run = () => {
+    downloadsTimer = null;
+    try { fs.writeFileSync(downloadsFile(), JSON.stringify(downloads.filter((d) => !d.incognito && d.state !== 'progressing').slice(0, 200))); } catch { /* not saved */ }
+    appWindows().forEach((w) => { try { w.webContents.send('work-browser-downloads', shownDownloads()); } catch { /* closing */ } });
+  };
+  if (now) { clearTimeout(downloadsTimer); run(); } else if (!downloadsTimer) downloadsTimer = setTimeout(run, 400);
+}
+function watchDownloads(ses, partition) {
+  if (watchedDownloads.has(ses)) return;
+  watchedDownloads.add(ses);
+  ses.on('will-download', (event, item) => {
+    const d = { id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: String(item.getFilename() || 'file').slice(0, 200), url: String(item.getURL() || '').slice(0, 2000), file: '', total: item.getTotalBytes() || 0, received: 0, state: 'progressing', at: Date.now(), paused: false, incognito: partition === INCOGNITO_PARTITION };
+    downloads.unshift(d); downloads = downloads.slice(0, 200);
+    liveDownloads.set(d.id, item);
+    tellDownloads(true);
+    appWindows().forEach((w) => { try { w.webContents.send('work-browser-download-started', d.name); } catch { /* closing */ } });
+    item.on('updated', (e, state) => {
+      d.file = item.getSavePath() || d.file; if (d.file) d.name = path.basename(d.file);
+      d.received = item.getReceivedBytes(); d.total = item.getTotalBytes() || d.total; d.paused = item.isPaused();
+      if (state === 'interrupted') d.paused = true;
+      tellDownloads();
+    });
+    item.once('done', (e, state) => {
+      liveDownloads.delete(d.id);
+      d.file = item.getSavePath() || d.file; if (d.file) d.name = path.basename(d.file);
+      d.received = item.getReceivedBytes(); d.paused = false;
+      d.state = state === 'completed' ? 'completed' : state === 'cancelled' ? 'cancelled' : 'failed';
+      // "Cancel" in the save box: the file was never started, so it is not listed
+      if (d.state === 'cancelled' && !d.file) downloads = downloads.filter((x) => x !== d);
+      tellDownloads(true);
+    });
+  });
+}
+ipcMain.handle('work-browser-downloads', (e) => (isAppContents(e.sender) ? shownDownloads() : []));
+ipcMain.handle('work-browser-download-do', async (e, what, id) => {
+  if (!isAppContents(e.sender)) return false;
+  const d = downloads.find((x) => x.id === String(id || ''));
+  const item = d && liveDownloads.get(d.id);
+  if (what === 'clear') { downloads = downloads.filter((x) => x.state === 'progressing'); tellDownloads(true); return true; }
+  if (!d) return false;
+  if (what === 'open') { if (d.state !== 'completed' || !d.file || !fs.existsSync(d.file)) return false; return !(await shell.openPath(d.file)); }
+  if (what === 'show') { if (!d.file || !fs.existsSync(d.file)) return false; shell.showItemInFolder(d.file); return true; }
+  if (what === 'cancel') { if (item) item.cancel(); return !!item; }
+  if (what === 'pause') { if (item) item.pause(); return !!item; }
+  if (what === 'resume') { if (item && item.canResume()) item.resume(); return !!item; }
+  if (what === 'remove') { if (item) return false; downloads = downloads.filter((x) => x !== d); tellDownloads(true); return true; }
+  return false;
+});
+
+// ---------------- Clear browsing data ----------------
+// For the profile the window shows: cookies and sign-ins, other site storage, and the cache of pictures and files.
+// (The browsing report kept for the company is on the server and is not touched.)
+ipcMain.handle('work-browser-clear-data', async (e, partition, what) => {
+  if (!isAppContents(e.sender) || !okPartition(partition)) return false;
+  const w = what && typeof what === 'object' ? what : {};
+  const ses = session.fromPartition(String(partition));
+  try {
+    const storages = [];
+    if (w.cookies) storages.push('cookies');
+    if (w.site) storages.push('localstorage', 'indexdb', 'websql', 'serviceworkers', 'cachestorage', 'filesystem', 'shadercache');
+    if (storages.length) await ses.clearStorageData({ storages });
+    if (w.cookies) await ses.clearAuthCache();
+    if (w.cache) { await ses.clearCache(); await ses.clearCodeCaches({}).catch(() => { }); }
+    if (w.downloads) { downloads = downloads.filter((x) => x.state === 'progressing'); tellDownloads(true); }
+    return true;
+  } catch { return false; }
 });
 
 // ---------------- Profile windows ----------------
@@ -341,7 +615,8 @@ function openProfileWindow(id, near, newWindow) {
   // Windows: each profile is its own button on the taskbar, like Chrome (the icon comes from the page, with the
   // profile's letter on it); Main's extra windows stay with the app's button
   if (process.platform === 'win32' && id !== 'main') {
-    try { win.setAppDetails({ appId: `com.geniusbridgetech.office.profile.${id}`, appIconPath: process.execPath, appIconIndex: 0, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: 'GBT Office' }); } catch { /* older Windows */ }
+    // no appIconPath here: with it the taskbar keeps the app's plain icon and never shows the profile's letter
+    try { win.setAppDetails({ appId: `com.geniusbridgetech.office.profile.${id}`, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: 'GBT Office' }); } catch { /* older Windows */ }
   }
   const route = `/BrowserWindow/${id}/${n}`;
   if (isDev) win.loadURL(`${process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173'}/#${route}`);
@@ -355,10 +630,58 @@ function openProfileWindow(id, near, newWindow) {
   wc.setWindowOpenHandler(({ url }) => { if (isWebUrl(url)) shell.openExternal(url); return { action: 'deny' }; });
   // only the app's own pages load in it
   wc.on('will-navigate', (e, url) => { if (isWebUrl(url) && !url.startsWith(process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173')) e.preventDefault(); });
-  win.on('closed', () => { keysOn.delete(wc.id); if (profileWindows.get(key) === win) profileWindows.delete(key); });
+  win.on('closed', () => {
+    keysOn.delete(wc.id);
+    if (profileWindows.get(key) === win) profileWindows.delete(key);
+    if (id === 'incognito' && !windowsOf('incognito').length) {
+      const ses = session.fromPartition(INCOGNITO_PARTITION);
+      ses.clearStorageData().catch(() => { }); ses.clearCache().catch(() => { }); ses.clearAuthCache().catch(() => { });
+      downloads = downloads.filter((d) => !d.incognito || d.state === 'progressing'); tellDownloads();
+    }
+  });
   return true;
 }
 // Open (or bring forward) a profile's window; "main" is the Browser in the app's own window
+// Auto Apply: a candidate's own Google Chrome profile. Google does not allow signing in inside apps (the GBT Browser
+// included), so the candidate's Gmail is signed in in real Chrome, one separate Chrome folder per candidate, named
+// after them. Only Google's sign-in page is opened (google.com straight away when already signed in).
+const CANDIDATE_SIGNIN_URL = 'https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fwww.google.com%2F';
+function chromePath() {
+  const env = process.env;
+  const list = process.platform === 'darwin'
+    ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', path.join(app.getPath('home'), 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome')]
+    : process.platform === 'win32'
+      ? [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].filter(Boolean).map((d) => path.join(d, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+      : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome'];
+  return list.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }) || null;
+}
+ipcMain.handle('candidate-chrome-open', async (e, key, name, link) => {
+  if (!isAppContents(e.sender)) return { ok: false };
+  const id = String(key || '');
+  if (!/^[a-z0-9]{1,24}$/.test(id)) return { ok: false };
+  // a job website from the candidate's list (Start Apply), or Google sign-in; web addresses only
+  let url = CANDIDATE_SIGNIN_URL;
+  if (link) {
+    try { const u = new URL(String(link)); if (!/^https?:$/.test(u.protocol)) return { ok: false }; url = u.href; } catch { return { ok: false }; }
+  }
+  const exe = chromePath();
+  if (!exe) { await shell.openExternal(url); return { ok: true, chrome: false }; }
+  const dir = path.join(app.getPath('userData'), 'candidate-chrome', id);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    // first time: give the Chrome profile the candidate's name (Chrome shows it on its profile button)
+    const state = path.join(dir, 'Local State');
+    const label = String(name || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) || 'Candidate';
+    if (!fs.existsSync(state)) fs.writeFileSync(state, JSON.stringify({ profile: { info_cache: { Default: { name: label, is_using_default_name: false } } } }));
+    const child = require('child_process').spawn(exe, [`--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', url], { detached: true, stdio: 'ignore' });
+    child.on('error', () => { });
+    child.unref();
+    return { ok: true, chrome: true };
+  } catch {
+    await shell.openExternal(url);
+    return { ok: true, chrome: false };
+  }
+});
 ipcMain.handle('work-browser-open-window', (e, id, newWindow) => {
   if (!isAppContents(e.sender)) return false;
   const pid = String(id || '');
@@ -377,7 +700,7 @@ ipcMain.on('work-browser-window-title', (e, title) => {
   if (win && win !== mainWindow && isAppContents(e.sender)) win.setTitle(String(title || 'GBT Browser').slice(0, 120));
 });
 
-ipcMain.on('work-browser-window-icon', (e, dataUrl, name) => {
+ipcMain.on('work-browser-window-icon', (e, dataUrl, name, badgeUrl) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   if (!win || win === mainWindow || !isAppContents(e.sender)) return;
   const url = String(dataUrl || '');
@@ -385,6 +708,14 @@ ipcMain.on('work-browser-window-icon', (e, dataUrl, name) => {
   const img = nativeImage.createFromDataURL(url);
   if (img.isEmpty()) return;
   win.setIcon(img);
+  // Windows: the profile's coloured letter as a badge on the taskbar button, like Chrome
+  if (process.platform === 'win32') {
+    try {
+      const b = String(badgeUrl || '');
+      const badge = b.startsWith('data:image/png;base64,') && b.length < 100000 ? nativeImage.createFromDataURL(b) : null;
+      if (badge && !badge.isEmpty()) win.setOverlayIcon(badge.resize({ width: 32, height: 32 }), `Profile ${String(name || '').slice(0, 40)}`);
+    } catch { /* the window icon still carries the letter */ }
+  }
   const key = [...profileWindows.entries()].find(([, w]) => w === win)?.[0] || '';
   const id = key.split('/')[0];
   if (process.platform === 'win32' && id && id !== 'main') {
@@ -456,7 +787,7 @@ ipcMain.on('request-attention', (event, on) => {
   mainWindow.once('focus', stopAttention);
 });
 
-ipcMain.on('show-notification', (event, { title, body, route, silent, urgent } = {}) => {
+ipcMain.on('show-notification', (event, { title, body, route, silent, urgent, reply } = {}) => {
   if (!Notification.isSupported()) return;
   const n = new Notification({
     title: String(title || 'GBT Office').slice(0, 120),
@@ -464,11 +795,19 @@ ipcMain.on('show-notification', (event, { title, body, route, silent, urgent } =
     silent: !!silent,
     // urgent (a request waiting on an Admin or Manager): stays on screen until clicked
     ...(urgent ? { urgency: 'critical', timeoutType: 'never' } : {}),
+    // chat: a Reply box right in the notification (Mac); the app locks and sends the answer
+    ...(reply && process.platform === 'darwin' ? { hasReply: true, replyPlaceholder: 'Reply…' } : {}),
     icon: path.join(__dirname, '../public/icon.png')
   });
   shownNotifications.add(n);
   const forget = () => shownNotifications.delete(n);
   n.on('close', forget);
+  n.on('reply', (_e, text) => {
+    forget();
+    if (mainWindow && !mainWindow.isDestroyed() && typeof route === 'string' && /^\/[A-Za-z0-9/_?=&-]*$/.test(route) && String(text || '').trim()) {
+      mainWindow.webContents.send('notification-reply', { route, text: String(text).slice(0, 4000) });
+    }
+  });
   n.on('click', () => {
     forget();
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -485,7 +824,10 @@ ipcMain.on('show-notification', (event, { title, body, route, silent, urgent } =
 
 // ---------------- App Lifecycle ----------------
 app.whenReady().then(() => {
-  workExtensions.setup({ mainWindow: () => mainWindow, sessions: () => [...hardened.entries()], isAppContents });
+  workPasswords.setup({ isAppContents, partitionOf: (ses) => { const name = hardened.get(ses); return name && name !== INCOGNITO_PARTITION ? name : ''; } });
+  workAutofill.setup({ isAppContents, whereOf: workPasswords.whereOf });   // cards, contact info, identity docs, travel
+  workExtensions.setup({ mainWindow: () => mainWindow, sessions: () => [...hardened.entries()].filter(([, name]) => name !== INCOGNITO_PARTITION), isAppContents });
+  workRemote.setup({ isAppContents }); // remote connect (view + control a staff PC) and PC activity
   hardenWorkBrowser();
   setupSpelling();
   if (process.platform === 'darwin' && app.dock) {

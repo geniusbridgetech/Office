@@ -19,7 +19,9 @@ import {
   X,
   ChevronRight,
   LogIn,
-  LogOut
+  LogOut,
+  MousePointer2,
+  Loader2
 } from 'lucide-react';
 
 
@@ -66,7 +68,7 @@ function DayHeading({ date, cols, count }) {
 const Line = ({ label, value, strong }) => (
   <div className="flex items-center justify-between gap-3 py-2.5 border-t border-slate-100 dark:border-slate-800 first:border-t-0">
     <span className="text-[13.5px] text-slate-500 dark:text-slate-400">{label}</span>
-    <span className={`text-[14px] tabular-nums text-right ${strong ? 'font-black text-[#3c267e] dark:text-purple-200' : 'font-bold text-slate-900 dark:text-white'}`}>{value}</span>
+    <span className={`text-[14px] tabular-nums text-right ${strong ? 'font-black text-brand-800 dark:text-purple-200' : 'font-bold text-slate-900 dark:text-white'}`}>{value}</span>
   </div>
 );
 
@@ -102,7 +104,7 @@ function DayDetail({ r, personal, status, onClose, onEdit, onPhoto }) {
     <div className="fixed inset-0 z-[1000] flex items-end bg-black/45" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={`Details for ${dateText}`}
         className="w-full max-h-[92vh] flex flex-col rounded-t-3xl overflow-hidden bg-slate-50 dark:bg-[#15131c] shadow-2xl">
-        <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-4 pt-4 pb-4">
+        <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-4 pt-4 pb-4">
           <span className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/10" aria-hidden="true" />
           <div className="relative flex items-start gap-2">
             <div className="flex-1 min-w-0">
@@ -207,18 +209,169 @@ function DayDetail({ r, personal, status, onClose, onEdit, onPhoto }) {
             <div className="flex gap-2">
               {Number(r.checkins) > 0 && (
                 <button type="button" onClick={onPhoto}
-                  className="flex-1 h-12 rounded-xl bg-[#3c267e]/[0.07] dark:bg-purple-400/15 text-[#3c267e] dark:text-purple-200 text-[14.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer">
+                  className="flex-1 h-12 rounded-xl bg-brand-800/[0.07] dark:bg-purple-400/15 text-brand-800 dark:text-purple-200 text-[14.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer">
                   <CameraIcon size={17} /> Start photo
                 </button>
               )}
               {!personal && onEdit && (
                 <button type="button" onClick={onEdit}
-                  className="flex-1 h-12 rounded-xl bg-[#3c267e] text-white text-[14.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer">
+                  className="flex-1 h-12 rounded-xl bg-brand-800 text-white text-[14.5px] font-black inline-flex items-center justify-center gap-2 cursor-pointer">
                   <Edit3 size={16} /> Edit this day
                 </button>
               )}
             </div>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Turn the stored stretches into one clean day log: neighbours of the same kind joined, gaps (PC off, app closed) added. */
+const dayLog = (spans = []) => {
+  const out = [];
+  spans.forEach((sp) => {
+    const from = +new Date(sp.from), to = +new Date(sp.to);
+    if (!(to > from)) return;
+    const last = out[out.length - 1];
+    if (last && from - last.to > 3 * 60000) out.push({ kind: 'off', from: last.to, to: from });
+    const prev = out[out.length - 1];
+    if (prev && prev.kind === sp.kind && from - prev.to <= 3 * 60000) prev.to = Math.max(prev.to, to);
+    else out.push({ kind: sp.kind, from: Math.max(from, prev ? prev.to : from), to });
+  });
+  return out.filter((x) => x.to - x.from >= 30000);
+};
+const KIND = {
+  active: { label: 'Working', bar: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-400', chip: 'bg-emerald-50 dark:bg-emerald-950/30' },
+  idle: { label: 'Mouse not moved', bar: 'bg-amber-400', text: 'text-amber-700 dark:text-amber-400', chip: 'bg-amber-50 dark:bg-amber-950/30' },
+  off: { label: 'App closed / PC off', bar: 'bg-slate-300 dark:bg-slate-600', text: 'text-slate-500', chip: 'bg-slate-50 dark:bg-white/5' },
+};
+
+/** The mouse icon's popup: one person's full day — when they worked, when the mouse was not moved, hour by hour. */
+function ActivityModal({ who, userId, date, onClose }) {
+  const [data, setData] = useState(null);
+  const [only, setOnly] = useState('all');
+  useEffect(() => {
+    let alive = true;
+    api('getDayActivity', { user_id: userId, date: String(date || '').slice(0, 10) })
+      .then((r) => { if (alive) setData(r?.error === 'False' ? r.data : { failed: true }); })
+      .catch(() => { if (alive) setData({ failed: true }); });
+    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', esc);
+    return () => { alive = false; document.removeEventListener('keydown', esc); };
+  }, [userId, date, onClose]);
+  const [y, m, d] = String(date || '').slice(0, 10).split('-').map(Number);
+  const dayText = y && m && d ? new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : date;
+  const clock = (t) => (t ? new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }) : '');
+  const hourOf = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', hour12: true });
+  const tot = data && data.has ? data.active_mins + data.idle_mins : 0;
+  const pct = tot ? Math.round((data.active_mins / tot) * 100) : 0;
+
+  const log = data?.has ? dayLog(data.spans) : [];
+  const mins = (x) => Math.round((x.to - x.from) / 60000);
+  const idles = log.filter((x) => x.kind === 'idle');
+  const longest = idles.reduce((a, x) => Math.max(a, mins(x)), 0);
+  const dayFrom = log.length ? log[0].from : 0, dayTo = log.length ? log[log.length - 1].to : 0;
+  // hour by hour: minutes of each kind inside every clock hour of the day
+  const hours = [];
+  if (log.length) {
+    const h0 = new Date(dayFrom); h0.setMinutes(0, 0, 0);
+    for (let t = +h0; t < dayTo; t += 3600000) {
+      const row = { at: t, active: 0, idle: 0, off: 0 };
+      log.forEach((x) => { const a = Math.max(x.from, t), b = Math.min(x.to, t + 3600000); if (b > a) row[x.kind] += (b - a) / 60000; });
+      hours.push(row);
+    }
+  }
+  const shown = only === 'all' ? log : log.filter((x) => x.kind === only);
+  const download = () => {
+    const lines = [['From', 'To', 'Minutes', 'What'], ...log.map((x) => [clock(x.from), clock(x.to), mins(x), KIND[x.kind].label])];
+    const csv = lines.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `Mouse activity - ${who} - ${String(date || '').slice(0, 10)}.csv`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/45 p-4 font-sans" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={`Mouse activity for ${who}`} className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+        <div className="flex items-center gap-3 px-4 h-14 shrink-0 border-b border-slate-200 dark:border-slate-700">
+          <span className="w-9 h-9 rounded-xl bg-brand-800 text-white flex items-center justify-center"><MousePointer2 size={17} /></span>
+          <div className="flex-1 min-w-0">
+            <h3 className="text-[15px] font-black text-slate-900 dark:text-white truncate">Mouse activity</h3>
+            <p className="text-[12px] text-slate-500 truncate">{who} · {dayText}</p>
+          </div>
+          {log.length > 0 && (
+            <button type="button" onClick={download} className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[12.5px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 whitespace-nowrap cursor-pointer">Download</button>
+          )}
+          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"><X size={17} /></button>
+        </div>
+        <div className="p-4 overflow-y-auto">
+          {!data ? <div className="py-8 flex justify-center text-slate-400"><Loader2 className="animate-spin" /></div>
+            : data.failed ? <p className="py-6 text-center text-[13px] font-bold text-rose-600">Could not load activity.</p>
+              : !data.has ? <p className="py-6 text-center text-[13px] text-slate-500">No mouse activity recorded for this day.</p>
+                : <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2.5"><div className="text-[20px] font-black text-emerald-700 dark:text-emerald-400 leading-none">{hm(data.active_mins)}</div><div className="mt-1 text-[11.5px] text-slate-500">Working</div></div>
+                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 px-3 py-2.5"><div className="text-[20px] font-black text-amber-700 dark:text-amber-400 leading-none">{hm(data.idle_mins)}</div><div className="mt-1 text-[11.5px] text-slate-500">Mouse not moved</div></div>
+                    <div className="rounded-xl bg-slate-50 dark:bg-white/5 px-3 py-2.5"><div className="text-[20px] font-black text-slate-700 dark:text-slate-200 leading-none">{log.length ? idles.length : '—'}</div><div className="mt-1 text-[11.5px] text-slate-500">Times idle</div></div>
+                    <div className="rounded-xl bg-slate-50 dark:bg-white/5 px-3 py-2.5"><div className="text-[20px] font-black text-slate-700 dark:text-slate-200 leading-none">{log.length ? hm(longest) : '—'}</div><div className="mt-1 text-[11.5px] text-slate-500">Longest idle</div></div>
+                  </div>
+                  <div className="mt-3 h-2.5 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} /></div>
+                  <div className="mt-1.5 flex justify-between text-[12px] text-slate-500"><span>{pct}% working</span>{(data.first_at || data.last_at) && <span>{clock(data.first_at)} – {clock(data.last_at)}</span>}</div>
+
+                  {!log.length ? (
+                    <p className="mt-4 rounded-xl bg-slate-50 dark:bg-white/5 px-3 py-2.5 text-[12.5px] text-slate-500">Only the day totals were kept for this day. The full report with exact times starts from today's update.</p>
+                  ) : <>
+                    <h4 className="mt-5 text-[13px] font-black text-slate-900 dark:text-white">Day timeline</h4>
+                    <div className="mt-2 relative h-7 rounded-lg overflow-hidden bg-slate-100 dark:bg-white/10" aria-hidden="true">
+                      {log.map((x, i) => (
+                        <div key={i} title={`${KIND[x.kind].label}: ${clock(x.from)} – ${clock(x.to)} (${hm(mins(x))})`} className={`absolute inset-y-0 ${KIND[x.kind].bar}`}
+                          style={{ left: `${((x.from - dayFrom) / (dayTo - dayFrom)) * 100}%`, width: `${Math.max(0.3, ((x.to - x.from) / (dayTo - dayFrom)) * 100)}%` }} />
+                      ))}
+                    </div>
+                    <div className="mt-1 flex justify-between text-[11px] text-slate-400"><span>{clock(dayFrom)}</span><span>{clock(dayTo)}</span></div>
+                    <div className="mt-2 flex flex-wrap gap-3 text-[11.5px] text-slate-500">
+                      {['active', 'idle', 'off'].map((k) => <span key={k} className="inline-flex items-center gap-1.5"><i className={`w-2.5 h-2.5 rounded-sm ${KIND[k].bar}`} />{KIND[k].label}</span>)}
+                    </div>
+
+                    <h4 className="mt-5 text-[13px] font-black text-slate-900 dark:text-white">Hour by hour</h4>
+                    <div className="mt-2 space-y-1.5">
+                      {hours.map((h) => (
+                        <div key={h.at} className="flex items-center gap-2 text-[12px]">
+                          <span className="w-[92px] shrink-0 text-slate-500 whitespace-nowrap">{hourOf(h.at)} – {hourOf(h.at + 3600000)}</span>
+                          <div className="flex-1 h-3 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden flex">
+                            <div className="h-full bg-emerald-500" style={{ width: `${(h.active / 60) * 100}%` }} />
+                            <div className="h-full bg-amber-400" style={{ width: `${(h.idle / 60) * 100}%` }} />
+                            <div className="h-full bg-slate-300 dark:bg-slate-600" style={{ width: `${(h.off / 60) * 100}%` }} />
+                          </div>
+                          <span className="w-[54px] shrink-0 text-right font-bold text-emerald-700 dark:text-emerald-400">{hm(h.active)}</span>
+                          <span className="w-[54px] shrink-0 text-right font-bold text-amber-700 dark:text-amber-400">{hm(h.idle)}</span>
+                        </div>
+                      ))}
+                      <div className="flex gap-2 text-[11px] text-slate-400"><span className="flex-1" /><span className="w-[54px] text-right">working</span><span className="w-[54px] text-right">idle</span></div>
+                    </div>
+
+                    <div className="mt-5 flex items-center gap-2">
+                      <h4 className="flex-1 text-[13px] font-black text-slate-900 dark:text-white">Full day log</h4>
+                      {[['all', 'All'], ['idle', 'Idle only'], ['active', 'Working']].map(([k, l]) => (
+                        <button key={k} type="button" onClick={() => setOnly(k)} aria-pressed={only === k}
+                          className={`h-7 px-2.5 rounded-full text-[12px] font-bold whitespace-nowrap cursor-pointer ${only === k ? 'bg-brand-800 text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'}`}>{l}</button>
+                      ))}
+                    </div>
+                    <div className="mt-2 rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
+                      {shown.length ? shown.map((x, i) => (
+                        <div key={i} className="flex items-center gap-3 px-3 py-2 text-[12.5px]">
+                          <i className={`w-2.5 h-2.5 rounded-full shrink-0 ${KIND[x.kind].bar}`} />
+                          <span className="w-[150px] shrink-0 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">{clock(x.from)} – {clock(x.to)}</span>
+                          <span className={`flex-1 ${KIND[x.kind].text}`}>{KIND[x.kind].label}</span>
+                          <span className="font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">{hm(mins(x))}</span>
+                        </div>
+                      )) : <p className="px-3 py-4 text-center text-[12.5px] text-slate-500">Nothing here.</p>}
+                    </div>
+                  </>}
+                  <p className="mt-3 text-[11.5px] text-slate-400">Working = mouse or keyboard used in the last 2 minutes. Only times are kept, no mouse path or screen.</p>
+                </>}
         </div>
       </div>
     </div>
@@ -233,12 +386,17 @@ export default function InOutSheetTable({
   selectedYear,
   onEdit,
   onDelete,
-  personal = false   // the signed-in person's own days: phone cards lead with the date and have no edit button
+  personal = false,  // the signed-in person's own days: phone cards lead with the date and have no edit button
+  canSeeActivity = false,      // show the mouse-activity icon on each row (Admin always; Managers/HR when the Admin switch is on)
+  isAdmin = false,             // show the "Show to Managers & HR" switch in the toolbar
+  activityToManagers = false,  // current state of that switch
+  onToggleActivityToManagers   // (next) => save the switch
 }) {
   // Layout mode: 'compact' (Single row - zero horizontal scroll) | 'spreadsheet' (20 columns full sheet view)
   const [tableLayout, setTableLayout] = useState('compact');
   const [detail, setDetail] = useState(null);         // phones: the day whose details sheet is open
   const [checkinOf, setCheckinOf] = useState(null);   // { user_id, date, name } — phone check-in being looked at
+  const [activityOf, setActivityOf] = useState(null); // { user_id, date, name } — the mouse-activity popup
 
   const formatMins = (mins) => {
     if (mins === undefined || mins === null || isNaN(mins)) return '0.00';
@@ -353,6 +511,7 @@ export default function InOutSheetTable({
   return (
     <div className="bg-white dark:bg-slate-900 max-sm:dark:bg-[#1e1c26] rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-hidden flex flex-col">
       {checkinOf && <CheckinViewer person={checkinOf} onClose={() => setCheckinOf(null)} />}
+      {activityOf && <ActivityModal who={activityOf.name} userId={activityOf.user_id} date={activityOf.date} onClose={() => setActivityOf(null)} />}
       {detail && !checkinOf && (
         <DayDetail r={detail} personal={personal} status={getStatusBadge(detail.status)} onClose={() => setDetail(null)}
           onEdit={onEdit ? () => { const rec = detail; setDetail(null); onEdit(rec); } : undefined}
@@ -391,7 +550,7 @@ export default function InOutSheetTable({
               onClick={() => setTableLayout('compact')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
                 tableLayout === 'compact'
-                  ? 'bg-[#3c267e] text-white shadow-xs'
+                  ? 'bg-brand-800 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -403,7 +562,7 @@ export default function InOutSheetTable({
               onClick={() => setTableLayout('spreadsheet')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all cursor-pointer ${
                 tableLayout === 'spreadsheet'
-                  ? 'bg-[#3c267e] text-white shadow-xs'
+                  ? 'bg-brand-800 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -411,6 +570,20 @@ export default function InOutSheetTable({
               <span>Full Spreadsheet (20 Cols)</span>
             </button>
           </div>
+
+          {/* Admin switch: let Managers & HR also see the mouse activity (Admins always see it) */}
+          {isAdmin && (
+            <button type="button" role="switch" aria-checked={!!activityToManagers}
+              onClick={() => onToggleActivityToManagers && onToggleActivityToManagers(!activityToManagers)}
+              title="Let Managers and HR also see the day-wise mouse activity. Admins always see it."
+              className="inline-flex items-center gap-2 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
+              <MousePointer2 size={13} className="text-brand-800 dark:text-purple-300" />
+              <span className="hidden lg:inline">Show to Managers &amp; HR</span>
+              <span className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${activityToManagers ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`}>
+                <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${activityToManagers ? 'translate-x-4' : ''}`} />
+              </span>
+            </button>
+          )}
 
           {/* Quick Count Indicators */}
           <div className="hidden sm:flex items-center gap-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -475,7 +648,7 @@ export default function InOutSheetTable({
                 <li key={r.id || `card-${idx}`} className="border-t border-slate-100 dark:border-slate-800 flex items-center">
                   <button type="button" onClick={() => setDetail(r)} aria-label={`Details for ${personal ? dateText : `${r.name}, ${dateText}`}`}
                     className="flex-1 min-w-0 px-4 py-3 flex items-center gap-3 text-left cursor-pointer active:bg-slate-50 dark:active:bg-white/5">
-                  <span className="w-11 h-11 rounded-2xl bg-[#3c267e]/[0.07] dark:bg-purple-400/15 text-[#3c267e] dark:text-purple-200 flex flex-col items-center justify-center shrink-0 leading-none" aria-hidden="true">
+                  <span className="w-11 h-11 rounded-2xl bg-brand-800/[0.07] dark:bg-purple-400/15 text-brand-800 dark:text-purple-200 flex flex-col items-center justify-center shrink-0 leading-none" aria-hidden="true">
                     <span className="text-[15px] font-black tabular-nums">{day ? day.getDate() : '–'}</span>
                     <span className="mt-0.5 text-[9.5px] font-bold uppercase">{day ? day.toLocaleDateString('en-US', { weekday: 'short' }) : ''}</span>
                   </span>
@@ -688,7 +861,16 @@ export default function InOutSheetTable({
 
                         {/* Actions */}
                         <td className="py-2 px-1 text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center">
+                          <div className="flex items-center justify-center gap-0.5">
+                            {canSeeActivity && r.user_id && !isAbsent && (
+                              <button
+                                onClick={() => setActivityOf({ user_id: r.user_id, date: r.attendance_date, name: r.name })}
+                                className="p-1 rounded text-slate-400 hover:text-brand-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 cursor-pointer transition-colors"
+                                title="Mouse activity for this day"
+                              >
+                                <MousePointer2 size={12} />
+                              </button>
+                            )}
                             <button
                               onClick={() => onEdit && onEdit(r)}
                               className="p-1 rounded text-slate-400 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 cursor-pointer transition-colors"
@@ -876,7 +1058,16 @@ export default function InOutSheetTable({
                           </span>
                         </td>
                         <td className="py-2 px-2 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end">
+                          <div className="flex items-center justify-end gap-0.5">
+                            {canSeeActivity && r.user_id && !isAbsent && (
+                              <button
+                                onClick={() => setActivityOf({ user_id: r.user_id, date: r.attendance_date, name: r.name })}
+                                className="p-1 rounded text-slate-400 hover:text-brand-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 cursor-pointer"
+                                title="Mouse activity for this day"
+                              >
+                                <MousePointer2 size={12} />
+                              </button>
+                            )}
                             <button
                               onClick={() => onEdit && onEdit(r)}
                               className="p-1 rounded text-slate-400 hover:text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 cursor-pointer"

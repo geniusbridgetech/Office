@@ -96,7 +96,7 @@ export function DesignPicker({ templates, current, onPick, busy }) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-1" data-designs>
         {templates.map((t) => (
           <button key={t.id} type="button" onClick={() => setChosen(t)} disabled={busy}
-            className={cx('text-left rounded-xl border-2 bg-white dark:bg-[#1e1c26] overflow-hidden cursor-pointer transition hover:shadow-md disabled:opacity-60', current === t.id ? 'border-ok-600' : 'border-slate-200 dark:border-slate-700 hover:border-[#3c267e]')}>
+            className={cx('text-left rounded-xl border-2 bg-white dark:bg-[#1e1c26] overflow-hidden cursor-pointer transition hover:shadow-md disabled:opacity-60', current === t.id ? 'border-ok-600' : 'border-slate-200 dark:border-slate-700 hover:border-brand-800')}>
             <DesignThumb t={t} />
             <span className="block px-3 py-2.5 border-t border-slate-200 dark:border-slate-700">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-black text-slate-900 dark:text-white">{t.name}
@@ -110,12 +110,12 @@ export function DesignPicker({ templates, current, onPick, busy }) {
         <Modal title={`Use "${chosen.name}"`} onClose={() => setChosen(null)}>
           <div className="space-y-2.5">
             <button type="button" disabled={busy} onClick={() => { onPick(chosen, 'look'); setChosen(null); }}
-              className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-left hover:border-[#3c267e] hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer">
+              className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-left hover:border-brand-800 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer">
               <span className="block text-[15px] font-black text-slate-900 dark:text-white">Change the look only</span>
               <span className="block text-[13px] text-slate-600 dark:text-slate-400">Colours, fonts, button and card shapes come from this design. Your pages, sections, texts and pictures stay as they are.</span>
             </button>
             <button type="button" disabled={busy} onClick={() => { onPick(chosen, 'all'); setChosen(null); }}
-              className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-left hover:border-[#3c267e] hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer">
+              className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-left hover:border-brand-800 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer">
               <span className="block text-[15px] font-black text-slate-900 dark:text-white">Start again from this design</span>
               <span className="block text-[13px] text-slate-600 dark:text-slate-400">Replaces the whole draft with this design's own layout and wording. Undo brings your draft back.</span>
             </button>

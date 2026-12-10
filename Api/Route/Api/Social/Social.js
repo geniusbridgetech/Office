@@ -31,7 +31,7 @@ const ok = (reply, data, message = "OK") => reply.send({ error: "False", status:
 const fail = (reply, message, code = 200) => reply.code(code).send({ error: "True", status: 0, message });
 const clean = (v, n) => String(v ?? "").replace(/\u0000/g, "").trim().slice(0, n);
 const json = (s, d) => { if (s && typeof s === "object") return s; try { return JSON.parse(s) ?? d; } catch { return d; } };
-const me = (req) => ({ id: parseInt(req.userdata?.id, 10) || 0, type: parseInt(req.userdata?.type, 10) || 0, name: clean(req.userdata?.name || req.userdata?.username || "User", 120) });
+const me = (req) => ({ id: parseInt(req.userdata?.id, 10) || 0, type: parseInt(req.userdata?.type, 10) || 0, team: String(req.userdata?.team || "").toUpperCase(), name: clean(req.userdata?.name || req.userdata?.username || "User", 120) });
 const sqlTime = (d) => new Date(d).toISOString().slice(0, 19).replace("T", " ");
 const ISO = (col) => `DATE_FORMAT(${col}, '%Y-%m-%dT%H:%i:%sZ')`;
 
@@ -49,6 +49,8 @@ const ensureTables = once(async () => {
     await excuteQuery(`CREATE TABLE IF NOT EXISTS social_inbox (id INT AUTO_INCREMENT PRIMARY KEY, account_id INT NOT NULL, platform VARCHAR(20) NOT NULL, remote_id VARCHAR(120) NOT NULL,
         post_id INT NULL, from_name VARCHAR(160) NULL, body TEXT NULL, said_at DATETIME NULL, reply TEXT NULL, replied_name VARCHAR(120) NULL, replied_at DATETIME NULL,
         lead_made TINYINT(1) NOT NULL DEFAULT 0, UNIQUE KEY uq_remote (platform, remote_id)) ${end}`);
+    // the company accounts a Manager or Admin gave to a person in the Social Media department
+    await excuteQuery(`CREATE TABLE IF NOT EXISTS social_access (user_id INT PRIMARY KEY, accounts TEXT NULL, given_by VARCHAR(120) NULL, given_at DATETIME NULL) ${end}`);
     await excuteQuery(`CREATE TABLE IF NOT EXISTS social_settings (k VARCHAR(40) PRIMARY KEY, v MEDIUMTEXT NULL) ${end}`);
 });
 
@@ -108,6 +110,27 @@ const can = (u, approval) => ({
     publish: u.type === 1 || (approval === "staff" && [2, 3].includes(u.type)),
     approve: u.type === 1 || (approval === "staff" && [2, 3].includes(u.type)),
 });
+/**
+ * Social Media department: a Manager or Admin gives a person the company accounts they look after.
+ * That person sees only those accounts, posts to them without waiting for approval, and answers their comments.
+ */
+const givenTo = async (userId) => json((await excuteQuery("SELECT accounts FROM social_access WHERE user_id = ?", [userId]))?.[0]?.accounts, []).map(Number).filter(Boolean);
+const rights = async (u, approval) => {
+    const c = can(u, approval);
+    c.give = [1, 3].includes(u.type);
+    if (u.type === 4 && u.team === "SOCIAL") {
+        const live = new Set(((await excuteQuery("SELECT id FROM social_accounts")) || []).map((r) => r.id));
+        c.social = true;
+        c.given = (await givenTo(u.id)).filter((id) => live.has(id));
+        c.publish = c.given.length > 0;
+    }
+    return c;
+};
+const socialStaff = async () => {
+    const people = (await excuteQuery("SELECT id, name, username FROM user WHERE status = 1 AND type = 4 AND UPPER(COALESCE(team, '')) = 'SOCIAL' ORDER BY name")) || [];
+    const rows = (await excuteQuery("SELECT user_id, accounts, given_by FROM social_access")) || [];
+    return people.map((p) => { const r = rows.find((x) => x.user_id === p.id); return { id: p.id, name: p.name || p.username, accounts: json(r?.accounts, []).map(Number).filter(Boolean), given_by: r?.given_by || "" }; });
+};
 const approverIds = async (approval) => ((await excuteQuery(`SELECT id FROM user WHERE status = 1 AND type IN (${approval === "all" ? "1" : "1, 2, 3"})`)) || []).map((r) => r.id);
 
 /* ───────────────────────── small readers ───────────────────────── */
@@ -141,15 +164,17 @@ const SocialInit = async (req, reply) => {
     const u = me(req);
     await ensureTables();
     const s = await settings();
-    const c = can(u, s.approval);
+    const c = await rights(u, s.approval);
     if (!c.use) return fail(reply, "Social is not available for your account.", 403);
     await setSetting("public_base", publicBase(req)).catch(() => { });
-    const acc = (await accounts()).map(accountView);
+    let acc = (await accounts()).map(accountView);
+    if (c.social) acc = acc.filter((a) => c.given.includes(a.id));
     const [n] = await excuteQuery("SELECT SUM(status = 'waiting') AS waiting, SUM(status = 'scheduled') AS scheduled FROM social_posts");
     const [i] = await excuteQuery("SELECT COUNT(*) AS n FROM social_inbox WHERE reply IS NULL");
     return ok(reply, {
         platforms: P.LIST.map(P.view), accounts: c.manage ? acc : acc.map((a) => ({ ...a, shown: {} })), lists: await lists(),
         settings: s, rule_info: RULES, tones: TONES, languages: LANGS, can: c, ai: !!(await aiKey()), me: u.id,
+        team: c.give ? await socialStaff() : [],
         counts: { waiting: Number(n?.waiting) || 0, scheduled: Number(n?.scheduled) || 0, inbox: Number(i?.n) || 0 },
     });
 };
@@ -197,12 +222,31 @@ const SocialAccountCheck = async (req, reply) => {
     return ok(reply, { accounts: (await accounts()).map(accountView) }, problem ? `The connection has a problem: ${problem}` : "The connection works.");
 };
 
+/** POST /socialAccessSave { user_id, accounts: [account ids] } — Manager or Admin gives company accounts to a Social Media person. */
+const SocialAccessSave = async (req, reply) => {
+    const u = me(req);
+    if (![1, 3].includes(u.type)) return fail(reply, "Only a Manager or Admin can give accounts.", 403);
+    await ensureTables();
+    const d = body(req);
+    const userId = parseInt(d.user_id, 10) || 0;
+    const person = (await excuteQuery("SELECT id, name, username FROM user WHERE id = ? AND status = 1 AND type = 4 AND UPPER(COALESCE(team, '')) = 'SOCIAL'", [userId]))?.[0];
+    if (!person) return fail(reply, "This person is not in the Social Media department.");
+    const live = (await accounts());
+    const ids = [...new Set((Array.isArray(d.accounts) ? d.accounts : []).map(Number))].filter((id) => live.some((a) => a.id === id));
+    const before = await givenTo(userId);
+    await excuteQuery("INSERT INTO social_access (user_id, accounts, given_by, given_at) VALUES (?, ?, ?, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE accounts = VALUES(accounts), given_by = VALUES(given_by), given_at = VALUES(given_at)",
+        [userId, JSON.stringify(ids), u.name]);
+    const added = ids.filter((id) => !before.includes(id)).map((id) => { const a = live.find((x) => x.id === id); return a.label || P.byId[a.platform]?.name || a.platform; });
+    if (added.length) await Notify.notify([userId], { title: "Company accounts were given to you", message: `${u.name} gave you: ${added.join(", ").slice(0, 300)}. You can post to them from Social.`, link: "/Social", kind: "social", type: "success", sender: u.name });
+    return ok(reply, { team: await socialStaff() }, ids.length ? `${person.name || person.username} now has ${ids.length} account${ids.length === 1 ? "" : "s"}.` : `${person.name || person.username} has no accounts now.`);
+};
+
 /* ───────────────────────── WhatsApp contact lists ───────────────────────── */
 
 const SocialListSave = async (req, reply) => {
     const u = me(req);
     await ensureTables();
-    if (!can(u, (await settings()).approval).publish) return fail(reply, "You cannot change contact lists.", 403);
+    if (!(await rights(u, (await settings()).approval)).publish) return fail(reply, "You cannot change contact lists.", 403);
     const d = body(req);
     const name = clean(d.name, 120);
     const numbers = [...new Set(String(d.numbers || "").split(/[\s,;]+/).map(P.waNumber).filter((n) => n.length >= 10 && n.length <= 15))];
@@ -215,7 +259,7 @@ const SocialListSave = async (req, reply) => {
 };
 const SocialListRemove = async (req, reply) => {
     await ensureTables();
-    if (!can(me(req), (await settings()).approval).publish) return fail(reply, "You cannot change contact lists.", 403);
+    if (!(await rights(me(req), (await settings()).approval)).publish) return fail(reply, "You cannot change contact lists.", 403);
     await excuteQuery("DELETE FROM social_lists WHERE id = ?", [parseInt(body(req).id, 10) || 0]);
     return ok(reply, { lists: await lists() }, "The list was removed.");
 };
@@ -226,6 +270,7 @@ const SocialListRemove = async (req, reply) => {
 const misfit = (p, post) => {
     if (p.media === "required" && !post.media.length) return `${p.name} needs a photo or video.`;
     if (p.id === "pinterest" && !post.media.some((m) => m.kind === "image")) return "Pinterest needs a photo.";
+    if (p.id === "youtube" && !post.media.some((m) => m.kind === "video")) return "YouTube needs a video.";
     if (p.needsList && !post.list_id) return "Choose a WhatsApp contact list.";
     if (!post.text && !post.media.length) return "Write something or add a photo.";
     return "";
@@ -282,7 +327,7 @@ const SocialPostSave = async (req, reply) => {
     const u = me(req);
     await ensureTables();
     const s = await settings();
-    const c = can(u, s.approval);
+    const c = await rights(u, s.approval);
     if (!c.use) return fail(reply, "Social is not available for your account.", 403);
     const d = body(req);
     const id = parseInt(d.id, 10) || 0;
@@ -299,6 +344,7 @@ const SocialPostSave = async (req, reply) => {
     const targets = [...new Set((Array.isArray(d.accounts) ? d.accounts : []).map(Number))].map((aid) => rows.find((r) => r.id === aid)).filter(Boolean)
         .map((r) => ({ account_id: r.id, platform: r.platform, status: "pending" }));
     const listId = parseInt(d.list_id, 10) || null;
+    if (c.social && targets.some((t) => !c.given.includes(t.account_id))) return fail(reply, "One of these accounts was not given to you. Ask a Manager or Admin.", 403);
 
     if (when !== "draft") {
         if (!text && !media.length) return fail(reply, "Write something or add a photo first.");
@@ -333,7 +379,7 @@ const SocialPosts = async (req, reply) => {
     const u = me(req);
     await ensureTables();
     const s = await settings();
-    const c = can(u, s.approval);
+    const c = await rights(u, s.approval);
     if (!c.use) return fail(reply, "Social is not available for your account.", 403);
     const d = body(req);
     const where = [], params = [];
@@ -354,7 +400,7 @@ const ownPost = async (req, states) => {
     const u = me(req);
     await ensureTables();
     const s = await settings();
-    const c = can(u, s.approval);
+    const c = await rights(u, s.approval);
     const r = (await excuteQuery(`SELECT id, body, status, created_by, ${ISO("scheduled_at")} AS scheduled_at FROM social_posts WHERE id = ?`, [parseInt(body(req).id, 10) || 0]))?.[0];
     if (!c.use || !r) return { problem: "That post was not found." };
     if (!c.approve && r.created_by !== u.id) return { problem: "You can only change your own posts." };
@@ -500,12 +546,20 @@ const sync = async () => {
 
 const inboxList = async () => (await excuteQuery(`SELECT i.id, i.account_id, i.platform, i.post_id, i.from_name, i.body AS text, ${ISO("i.said_at")} AS said_at, i.reply, i.replied_name, ${ISO("i.replied_at")} AS replied_at,
     i.lead_made, LEFT(p.body, 140) AS post_text FROM social_inbox i LEFT JOIN social_posts p ON p.id = i.post_id ORDER BY (i.reply IS NULL) DESC, i.said_at DESC LIMIT 300`)) || [];
-const inboxGuard = async (req) => { const u = me(req); await ensureTables(); return [1, 2, 3].includes(u.type) ? u : null; };
+// Admin, HR and Managers see every comment; a Social Media person sees the comments of the accounts given to them
+const inboxGuard = async (req) => {
+    const u = me(req); await ensureTables();
+    if ([1, 2, 3].includes(u.type)) return u;
+    const c = await rights(u, "staff");
+    return c.social && c.given.length ? { ...u, given: c.given } : null;
+};
+const inboxFor = async (u) => { const all = await inboxList(); return u.given ? all.filter((i) => u.given.includes(i.account_id)) : all; };
 const SocialInbox = async (req, reply) => {
-    if (!(await inboxGuard(req))) return fail(reply, "The inbox is for Admins and Managers.", 403);
+    const u = await inboxGuard(req);
+    if (!u) return fail(reply, "The inbox is for Admins and Managers.", 403);
     let fresh = null;
     if (body(req).sync) fresh = await sync().catch(() => null);
-    return ok(reply, { inbox: await inboxList(), synced_at: await getSetting("synced_at", ""), fresh }, fresh == null ? "OK" : fresh ? `${fresh} new` : "Nothing new.");
+    return ok(reply, { inbox: await inboxFor(u), synced_at: await getSetting("synced_at", ""), fresh }, fresh == null ? "OK" : fresh ? `${fresh} new` : "Nothing new.");
 };
 const SocialInboxReply = async (req, reply) => {
     const u = await inboxGuard(req);
@@ -513,25 +567,27 @@ const SocialInboxReply = async (req, reply) => {
     const d = body(req), text = clean(d.text, 2000);
     if (!text) return fail(reply, "Write your reply first.");
     const r = (await excuteQuery("SELECT i.*, a.creds FROM social_inbox i JOIN social_accounts a ON a.id = i.account_id WHERE i.id = ?", [parseInt(d.id, 10) || 0]))?.[0];
-    if (!r) return fail(reply, "That comment was not found, or its account is no longer connected.");
+    if (!r || (u.given && !u.given.includes(r.account_id))) return fail(reply, "That comment was not found, or its account is no longer connected.");
     const p = P.byId[r.platform];
     if (!p?.reply) return fail(reply, `Replies cannot be sent to ${p?.name || "this platform"} from here.`);
     try { await p.reply(unseal(r.creds), r.remote_id, text); } catch (e) { return fail(reply, `${p.name} did not accept the reply: ${e.message}`); }
     await excuteQuery("UPDATE social_inbox SET reply = ?, replied_name = ?, replied_at = UTC_TIMESTAMP() WHERE id = ?", [text, u.name, r.id]);
-    return ok(reply, { inbox: await inboxList() }, "Reply sent.");
+    return ok(reply, { inbox: await inboxFor(u) }, "Reply sent.");
 };
 /** Marks a comment as dealt with, without replying on the platform. */
 const SocialInboxDone = async (req, reply) => {
     const u = await inboxGuard(req);
     if (!u) return fail(reply, "The inbox is for Admins and Managers.", 403);
+    const row = (await excuteQuery("SELECT account_id FROM social_inbox WHERE id = ?", [parseInt(body(req).id, 10) || 0]))?.[0];
+    if (!row || (u.given && !u.given.includes(row.account_id))) return fail(reply, "That comment was not found.");
     await excuteQuery("UPDATE social_inbox SET reply = '', replied_name = ?, replied_at = UTC_TIMESTAMP() WHERE id = ? AND reply IS NULL", [u.name, parseInt(body(req).id, 10) || 0]);
-    return ok(reply, { inbox: await inboxList() }, "Marked as done.");
+    return ok(reply, { inbox: await inboxFor(u) }, "Marked as done.");
 };
 const SocialInboxLead = async (req, reply) => {
     const u = await inboxGuard(req);
     if (!u) return fail(reply, "The inbox is for Admins and Managers.", 403);
     const r = (await excuteQuery("SELECT * FROM social_inbox WHERE id = ?", [parseInt(body(req).id, 10) || 0]))?.[0];
-    if (!r) return fail(reply, "That comment was not found.");
+    if (!r || (u.given && !u.given.includes(r.account_id))) return fail(reply, "That comment was not found.");
     if (r.lead_made) return fail(reply, "A sales lead was already made from this comment.");
     const now = new Date(), src = P.byId[r.platform]?.name || "Social";
     try {
@@ -544,16 +600,19 @@ const SocialInboxLead = async (req, reply) => {
         return fail(reply, "The lead could not be added to Sales.");
     }
     await excuteQuery("UPDATE social_inbox SET lead_made = 1 WHERE id = ?", [r.id]);
-    return ok(reply, { inbox: await inboxList() }, "Added to Sales as a new lead.");
+    return ok(reply, { inbox: await inboxFor(u) }, "Added to Sales as a new lead.");
 };
 
 const SocialReport = async (req, reply) => {
     const u = me(req);
     await ensureTables();
-    if (![1, 2, 3].includes(u.type)) return fail(reply, "Reports are for Admins and Managers.", 403);
+    const given = [1, 2, 3].includes(u.type) ? null : (await rights(u, "staff")).given;
+    if (given && !given.length) return fail(reply, "Reports are for Admins and Managers.", 403);
+    if (!given && ![1, 2, 3].includes(u.type)) return fail(reply, "Reports are for Admins and Managers.", 403);
     const days = [7, 30, 90].includes(parseInt(body(req).days, 10)) ? parseInt(body(req).days, 10) : 30;
     const rows = await excuteQuery(`SELECT ${POST_COLS} FROM social_posts WHERE status IN ('sent', 'partial') AND sent_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY) ORDER BY sent_at DESC LIMIT 500`, [days]);
-    const posts = (rows || []).map(postView);
+    // a Social Media person: only the accounts given to them
+    const posts = (rows || []).map(postView).map((p) => (given ? { ...p, targets: p.targets.filter((t) => given.includes(t.account_id)) } : p)).filter((p) => p.targets.length);
     const per = {}, hours = {};
     const add = (o) => (o.likes || 0) + (o.comments || 0) + (o.shares || 0);
     const top = [];
@@ -570,7 +629,7 @@ const SocialReport = async (req, reply) => {
             hours[p.sent_at] = (hours[p.sent_at] || 0) + total;
         }
     }
-    const followers = (await accounts()).map(accountView).filter((a) => a.info.followers != null).map((a) => ({ platform: a.platform, label: a.label, followers: a.info.followers }));
+    const followers = (await accounts()).map(accountView).filter((a) => (!given || given.includes(a.id)) && a.info.followers != null).map((a) => ({ platform: a.platform, label: a.label, followers: a.info.followers }));
     return ok(reply, {
         days, posts: posts.length, platforms: Object.values(per), followers,
         top: top.sort((a, b) => b.total - a.total).slice(0, 5),
@@ -749,6 +808,7 @@ const start = () => {
 };
 
 module.exports = {
+    SocialAccessSave,
     SocialInit, SocialAccountSave, SocialAccountRemove, SocialAccountCheck, SocialListSave, SocialListRemove,
     SocialPostSave, SocialPosts, SocialPostRemove, SocialPostRetry, SocialPostDecide,
     SocialMedia, SocialMediaAdd, SocialMediaRemove, SocialCaption,

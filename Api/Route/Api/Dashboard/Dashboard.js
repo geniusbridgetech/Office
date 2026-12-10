@@ -19,12 +19,15 @@ const safe = async (fn, fallback = null) => { try { return await fn(); } catch (
 const ok = (reply, data) => reply.send({ error: "False", status: 1, message: "OK", data });
 const CAND = ["long_applications", "short_applications", "screenings", "interviews"];
 
+const OFFICE_TEAMS = { IT: "IT", SUPPORT: "Support", SOCIAL: "Social Media", BGC: "BGC" };
 const kindOf = (u) => {
     const t = Number(u?.type);
     if (t === 1) return "ADMIN";
     if (t === 2) return "HR";
     if (t === 3) return "MANAGER";
     if (t === 4 && String(u?.team || "").toUpperCase() === "SALES") return "SALES";
+    // office departments: no candidates of their own
+    if (t === 4 && OFFICE_TEAMS[String(u?.team || "").toUpperCase()]) return String(u.team).toUpperCase();
     return "RECRUITER";
 };
 
@@ -122,7 +125,7 @@ const salesBlock = async (me, today, from, to, all) => {
     if (!all) { fuMine = mine; fuParams.push(...params.slice(2)); }
     const due = await excuteQuery(
         `SELECT id, candidate_name, feedback, contact_number, DATE_FORMAT(follow_up_date, '%Y-%m-%d') AS follow_up, DATEDIFF(follow_up_date, ?) AS days_left
-         FROM sales_lead WHERE (status IS NULL OR status <> 'DELETED') AND follow_up_date IS NOT NULL AND LOWER(TRIM(COALESCE(feedback, ''))) NOT IN ('deal closed / signed', 'signed') AND DATEDIFF(follow_up_date, ?) <= 3${fuMine}
+         FROM sales_lead WHERE (status IS NULL OR status <> 'DELETED') AND follow_up_date IS NOT NULL AND LOWER(TRIM(COALESCE(feedback, ''))) NOT IN ('deal closed / signed', 'signed', 'drop') AND DATEDIFF(follow_up_date, ?) <= 3${fuMine}
          ORDER BY follow_up_date LIMIT 8`, fuParams);
     const byRep = new Map();
     if (all) for (const r of rows || []) {
@@ -185,7 +188,7 @@ const teamBlock = async (me, today) => {
     const startedIds = new Set((att || []).filter((a) => a.punch_in).map((a) => Number(a.user_id)));
     const leaveIds = new Set([...(leave || []).map((l) => Number(l.user_id)), ...(att || []).filter((a) => a.status === "On Leave").map((a) => Number(a.user_id))]);
     const reportIds = new Set((reports || []).map((r) => Number(r.user_id)));
-    const label = (u) => (Number(u.type) === 2 ? "HR" : Number(u.type) === 3 ? "Manager" : String(u.team || "").toUpperCase() === "SALES" ? "Sales" : "Recruiter");
+    const label = (u) => (Number(u.type) === 2 ? "HR" : Number(u.type) === 3 ? "Manager" : String(u.team || "").toUpperCase() === "SALES" ? "Sales" : OFFICE_TEAMS[String(u.team || "").toUpperCase()] || "Recruiter");
     return {
         total: ids.length, started: startedIds.size, late: (att || []).filter((a) => a.status === "Late").length, on_leave: leaveIds.size,
         reports: reportIds.size, live: Number(live?.[0]?.n) || 0,
@@ -193,6 +196,19 @@ const teamBlock = async (me, today) => {
         no_report: (staff || []).filter((u) => startedIds.has(Number(u.id)) && !reportIds.has(Number(u.id))).slice(0, 12).map((u) => ({ id: u.id, name: u.name || u.username, role: label(u) })),
         numbers: candTotals(reports),
     };
+};
+
+/** Social Media: this month's totals from my daily work reports (posts, reels, YouTube...) and the accounts given to me. */
+const socialBlock = async (me, from, to) => {
+    const rows = (await excuteQuery("SELECT numbers FROM work_reports WHERE user_id = ? AND report_date BETWEEN ? AND ?", [me.id, from, to])) || [];
+    const month = {};
+    for (const r of rows) for (const [k, v] of Object.entries(parse(r.numbers) || {})) month[k] = (month[k] || 0) + (Number(v) || 0);
+    let accounts = 0;
+    try {
+        const [a] = await excuteQuery("SELECT accounts FROM social_access WHERE user_id = ?", [me.id]);
+        accounts = (parse(a?.accounts) || []).length;
+    } catch { accounts = 0; } // the Social page has not been opened yet
+    return { month, days: rows.length, accounts };
 };
 
 /* ------------------------------------------------------------------ endpoint */
@@ -218,6 +234,7 @@ const GetMyDashboard = async (req, reply) => {
     };
     if (kind === "RECRUITER") data.recruiter = await safe(() => recruiterBlock(me, today, from, to));
     if (kind === "SALES") data.sales = await safe(() => salesBlock(me, today, from, to, false));
+    if (kind === "SOCIAL") data.social = await safe(() => socialBlock(me, from, to));
     if (["HR", "MANAGER", "ADMIN"].includes(kind)) data.hiring = await safe(() => hiringBlock(me));
     if (["MANAGER", "ADMIN"].includes(kind)) {
         data.team = await safe(() => teamBlock(me, today));

@@ -364,12 +364,15 @@ export function applyFrameTheme(id, custom) {
   if (!t || !t.frame) {
     Object.values(FRAME_VARS).forEach((v) => root.style.removeProperty(`--${v}`));
     SHADES.forEach((k) => root.style.removeProperty(`--brand-${k}`));
+    root.style.removeProperty('--brand-plum');
     root.dataset.theme = 'house';
     return;
   }
   Object.entries(FRAME_VARS).forEach(([k, v]) => root.style.setProperty(`--${v}`, triplet(t.frame[k])));
   const scale = brandScale(t.brand);
   SHADES.forEach((k) => root.style.setProperty(`--brand-${k}`, triplet(scale[k])));
+  // the big cards (My day, the hello card, Team board): their gradient follows the theme too
+  root.style.setProperty('--brand-plum', triplet(scale[700]));
   root.dataset.theme = t.id;
 }
 

@@ -10,6 +10,7 @@ function billingRoutes(fastify, options, done) {
     fastify.post("/setInvoiceStatus", B.SetInvoiceStatus);
     fastify.post("/deleteInvoice", B.DeleteInvoice);
     fastify.post("/importInvoices", B.ImportInvoices);
+    fastify.post("/getUsdRate", B.GetUsdRate);
     done();
 }
 

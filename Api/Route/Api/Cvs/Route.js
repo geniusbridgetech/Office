@@ -5,6 +5,8 @@ function cvRoutes(fastify, options, done) {
     fastify.post("/getCandidateCvs", C.GetCandidateCvs);
     fastify.post("/uploadCandidateCv", C.UploadCandidateCv);
     fastify.post("/candidateCvFile", C.CandidateCvFile);
+    fastify.post("/candidateCvKey", C.CandidateCvKey);
+    fastify.post("/saveCandidateCvKey", C.SaveCandidateCvKey);
     done();
 }
 

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<link rel="stylesheet" href="popup.css" />
+<title>GBT Apply</title>
+</head>
+<body>
+  <header>
+    <img src="icons/logo.svg" alt="" class="logo" />
+    <div class="brand"><b>GBT Apply</b><span id="who" class="who"></span></div>
+  </header>
+
+  <!-- Chrome only: sign in with a GBT account -->
+  <form id="signin" class="pane" hidden>
+    <p class="muted">Sign in with your GBT account to fill job forms from your CV.</p>
+    <label>Username or email<input id="username" autocomplete="username" /></label>
+    <label>Password<input id="password" type="password" autocomplete="current-password" /></label>
+    <label>Server
+      <select id="server"><option value="live">GBT (online)</option><option value="local">This computer (testing)</option></select>
+    </label>
+    <div id="signin-err" class="err" hidden></div>
+    <button id="signin-btn" class="btn">Sign in</button>
+  </form>
+
+  <!-- inside GBT Office while signed out of Office -->
+  <section id="office-out" class="pane" hidden>
+    <div class="empty">
+      <b>Sign in to GBT Office</b>
+      <p class="muted">GBT Apply uses your GBT Office sign-in. Sign in to the app, then open GBT Apply again.</p>
+    </div>
+  </section>
+
+  <section id="home" class="pane" hidden>
+    <div class="goal">
+      <svg viewBox="0 0 80 80" class="ring" aria-hidden="true">
+        <circle cx="40" cy="40" r="33" class="ring-bg" />
+        <circle cx="40" cy="40" r="33" class="ring-fg" id="ring" />
+      </svg>
+      <div class="goal-num"><b id="count">0</b><span>today</span></div>
+      <div class="goal-text">
+        <b>Applications sent today</b>
+        <span id="goal-line" class="muted">Daily goal 10</span>
+      </div>
+    </div>
+
+    <div class="quick">
+      <button type="button" id="q-fill" class="q"><span class="q-ic"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></span>Fill page</button>
+      <button type="button" id="q-cv" class="q"><span class="q-ic"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6"/></svg></span>My CV</button>
+      <button type="button" id="q-settings" class="q"><span class="q-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span>Settings</button>
+    </div>
+
+    <div class="switch-row">
+      <div><b>Autofill button</b><span class="muted">Show “Fill with GBT Apply” on job forms</span></div>
+      <button type="button" role="switch" id="autofill" class="switch" aria-checked="true" aria-label="Autofill button on job forms"><i></i></button>
+    </div>
+
+    <div id="card" class="card" hidden></div>
+    <button id="fill" class="btn">Fill this page</button>
+    <div id="result" class="result" hidden></div>
+    <p class="note">GBT Apply never fills passwords and never presses submit. Check every answer before you send.</p>
+  </section>
+
+  <section id="cv-view" class="pane" hidden>
+    <button type="button" class="back" data-back>‹ Back</button>
+    <label>CV used for filling<select id="cv"></select></label>
+    <div id="cv-details" class="card"></div>
+  </section>
+
+  <section id="settings-view" class="pane" hidden>
+    <button type="button" class="back" data-back>‹ Back</button>
+    <label>Daily goal (applications)<input id="goal" type="number" min="1" max="100" /></label>
+    <label class="check"><input type="checkbox" id="attach" /> Attach my CV file to resume boxes</label>
+    <label class="check"><input type="checkbox" id="overwrite" /> Replace answers already typed</label>
+    <div id="office-note" class="card small" hidden>Signed in through GBT Office as <b id="office-name"></b>. Sign out of GBT Office to sign out here.</div>
+    <div id="chrome-only">
+      <button id="signout" class="btn ghost">Sign out</button>
+    </div>
+  </section>
+  <script src="popup.js"></script>
+</body>
+</html>

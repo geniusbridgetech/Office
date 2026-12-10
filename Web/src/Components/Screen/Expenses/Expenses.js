@@ -2,14 +2,16 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { Wallet, Plus, Upload, Download, Search, Loader2, X, Pencil, Trash2, Check, ClipboardPaste, Sparkles, ArrowRight, SlidersHorizontal, UserRound, CalendarRange } from 'lucide-react';
 import { api, downloadBlob } from '../Office/officeCommon';
+import PageHero, { heroMainBtn, heroQuietBtn, heroIconBtn } from '../../Utils/PageHero';
 import { useToast } from '../../context/ToastContext';
+import { useKeepUnsaved, useResumeUnsaved, dropUnsaved, UnsavedNote } from '../../Utils/keepUnsaved';
 
 /**
  * Expenses (Admin only), laid out like the expense sheet: SR, Name, Date, Details, USD, Exchange Rate, INR Amount,
  * Remark (+ Category). Filter by month, category and text; totals per month and category; paste rows from the sheet.
  */
 const field = 'w-full h-8 px-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[13px] text-slate-900 dark:text-white outline-none focus:border-[#2563c9] focus:ring-2 focus:ring-[#2563c9]/25';
-const card = 'rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26]';
+const card = 'rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
 const pad = (n) => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -76,15 +78,15 @@ function ImportBox({ onClose, onDone }) {
     <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div role="dialog" aria-modal="true" aria-label="Import from the expense sheet" className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 shadow-2xl">
         <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-700">
-          <ClipboardPaste size={17} className="text-[#3c267e] dark:text-purple-300" />
+          <ClipboardPaste size={17} className="text-brand-800 dark:text-purple-300" />
           <h2 className="flex-1 text-[16px] font-black text-slate-900 dark:text-white">Import from the expense sheet</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"><X size={17} /></button>
         </div>
         <div className="p-4 space-y-2 overflow-y-auto">
           <p className="text-[12.5px] text-slate-600 dark:text-slate-300">In Excel or Google Sheets, select the rows (with or without the headings) and paste here. Columns: <b>SR · Name · Date · Details · USD · Exchange Rate · INR Amount · Remark</b>. Rows already saved are skipped.</p>
           <textarea aria-label="Pasted rows" rows={6} className={`${field} h-auto py-1.5 font-mono text-[12px]`} value={text} onChange={(e) => setText(e.target.value)} placeholder={'1\tBHARGAV JAYANTILAL VANA\t02-Apr-2026\tTea expenses\t-\t-\t5,000.00\t-'} />
-          <label className="flex items-center gap-2 text-[12.5px] text-slate-700 dark:text-slate-200 cursor-pointer"><input type="checkbox" checked={tidy} onChange={(e) => setTidy(e.target.checked)} className="w-4 h-4 accent-[#3c267e]" /> Write Details in accounting style (e.g. “Teaexpenses” → “Tea Expenses”, bank card text → “Card payment (Visa) – … · Ref …”)</label>
-          <label className="flex items-center gap-2 text-[12.5px] text-slate-700 dark:text-slate-200 cursor-pointer"><input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} className="w-4 h-4 accent-[#3c267e]" /> Empty Details take the Details of the row above (merged cells in the sheet)</label>
+          <label className="flex items-center gap-2 text-[12.5px] text-slate-700 dark:text-slate-200 cursor-pointer"><input type="checkbox" checked={tidy} onChange={(e) => setTidy(e.target.checked)} className="w-4 h-4 accent-brand-800" /> Write Details in accounting style (e.g. “Teaexpenses” → “Tea Expenses”, bank card text → “Card payment (Visa) – … · Ref …”)</label>
+          <label className="flex items-center gap-2 text-[12.5px] text-slate-700 dark:text-slate-200 cursor-pointer"><input type="checkbox" checked={fill} onChange={(e) => setFill(e.target.checked)} className="w-4 h-4 accent-brand-800" /> Empty Details take the Details of the row above (merged cells in the sheet)</label>
           {rows.length > 0 && (
             <>
               <p className="text-[13px] font-bold text-slate-800 dark:text-slate-100">{rows.length} rows · ₹ {inr(total)}{bad.length ? <span className="text-rose-600"> · {bad.length} cannot be read and will be left out</span> : null}</p>
@@ -106,7 +108,7 @@ function ImportBox({ onClose, onDone }) {
         </div>
         <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="h-8 px-3 rounded-md border border-slate-300 dark:border-slate-600 text-[13px] font-bold cursor-pointer">Cancel</button>
-          <button type="button" onClick={go} disabled={busy || !(rows.length - bad.length)} className="h-8 px-4 rounded-md bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">{busy && <Loader2 size={13} className="animate-spin" />} Import {rows.length - bad.length || ''} rows</button>
+          <button type="button" onClick={go} disabled={busy || !(rows.length - bad.length)} className="h-8 px-4 rounded-md bg-brand-800 hover:bg-brand-900 text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">{busy && <Loader2 size={13} className="animate-spin" />} Import {rows.length - bad.length || ''} rows</button>
         </div>
       </div>
     </div>,
@@ -116,6 +118,8 @@ function ImportBox({ onClose, onDone }) {
 
 /** Add or change one expense (pop-up). */
 function ExpenseForm({ form, setForm, categories, busy, onSave, onClose }) {
+  // a new expense is kept on this device until it is added
+  const keep = useKeepUnsaved({ id: 'expense-new', label: 'Expense', path: '/Expenses', value: form, setValue: setForm, active: !form.id, summary: form.paid_to, ignore: ['date'] });
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const foreign = Number(form.usd) > 0 && Number(form.rate) > 0;
   const amount = foreign ? Math.round(Number(form.usd) * Number(form.rate) * 100) / 100 : Number(form.amount_inr) || 0;
@@ -129,11 +133,12 @@ function ExpenseForm({ form, setForm, categories, busy, onSave, onClose }) {
     <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <form onSubmit={onSave} role="dialog" aria-modal="true" aria-label={form.id ? 'Change expense' : 'Add expense'} className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 shadow-2xl">
         <div className="flex items-center gap-2 px-5 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800">
-          <span className="w-9 h-9 rounded-lg bg-[#3c267e] text-white flex items-center justify-center"><Wallet size={17} /></span>
+          <span className="w-9 h-9 rounded-lg bg-brand-800 text-white flex items-center justify-center"><Wallet size={17} /></span>
           <h2 className="flex-1 text-[17px] font-black text-slate-900 dark:text-white">{form.id ? 'Change expense' : 'Add expense'}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"><X size={17} /></button>
         </div>
         <div className="px-5 py-4 space-y-3">
+          <UnsavedNote keep={keep} what="expense" />
           <div className="grid grid-cols-[1fr_150px] gap-3">
             <div><label htmlFor="ex-name" className={lbl}>Name (paid to)</label><input id="ex-name" autoFocus className={field} value={form.paid_to} maxLength={255} onChange={set('paid_to')} placeholder="e.g. SHYAM GRINDING WORKS" /></div>
             <div><label htmlFor="ex-date" className={lbl}>Date</label><input id="ex-date" type="date" className={field} value={form.date} onChange={set('date')} /></div>
@@ -160,7 +165,7 @@ function ExpenseForm({ form, setForm, categories, busy, onSave, onClose }) {
         <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
           <span className="flex-1 text-[14px] font-black text-slate-900 dark:text-white tabular-nums">{amount > 0 ? `₹ ${inr(amount)}` : ''}</span>
           <button type="button" onClick={onClose} disabled={busy} className="h-9 px-4 rounded-md border border-slate-300 dark:border-slate-600 text-[13px] font-bold cursor-pointer">Cancel</button>
-          <button type="submit" disabled={busy} className="h-9 px-5 rounded-md bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">{busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} {form.id ? 'Save' : 'Add expense'}</button>
+          <button type="submit" disabled={busy} className="h-9 px-5 rounded-md bg-brand-800 hover:bg-brand-900 text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">{busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} {form.id ? 'Save' : 'Add expense'}</button>
         </div>
       </form>
     </div>,
@@ -184,7 +189,7 @@ function TidyBox({ onClose, onDone }) {
     <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div role="dialog" aria-modal="true" aria-label="Tidy details" className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 shadow-2xl">
         <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-200 dark:border-slate-700">
-          <Sparkles size={17} className="text-[#3c267e] dark:text-purple-300" />
+          <Sparkles size={17} className="text-brand-800 dark:text-purple-300" />
           <h2 className="flex-1 text-[16px] font-black text-slate-900 dark:text-white">Tidy details (accounting style)</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"><X size={17} /></button>
         </div>
@@ -209,7 +214,7 @@ function TidyBox({ onClose, onDone }) {
         </div>
         <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="h-8 px-3 rounded-md border border-slate-300 dark:border-slate-600 text-[13px] font-bold cursor-pointer">Cancel</button>
-          <button type="button" onClick={apply} disabled={busy || !d?.changes?.length} className="h-8 px-4 rounded-md bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">{busy && <Loader2 size={13} className="animate-spin" />} Change {d?.changes?.length || ''} details</button>
+          <button type="button" onClick={apply} disabled={busy || !d?.changes?.length} className="h-8 px-4 rounded-md bg-brand-800 hover:bg-brand-900 text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">{busy && <Loader2 size={13} className="animate-spin" />} Change {d?.changes?.length || ''} details</button>
         </div>
       </div>
     </div>,
@@ -264,6 +269,7 @@ export default function Expenses() {
     const r = await api('saveExpense', form);
     setBusy(false);
     if (r?.error !== 'False') { toast.error(r?.message || 'Could not save'); return; }
+    if (!form.id) dropUnsaved('expense-new');
     toast.success(r.message); setForm(null); load();
   };
   const remove = async (x) => {
@@ -278,34 +284,45 @@ export default function Expenses() {
     (d?.expenses || []).forEach((x, i) => lines.push([i + 1, x.paid_to, niceDate(x.date), x.details, x.usd ?? '-', x.rate ?? '-', x.amount_inr.toFixed(2), x.remark || '-', x.category].map(q2).join(',')));
     downloadBlob(new Blob([`﻿${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' }), `expenses-${month === 'ALL' ? 'all' : month}.csv`);
   };
+  const newExpense = () => setForm({ date: todayIso(), paid_to: '', details: '', category: '', usd: '', rate: '', amount_inr: '', remark: '' });
+  useResumeUnsaved('expense-new', newExpense);
   const maxCat = Math.max(1, ...(d?.categories || []).map((c) => c.total));
 
   return (
-    <div className="w-full space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="w-10 h-10 rounded-xl bg-[#3c267e] text-white hidden sm:flex items-center justify-center"><Wallet size={19} /></span>
-        <div className="flex-1 min-w-[200px] hidden sm:block">
-          <h1 className="text-[21px] leading-tight font-black text-slate-900 dark:text-white">Expenses</h1>
-          <p className="text-[13px] text-slate-600 dark:text-slate-400">Every payment the company makes, with totals by month and category.</p>
+    <div className="w-full space-y-4">
+      {/* the purple card: title, the buttons, and one tile per month (tap a month to see only it) */}
+      <PageHero icon={Wallet} eyebrow="Company payments" title="Expenses"
+        text={d && !d.error ? `${d.expenses.length} ${d.expenses.length === 1 ? 'payment' : 'payments'} shown · ₹ ${inr(d.total)}` : 'Every payment the company makes, with totals by month and category.'}
+        actions={(
+          <span className="hidden lg:flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setTidying(true)} disabled={!d?.expenses?.length} title="Write the details in accounting style" className={heroQuietBtn}><Sparkles size={16} /> Tidy details</button>
+            <button type="button" onClick={() => setImporting(true)} className={heroQuietBtn}><Upload size={16} /> Import from sheet</button>
+            <button type="button" onClick={exportCsv} disabled={!d?.expenses?.length} className={heroQuietBtn}><Download size={16} /> Export</button>
+            <button type="button" onClick={newExpense} className={heroMainBtn}><Plus size={17} /> Add expense</button>
+          </span>
+        )}>
+        <div className="lg:hidden mb-3 flex gap-2">
+          <button type="button" onClick={newExpense} className={`${heroMainBtn} flex-1`}><Plus size={17} /> Add expense</button>
+          <button type="button" onClick={() => setImporting(true)} aria-label="Import from sheet" title="Import from sheet" className={heroIconBtn}><Upload size={17} /></button>
+          <button type="button" onClick={exportCsv} disabled={!d?.expenses?.length} aria-label="Export" title="Export" className={`${heroIconBtn} disabled:opacity-50`}><Download size={17} /></button>
         </div>
-        <button type="button" onClick={() => setTidying(true)} disabled={!d?.expenses?.length} className="hidden sm:inline-flex h-8 px-3 rounded-md border border-slate-300 dark:border-slate-600 text-[13px] font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer disabled:opacity-50" title="Write the details in accounting style"><Sparkles size={14} /> Tidy details</button>
-        <button type="button" onClick={() => setImporting(true)} aria-label="Import from sheet" title="Import from sheet" className="order-2 sm:order-none h-10 sm:h-8 w-10 sm:w-auto justify-center sm:px-3 rounded-lg sm:rounded-md border border-slate-300 dark:border-slate-600 text-[13px] font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"><Upload size={14} /> <span className="hidden sm:inline">Import from sheet</span></button>
-        <button type="button" onClick={exportCsv} disabled={!d?.expenses?.length} aria-label="Export" title="Export" className="order-3 sm:order-none h-10 sm:h-8 w-10 sm:w-auto justify-center sm:px-3 rounded-lg sm:rounded-md border border-slate-300 dark:border-slate-600 text-[13px] font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer disabled:opacity-50"><Download size={14} /> <span className="hidden sm:inline">Export</span></button>
-        <button type="button" onClick={() => setForm({ date: todayIso(), paid_to: '', details: '', category: '', usd: '', rate: '', amount_inr: '', remark: '' })} className="order-1 sm:order-none flex-1 sm:flex-none justify-center h-10 sm:h-8 px-3 rounded-lg sm:rounded-md bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[14px] sm:text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer"><Plus size={14} /> Add expense</button>
-      </div>
-
-      {/* months */}
-      {d?.months?.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Month">
-          {[{ month: 'ALL', total: d.months.reduce((n, m) => n + m.total, 0) }, ...[...d.months].reverse()].map((m) => (
-            <button key={m.month} type="button" role="tab" aria-selected={month === m.month && !(from || to)} onClick={() => { setMonth(m.month); setFrom(''); setTo(''); }}
-              className={`shrink-0 h-12 px-3 rounded-lg text-left cursor-pointer border ${month === m.month && !(from || to) ? 'bg-[#3c267e] border-[#3c267e] text-white' : 'bg-white dark:bg-[#1e1c26] border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-slate-400'}`}>
-              <span className="block text-[11.5px] font-bold opacity-80">{m.month === 'ALL' ? 'All months' : monthName(m.month)}</span>
-              <span className="block text-[13.5px] font-black tabular-nums">₹ {inr(m.total)}</span>
-            </button>
-          ))}
-        </div>
-      )}
+        {d?.months?.length > 0 ? (
+          <div className="flex gap-2 overflow-x-auto no-scrollbar" role="tablist" aria-label="Month">
+            {[{ month: 'ALL', total: d.months.reduce((n, m) => n + m.total, 0) }, ...[...d.months].reverse()].map((m) => {
+              const on = month === m.month && !(from || to);
+              return (
+                <button key={m.month} type="button" role="tab" aria-selected={on} onClick={() => { setMonth(m.month); setFrom(''); setTo(''); }}
+                  className={`shrink-0 min-w-[124px] rounded-2xl px-3.5 py-2.5 text-left cursor-pointer ${on ? 'bg-white text-brand-800' : 'bg-white/10 hover:bg-white/15 text-white'}`}>
+                  <span className="block text-[12.5px] font-bold opacity-80 whitespace-nowrap">{m.month === 'ALL' ? 'All months' : monthName(m.month)}</span>
+                  <span className="block text-[17px] font-black tabular-nums whitespace-nowrap">₹ {inr(m.total)}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-[14px] text-white/75">Add your first payment, or paste your sheet with “Import from sheet”.</p>
+        )}
+      </PageHero>
 
       <div className="grid xl:grid-cols-[1fr_280px] gap-3 items-start">
         <div className={`${card} overflow-hidden min-w-0`}>
@@ -319,7 +336,7 @@ export default function Expenses() {
               <option value="">All categories</option>
               {(d?.all_categories || []).map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-            <button type="button" onClick={() => setShowAdv(!showAdv)} aria-expanded={showAdv} className={`h-8 px-2.5 rounded-md border text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${showAdv || name || from || to ? 'border-[#3c267e] text-[#3c267e] bg-purple-50 dark:bg-purple-950/40 dark:text-purple-200' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'}`}>
+            <button type="button" onClick={() => setShowAdv(!showAdv)} aria-expanded={showAdv} className={`h-8 px-2.5 rounded-md border text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${showAdv || name || from || to ? 'border-brand-800 text-brand-800 bg-purple-50 dark:bg-purple-950/40 dark:text-purple-200' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'}`}>
               <SlidersHorizontal size={14} /> Advanced filter{(name ? 1 : 0) + (from || to ? 1 : 0) ? ` (${(name ? 1 : 0) + (from || to ? 1 : 0)})` : ''}
             </button>
             {d && !d.error && <span className="text-[13px] font-bold text-slate-700 dark:text-slate-200">{d.expenses.length} rows · <span className="text-slate-900 dark:text-white">₹ {inr(d.total)}</span></span>}
@@ -346,8 +363,8 @@ export default function Expenses() {
           )}
           {name && d && !d.error && (
             <div className="px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-purple-200 dark:border-purple-900/50 bg-purple-50 dark:bg-purple-950/30">
-              <span className="flex items-center gap-2 text-[14px] font-black text-slate-900 dark:text-white"><UserRound size={16} className="text-[#3c267e] dark:text-purple-300" /> {name}</span>
-              <span className="text-[13px] text-slate-700 dark:text-slate-200"><b className="text-[15px] text-[#3c267e] dark:text-purple-200 tabular-nums">₹ {inr(d.total)}</b> in {d.expenses.length} payment{d.expenses.length === 1 ? '' : 's'}</span>
+              <span className="flex items-center gap-2 text-[14px] font-black text-slate-900 dark:text-white"><UserRound size={16} className="text-brand-800 dark:text-purple-300" /> {name}</span>
+              <span className="text-[13px] text-slate-700 dark:text-slate-200"><b className="text-[15px] text-brand-800 dark:text-purple-200 tabular-nums">₹ {inr(d.total)}</b> in {d.expenses.length} payment{d.expenses.length === 1 ? '' : 's'}</span>
               {d.expenses.length > 0 && <span className="text-[12.5px] text-slate-500 inline-flex items-center gap-1"><CalendarRange size={13} /> {niceDate(d.expenses[0].date)} – {niceDate(d.expenses[d.expenses.length - 1].date)}{(from || to || month !== 'ALL') ? '' : ' (all time)'}</span>}
               <button type="button" onClick={() => setName('')} className="ml-auto h-7 px-2 rounded-md text-[12.5px] font-bold text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10 inline-flex items-center gap-1 cursor-pointer"><X size={13} /> Show all names</button>
             </div>
@@ -379,7 +396,7 @@ export default function Expenses() {
                 {!d.expenses.length && <li className="p-8 text-center text-[13.5px] text-slate-500">No expenses here yet. Press “Add expense”.</li>}
               </ul>
               {d.expenses.length > 0 && (
-                <div className="sm:hidden px-3 py-2.5 bg-[#3c267e] text-white flex items-center justify-between">
+                <div className="sm:hidden px-3 py-2.5 bg-brand-800 text-white flex items-center justify-between">
                   <span className="text-[13px] font-bold">Total · {d.expenses.length} rows</span>
                   <span className="text-[15px] font-black tabular-nums">₹{inr(d.total)}</span>
                 </div>
@@ -415,7 +432,7 @@ export default function Expenses() {
                   </tbody>
                   {d.expenses.length > 0 && (
                     <tfoot className="sticky bottom-0 z-10">
-                      <tr className="bg-[#3c267e] text-white">
+                      <tr className="bg-brand-800 text-white">
                         <td colSpan={6} className="px-3 py-2 text-[13px] font-bold">Total · {d.expenses.length} rows</td>
                         <td className="px-2 py-2 text-right text-[14px] font-black tabular-nums whitespace-nowrap">₹ {inr(d.total)}</td>
                         <td colSpan={3} />
@@ -438,7 +455,7 @@ export default function Expenses() {
                 <li key={c.category}>
                   <button type="button" onClick={() => setCategory(category === c.category ? '' : c.category)} className={`w-full text-left rounded-md px-1.5 py-1 cursor-pointer ${category === c.category ? 'bg-purple-50 dark:bg-purple-950/40' : 'hover:bg-slate-50 dark:hover:bg-white/5'}`}>
                     <span className="flex justify-between text-[12.5px]"><b className="text-slate-800 dark:text-slate-100">{c.category}</b><span className="tabular-nums font-bold">₹ {inr(c.total)}</span></span>
-                    <span className="mt-0.5 block h-1.5 rounded-full bg-slate-100 dark:bg-white/10"><span className="block h-1.5 rounded-full bg-[#3c267e] dark:bg-purple-400" style={{ width: `${Math.max(3, (c.total / maxCat) * 100)}%` }} /></span>
+                    <span className="mt-0.5 block h-1.5 rounded-full bg-slate-100 dark:bg-white/10"><span className="block h-1.5 rounded-full bg-brand-800 dark:bg-purple-400" style={{ width: `${Math.max(3, (c.total / maxCat) * 100)}%` }} /></span>
                   </button>
                 </li>
               ))}

@@ -5,6 +5,9 @@ import SocketContext from './SocketContext';
 import { playSound } from '../Sound/SoundManager';
 import { chatNotifyWanted, desktopNotifyAllowed, notifyBody, vipGetsThrough, getPrefs } from '../Utils/Prefs/prefs';
 import { isPhoneApp } from '../Utils/platform';
+import { onDisplayNotification } from '../Utils/NotificationService/NotificationService';
+import { startE2E, refreshE2E, keysChanged, deviceEvent, openConversations, openPreview, isSealed, sealFor } from '../Utils/e2e';
+import { useToast } from './ToastContext';
 
 /**
  * Chats for the workspace sidebar (channels and direct messages, unread counts, who is online).
@@ -23,6 +26,7 @@ export function ChatNavProvider({ children }) {
   const socket = useContext(SocketContext);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const toast = useToast();
   const [conversations, setConversations] = useState([]);
   const [presence, setPresence] = useState({});
   const [activeId, setActiveId] = useState(null);
@@ -36,10 +40,11 @@ export function ChatNavProvider({ children }) {
 
   const load = useCallback(async () => {
     if (!backendRef.current) backendRef.current = await new Backend().init();
-    const res = await backendRef.current.call('getChatConversations', {});
+    const call = (endpoint, data) => backendRef.current.call(endpoint, data);
+    const [res] = await Promise.all([call('getChatConversations', {}), startE2E(call, myId())]);
     setLoaded(true);
     if (res?.error !== 'False') return;
-    const list = res.data || [];
+    const list = await openConversations(res.data || []); // encrypted chats: the preview line is opened on this device
     setConversations(list);
     setPresence((p) => {
       const next = { ...p };
@@ -65,6 +70,36 @@ export function ChatNavProvider({ children }) {
   useEffect(() => { checkRef.current(); }, []);
 
   const [popups, setPopups] = useState([]); // in-app new-message pop-ups (top right)
+  const [replying, setReplying] = useState(null);  // the pop-up whose Reply box is open: { key, text, busy }
+  const replyingRef = useRef(null);
+  replyingRef.current = replying;
+
+  /** Answer a chat from a notification or pop-up, without opening it. Locked like any message in an encrypted chat. */
+  const sendReply = useCallback(async (convId, text) => {
+    const t = String(text || '').trim();
+    if (!t || !convId) return false;
+    try {
+      if (!backendRef.current) backendRef.current = await new Backend().init();
+      const call = (e, d) => backendRef.current.call(e, d);
+      await startE2E(call, myId());
+      const sealed = await sealFor(convId, t);
+      const res = await call('sendChatMessage', { conversation_id: Number(convId), message: sealed, message_type: 'text', temp_id: `r${Date.now()}` });
+      if (res?.error !== 'False') throw new Error(res?.message || 'Reply not sent');
+      call('markChatRead', { conversation_id: Number(convId) }).catch(() => { });
+      setConversations((prev) => prev.map((c) => (String(c.id) === String(convId) ? { ...c, unread_count: 0 } : c)));
+      return true;
+    } catch (e) {
+      toast.error(e.message || 'Reply not sent');
+      return false;
+    }
+  }, [toast]);
+  const sendReplyRef = useRef(sendReply);
+  sendReplyRef.current = sendReply;
+  // Mac desktop app: the Reply box inside the system notification
+  useEffect(() => window.electronAPI?.onNotificationReply?.(async ({ route, text } = {}) => {
+    const id = parseInt(/[?&]c=(\d+)/.exec(String(route || ''))?.[1] || '', 10);
+    if (id && await sendReplyRef.current(id, text)) toast.success('Reply sent');
+  }), []);
   const convsRef = useRef([]);
   convsRef.current = conversations;
 
@@ -79,7 +114,9 @@ export function ChatNavProvider({ children }) {
     // Your notification preferences: paused / outside working hours / mentions only / nothing
     if (!chatNotifyWanted(u, conv)) return;
     if (!onChatRef.current) { try { playSound('message', { bypassQuiet: vipGetsThrough(u.sender_id) }); } catch { /* sound off */ } }
-    if (isPhoneApp()) return;
+    // Phone in the background: Apple's (iPhone) or Google's (Android) push shows the message. Phone with the app
+    // open: the pop-up inside the app below (the push is not shown while the app is open).
+    if (isPhoneApp() && !focused) return;
     const direct = (u.conversation_type || conv?.type) === 'direct';
     const title = direct ? (u.sender_name || 'New message') : (conv?.display_title || conv?.title || conv?.name || u.conversation_name || 'New message');
     const text = String(u.last_message || (u.message_type && u.message_type !== 'text' ? `Sent a ${u.message_type}` : 'New message'));
@@ -90,12 +127,15 @@ export function ChatNavProvider({ children }) {
       const key = `${u.conversation_id}-${u.message_id || Date.now()}`;
       setPopups((prev) => [{ key, convId: u.conversation_id, title, body, initial: (u.sender_name || title || '?').trim().charAt(0).toUpperCase() },
         ...prev.filter((p) => String(p.convId) !== String(u.conversation_id))].slice(0, 3));
-      setTimeout(() => setPopups((prev) => prev.filter((p) => p.key !== key)), 7000);
+      // goes away after 7 s, unless a reply is being typed in it
+      const drop = () => { if (replyingRef.current?.key === key) { setTimeout(drop, 3000); return; } setPopups((prev) => prev.filter((p) => p.key !== key)); };
+      setTimeout(drop, 7000);
       return;
     }
     if (!desktopNotifyAllowed(u.sender_id)) return;
+    if (isPhoneApp()) { onDisplayNotification({ notification: { title, body }, data: { route } }, { route }); return; }
     try {
-      if (window.electronAPI?.showNotification) window.electronAPI.showNotification({ title, body, route, silent: true });
+      if (window.electronAPI?.showNotification) window.electronAPI.showNotification({ title, body, route, silent: true, reply: true });
       else if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         const n = new Notification(title, { body, tag: `conv-${u.conversation_id}`, icon: '/icon.png' });
         n.onclick = () => { window.focus(); window.dispatchEvent(new CustomEvent('gbt_notification_open', { detail: route })); n.close(); };
@@ -105,7 +145,8 @@ export function ChatNavProvider({ children }) {
 
   useEffect(() => {
     if (!socket) return undefined;
-    const onUpdated = (u) => {
+    const onUpdated = async (sealedUpdate) => {
+      const u = isSealed(sealedUpdate.last_message) ? { ...sealedUpdate, last_message: await openPreview(sealedUpdate.conversation_id, sealedUpdate.last_message) } : sealedUpdate;
       const viewing = onChatRef.current && String(u.conversation_id) === String(activeRef.current) && document.visibilityState === 'visible' && document.hasFocus();
       const mine = Number(u.sender_id) === myId();
       let known = false;
@@ -132,7 +173,7 @@ export function ChatNavProvider({ children }) {
       const before = new Map(convsRef.current.map((c) => [String(c.id), Number(c.unread_count) || 0]));
       const res = await backendRef.current.call('getChatConversations', {}).catch(() => null);
       if (res?.error !== 'False') return;
-      const list = res.data || [];
+      const list = await openConversations(res.data || []);
       setConversations(list);
       list.filter((c) => (Number(c.unread_count) || 0) > (before.get(String(c.id)) ?? 0) && Number(c.last_message_sender_id) !== myId())
         .slice(0, 3)
@@ -142,7 +183,14 @@ export function ChatNavProvider({ children }) {
         }));
       checkRef.current();
     };
-    const events = { chat_conversation_updated: onUpdated, presence_update: onPresence, chat_participants_updated: load, chat_group_invited: load, connect: onReconnect };
+    // someone made a key pair, or handed over a chat's key: load the keys again (and hand over the ones I hold)
+    const onKeys = (p) => keysChanged(p);
+    // one of my devices asks for my key, or was answered
+    const onDevice = () => deviceEvent();
+    const onMembers = () => { load(); refreshE2E(); };
+    // someone waits for the key of an encrypted Doc or Sheet that this device can open: hand it over
+    const onFileKey = (p) => { if (p?.id) import('../Screen/Office/officeCommon').then((m) => m.handOfficeKeys(p.id)).catch(() => { }); };
+    const events = { office_key_wanted: onFileKey, chat_conversation_updated: onUpdated, presence_update: onPresence, chat_participants_updated: onMembers, chat_group_invited: onMembers, connect: onReconnect, e2e_changed: onKeys, e2e_device: onDevice };
     Object.entries(events).forEach(([e, fn]) => socket.on(e, fn));
     return () => Object.entries(events).forEach(([e, fn]) => socket.off(e, fn));
   }, [socket, load, notifyChat]);
@@ -154,6 +202,9 @@ export function ChatNavProvider({ children }) {
       if (id != null && getPrefs().startAt !== 'newestUnread') setConversations((prev) => prev.map((c) => (String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
     };
     const onRefresh = () => load();
+    // a chat's key reached this device: previews that could not be opened can be now
+    const onKeysHere = () => { if (convsRef.current.some((c) => c.last_message === 'Encrypted message')) load(); };
+    window.addEventListener('gbt_e2e', onKeysHere);
     const onRead = (e) => {
       const id = e.detail?.id;
       setConversations((prev) => prev.map((c) => (id == null || String(c.id) === String(id) ? { ...c, unread_count: 0 } : c)));
@@ -162,7 +213,7 @@ export function ChatNavProvider({ children }) {
     window.addEventListener('gbt_chat_refresh', onRefresh);
     window.addEventListener('gbt_chat_read', onRead);
     return () => {
-      window.removeEventListener('gbt_chat_active', onActive); window.removeEventListener('gbt_chat_refresh', onRefresh);
+      window.removeEventListener('gbt_chat_active', onActive); window.removeEventListener('gbt_chat_refresh', onRefresh); window.removeEventListener('gbt_e2e', onKeysHere);
       window.removeEventListener('gbt_chat_read', onRead);
     };
   }, [load]);
@@ -272,21 +323,49 @@ export function ChatNavProvider({ children }) {
       )}
       {popups.length > 0 && (
         <div className="fixed top-14 right-4 z-[99998] w-[340px] max-w-[calc(100vw-2rem)] space-y-2 pointer-events-none" aria-live="polite">
-          {popups.map((p) => (
-            <div key={p.key} role="button" tabIndex={0}
-              onClick={() => { setPopups((prev) => prev.filter((x) => x.key !== p.key)); open(p.convId); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') { setPopups((prev) => prev.filter((x) => x.key !== p.key)); open(p.convId); } }}
-              className="pointer-events-auto flex items-start gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 animate-fade-in">
-              <span className="shrink-0 w-9 h-9 rounded-lg bg-[#3c267e] text-white font-black text-[15px] inline-flex items-center justify-center">{p.initial}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-bold text-slate-900 dark:text-white truncate">{p.title}</span>
-                <span className="block text-[13px] text-slate-600 dark:text-slate-300 line-clamp-2 break-words">{p.body}</span>
-              </span>
-              <button type="button" aria-label="Close"
-                onClick={(e) => { e.stopPropagation(); setPopups((prev) => prev.filter((x) => x.key !== p.key)); }}
-                className="shrink-0 -mr-1 -mt-1 w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center justify-center text-lg leading-none">×</button>
-            </div>
-          ))}
+          {popups.map((p) => {
+            const close = () => { setPopups((prev) => prev.filter((x) => x.key !== p.key)); if (replying?.key === p.key) setReplying(null); };
+            const r = replying?.key === p.key ? replying : null;
+            const send = async () => {
+              if (!r?.text.trim() || r.busy) return;
+              setReplying({ ...r, busy: true });
+              if (await sendReply(p.convId, r.text)) { toast.success('Reply sent'); setReplying(null); setPopups((prev) => prev.filter((x) => x.key !== p.key)); }
+              else setReplying((cur) => (cur?.key === p.key ? { ...cur, busy: false } : cur));
+            };
+            return (
+              <div key={p.key} className="pointer-events-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl animate-fade-in">
+                <div role="button" tabIndex={0}
+                  onClick={() => { close(); open(p.convId); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { close(); open(p.convId); } }}
+                  className="flex items-start gap-3 p-3 cursor-pointer rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <span className="shrink-0 w-9 h-9 rounded-lg bg-brand-800 text-white font-black text-[15px] inline-flex items-center justify-center">{p.initial}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-bold text-slate-900 dark:text-white truncate">{p.title}</span>
+                    <span className="block text-[13px] text-slate-600 dark:text-slate-300 line-clamp-2 break-words">{p.body}</span>
+                  </span>
+                  <button type="button" aria-label="Close"
+                    onClick={(e) => { e.stopPropagation(); close(); }}
+                    className="shrink-0 -mr-1 -mt-1 w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center justify-center text-lg leading-none">×</button>
+                </div>
+                {!r ? (
+                  <div className="px-3 pb-2.5 -mt-1 flex justify-end">
+                    <button type="button" onClick={() => setReplying({ key: p.key, text: '', busy: false })}
+                      className="h-7 px-3 rounded-md text-[12.5px] font-bold text-brand-800 dark:text-brand-200 hover:bg-brand-50 dark:hover:bg-white/10 whitespace-nowrap cursor-pointer">Reply</button>
+                  </div>
+                ) : (
+                  <form className="px-3 pb-3 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+                    {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+                    <input autoFocus value={r.text} maxLength={4000} aria-label={`Reply to ${p.title}`} placeholder="Reply…"
+                      onChange={(e) => setReplying({ ...r, text: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === 'Escape') setReplying(null); }}
+                      className="flex-1 min-w-0 h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-[13.5px] text-slate-900 dark:text-white outline-none focus:border-brand-600" />
+                    <button type="submit" disabled={!r.text.trim() || r.busy}
+                      className="h-9 px-3 rounded-lg bg-brand-800 hover:bg-brand-900 text-white text-[13px] font-bold whitespace-nowrap cursor-pointer disabled:opacity-50">{r.busy ? 'Sending…' : 'Send'}</button>
+                  </form>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </ChatNavContext.Provider>

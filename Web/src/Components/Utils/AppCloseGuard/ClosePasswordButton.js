@@ -36,7 +36,7 @@ export default function ClosePasswordButton() {
           <form onSubmit={(e) => { e.preventDefault(); save(false); }} role="dialog" aria-modal="true" aria-label="Desktop app close password"
             className="w-full max-w-md rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-5 text-[13px] space-y-3">
             <div className="flex items-start gap-2.5">
-              <span className="w-9 h-9 rounded-lg bg-[#3c267e] text-white flex items-center justify-center shrink-0"><Lock size={17} /></span>
+              <span className="w-9 h-9 rounded-lg bg-brand-800 text-white flex items-center justify-center shrink-0"><Lock size={17} /></span>
               <div className="flex-1">
                 <h2 className="text-[15px] font-bold text-slate-900 dark:text-white">Desktop app close password</h2>
                 <p className="text-[12px] text-slate-500">Recruiters and HR must type it to close the desktop app; without it they can only minimise. Admin and Managers close freely.</p>

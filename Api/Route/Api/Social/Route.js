@@ -7,6 +7,7 @@ function socialRoutes(fastify, options, done) {
     fastify.post("/socialAccountSave", limited, S.SocialAccountSave);
     fastify.post("/socialAccountRemove", S.SocialAccountRemove);
     fastify.post("/socialAccountCheck", limited, S.SocialAccountCheck);
+    fastify.post("/socialAccessSave", S.SocialAccessSave);
     fastify.post("/socialListSave", S.SocialListSave);
     fastify.post("/socialListRemove", S.SocialListRemove);
     fastify.post("/socialPostSave", S.SocialPostSave);

@@ -23,7 +23,7 @@ export default function SalesCandidates() {
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 flex flex-wrap items-center gap-3">
-        <span className="w-9 h-9 rounded-lg bg-[#3c267e] text-white flex items-center justify-center"><UsersIcon size={18} /></span>
+        <span className="w-9 h-9 rounded-lg bg-brand-800 text-white flex items-center justify-center"><UsersIcon size={18} /></span>
         <h1 className="text-[20px] font-black text-slate-900 dark:text-white">Users</h1>
         <span className="h-6 min-w-[24px] px-2 rounded-full bg-slate-100 dark:bg-slate-800 text-[12px] font-bold flex items-center justify-center">{list ? list.length : '…'}</span>
         <label className="relative flex-1 min-w-[200px]">
@@ -56,7 +56,7 @@ export default function SalesCandidates() {
                 <tr key={u.id} className="border-b last:border-0 border-slate-100 dark:border-slate-800">
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-3">
-                      <span className="w-9 h-9 rounded-lg bg-[#3c267e] text-white font-black flex items-center justify-center shrink-0">{String(u.name || '?').charAt(0).toUpperCase()}</span>
+                      <span className="w-9 h-9 rounded-lg bg-brand-800 text-white font-black flex items-center justify-center shrink-0">{String(u.name || '?').charAt(0).toUpperCase()}</span>
                       <span className="font-bold text-slate-900 dark:text-white">{u.name}</span>
                     </span>
                   </td>

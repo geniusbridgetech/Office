@@ -8,7 +8,7 @@ import WorkBrowser from './WorkBrowser';
  */
 export default function ProfileWindow({ id, n = 1 }) {
   // Main's extra windows (New window) are numbered from 2; Main's first window is the app itself
-  const known = id === 'main' ? n > 1 : loadProfiles().some((p) => p.id === id);
+  const known = id === 'incognito' ? true : id === 'main' ? n > 1 : loadProfiles().some((p) => p.id === id);
   if (!known) {
     return (
       <div className="h-full flex-1 flex items-center justify-center p-6 bg-[#f8f8f8] dark:bg-[#16151c] text-center">

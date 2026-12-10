@@ -6,6 +6,7 @@ import { loopSound, playSound } from '../Sound/SoundManager';
 import CallScreen from './CallScreen';
 import { getPrefs, setPrefs, micConstraints, camConstraints } from '../Utils/Prefs/prefs';
 import IncomingCall from './IncomingCall';
+import { onDisplayNotification } from '../Utils/NotificationService/NotificationService';
 
 /**
  * Voice / video calls and meetings for the whole app.
@@ -397,8 +398,14 @@ export default function CallProvider({ children }) {
       if (callRef.current) { socket.emit('call_decline', { call_id: d.call_id }); return; } // busy
       setIncoming(d);
       ring('ring');
-      if (document.visibilityState !== 'visible' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try { new Notification(`${d.kind === 'video' ? 'Video' : 'Voice'} call`, { body: `${d.from.name}${d.is_group ? ` · ${d.title}` : ''} is calling`, tag: `call-${d.call_id}`, requireInteraction: true }); } catch (e) { /* ignore */ }
+      // App minimized, hidden or behind other windows: a system pop-up that stays, and the taskbar icon flashes.
+      // (The desktop app keeps running in the background, so the page still says "visible": ask about focus instead.)
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+        onDisplayNotification(
+          { notification: { title: `Incoming ${d.kind === 'video' ? 'video' : 'voice'} call`, body: `${d.from?.name || 'Someone'}${d.is_group && d.title ? ` · ${d.title}` : ''} is calling you` }, data: { type: 'incoming_call' } },
+          { urgent: true, route: '/GBTConnect' },
+        );
+        try { window.electronAPI?.requestAttention?.(true); } catch (e) { /* not the desktop app */ }
       }
     };
     const onJoined = ({ call_id, participant }) => {

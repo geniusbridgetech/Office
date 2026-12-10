@@ -35,7 +35,7 @@ export default function MyInterviews() {
           <h2 className="px-1 text-[16px] font-black text-slate-900 dark:text-white">Coming up</h2>
           {upcoming.length ? upcoming.map((iv) => <InterviewCard key={iv.id} iv={iv} today={data.today} big />) : (
             <div className={`${softCard} px-5 py-8 text-center`}>
-              <span className="mx-auto w-12 h-12 rounded-2xl bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><CalendarClock size={22} /></span>
+              <span className="mx-auto w-12 h-12 rounded-2xl bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center"><CalendarClock size={22} /></span>
               <p className="mt-3 text-[16px] font-black text-slate-900 dark:text-white">No interviews yet</p>
               <p className="mt-1 text-[14px] leading-5 text-slate-500">Your team adds them here as soon as they are booked.</p>
             </div>

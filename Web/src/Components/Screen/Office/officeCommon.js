@@ -1,5 +1,6 @@
 import { isPhoneApp } from '../../Utils/platform';
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Star, Share2, Cloud, CloudOff, Loader2, X, Search, Plus, MoreVertical, Trash2, RotateCcw, Copy, Pencil,
@@ -11,6 +12,7 @@ import SocketContext from '../../context/SocketContext';
 import { useToast } from '../../context/ToastContext';
 import Avatar from '../GBTConnect/chat/Avatar';
 import { listTime } from '../GBTConnect/chat/format';
+import { startE2E, e2eReady, mePerson, newFileKey, fileKeyBytes, wrapFileKey, sealJson, openJson } from '../../Utils/e2e';
 
 /* ------------------------------------------------------------------ api */
 let backendPromise = null;
@@ -90,6 +92,95 @@ export const readFileAs = (file, how = 'arrayBuffer') => new Promise((res, rej) 
   if (how === 'text') r.readAsText(file); else if (how === 'dataURL') r.readAsDataURL(file); else r.readAsArrayBuffer(file);
 });
 
+/* ------------------------------------------------------------------ end-to-end encryption of Docs and Sheets */
+// A file's content is locked on this device with the file's own key before it is sent, and unlocked here after it
+// is loaded: the server keeps only the locked copy. The file's key is locked for the owner, for each person the file
+// is shared with, and for the company when everyone can see the file. Titles are not locked.
+const OFFICE = 'office';
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const e2eOn = async () => { try { await startE2E(api, myId()); return await e2eReady(); } catch { return false; } };
+
+/** Hand a locked file's key to the people who may open the file and still wait for it. */
+export const handOfficeKeys = async (id) => {
+  try {
+    if (!(await e2eOn())) return;
+    const g = await api('getOfficeFileKeys', { id });
+    const need = g?.data?.need || [];
+    if (!g?.data?.key || !need.length) return;
+    const raw = await fileKeyBytes(OFFICE, g.data.key);
+    for (let i = 0; i < need.length; i += 20) {
+      const keys = await Promise.all(need.slice(i, i + 20).map((p) => wrapFileKey(OFFICE, raw, p)));
+      await api('saveOfficeFileKeys', { id, keys });
+    }
+  } catch { /* the next visit tries again */ }
+};
+let needsAt = 0;
+/** Now and then: every locked file I can open where someone still waits for the key. */
+export const handOfficeKeysAround = async () => {
+  if (Date.now() - needsAt < 60000) return;
+  needsAt = Date.now();
+  if (!(await e2eOn())) return;
+  const r = await api('officeKeyNeeds', {});
+  for (const id of r?.data || []) await handOfficeKeys(id);
+};
+
+/** What getOfficeFile returned, unlocked: { data (content readable), raw (the file's key, null for a plain file) }. Throws with the reason. */
+export const openOfficeFile = async (data) => {
+  if (!data?.sealed) return { data, raw: null };
+  await e2eOn();
+  const raw = await fileKeyBytes(OFFICE, data.e2e?.key);
+  let content;
+  try { content = await openJson(OFFICE, raw, data.content); } catch { throw new Error('This file could not be unlocked on this device.'); }
+  return { data: { ...data, content }, raw };
+};
+/** getOfficeFile with readable content (for downloads and copies). */
+export const getOfficeFilePlain = async (id) => {
+  const res = await api('getOfficeFile', { id, e2e: 1 });
+  if (res?.error !== 'False') return res;
+  try { return { ...res, data: (await openOfficeFile(res.data)).data }; } catch (e) { return { error: 'True', code: 'locked', message: e.message }; }
+};
+/** createOfficeFile: content that comes with it (an imported file, a copy) is locked before it is sent. */
+export const createOfficeFile = async (params) => {
+  let p = params;
+  let locked = false;
+  const me = params.content && (await e2eOn()) ? mePerson() : null;
+  if (me) {
+    const raw = newFileKey();
+    const content = typeof params.content === 'string' ? JSON.parse(params.content) : params.content;
+    p = { ...params, content: await sealJson(OFFICE, raw, content), e2e_keys: [await wrapFileKey(OFFICE, raw, me)] };
+    locked = true;
+  }
+  const r = await api('createOfficeFile', p);
+  if (locked && r?.data?.id) await handOfficeKeys(r.data.id);
+  return r;
+};
+/** Make a copy: a locked file is opened here and the copy gets a key of its own. */
+export const copyOfficeFile = async (id) => {
+  const r = await api('copyOfficeFile', { id });
+  if (r?.code !== 'sealed') return r;
+  const g = await getOfficeFilePlain(id);
+  if (g?.error !== 'False') return g;
+  const c = await createOfficeFile({ kind: g.data.kind, title: `Copy of ${g.data.title}`.slice(0, 255), content: g.data.content });
+  return c?.error === 'False' ? { ...c, message: 'Copy made' } : c;
+};
+
+const CELL_KEY = /^[A-Z]{1,3}[1-9]\d{0,6}$/;
+/** Sheet cell edits put into a workbook (the same merge the server does for files that are not locked). */
+const applyOps = (c, ops) => {
+  for (const op of ops || []) {
+    const sh = c?.sheets?.find((x) => x.id === op.sheet);
+    if (!sh) continue;
+    sh.cells = sh.cells || {};
+    for (const [k, v] of Object.entries(op.cells || {})) {
+      if (!CELL_KEY.test(k)) continue;
+      if (v == null) delete sh.cells[k]; else sh.cells[k] = v;
+    }
+    if (op.colW) sh.colW = { ...(sh.colW || {}), ...op.colW };
+    if (op.rowH) sh.rowH = { ...(sh.rowH || {}), ...op.rowH };
+  }
+  return c;
+};
+
 /** Upload a picture or attachment; resolves { url, name, size } or throws. */
 export const uploadFile = async (file) => {
   if (file.size > 20 * 1024 * 1024) throw new Error(`${file.name} is larger than 20 MB`);
@@ -141,6 +232,53 @@ export function Btn({ primary, danger, className, children, ...p }) {
   );
 }
 
+/**
+ * A pop-up (menu, colour picker…) drawn over the whole page, placed against the element it opens from.
+ * The menu bar and the toolbars scroll sideways on narrow screens, and a scrolling row cuts off anything that
+ * hangs out of it: so pop-ups are not drawn inside the row but on top of the page.
+ * `className` keeps the usual words for where it goes: left-0 / right-0 and top-0 / top-8 / top-9 / top-full / bottom-9
+ * (measured from the element it sits in, as before).
+ */
+const PLACE_WORDS = /(^|\s)(left-0|right-0|top-0|top-8|top-9|top-full|bottom-9|absolute)(?=\s|$)/g;
+export const Floating = React.forwardRef(function Floating({ className = '', style, children, ...rest }, outerRef) {
+  const anchor = useRef(null);
+  const box = useRef(null);
+  const [pos, setPos] = useState(null);
+  const setRefs = (el) => { box.current = el; if (typeof outerRef === 'function') outerRef(el); else if (outerRef) outerRef.current = el; };
+  const place = useCallback(() => {
+    const host = anchor.current?.parentElement;
+    if (!host) return;
+    const r = host.getBoundingClientRect();
+    const has = (w) => new RegExp(`(^|\\s)${w}(\\s|$)`).test(className);
+    const p = {};
+    if (has('bottom-9')) p.bottom = window.innerHeight - r.bottom + 36;
+    else p.top = has('top-full') ? r.bottom + 4 : has('top-9') ? r.top + 36 : has('top-8') ? r.top + 32 : r.top;
+    if (has('right-0')) p.right = window.innerWidth - r.right; else p.left = r.left;
+    // keep it on screen
+    const w = box.current?.offsetWidth || 0, h = box.current?.offsetHeight || 0;
+    if (p.left != null && w && p.left + w > window.innerWidth - 8) p.left = Math.max(8, window.innerWidth - 8 - w);
+    if (p.right != null && w && window.innerWidth - p.right - w < 8) p.right = Math.max(8, window.innerWidth - 8 - w);
+    if (p.top != null && h && p.top + h > window.innerHeight - 8) p.top = Math.max(8, window.innerHeight - 8 - h);
+    setPos((old) => (old && JSON.stringify(old) === JSON.stringify(p) ? old : p));
+  }, [className]);
+  useLayoutEffect(() => { place(); const id = requestAnimationFrame(place); return () => cancelAnimationFrame(id); }, [place]);
+  useEffect(() => {
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [place]);
+  const cls = cx(className.replace(PLACE_WORDS, ' ').trim(), 'fixed');
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {createPortal(
+        <div ref={setRefs} {...rest} className={cls} style={{ ...style, ...(pos || { top: -9999, left: -9999 }), visibility: pos ? undefined : 'hidden' }}>{children}</div>,
+        document.body,
+      )}
+    </>
+  );
+});
+
 /** Dropdown menu: items [{label, icon, onClick, danger, disabled, divider, shortcut, checked}] */
 export function Menu({ items, onClose, className = '', style }) {
   const ref = useRef(null);
@@ -152,7 +290,7 @@ export function Menu({ items, onClose, className = '', style }) {
     return () => { document.removeEventListener('mousedown', down); window.removeEventListener('keydown', key); };
   }, [onClose]);
   return (
-    <div ref={ref} role="menu" style={style}
+    <Floating ref={ref} role="menu" style={style}
       className={cx('absolute z-[900] min-w-[200px] py-1.5 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700 text-[14px]', className)}>
       {items.filter(Boolean).map((it, i) => (it.divider
         ? <div key={`d${i}`} className="my-1 border-t border-slate-200 dark:border-slate-700" />
@@ -167,7 +305,7 @@ export function Menu({ items, onClose, className = '', style }) {
               {it.shortcut && <span className="text-[12px] opacity-60">{it.shortcut}</span>}
             </button>
           )))}
-    </div>
+    </Floating>
   );
 }
 
@@ -192,18 +330,84 @@ export function useOfficeFile(id, { onRemote, onRenamed } = {}) {
   const queue = useRef({ patch: null, full: null, busy: false });
   const conflictRef = useRef(null);
   const timers = useRef({});
+  const keyRef = useRef(null);       // the file's own key, when the file is locked (end-to-end encrypted)
+  const mirrorRef = useRef(null);    // a locked file as it is on the server now, readable: saves are built on it
+  const lockedRef = useRef(false);   // locked and this device cannot open it yet
+  const chainRef = useRef(Promise.resolve());
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (again) => {
     setError('');
-    const res = await api('getOfficeFile', { id });
+    const res = await api('getOfficeFile', { id, e2e: 1 });
     if (res?.error !== 'False') { setError(res?.message || 'Could not open the file'); return null; }
-    versionRef.current = res.data.version;
-    setFile(res.data);
+    let data = res.data;
+    keyRef.current = null;
+    lockedRef.current = false;
+    if (data.sealed) {
+      try { const o = await openOfficeFile(data); data = o.data; keyRef.current = o.raw; } catch (e) {
+        lockedRef.current = true;
+        setError(e.message || 'This file is encrypted and could not be opened on this device.');
+        return null;
+      }
+      if (data.e2e?.need?.length) handOfficeKeys(id);
+    } else if ((data.role === 'owner' || data.role === 'editor') && !data.is_trashed && data.can_seal && (await e2eOn()) && mePerson()) {
+      // a file from before encryption (or a new blank one): lock it now
+      const raw = newFileKey();
+      const up = await api('saveOfficeFile', {
+        id, content: await sealJson(OFFICE, raw, data.content), base_version: data.version, client_id: clientId,
+        e2e_keys: [await wrapFileKey(OFFICE, raw, mePerson())],
+      });
+      if (up?.error === 'False') { keyRef.current = raw; data = { ...data, sealed: true, version: up.data.version }; handOfficeKeys(id); }
+      else if (up?.code === 'conflict' && !again) return load(true);   // someone changed or locked it at this moment
+    }
+    versionRef.current = data.version;
+    mirrorRef.current = keyRef.current ? clone(data.content) : null;
+    setFile(data);
     setState('saved');
-    return res.data;
+    return data;
+  }, [id, clientId]);
+
+  /** Take the file as the server has it now (after a missed change, or when someone locked it while it was open). */
+  const resync = useCallback(async (by) => {
+    const res = await api('getOfficeFile', { id, e2e: 1 });
+    if (res?.error !== 'False') return false;
+    try {
+      const o = await openOfficeFile(res.data);
+      keyRef.current = o.raw;
+      mirrorRef.current = o.raw ? clone(o.data.content) : null;
+      versionRef.current = o.data.version;
+      setFile((f) => (f ? { ...f, sealed: !!o.data.sealed } : f));
+      remoteRef.current?.({ id, version: o.data.version, by_name: by || 'Someone', content: o.data.content });
+      return true;
+    } catch (e) {
+      lockedRef.current = true;
+      setError(e.message || 'This file is encrypted and could not be opened on this device.');
+      return false;
+    }
   }, [id]);
 
+  /** A change someone else made to a locked file: unlock it, keep the mirror in step, pass it to the editor. */
+  const onSealedChange = useCallback(async (p) => {
+    if (p.client_id === clientId) { versionRef.current = Math.max(versionRef.current, p.version); return; }
+    if (!keyRef.current || p.first) { await resync(p.by_name); return; }
+    let plain;
+    try { plain = await openJson(OFFICE, keyRef.current, p.relay || p.content); } catch { await resync(p.by_name); return; }
+    if (p.version > versionRef.current + 1) { await resync(p.by_name); return; }   // a change was missed
+    if (p.version === versionRef.current + 1) {
+      if (p.relay) applyOps(mirrorRef.current, plain.ops); else mirrorRef.current = clone(plain);
+      versionRef.current = p.version;
+    }
+    const { relay, content, ...rest } = p;
+    remoteRef.current?.(p.relay ? { ...rest, patch: plain } : { ...rest, content: plain });
+  }, [clientId, resync]);
+
   useEffect(() => { setFile(null); load(); }, [load]);
+
+  // the key reached this device (the backup code was entered, or someone handed the file's key over): open the file
+  useEffect(() => {
+    const retry = () => { if (lockedRef.current) load(); };
+    window.addEventListener('gbt_e2e', retry);
+    return () => window.removeEventListener('gbt_e2e', retry);
+  }, [load]);
 
   useEffect(() => {
     if (!socket || !id) return undefined;
@@ -211,6 +415,7 @@ export function useOfficeFile(id, { onRemote, onRenamed } = {}) {
     join();
     const onChanged = (p) => {
       if (Number(p.id) !== Number(id)) return;
+      if (p.sealed) { chainRef.current = chainRef.current.then(() => onSealedChange(p)).catch(() => { }); return; }
       versionRef.current = Math.max(versionRef.current, p.version);
       if (p.client_id === clientId) return;
       remoteRef.current?.(p);
@@ -219,14 +424,15 @@ export function useOfficeFile(id, { onRemote, onRenamed } = {}) {
     const onCursor = (p) => Number(p.id) === Number(id) && setCursors((c) => ({ ...c, [p.user_id]: { ...p, at: Date.now() } }));
     const onRenamedEv = (p) => { if (Number(p.id) === Number(id)) { setFile((f) => (f ? { ...f, title: p.title } : f)); renamedRef.current?.(p.title); } };
     const onAccess = (p) => { if (Number(p.id) === Number(id) && Number(p.user_id) === myId()) load(); };
-    const onVisibility = (p) => { if (Number(p.id) === Number(id)) load(); };
-    const on = { connect: join, office_file_changed: onChanged, office_viewers: onViewers, office_cursor: onCursor, office_file_renamed: onRenamedEv, office_file_access: onAccess, office_file_visibility: onVisibility };
+    const onVisibility = (p) => { if (Number(p.id) === Number(id)) { if (keyRef.current) handOfficeKeys(id); else load(); } };
+    const onKey = (p) => { if (Number(p.id) === Number(id) && lockedRef.current) load(); };
+    const on = { office_file_key: onKey, connect: join, office_file_changed: onChanged, office_viewers: onViewers, office_cursor: onCursor, office_file_renamed: onRenamedEv, office_file_access: onAccess, office_file_visibility: onVisibility };
     Object.entries(on).forEach(([e, f]) => socket.on(e, f));
     return () => {
       socket.emit('office_leave', { file_id: id });
       Object.entries(on).forEach(([e, f]) => socket.off(e, f));
     };
-  }, [socket, id, clientId, load]);
+  }, [socket, id, clientId, load, onSealedChange]);
 
   // Drop cursors of people who went quiet
   useEffect(() => {
@@ -245,13 +451,42 @@ export function useOfficeFile(id, { onRemote, onRenamed } = {}) {
     q.busy = true;
     setState('saving');
     let res;
-    if (q.full) {
+    if (keyRef.current) {
+      // A locked file: the server cannot merge, so the whole content is sent, locked, built on the version it has.
+      // Cell edits are merged here; when someone else saved in between, theirs is taken first and mine go on top.
+      const raw = keyRef.current;
+      const ops = q.full ? null : q.patch.ops;
+      let content = q.full;
+      q.full = null; q.patch = null;
+      try {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const base = versionRef.current;
+          if (ops) content = applyOps(mirrorRef.current, ops);
+          res = await api('saveOfficeFile', {
+            id, content: await sealJson(OFFICE, raw, content), base_version: base, client_id: clientId,
+            ...(ops ? { relay: await sealJson(OFFICE, raw, { ops }) } : {}),
+          });
+          if (res?.code !== 'conflict' || !res.data?.sealed) break;
+          const latest = await openJson(OFFICE, raw, res.data.content);
+          mirrorRef.current = latest;
+          versionRef.current = res.data.version;
+          if (!ops) { res = { ...res, data: { ...res.data, content: clone(latest) } }; break; }
+        }
+      } catch (e) { res = { error: 'True', message: e?.message || 'Could not lock the file' }; }
+      if (res?.error === 'False') { if (!ops) mirrorRef.current = clone(content); } else if (res?.code === 'conflict') {
+        if (ops) q.patch = q.patch ? { ops: [...ops, ...q.patch.ops] } : { ops }; else conflictRef.current?.(res.data);
+      } else if (ops && res?.code !== 'read_only') q.patch = q.patch ? { ops: [...ops, ...q.patch.ops] } : { ops };
+    } else if (q.full) {
       const content = q.full; q.full = null;
       res = await api('saveOfficeFile', { id, content, base_version: versionRef.current, client_id: clientId });
       if (res?.code === 'conflict') conflictRef.current?.(res.data);
     } else {
       const patch = q.patch; q.patch = null;
       res = await api('saveOfficeFile', { id, patch, client_id: clientId });
+      if (res?.code === 'sealed') {
+        // someone locked the file while it was open here: take the locked file, then my edits go on top again
+        if (await resync()) { remoteRef.current?.({ id, patch }); q.patch = q.patch ? { ops: [...patch.ops, ...q.patch.ops] } : patch; q.busy = false; flushRef.current(); return; }
+      }
       if (res?.error !== 'False' && res?.code !== 'read_only') {
         // put it back so the next try sends it again
         q.patch = q.patch ? { ops: [...patch.ops, ...q.patch.ops] } : patch;
@@ -263,12 +498,13 @@ export function useOfficeFile(id, { onRemote, onRenamed } = {}) {
       setState(q.patch || q.full ? 'unsaved' : 'saved');
       if (q.patch || q.full) flushRef.current();
     } else if (res?.code === 'conflict') {
-      setState('saved');
+      setState(q.patch ? 'unsaved' : 'saved');
+      if (q.patch) setTimeout(() => flushRef.current(), 600);
     } else {
       setState(/reach the server/i.test(res?.message || '') ? 'offline' : 'error');
       if (q.patch) setTimeout(() => flushRef.current(), 4000);
     }
-  }, [id, clientId]);
+  }, [id, clientId, resync]);
 
   const flushRef = useRef(flush);
   flushRef.current = flush;
@@ -533,6 +769,7 @@ export function ShareDialog({ file, onClose }) {
     const r = await api('setOfficeFileVisibility', { id: file.id, visibility: v });
     if (r?.error !== 'False') { setVisibility(prev); toast.error(r?.message || 'Could not change who can see this'); return; }
     toast.success(r.message);
+    if (v !== 'private') handOfficeKeys(file.id);   // a locked file: its key goes to the people who can now see it
   };
   useEffect(() => { load(); }, [load]);
 
@@ -540,6 +777,7 @@ export function ShareDialog({ file, onClose }) {
     const res = await api('shareOfficeFile', { id: file.id, user_id: uid, role: r });
     if (res?.error !== 'False') toast.error(res?.message || 'Could not update sharing');
     else if (r && !shares.some((s) => Number(s.user_id) === Number(uid))) toast.success('Shared');
+    if (res?.error === 'False' && r) handOfficeKeys(file.id);
     load();
   };
   const exclude = new Set([...(shares || []).map((s) => Number(s.user_id)), Number(file.owner_id)]);
@@ -620,6 +858,7 @@ export function FileHome({ kind, templates = [], onImport, onDownload, askVisibi
   const load = useCallback(async () => {
     const r = await api('listOfficeFiles', { kind, filter, q });
     setFiles(r?.data || []);
+    handOfficeKeysAround();
   }, [kind, filter, q]);
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load, q]);
   useEffect(() => {
@@ -634,7 +873,7 @@ export function FileHome({ kind, templates = [], onImport, onDownload, askVisibi
   const create = async (title, content, opts) => {
     if (askVisibility && !opts) { setPending({ title, content }); return; }
     setBusy(true);
-    const r = await api('createOfficeFile', { kind, title, content, ...(opts || {}) });
+    const r = await createOfficeFile({ kind, title, content, ...(opts || {}) });
     setBusy(false);
     if (r?.error !== 'False') { toast.error(r?.message || 'Could not create the file'); return; }
     setPending(null);
@@ -660,7 +899,7 @@ export function FileHome({ kind, templates = [], onImport, onDownload, askVisibi
     return r;
   };
   const download = async (f, fmt) => {
-    const r = await api('getOfficeFile', { id: f.id });
+    const r = await getOfficeFilePlain(f.id);
     if (r?.error !== 'False') { toast.error(r?.message); return; }
     try { await onDownload(r.data, fmt); } catch (e) { toast.error(e.message || 'Download failed'); }
   };
@@ -674,7 +913,7 @@ export function FileHome({ kind, templates = [], onImport, onDownload, askVisibi
     { label: 'Open in new tab', icon: ExternalLink, onClick: () => window.open(`${window.location.pathname}#${K.path}/${f.id}`, '_blank') },
     { divider: true },
     { label: 'Rename', icon: Pencil, disabled: !(f.role === 'owner' || f.role === 'editor'), onClick: () => setRenaming({ ...f, value: f.title }) },
-    { label: 'Make a copy', icon: Copy, onClick: () => act('copyOfficeFile', { id: f.id }, 'Copy made') },
+    { label: 'Make a copy', icon: Copy, onClick: async () => { const r = await copyOfficeFile(f.id); if (r?.error !== 'False') toast.error(r?.message || 'Could not copy'); else toast.success('Copy made'); load(); } },
     { label: 'Share', icon: Share2, onClick: () => setShare(f) },
     { label: f.is_starred ? 'Remove star' : 'Add star', icon: Star, onClick: () => act('starOfficeFile', { id: f.id, starred: !f.is_starred }) },
     { divider: true },

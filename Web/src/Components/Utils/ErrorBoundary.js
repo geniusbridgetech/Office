@@ -40,7 +40,7 @@ export default class ErrorBoundary extends React.Component {
           <p className="mt-3 text-[12px] font-mono text-slate-400 break-words line-clamp-3" title={String(error?.stack || error)}>{String(error?.message || error).slice(0, 200)}</p>
           <div className="mt-4 flex justify-center gap-2">
             {!whole && <button type="button" onClick={() => this.setState({ error: null })} className={`${btn} border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/5`}>Try again</button>}
-            <button type="button" onClick={() => window.location.reload()} className={`${btn} bg-[#3c267e] text-white hover:bg-[#4a2f9c]`}>Reload</button>
+            <button type="button" onClick={() => window.location.reload()} className={`${btn} bg-brand-800 text-white hover:bg-[#4a2f9c]`}>Reload</button>
             {!whole && <button type="button" onClick={() => { window.location.hash = '#/Dashboard'; }} className={`${btn} border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/5`}>Home</button>}
           </div>
         </div>

@@ -2,7 +2,7 @@ import Avatar from './Avatar';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Smile, Send, Mic, X, Trash2, Pencil, Reply as ReplyIcon, FileText, Lock, Image as ImageIcon, Camera, MapPin, Radio, Plus, Bold, Italic, Strikethrough, Link2, List, ListOrdered, Code, SquareCode, AtSign } from 'lucide-react';
 import LocationDialog from './LocationDialog';
-import { EMOJI_SET, ALLOWED_EXT, MAX_FILE_BYTES, IMAGE_EXT, previewText } from './format';
+import { EMOJI_SET, ALLOWED_EXT, MAX_FILE_BYTES, MAX_FILES_AT_ONCE, IMAGE_EXT, previewText } from './format';
 import askText from '../../../Utils/askText';
 import { getPrefs, usePrefs } from '../../../Utils/Prefs/prefs';
 
@@ -99,9 +99,10 @@ export default function Composer({
 
   useEffect(() => () => clearInterval(timerRef.current), []);
 
-  const previewUrl = useMemo(() => (pendingFile && (IMAGE_EXT.test(pendingFile.name) || /\.(mp4|mov|m4v)$/i.test(pendingFile.name)) ? URL.createObjectURL(pendingFile) : null), [pendingFile]);
-  const pendingIsVideo = pendingFile && /\.(mp4|mov|m4v)$/i.test(pendingFile.name);
-  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+  // the files waiting to be sent (one or many): each goes as its own message
+  const files = useMemo(() => (pendingFile ? (Array.isArray(pendingFile) ? pendingFile : [pendingFile]) : []), [pendingFile]);
+  const previews = useMemo(() => files.map((f) => ((IMAGE_EXT.test(f.name) || /\.(mp4|mov|m4v)$/i.test(f.name)) ? URL.createObjectURL(f) : null)), [files]);
+  useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)), [previews]);
 
   if (disabled) {
     return (
@@ -111,11 +112,22 @@ export default function Composer({
     );
   }
 
-  const pickFile = (file) => {
-    if (!file) return;
-    if (!ALLOWED_EXT.test(file.name)) return onError('This file type is not allowed');
-    if (file.size > MAX_FILE_BYTES) return onError('File is larger than 20 MB');
-    setPendingFile(file);
+  // add one or many files (button, paste or drop); too-big ones are left out with a note
+  const pickFile = (list) => {
+    const incoming = [...(list && list.length !== undefined ? list : [list])].filter(Boolean);
+    if (!incoming.length) return;
+    const ok = incoming.filter((f) => ALLOWED_EXT.test(f.name || 'file') && f.size > 0 && f.size <= MAX_FILE_BYTES);
+    const big = incoming.filter((f) => f.size > MAX_FILE_BYTES);
+    if (big.length) onError(big.length === 1 ? `${big[0].name} is larger than 20 MB` : `${big.length} files are larger than 20 MB and were left out`);
+    if (!ok.length) return;
+    const cur = files;
+    const next = [...cur, ...ok].slice(0, MAX_FILES_AT_ONCE);
+    if (cur.length + ok.length > MAX_FILES_AT_ONCE) onError(`You can send up to ${MAX_FILES_AT_ONCE} files at once`);
+    setPendingFile(next.length === 1 ? next[0] : next);
+  };
+  const removeFile = (i) => {
+    const next = files.filter((_, k) => k !== i);
+    setPendingFile(next.length === 0 ? null : next.length === 1 ? next[0] : next);
   };
 
   const submit = async () => {
@@ -126,8 +138,17 @@ export default function Composer({
       setText('');
       return;
     }
-    if (!t && !pendingFile) return;
-    const ok = await onSend({ text: t, file: pendingFile });
+    if (!t && !files.length) return;
+    let ok = true;
+    if (!files.length) ok = await onSend({ text: t, file: null });
+    else {
+      // the message goes with the first file; the others follow one by one, in order
+      for (let i = 0; i < files.length; i += 1) {
+        const r = await onSend({ text: i === 0 ? t : '', file: files[i] });
+        if (r === false) { ok = false; setPendingFile(files.slice(i).length === 1 ? files[i] : files.slice(i)); break; }
+      }
+      if (!ok) return;
+    }
     if (ok !== false) {
       setText('');
       setPendingFile(null);
@@ -233,8 +254,8 @@ export default function Composer({
   };
 
   const onPaste = (e) => {
-    const file = [...(e.clipboardData?.files || [])][0];
-    if (file) { e.preventDefault(); pickFile(file); }
+    const pasted = [...(e.clipboardData?.files || [])];
+    if (pasted.length) { e.preventDefault(); pickFile(pasted); }
   };
 
   const startRecording = async () => {
@@ -327,7 +348,7 @@ export default function Composer({
   };
 
   const replyLabel = replyTo && (Number(replyTo.sender_id) === Number(currentUserId) ? 'You' : replyTo.sender_name);
-  const canSend = !!(text.trim() || pendingFile || editing);
+  const canSend = !!(text.trim() || files.length || editing);
   const tool = 'w-7 h-7 flex items-center justify-center rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 dark:hover:text-white cursor-pointer';
   const fmtButtons = [
     { label: 'Bold (Ctrl B)', icon: Bold, on: () => wrap('*') },
@@ -350,7 +371,7 @@ export default function Composer({
           onSend={async (loc) => { setLocationOpen(false); await onSendLocation?.(loc); }} />
       )}
 
-      <div className="relative rounded-lg max-sm:rounded-2xl border border-slate-300 max-sm:border-slate-200/80 dark:border-slate-600 max-sm:shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus-within:border-slate-500 max-sm:focus-within:border-[#3c267e] dark:focus-within:border-slate-400 focus-within:shadow-md bg-white dark:bg-[#1e1c26] transition-shadow">
+      <div className="relative rounded-lg max-sm:rounded-2xl border border-slate-300 max-sm:border-slate-200/80 dark:border-slate-600 max-sm:shadow-[0_1px_2px_rgba(0,0,0,0.04)] focus-within:border-slate-500 max-sm:focus-within:border-brand-800 dark:focus-within:border-slate-400 focus-within:shadow-md bg-white dark:bg-[#1e1c26] transition-shadow">
         {(replyTo || editing) && (
           <div className="flex items-center gap-3 mx-2 mt-2 px-3 py-1.5 rounded-md bg-slate-50 dark:bg-slate-800 border-l-4 border-brand-500">
             {editing ? <Pencil size={15} className="text-brand-600 shrink-0" aria-hidden="true" /> : <ReplyIcon size={15} className="text-brand-600 shrink-0" aria-hidden="true" />}
@@ -365,20 +386,24 @@ export default function Composer({
           </div>
         )}
 
-        {pendingFile && !editing && (
-          <div className="flex items-center gap-3 mx-2 mt-2 px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 max-w-sm">
-            {previewUrl && pendingIsVideo
-              ? <video src={previewUrl} muted className="w-12 h-12 rounded-md object-cover bg-black" />
-              : previewUrl
-                ? <img src={previewUrl} alt="" className="w-12 h-12 rounded-md object-cover" />
-                : <span className="w-12 h-12 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center"><FileText size={24} className="text-slate-500" aria-hidden="true" /></span>}
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{pendingFile.name}</p>
-              <p className="text-xs text-slate-500">{Math.max(1, Math.round(pendingFile.size / 1024))} KB</p>
-            </div>
-            <button type="button" onClick={() => setPendingFile(null)} className="p-1 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer" aria-label="Remove attachment">
-              <X size={15} />
-            </button>
+        {files.length > 0 && !editing && (
+          <div className="mx-2 mt-2 flex flex-wrap gap-2 max-h-40 overflow-y-auto">
+            {files.map((f, i) => (
+              <div key={`${f.name}-${f.size}-${i}`} className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 w-[230px] max-w-full">
+                {previews[i] && /\.(mp4|mov|m4v)$/i.test(f.name)
+                  ? <video src={previews[i]} muted className="w-10 h-10 rounded-md object-cover bg-black shrink-0" />
+                  : previews[i]
+                    ? <img src={previews[i]} alt="" className="w-10 h-10 rounded-md object-cover shrink-0" />
+                    : <span className="w-10 h-10 rounded-md bg-slate-100 dark:bg-slate-800 flex flex-col items-center justify-center shrink-0"><FileText size={18} className="text-slate-500" aria-hidden="true" /><span className="text-[8.5px] font-black text-slate-500 uppercase leading-none mt-0.5">{(/\.([a-z0-9]{1,5})$/i.exec(f.name) || [])[1] || 'file'}</span></span>}
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-bold text-slate-800 dark:text-slate-100 truncate">{f.name}</p>
+                  <p className="text-[11.5px] text-slate-500">{f.size >= 1048576 ? `${(f.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`}</p>
+                </div>
+                <button type="button" onClick={() => removeFile(i)} className="p-1 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0" aria-label={`Remove ${f.name}`}>
+                  <X size={15} />
+                </button>
+              </div>
+            ))}
           </div>
         )}
 
@@ -435,7 +460,7 @@ export default function Composer({
               aria-autocomplete="list" aria-expanded={!!mention && mentionMatches.length > 0}
               onKeyDown={(e) => { if (!onFormatKey(e)) onKeyDown(e); }}
               onPaste={onPaste}
-              placeholder={pendingFile ? 'Add a message about this file (optional)' : placeholder}
+              placeholder={files.length > 1 ? `Add a message about these ${files.length} files (optional)` : files.length ? 'Add a message about this file (optional)' : placeholder}
               aria-label="Message"
               spellCheck={prefs.spellcheck !== false}
               className="block w-full resize-none overflow-hidden px-3 py-2 text-[15px] leading-[22px] bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-500 outline-none border-0"
@@ -484,13 +509,12 @@ export default function Composer({
               )}
             </>
           )}
-          <input ref={fileRef} type="file" className="hidden"
-            accept="image/*,audio/*,video/mp4,video/quicktime,.pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.rtf,.zip,.odt,.ods,.odp,.mp4,.mov,.m4v"
-            onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <input ref={mediaRef} type="file" className="hidden" accept="image/*,video/mp4,video/quicktime,.mp4,.mov,.m4v"
-            onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <input ref={docRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.rtf,.zip,.odt,.ods,.odp"
-            onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
+          <input ref={fileRef} type="file" className="hidden" multiple
+            onChange={(e) => { pickFile(e.target.files); e.target.value = ''; }} />
+          <input ref={mediaRef} type="file" className="hidden" multiple accept="image/*,video/*"
+            onChange={(e) => { pickFile(e.target.files); e.target.value = ''; }} />
+          <input ref={docRef} type="file" className="hidden" multiple
+            onChange={(e) => { pickFile(e.target.files); e.target.value = ''; }} />
           <input ref={camRef} type="file" className="hidden" accept="image/*" capture="environment"
             onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ''; }} />
 
@@ -508,7 +532,7 @@ export default function Composer({
                 className="h-7 px-3 rounded-md bg-ok-600 hover:bg-[#148567] text-white text-[13px] font-bold cursor-pointer">Save</button>
             ) : (
               <button type="button" onClick={submit} aria-label="Send" disabled={!canSend} title="Send (Enter)"
-                className={`w-9 h-7 max-sm:w-10 max-sm:h-9 rounded-md max-sm:rounded-xl flex items-center justify-center transition-colors ${canSend ? 'bg-ok-600 hover:bg-[#148567] max-sm:bg-[#3c267e] text-white cursor-pointer' : 'text-slate-400 dark:text-slate-500 max-sm:bg-slate-100 max-sm:dark:bg-slate-800 cursor-default'}`}>
+                className={`w-9 h-7 max-sm:w-10 max-sm:h-9 rounded-md max-sm:rounded-xl flex items-center justify-center transition-colors ${canSend ? 'bg-ok-600 hover:bg-[#148567] max-sm:bg-brand-800 text-white cursor-pointer' : 'text-slate-400 dark:text-slate-500 max-sm:bg-slate-100 max-sm:dark:bg-slate-800 cursor-default'}`}>
                 <Send size={15} />
               </button>
             )}

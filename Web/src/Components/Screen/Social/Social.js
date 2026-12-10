@@ -173,6 +173,7 @@ function Composer({ boot, start, onDone, onCancel }) {
     const p = platformOf(a);
     if (p.media === 'required' && !v.media.length) return `${p.name} needs a photo or video.`;
     if (p.id === 'pinterest' && !v.media.some((m) => m.kind === 'image')) return 'Pinterest needs a photo.';
+    if (p.id === 'youtube' && !v.media.some((m) => m.kind === 'video')) return 'YouTube needs a video. Its first line of text becomes the title.';
     if (p.needsList && !v.list_id) return 'Choose a WhatsApp contact list.';
     if (p.media === 'none' && v.media.length) return `${p.name} gets the text and link only; photos and videos are not sent there yet.`;
     if (v.text.length > p.limit) return `${p.name} allows ${p.limit} characters; the text will be cut there.`;
@@ -748,7 +749,69 @@ function Lists({ boot, onLists }) {
   );
 }
 
-function Accounts({ boot, onAccounts, onLists }) {
+/** Manager or Admin: give company accounts to the people in the Social Media department. */
+function TeamAccess({ boot, onTeam }) {
+  const toast = useToast();
+  const [edit, setEdit] = useState(null); // { id, name, accounts }
+  const [busy, setBusy] = useState(false);
+  const name = (id) => boot.accounts.find((a) => a.id === id)?.label;
+  const save = async () => {
+    setBusy(true);
+    const r = await api('socialAccessSave', { user_id: edit.id, accounts: edit.accounts });
+    setBusy(false);
+    if (!good(r)) { toast.error(r?.message || 'Could not save'); return; }
+    toast.success(r.message); onTeam(r.data.team); setEdit(null);
+  };
+  const flip = (id) => setEdit((e) => ({ ...e, accounts: e.accounts.includes(id) ? e.accounts.filter((x) => x !== id) : [...e.accounts, id] }));
+  return (
+    <section className={cx(card, 'p-4 sm:p-5')}>
+      <h2 className={h2}>Social Media department</h2>
+      <p className={sub}>Give each person the company accounts they look after. They see only those accounts, post to them without waiting for approval, and answer their comments. The passwords and access keys stay hidden.</p>
+      {!boot.team.length ? <p className={cx(sub, 'mt-3')}>No one is in the Social Media department yet. Add a person in Users, department Social Media.</p> : (
+        <ul className="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
+          {boot.team.map((p) => {
+            const mine = p.accounts.map(name).filter(Boolean);
+            return (
+              <li key={p.id} className="py-3 flex flex-wrap items-center gap-3">
+                <div className="flex-1 min-w-[200px]">
+                  <p className="text-[15px] font-black text-slate-900 dark:text-white">{p.name}</p>
+                  <p className={cx(sub, '!text-[13px]')}>{mine.length ? `${mine.join(', ')}${p.given_by ? ` · given by ${p.given_by}` : ''}` : 'No accounts given yet. Their posts wait for approval.'}</p>
+                </div>
+                <Btn onClick={() => setEdit({ id: p.id, name: p.name, accounts: p.accounts.filter((id) => name(id)) })}><Plug size={15} /> Give accounts</Btn>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {edit && (
+        <Modal title={`Accounts for ${edit.name}`} onClose={() => setEdit(null)}
+          footer={<><Btn onClick={() => setEdit(null)}>Cancel</Btn><Btn primary disabled={busy} onClick={save}>{busy && <Loader2 size={15} className="animate-spin" />} Save</Btn></>}>
+          {!boot.accounts.length ? <p className="text-[15px] text-slate-700 dark:text-slate-200">No company account is connected yet. An Admin connects them above first.</p> : (
+            <>
+              <div className="flex flex-wrap gap-2 mb-3">
+                <Btn onClick={() => setEdit((e) => ({ ...e, accounts: boot.accounts.map((a) => a.id) }))}>Give all</Btn>
+                <Btn onClick={() => setEdit((e) => ({ ...e, accounts: [] }))}>Take all back</Btn>
+              </div>
+              <ul className="space-y-1.5">
+                {boot.accounts.map((a) => (
+                  <li key={a.id}>
+                    <label className="flex items-center gap-3 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer">
+                      <input type="checkbox" className="w-4 h-4" checked={edit.accounts.includes(a.id)} onChange={() => flip(a.id)} />
+                      <Mark platform={a.platform} size={28} />
+                      <span className="flex-1 min-w-0 text-[14.5px] font-bold text-slate-900 dark:text-white truncate">{a.label}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+function Accounts({ boot, onAccounts, onLists, onTeam }) {
   const toast = useToast();
   const [open, setOpen] = useState(null); // { platform, account? }
   const [busy, setBusy] = useState(0);
@@ -764,6 +827,7 @@ function Accounts({ boot, onAccounts, onLists }) {
     <div className="space-y-4">
       <section className={cx(card, 'p-4 sm:p-5')}>
         <h2 className={h2}>Connected accounts</h2>
+        {boot.can.social && <p className={cx(sub, 'mb-1 font-bold')}>{boot.accounts.length ? 'These are the company accounts given to you. You can post to them without waiting for approval.' : 'No company account is given to you yet. Ask a Manager or Admin to give you the accounts you look after.'}</p>}
         <p className={sub}>Connect each platform once. {boot.can.manage ? 'You can connect more than one account of the same platform.' : 'Only an Admin can connect or disconnect accounts.'}</p>
         <ul className="mt-3 divide-y divide-slate-200 dark:divide-slate-700">
           {boot.platforms.map((p) => {
@@ -796,6 +860,7 @@ function Accounts({ boot, onAccounts, onLists }) {
           })}
         </ul>
       </section>
+      {boot.can.give && <TeamAccess boot={boot} onTeam={onTeam} />}
       <Lists boot={boot} onLists={onLists} />
       {open && <Connect platform={open.platform} account={open.account} onClose={() => setOpen(null)} onSaved={(a) => { onAccounts(a); setOpen(null); }} />}
       {ask && (
@@ -837,7 +902,7 @@ export default function Social() {
   const tabs = [
     ['new', 'New post', PenSquare, true], ['calendar', 'Calendar', CalendarDays, true], ['history', 'History', History, true],
     ['approval', 'Approval', CheckCheck, boot.can.approve, counts.waiting], ['inbox', 'Inbox', MessageSquare, mgmt, counts.inbox], ['reports', 'Reports', BarChart3, mgmt],
-    ['media', 'Media library', ImageIcon, true], ['auto', 'Auto posts', Zap, mgmt], ['accounts', 'Accounts', Plug, true],
+    ['media', 'Media library', ImageIcon, true], ['auto', 'Auto posts', Zap, mgmt && !boot.can.social], ['accounts', 'Accounts', Plug, true],
   ].filter((t) => t[3]);
   const view = tabs.some((t) => t[0] === params.get('view')) ? params.get('view') : (boot.accounts.length ? 'new' : 'accounts');
   const go = (v) => setParams({ view: v });
@@ -875,7 +940,7 @@ export default function Social() {
         {view === 'reports' && <Reports boot={boot} />}
         {view === 'media' && <section className={cx(card, 'p-4 sm:p-5')}><h2 className={cx(h2, 'mb-3')}>Media library</h2><MediaLibrary canRemove={mgmt} /></section>}
         {view === 'auto' && <AutoPosts boot={boot} onSaved={(settings) => { setBoot((b) => ({ ...b, settings })); load(); }} onWritten={() => { setCounts((c) => ({ ...c, waiting: c.waiting + 1 })); go('approval'); }} />}
-        {view === 'accounts' && <Accounts boot={boot} onAccounts={(accounts) => setBoot((b) => ({ ...b, accounts }))} onLists={(lists) => setBoot((b) => ({ ...b, lists }))} />}
+        {view === 'accounts' && <Accounts boot={boot} onAccounts={(accounts) => setBoot((b) => ({ ...b, accounts }))} onLists={(lists) => setBoot((b) => ({ ...b, lists }))} onTeam={(team) => setBoot((b) => ({ ...b, team }))} />}
       </div>
       {!boot.ai && view === 'new' && <p className={cx(sub, '!text-[13px] mt-3 flex items-center gap-1.5')}><Wand2 size={14} /> The AI caption writer switches on when an Admin saves an AI key in Applications → Apply Assistant settings.</p>}
     </div>

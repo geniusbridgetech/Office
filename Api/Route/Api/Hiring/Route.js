@@ -1,4 +1,5 @@
 const H = require("./Hiring");
+const N = require("./Needs");
 
 /** Hiring new staff: job cards, interviews, assessment, approval and the new login (permissions in the handlers). */
 function hiringRoutes(fastify, options, done) {
@@ -15,6 +16,10 @@ function hiringRoutes(fastify, options, done) {
     fastify.post("/decideHiring", H.DecideHiring);
     fastify.post("/closeHiringCard", H.CloseHiringCard);
     fastify.post("/hireFromCard", H.HireFromCard);
+    // hiring needs: Admin / Managers tell HR which positions to fill and by when
+    fastify.post("/getHiringNeeds", N.GetHiringNeeds);
+    fastify.post("/saveHiringNeed", N.SaveHiringNeed);
+    fastify.post("/updateHiringNeed", N.UpdateHiringNeed);
     done();
 }
 

@@ -51,14 +51,14 @@ export default function InterviewsModal({ candidate, onClose }) {
   return createPortal(
     <div className="pop fixed inset-0 z-[900] flex justify-end bg-black/40" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <aside role="dialog" aria-modal="true" aria-label={`Interviews: ${candidate.name}`} className="pop-panel w-full max-w-2xl h-full bg-[#f8f8f8] dark:bg-[#16151c] shadow-2xl flex flex-col">
-        <header className="pop-head flex items-center gap-3 px-5 h-16 bg-white dark:bg-[#1e1c26] border-b border-slate-200 dark:border-slate-700 shrink-0">
-          <span className="w-10 h-10 rounded-xl bg-[#3c267e] text-white flex items-center justify-center"><CalendarClock size={19} /></span>
+        <header className="pop-head flex items-center gap-3 px-5 py-4 bg-brand-800 text-white shrink-0">
+          <span className="w-11 h-11 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0"><CalendarClock size={21} /></span>
           <div className="flex-1 min-w-0">
-            <h2 className="text-[17px] font-black text-slate-900 dark:text-white truncate">Interviews · {candidate.name}</h2>
-            <p className="pop-sub text-[12.5px] text-slate-500">The candidate sees these in their portal, with the meeting link.</p>
+            <h2 className="text-[17px] font-black text-white truncate">Interviews · {candidate.name}</h2>
+            <p className="pop-sub text-[12.5px] text-white/80">The candidate sees these in their portal, with the meeting link.</p>
           </div>
-          {!form && data && !data.error && <button type="button" onClick={() => setForm(blank())} className="pop-act h-9 px-3 rounded-lg bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer"><Plus size={15} /> Add interview</button>}
-          <button type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"><X size={19} /></button>
+          {!form && data && !data.error && <button type="button" onClick={() => setForm(blank())} className="pop-act h-10 px-4 rounded-xl bg-white text-brand-800 hover:bg-white/90 text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm cursor-pointer"><Plus size={16} /> Add interview</button>}
+          <button type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0"><X size={19} /></button>
         </header>
         <div className="flex-1 overflow-y-auto p-5 space-y-3">
           {!data && <p className="text-sm text-slate-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading…</p>}
@@ -94,7 +94,7 @@ export default function InterviewsModal({ candidate, onClose }) {
               {form.id && <div><label htmlFor="iv-st" className={label}>Status</label><select id="iv-st" className={field} value={form.status} onChange={set('status')}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></div>}
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setForm(null)} disabled={busy} className="h-9 px-3.5 rounded-lg border border-slate-300 dark:border-slate-600 text-[14px] font-bold text-slate-800 dark:text-slate-100 cursor-pointer">Cancel</button>
-                <button type="submit" disabled={busy} className="h-9 px-4 rounded-lg bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">{busy && <Loader2 size={14} className="animate-spin" />} Save</button>
+                <button type="submit" disabled={busy} className="h-9 px-4 rounded-lg bg-brand-800 hover:bg-brand-900 text-white text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">{busy && <Loader2 size={14} className="animate-spin" />} Save</button>
               </div>
             </form>
           )}

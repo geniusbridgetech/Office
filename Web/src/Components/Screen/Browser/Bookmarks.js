@@ -4,7 +4,8 @@ import BrowserMenu from './BrowserMenu';
 import askText from '../../Utils/askText';
 import { useBookmarks, removeBookmark, renameBookmark, findBookmark } from './browserStore';
 
-const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+// a website's name, or a file's name for a file from this computer
+const hostOf = (u) => { try { const x = new URL(u); return x.protocol === 'file:' ? decodeURIComponent(x.pathname.split('/').pop() || 'File') : x.hostname.replace(/^www\./, ''); } catch { return ''; } };
 
 /** A site's own small icon, or a globe when it has none (or it does not load). */
 export function SiteIcon({ src, size = 14, className = '' }) {

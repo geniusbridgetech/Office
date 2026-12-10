@@ -1,6 +1,6 @@
 const P = require("./Payroll");
 
-/** Payroll and pay slips (Admin only; checked in each handler). */
+/** Payroll and pay slips (Admin, and HR while an Admin keeps it switched on; checked in each handler). */
 function payrollRoutes(fastify, options, done) {
     fastify.post("/getPayroll", P.GetPayroll);
     fastify.post("/savePayslip", P.SavePayslip);

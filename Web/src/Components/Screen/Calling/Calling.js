@@ -56,7 +56,7 @@ function SettingsBox({ s, onClose, onSaved }) {
         <div className="w-40"><label htmlFor="cs-cc" className={label}>Country code for 10-digit numbers</label><input id="cs-cc" className={field} value={f.country_code} maxLength={4} onChange={(e) => setF({ ...f, country_code: e.target.value })} /></div>
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="h-8 px-3 rounded-md border border-slate-300 dark:border-slate-600 text-[13px] font-bold cursor-pointer">Cancel</button>
-          <button type="submit" disabled={busy} className="h-8 px-4 rounded-md bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">{busy && <Loader2 size={13} className="animate-spin" />} Save</button>
+          <button type="submit" disabled={busy} className="h-8 px-4 rounded-md bg-brand-800 hover:bg-brand-900 text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">{busy && <Loader2 size={13} className="animate-spin" />} Save</button>
         </div>
       </form>
     </div>,
@@ -104,7 +104,7 @@ export default function Calling() {
   return (
     <div className="w-full space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-10 h-10 rounded-xl bg-[#3c267e] text-white hidden sm:flex items-center justify-center"><PhoneCall size={19} /></span>
+        <span className="w-10 h-10 rounded-xl bg-brand-800 text-white hidden sm:flex items-center justify-center"><PhoneCall size={19} /></span>
         <div className="flex-1 min-w-[200px] hidden sm:block">
           <h1 className="text-[21px] leading-tight font-black text-slate-900 dark:text-white">Calling · {s.name}</h1>
           <p className="text-[13px] text-slate-600 dark:text-slate-400">Call US numbers with {s.name} from GBT Office. Every call started here is kept in the history.</p>
@@ -155,7 +155,7 @@ export default function Calling() {
                   </select>
                 </div>
                 <div className="flex gap-1">
-                  <button type="submit" aria-label="Save number" className="h-8 w-8 rounded-md bg-[#3c267e] text-white flex items-center justify-center cursor-pointer"><Check size={15} /></button>
+                  <button type="submit" aria-label="Save number" className="h-8 w-8 rounded-md bg-brand-800 text-white flex items-center justify-center cursor-pointer"><Check size={15} /></button>
                   <button type="button" onClick={() => setEdit(null)} aria-label="Cancel" className="h-8 w-8 rounded-md border border-slate-300 dark:border-slate-600 flex items-center justify-center cursor-pointer"><X size={15} /></button>
                 </div>
               </form>

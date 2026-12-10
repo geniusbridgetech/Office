@@ -30,6 +30,8 @@ const ensureTable = once(async () => {
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             KEY idx_user_id (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    // bank details may arrive locked by the app ("e2c1:…"): a locked value is longer than what it holds
+    await require("../Chat/E2E").widenToText("user_salary", ["bank_name", "bank_account", "bank_ifsc", "upi_id", "pan_no"]);
 });
 
 /** Salary of a user is visible/editable only to roles above them in the hierarchy. */

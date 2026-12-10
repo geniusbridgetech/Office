@@ -292,6 +292,12 @@ html, body {
 .doc-page hr[data-page-break], .doc-page hr.page-break { border: 0; height: 18px; margin: 18px -150px; background: #f0f2f4; box-shadow: inset 0 1px 2px rgba(0,0,0,.08), inset 0 -1px 2px rgba(0,0,0,.08); position: relative; }
 .dark .doc-page hr[data-page-break], .dark .doc-page hr.page-break { background: #121416; }
 .mail-body.doc-content p { margin: 0; }
+/* Mail: a small picture (a signature's phone, web or LinkedIn icon) sits on the same line as its text, as in Gmail.
+   The app's base style makes every picture a block of its own, which pushed each icon onto a line above its text. */
+.mail-compose.doc-content img, .mail-body.doc-content img, .gbt-signature img { display: inline; vertical-align: baseline; }
+/* A signature laid out as a table keeps its own look: no grid lines, no stretching to the full width */
+.mail-compose.doc-content .gbt-signature table { width: auto; margin: 0; }
+.mail-compose.doc-content .gbt-signature td, .mail-compose.doc-content .gbt-signature th { border: 0; min-width: 0; background: none; }
 .dark .mail-compose.doc-content blockquote { color: #aaa; border-color: #555; }
 .dark .mail-compose.doc-content pre, .dark .mail-compose.doc-content code { background: #2a2d31; }
 
@@ -379,3 +385,21 @@ input[type="datetime-local"]::-webkit-date-and-time-value, input[type="month"]::
   .pop-head h2, .pop-head h3 { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
   .pop-head .pop-row { order: 10; flex: 1 0 100%; justify-content: center; height: 44px !important; font-weight: 800 !important; }
 }
+
+/* Work browser tabs, like Chrome: they get narrower together when many are open, instead of the strip scrolling.
+   A narrow tab keeps what matters: the site's icon; the tab in front keeps its close button instead. */
+.wb-strip { scrollbar-width: none; }
+.wb-strip::-webkit-scrollbar { display: none; }
+.wb-tab { container-type: inline-size; }
+@container (max-width: 96px) {
+  .wb-tab-sound { display: none; }
+}
+@container (max-width: 72px) {
+  .wb-tab-close { display: none; }
+  .wb-tab-title { display: none; }
+  .wb-tab[aria-selected="true"] .wb-tab-close { display: flex; }
+  .wb-tab[aria-selected="true"] .wb-tab-icon { display: none; }
+}
+
+/* the voice assistant speaking: bars that rise and fall */
+@keyframes voicebar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }

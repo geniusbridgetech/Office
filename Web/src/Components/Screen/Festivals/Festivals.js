@@ -99,7 +99,7 @@ export default function Festivals() {
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><PartyPopper size={22} /></span>
+        <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center shrink-0"><PartyPopper size={22} /></span>
         <div className="flex-1 min-w-[200px]">
           <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">Festivals</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">Around each festival, GBT Office shows its picture on the logo, a greeting and its colours, for everyone.</p>

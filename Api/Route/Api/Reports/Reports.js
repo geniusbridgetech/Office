@@ -36,13 +36,37 @@ const FORMS = {
         { key: "documents", label: "Documents checked" }, { key: "bgc", label: "Background checks" },
         { key: "agreements", label: "Agreements sent" }, { key: "onboardings", label: "Onboardings done" },
     ] },
+    // IT: how many tasks were done in each kind of work today
+    IT: { label: "IT", fields: [
+        { key: "development", label: "Website and application development" }, { key: "servers", label: "Server management" },
+        { key: "databases", label: "Database management" }, { key: "maintenance", label: "Software maintenance" },
+        { key: "support_security", label: "Technical support and security" },
+    ] },
+    // the other office departments write their day in words (no number boxes yet)
+    SUPPORT: { label: "Support", fields: [] },
+    // Social Media: what went out today and what was made
+    SOCIAL: { label: "Social Media", fields: [
+        { key: "posts", label: "Posts published (photo, carousel, text)" }, { key: "reels", label: "Reels published" },
+        { key: "stories", label: "Stories posted" }, { key: "linkedin", label: "LinkedIn posts" },
+        { key: "youtube_videos", label: "YouTube videos uploaded" }, { key: "youtube_shorts", label: "YouTube Shorts uploaded" },
+        { key: "reels_made", label: "New reels and videos made (shot or edited)" }, { key: "designs", label: "Designs and thumbnails made" },
+        { key: "replies", label: "Comments and messages answered" }, { key: "leads", label: "Leads from social media" },
+    ] },
+    BGC: { label: "BGC", fields: [] },
+    // HR: hiring and staff work done today
+    HR: { label: "HR", fields: [
+        { key: "interviews", label: "Interviews taken" }, { key: "hiring_calls", label: "Hiring calls made" },
+        { key: "offers", label: "Offer letters sent" }, { key: "joined", label: "New staff joined" },
+        { key: "documents", label: "Staff documents collected" }, { key: "requests", label: "Leave and attendance requests handled" },
+    ] },
     OTHER: { label: "General", fields: [] }, // no number boxes: recruiters fill in their candidates instead
 };
-const teamOf = (user) => userTeam(user) || "OTHER";
+// HR accounts have no team of their own: their reports go under "HR"
+const teamOf = (user) => userTeam(user) || (Number(user?.type) === ROLES.SUPER ? "HR" : "OTHER");
 const canSeeAll = (user) => isManagement(user?.type);
 /** Every department (Admin, HR, and Managers with no department of their own). */
 const seesEveryTeam = (user) => [ROLES.ADMIN, ROLES.SUPER].includes(Number(user?.type)) || (Number(user?.type) === ROLES.MANAGER && !userTeam(user));
-const canSubmit = (user) => [ROLES.MANAGER, ROLES.USER].includes(Number(user?.type));
+const canSubmit = (user) => [ROLES.SUPER, ROLES.MANAGER, ROLES.USER].includes(Number(user?.type));
 
 const ensureTables = once(async () => {
     await excuteQuery(`
@@ -116,7 +140,7 @@ const SaveWorkReport = async (req, reply) => {
     try {
         await ensureTables();
         const me = req.userdata;
-        if (!canSubmit(me)) return fail(reply, "Daily reports are for staff and managers", 403);
+        if (!canSubmit(me)) return fail(reply, "Daily reports are for staff, HR and managers", 403);
         const d = body(req);
         const today = serverToday();
         const date = today; // only today's report can be submitted or corrected
@@ -182,7 +206,7 @@ const GetWorkReports = async (req, reply) => {
         const reports = (await excuteQuery(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY r.team, r.user_name`, params)).map(row);
 
         // Staff expected to report (active Users), minus those who did
-        const staff = await excuteQuery("SELECT id, name, username, team, department FROM user WHERE status = 1 AND type = 4 ORDER BY name");
+        const staff = await excuteQuery("SELECT id, name, username, team, department, type FROM user WHERE status = 1 AND type IN (2, 4) ORDER BY name");
         const done = new Set(reports.map((r) => Number(r.user_id)));
         const expected = (staff || []).map((u) => ({ id: u.id, name: u.name || u.username, team: teamOf(u) })).filter((u) => (!team || u.team === team) && (!userId || u.id === userId));
         const missing = expected.filter((u) => !done.has(Number(u.id))).map((u) => ({ ...u, team_label: FORMS[u.team].label }));

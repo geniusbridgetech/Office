@@ -3,6 +3,7 @@ const once = require("../../../Utils/once");
 const { notify, notifyEveryone } = require("../../../Utils/Notify");
 const { companyToday, addDays } = require("../../../Utils/CompanyTime");
 const Calendar = require("../Calendar/Calendar");
+const E2E = require("../Chat/E2E");   // reasons and notes may arrive locked by the app ("e2c1:…"): kept whole, never put in a notification
 
 /**
  * HR desk: the day-to-day HR work that had no screen before.
@@ -28,6 +29,8 @@ const text = (s, max) => String(s ?? "").replace(/[<>]/g, "").trim().slice(0, ma
 const ymd = (v) => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}` : String(v || "").slice(0, 10));
 const int = (v) => parseInt(v, 10) || 0;
 const nameOf = (u) => u?.name || u?.username || "Someone";
+/** Live reload: every open HR screen in this workspace loads its list again (no data is sent). */
+const changed = (what) => { try { if (global.io) global.io.to("broadcast_channel").emit("hr_changed", { what }); } catch { /* the change is saved either way */ } };
 
 const isDesk = (u) => [ADMIN, HR, MANAGER].includes(Number(u?.type));          // may run the HR desk
 const seesPay = (u) => [ADMIN, HR].includes(Number(u?.type));                   // salary is for Admin and HR only
@@ -100,6 +103,8 @@ const ensureTables = once(async () => {
             read_at DATETIME NULL,
             PRIMARY KEY (notice_id, user_id), KEY idx_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    await E2E.widenToText("hr_leave_requests", ["reason", "decided_note"]);
+    await E2E.widenToText("hr_resignations", ["reason", "hr_note"]);
 });
 
 const staffList = async () => (await excuteQuery(`SELECT id, username, name, type, team, department FROM user WHERE ${STAFF_SQL} ORDER BY name, username`)) || [];
@@ -181,12 +186,13 @@ const SaveLeaveRequest = async (req, reply) => {
         if (to < from) return fail(reply, "The last day is before the first day");
         if (days(from, to) > 60) return fail(reply, "One request can cover 60 days at most");
         if (from < await companyToday(-30)) return fail(reply, "That date is too far back. Ask HR to add it in the Calendar.");
-        const reason = text(d.reason, 500);
+        const reason = E2E.field(d.reason, (v) => text(v, 500));
         if (reason.length < 3) return fail(reply, "Write the reason");
         const clash = await excuteQuery("SELECT id FROM hr_leave_requests WHERE user_id = ? AND status IN ('PENDING','APPROVED') AND date_from <= ? AND date_to >= ? LIMIT 1", [me.id, to, from]);
         if (clash?.length) return fail(reply, "You already asked for leave on these days");
         const r = await excuteQuery("INSERT INTO hr_leave_requests (user_id, user_name, leave_type, date_from, date_to, reason) VALUES (?, ?, ?, ?, ?, ?)", [me.id, nameOf(me), type, from, to, reason]);
         await notify(await deskIds(me.id), { title: `${nameOf(me)} asked for leave`, message: `${type}: ${from}${to !== from ? ` to ${to}` : ""}`, link: "/HR/leave", kind: "hr_leave", sender: nameOf(me) });
+        changed("leave");
         return ok(reply, { id: r.insertId }, "Leave request sent");
     } catch (e) { return oops(reply, e, "SaveLeaveRequest"); }
 };
@@ -203,19 +209,20 @@ const DecideLeaveRequest = async (req, reply) => {
         if (!row) return fail(reply, "This request is no longer there");
         if (row.status !== "PENDING") return fail(reply, "This request is already decided");
         if (Number(row.user_id) === Number(me.id) && Number(me.type) !== ADMIN) return fail(reply, "Someone else must decide your own leave", 403);
-        const note = text(d.note, 300);
+        const note = E2E.field(d.note, (v) => text(v, 300));
         if (!approve && note.length < 3) return fail(reply, "Write why it is rejected");
         let entryId = null;
         if (approve) {
             await Calendar.ensureTables();
             const e = await excuteQuery("INSERT INTO calendar_entries (kind, date_from, date_to, title, leave_type, note, applies_all, created_by, created_by_name) VALUES ('LEAVE', ?, ?, ?, ?, ?, 0, ?, ?)",
-                [ymd(row.date_from), ymd(row.date_to), `${row.leave_type} leave`, row.leave_type, text(row.reason, 500), me.id, nameOf(me)]);
+                [ymd(row.date_from), ymd(row.date_to), `${row.leave_type} leave`, row.leave_type, text(E2E.say(row.reason), 500), me.id, nameOf(me)]);
             entryId = e.insertId;
             await excuteQuery("INSERT INTO calendar_entry_users (entry_id, user_id) VALUES (?, ?)", [entryId, row.user_id]);
         }
         await excuteQuery("UPDATE hr_leave_requests SET status = ?, decided_by = ?, decided_by_name = ?, decided_note = ?, decided_at = NOW(), calendar_entry_id = ? WHERE id = ?",
             [approve ? "APPROVED" : "REJECTED", me.id, nameOf(me), note, entryId, row.id]);
-        await notify(row.user_id, { title: approve ? "Your leave is approved" : "Your leave is rejected", message: `${ymd(row.date_from)}${ymd(row.date_to) !== ymd(row.date_from) ? ` to ${ymd(row.date_to)}` : ""}${note ? `. ${note}` : ""}`, link: "/HR/leave", kind: "hr_leave", sender: nameOf(me), type: approve ? "success" : "warning" });
+        await notify(row.user_id, { title: approve ? "Your leave is approved" : "Your leave is rejected", message: `${ymd(row.date_from)}${ymd(row.date_to) !== ymd(row.date_from) ? ` to ${ymd(row.date_to)}` : ""}${E2E.say(note) ? `. ${note}` : ""}`, link: "/HR/leave", kind: "hr_leave", sender: nameOf(me), type: approve ? "success" : "warning" });
+        changed("leave");
         return ok(reply, {}, approve ? "Leave approved" : "Leave rejected");
     } catch (e) { return oops(reply, e, "DecideLeaveRequest"); }
 };
@@ -235,6 +242,7 @@ const CancelLeaveRequest = async (req, reply) => {
             await excuteQuery("DELETE FROM calendar_entries WHERE id = ? AND kind = 'LEAVE'", [row.calendar_entry_id]);
         }
         await excuteQuery("UPDATE hr_leave_requests SET status = 'CANCELLED', calendar_entry_id = NULL WHERE id = ?", [row.id]);
+        changed("leave");
         return ok(reply, {}, "Leave request cancelled");
     } catch (e) { return oops(reply, e, "CancelLeaveRequest"); }
 };
@@ -261,12 +269,13 @@ const SaveResignation = async (req, reply) => {
         const today = await companyToday();
         if (!validDate(last) || last < today) return fail(reply, "Choose your last working day (today or later)");
         if (last > addDays(today, 180)) return fail(reply, "The last working day is too far away");
-        const reason = text(d.reason, 1000);
+        const reason = E2E.field(d.reason, (v) => text(v, 1000));
         if (reason.length < 10) return fail(reply, "Write the reason in a sentence or two");
         const open = await excuteQuery("SELECT id FROM hr_resignations WHERE user_id = ? AND status IN ('PENDING','ACCEPTED') LIMIT 1", [me.id]);
         if (open?.length) return fail(reply, "You already have a resignation open");
         const r = await excuteQuery("INSERT INTO hr_resignations (user_id, user_name, reason, last_day_asked) VALUES (?, ?, ?, ?)", [me.id, nameOf(me), reason, last]);
         await notify(await deskIds(me.id), { title: `${nameOf(me)} has resigned`, message: `Last working day asked: ${last}`, link: "/HR/exit", kind: "hr_exit", sender: nameOf(me), type: "warning" });
+        changed("resignation");
         return ok(reply, { id: r.insertId }, "Resignation sent to HR");
     } catch (e) { return oops(reply, e, "SaveResignation"); }
 };
@@ -280,6 +289,7 @@ const WithdrawResignation = async (req, reply) => {
         if (!row || !["PENDING", "ACCEPTED"].includes(row.status)) return fail(reply, "This resignation can no longer be taken back");
         await excuteQuery("UPDATE hr_resignations SET status = 'WITHDRAWN' WHERE id = ?", [row.id]);
         await notify(await deskIds(me.id), { title: `${nameOf(me)} took the resignation back`, link: "/HR/exit", kind: "hr_exit", sender: nameOf(me) });
+        changed("resignation");
         return ok(reply, {}, "Resignation taken back");
     } catch (e) { return oops(reply, e, "WithdrawResignation"); }
 };
@@ -297,11 +307,12 @@ const DecideResignation = async (req, reply) => {
         if (Number(row.user_id) === Number(me.id) && Number(me.type) !== ADMIN) return fail(reply, "Someone else must decide your own resignation", 403);
         const last = accept ? String(d.last_day || ymd(row.last_day_asked)) : null;
         if (accept && !validDate(last)) return fail(reply, "Choose the last working day");
-        const note = text(d.note, 500);
+        const note = E2E.field(d.note, (v) => text(v, 500));
         if (!accept && note.length < 3) return fail(reply, "Write why it is rejected");
         await excuteQuery("UPDATE hr_resignations SET status = ?, last_day = ?, hr_note = ?, decided_by = ?, decided_by_name = ?, decided_at = NOW() WHERE id = ?",
             [accept ? "ACCEPTED" : "REJECTED", last, note, me.id, nameOf(me), row.id]);
-        await notify(row.user_id, { title: accept ? "Your resignation is accepted" : "Your resignation is not accepted", message: accept ? `Last working day: ${last}${note ? `. ${note}` : ""}` : note, link: "/HR/exit", kind: "hr_exit", sender: nameOf(me) });
+        await notify(row.user_id, { title: accept ? "Your resignation is accepted" : "Your resignation is not accepted", message: accept ? `Last working day: ${last}${E2E.say(note) ? `. ${note}` : ""}` : E2E.say(note, "Open HR to read why."), link: "/HR/exit", kind: "hr_exit", sender: nameOf(me) });
+        changed("resignation");
         return ok(reply, {}, accept ? "Resignation accepted" : "Resignation rejected");
     } catch (e) { return oops(reply, e, "DecideResignation"); }
 };
@@ -320,6 +331,7 @@ const SaveExitChecklist = async (req, reply) => {
         if (d.close && !allDone) return fail(reply, "Tick every step before closing the exit");
         await excuteQuery("UPDATE hr_resignations SET checklist = ?, status = ?, closed_at = ? WHERE id = ?", [JSON.stringify(list), d.close ? "COMPLETED" : "ACCEPTED", d.close ? new Date() : null, row.id]);
         if (d.close) await notify(row.user_id, { title: "Your exit is complete", message: "HR has closed your exit. Thank you for your work.", link: "/HR/exit", kind: "hr_exit", sender: nameOf(me) });
+        changed("resignation");
         return ok(reply, {}, d.close ? "Exit closed" : "Saved");
     } catch (e) { return oops(reply, e, "SaveExitChecklist"); }
 };
@@ -361,6 +373,7 @@ const SaveNotice = async (req, reply) => {
         const r = await excuteQuery("INSERT INTO hr_notices (kind, title, body, for_all, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?)", [kind, title, msg, all ? 1 : 0, me.id, nameOf(me)]);
         for (const id of ids) await excuteQuery("INSERT IGNORE INTO hr_notice_users (notice_id, user_id) VALUES (?, ?)", [r.insertId, id]);
         await notify(ids, { title: `${NOTICE_KINDS[kind]}: ${title}`, message: msg.slice(0, 200), link: "/HR/notices", kind: "hr_notice", sender: nameOf(me), type: kind === "WARNING" ? "warning" : "info" });
+        changed("notice");
         return ok(reply, { id: r.insertId, people: ids.length }, `${NOTICE_KINDS[kind]} sent to ${ids.length} ${ids.length === 1 ? "person" : "people"}`);
     } catch (e) { return oops(reply, e, "SaveNotice"); }
 };
@@ -384,6 +397,7 @@ const DeleteNotice = async (req, reply) => {
         if (!isDesk(me) || (Number(row.created_by) !== Number(me.id) && Number(me.type) !== ADMIN)) return fail(reply, "Only the person who sent it, or an Admin, can remove it", 403);
         await excuteQuery("DELETE FROM hr_notice_users WHERE notice_id = ?", [int(body(req).id)]);
         await excuteQuery("DELETE FROM hr_notices WHERE id = ?", [int(body(req).id)]);
+        changed("notice");
         return ok(reply, {}, "Removed");
     } catch (e) { return oops(reply, e, "DeleteNotice"); }
 };

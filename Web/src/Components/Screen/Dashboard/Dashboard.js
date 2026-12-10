@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { api, cx } from '../Office/officeCommon';
 import MobileDashboard from './MobileDashboard';
+import { useTargets, TargetsCard, TargetsLayers } from './SalesTargets';
+import HiringNeeds from '../Hiring/HiringNeeds';
+import MyReminders from '../Home/MyReminders';
 
 /**
  * Dashboard: what matters to the person signed in.
@@ -17,8 +20,8 @@ import MobileDashboard from './MobileDashboard';
 const card = 'rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
 const usd = (n) => `$${Math.round(Number(n) || 0).toLocaleString('en-US')}`;
 const dur = (sec) => { const m = Math.round((Number(sec) || 0) / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
-const ROLE = { ADMIN: 'Admin', HR: 'HR', MANAGER: 'Manager', SALES: 'Sales', RECRUITER: 'Recruiter' };
-const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+const ROLE = { ADMIN: 'Admin', HR: 'HR', MANAGER: 'Manager', SALES: 'Sales', RECRUITER: 'Recruiter', IT: 'IT', SUPPORT: 'Support', SOCIAL: 'Social Media', BGC: 'BGC' };
+const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const niceDay = (s) => { const d = new Date(`${String(s).slice(0, 10)}T00:00:00`); return isNaN(d) ? s : d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }); };
 const niceWhen = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(String(s || '')); if (!m) return s; const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]); return d.toLocaleString('en-US', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 const TONE = {
@@ -48,7 +51,7 @@ function Panel({ title, icon: Icon, action, onAction, children, className = '' }
   return (
     <section className={cx(card, 'p-4 min-w-0', className)}>
       <div className="flex items-center gap-2 mb-3">
-        {Icon && <Icon size={16} className="text-[#3c267e] dark:text-purple-300" aria-hidden="true" />}
+        {Icon && <Icon size={16} className="text-brand-800 dark:text-purple-300" aria-hidden="true" />}
         <h2 className="flex-1 text-[15px] font-black text-slate-900 dark:text-white">{title}</h2>
         {action && <button type="button" onClick={onAction} className="text-[13px] font-bold text-[#2563c9] dark:text-sky-300 hover:underline inline-flex items-center gap-0.5 cursor-pointer">{action} <ChevronRight size={14} /></button>}
       </div>
@@ -80,7 +83,7 @@ function ListCard({ title, note, action, onAction, children }) {
   );
 }
 const rowCls = 'flex items-center gap-3 px-5 py-[11px] border-t border-slate-100 dark:border-slate-700/60';
-const chipCls = 'w-9 h-9 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 text-[13px] font-black';
+const chipCls = 'w-9 h-9 rounded-xl bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 text-[13px] font-black';
 const pillCls = 'text-[12px] font-black px-2.5 py-0.5 rounded-full whitespace-nowrap';
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const stageName = (st) => String(st || '').replace(/_/g, ' ').toLowerCase().replace(/^./, (ch) => ch.toUpperCase());
@@ -89,7 +92,7 @@ function Bar({ label, value, max }) {
   return (
     <div className={rowCls}>
       <b className="w-28 shrink-0 text-[14px] text-slate-900 dark:text-white">{label}</b>
-      <span className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><span className="block h-full rounded-full bg-[#3c267e] dark:bg-purple-400" style={{ width: `${max ? Math.round((value / max) * 100) : 0}%` }} /></span>
+      <span className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><span className="block h-full rounded-full bg-brand-800 dark:bg-purple-400" style={{ width: `${max ? Math.round((value / max) * 100) : 0}%` }} /></span>
       <span className="w-10 text-right text-[15px] font-black text-slate-900 dark:text-white tabular-nums">{value}</span>
     </div>
   );
@@ -107,6 +110,7 @@ export default function Dashboard() {
   const nav = useNavigate();
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
+  const targets = useTargets(!!d?.sales);
   const load = useCallback(async () => {
     const r = await api('getMyDashboard', {});
     if (r?.error === 'False') { setD(r.data); setErr(''); } else setErr(r?.message || 'Could not load the dashboard');
@@ -156,10 +160,17 @@ export default function Dashboard() {
   return (
     <>
     {/* phones: a layout made for one column (MobileDashboard.js); tablets and computers: the grid below */}
-    <div className="md:hidden"><MobileDashboard d={d} nav={nav} load={load} /></div>
+    {/* what I asked GBT Bot to remind me of: first of all, on phones and computers */}
+    <MyReminders className="shrink-0 w-auto md:w-full max-w-[1180px] mx-3 md:mx-auto mt-3 md:mt-0 mb-4" />
+    <div className="md:hidden"><MobileDashboard d={d} nav={nav} load={load} targets={targets} /></div>
+    <TargetsLayers s={targets} />
     <div className="hidden md:block w-full max-w-[1180px] mx-auto space-y-4">
+      {/* HR, Managers and Admin: the positions to fill, at the very top (urgent within 5 days in red) */}
+      {['HR', 'MANAGER', 'ADMIN'].includes(d.kind) && <HiringNeeds alert />}
+      {/* a sales person sees their target first, before everything else */}
+      {!mgmt && <TargetsCard s={targets} />}
       {/* hello: the purple card from the phone Home screen, with my day and my report inside */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-8 py-7 shadow-lg shadow-[#3c267e]/20">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-8 py-7 shadow-lg shadow-brand-800/20">
         <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
         <span aria-hidden="true" className="pointer-events-none absolute -bottom-36 right-44 w-[200px] h-[200px] rounded-full bg-white/[0.08]" />
         <div className="relative flex items-start justify-between gap-3">
@@ -178,7 +189,7 @@ export default function Dashboard() {
                 <p className="mt-0.5 text-[21px] leading-tight font-black truncate">{!day.started ? 'Not started' : day.ended ? 'Day ended' : 'Working'}</p>
                 <p className="text-[13px] text-white/75 truncate">{day.started ? `Started ${day.punch_in}${day.punch_out ? ` · ended ${day.punch_out}` : ''}${day.status && day.status !== 'Present' ? ` · ${day.status}` : ''}` : 'Press start when you begin work'}</p>
               </div>
-              <button type="button" onClick={() => nav('/Attendance')} className="h-11 px-5 rounded-xl bg-white text-[#3c267e] text-[15px] font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 hover:bg-white/90 cursor-pointer">
+              <button type="button" onClick={() => nav('/Attendance')} className="h-11 px-5 rounded-xl bg-white text-brand-800 text-[15px] font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 hover:bg-white/90 cursor-pointer">
                 {!day.started ? <Play size={17} /> : <CircleDot size={17} />} {!day.started ? 'Start my day' : day.ended ? 'See my day' : 'Breaks & end of day'}
               </button>
             </div>
@@ -200,46 +211,11 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* today's numbers: Recruiter gets theirs; everyone gets browser time */}
-      <h2 className="pt-2 text-[16px] font-black text-slate-900 dark:text-white">My numbers <span className="font-bold text-slate-500 dark:text-slate-400">· today</span></h2>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {d.kind === 'RECRUITER' && d.recruiter && (
-          <>
-            <Stat dot="purple" label="Applications" value={d.recruiter.today.applications} sub={`${d.recruiter.today.long_applications} long · ${d.recruiter.today.short_applications} short`} />
-            <Stat dot="sky" label="Screenings" value={d.recruiter.today.screenings} sub="today" />
-            <Stat dot="green" label="Interviews" value={d.recruiter.today.interviews} sub="today" />
-          </>
-        )}
-        <Stat dot="amber" label="Browser time" value={dur(me.browser?.seconds)} sub={plural(me.browser?.sites || 0, 'website')} onClick={() => nav('/Browser')} />
-      </div>
-
-      {/* recruiter: my candidates beside my month and the holidays */}
-      {d.kind === 'RECRUITER' && d.recruiter && (
-        <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-3.5 items-start pt-2">
-          <ListCard title={`My candidates (${(d.recruiter.candidates || []).length})`} action="Open all" onAction={() => nav('/MyCandidates')}>
-            {!(d.recruiter.candidates || []).length ? <p className={cx(rowCls, 'text-[14px] text-slate-500')}>No candidates are assigned to you yet.</p>
-              : d.recruiter.candidates.map((c) => {
-                const bits = [c.today.applications && plural(c.today.applications, 'application'), c.today.screenings && plural(c.today.screenings, 'screening'), c.today.interviews && plural(c.today.interviews, 'interview')].filter(Boolean);
-                return (
-                  <button key={c.id} type="button" onClick={() => nav('/MyCandidates')} className={cx(rowCls, 'w-full text-left hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer')}>
-                    <span className={chipCls}>{initials(c.name)}</span>
-                    <span className="flex-1 min-w-0">
-                      <b className="block text-[14px] text-slate-900 dark:text-white truncate">{c.name}</b>
-                      <span className="block text-[13px] text-slate-500 dark:text-slate-400 truncate">{bits.length ? `${bits.join(' · ')} today` : 'Nothing reported today'}</span>
-                    </span>
-                    {c.stage && <span className={cx(pillCls, TONE.sky)}>{stageName(c.stage)}</span>}
-                  </button>
-                );
-              })}
-          </ListCard>
-          <div className="space-y-3.5 min-w-0">{monthCard}{holidayCard}</div>
-        </div>
-      )}
-
       {/* sales (Sales: mine; Manager / Admin: everyone's) */}
       {d.sales && (
         <>
           <h2 className="pt-1 text-[16px] font-black text-slate-900 dark:text-white">{mgmt ? 'Sales' : 'My sales'} · {d.month_label}</h2>
+          {mgmt && <TargetsCard s={targets} />}
           <Grid cols="lg:grid-cols-5">
             <Tile icon={TrendingUp} tone="purple" label="Leads" value={d.sales.leads} onClick={() => nav('/Sales')} />
             <Tile icon={UserCheck} tone="green" label="Deals closed" value={d.sales.closed} sub={d.sales.leads ? `${Math.round((d.sales.closed / d.sales.leads) * 100)}% of leads` : ''} />
@@ -274,6 +250,57 @@ export default function Dashboard() {
             )}
           </div>
         </>
+      )}
+
+      {/* today's numbers: Recruiter gets theirs; everyone gets browser time */}
+      <h2 className="pt-2 text-[16px] font-black text-slate-900 dark:text-white">My numbers <span className="font-bold text-slate-500 dark:text-slate-400">· today</span></h2>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {d.kind === 'RECRUITER' && d.recruiter && (
+          <>
+            <Stat dot="purple" label="Applications" value={d.recruiter.today.applications} sub={`${d.recruiter.today.long_applications} long · ${d.recruiter.today.short_applications} short`} />
+            <Stat dot="sky" label="Screenings" value={d.recruiter.today.screenings} sub="today" />
+            <Stat dot="green" label="Interviews" value={d.recruiter.today.interviews} sub="today" />
+          </>
+        )}
+        {d.kind === 'SOCIAL' && (() => {
+          const n = me.report?.numbers || {}; const m = d.social?.month || {};
+          const month = (k) => `${m[k] || 0} this month`;
+          return (
+            <>
+              <Stat dot="purple" label="Posts" value={n.posts || 0} sub={month('posts')} onClick={() => nav('/Reports')} />
+              <Stat dot="sky" label="Reels" value={n.reels || 0} sub={month('reels')} onClick={() => nav('/Reports')} />
+              <Stat dot="green" label="LinkedIn posts" value={n.linkedin || 0} sub={month('linkedin')} onClick={() => nav('/Reports')} />
+              <Stat dot="purple" label="YouTube videos" value={n.youtube_videos || 0} sub={month('youtube_videos')} onClick={() => nav('/Reports')} />
+              <Stat dot="sky" label="YouTube Shorts" value={n.youtube_shorts || 0} sub={month('youtube_shorts')} onClick={() => nav('/Reports')} />
+              <Stat dot="green" label="New reels made" value={n.reels_made || 0} sub={month('reels_made')} onClick={() => nav('/Reports')} />
+              <Stat dot="amber" label="My accounts" value={d.social?.accounts || 0} sub="given to me" onClick={() => nav('/Social?view=accounts')} />
+            </>
+          );
+        })()}
+        <Stat dot="amber" label="Browser time" value={dur(me.browser?.seconds)} sub={plural(me.browser?.sites || 0, 'website')} onClick={() => nav('/Browser')} />
+      </div>
+
+      {/* recruiter: my candidates beside my month and the holidays */}
+      {d.kind === 'RECRUITER' && d.recruiter && (
+        <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_1fr] gap-3.5 items-start pt-2">
+          <ListCard title={`My candidates (${(d.recruiter.candidates || []).length})`} action="Open all" onAction={() => nav('/MyCandidates')}>
+            {!(d.recruiter.candidates || []).length ? <p className={cx(rowCls, 'text-[14px] text-slate-500')}>No candidates are assigned to you yet.</p>
+              : d.recruiter.candidates.map((c) => {
+                const bits = [c.today.applications && plural(c.today.applications, 'application'), c.today.screenings && plural(c.today.screenings, 'screening'), c.today.interviews && plural(c.today.interviews, 'interview')].filter(Boolean);
+                return (
+                  <button key={c.id} type="button" onClick={() => nav('/MyCandidates')} className={cx(rowCls, 'w-full text-left hover:bg-slate-50 dark:hover:bg-white/[0.03] cursor-pointer')}>
+                    <span className={chipCls}>{initials(c.name)}</span>
+                    <span className="flex-1 min-w-0">
+                      <b className="block text-[14px] text-slate-900 dark:text-white truncate">{c.name}</b>
+                      <span className="block text-[13px] text-slate-500 dark:text-slate-400 truncate">{bits.length ? `${bits.join(' · ')} today` : 'Nothing reported today'}</span>
+                    </span>
+                    {c.stage && <span className={cx(pillCls, TONE.sky)}>{stageName(c.stage)}</span>}
+                  </button>
+                );
+              })}
+          </ListCard>
+          <div className="space-y-3.5 min-w-0">{monthCard}{holidayCard}</div>
+        </div>
       )}
 
       {/* the team today: Manager / Admin */}

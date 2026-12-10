@@ -92,7 +92,7 @@ export default function ScreenReplay({ userId, date }) {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" className={btn} onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0} aria-label="Previous picture"><SkipBack size={17} /></button>
             <button type="button" onClick={() => { if (!playing && i >= shots.length - 1) setI(0); setPlaying(!playing); }}
-              className="h-9 px-4 rounded-lg bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer">
+              className="h-9 px-4 rounded-lg bg-brand-800 hover:bg-brand-900 text-white text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer">
               {playing ? <><Pause size={16} /> Pause</> : <><Play size={16} /> Play</>}
             </button>
             <button type="button" className={btn} onClick={() => setI(Math.min(shots.length - 1, i + 1))} disabled={i >= shots.length - 1} aria-label="Next picture"><SkipForward size={17} /></button>
@@ -105,7 +105,7 @@ export default function ScreenReplay({ userId, date }) {
             <span className="ml-auto text-[13px] text-slate-500 tabular-nums">{i + 1} / {shots.length}</span>
           </div>
           <input type="range" min={0} max={shots.length - 1} value={i} onChange={(e) => { setPlaying(false); setI(Number(e.target.value)); }}
-            aria-label="Time of day" aria-valuetext={timeOf(shot.at)} className="mt-2 w-full accent-[#3c267e] cursor-pointer" />
+            aria-label="Time of day" aria-valuetext={timeOf(shot.at)} className="mt-2 w-full accent-brand-800 cursor-pointer" />
           <div className="flex justify-between text-[12px] text-slate-500 tabular-nums"><span>{timeOf(shots[0].at)}</span><span>{timeOf(shots[shots.length - 1].at)}</span></div>
         </>
       )}

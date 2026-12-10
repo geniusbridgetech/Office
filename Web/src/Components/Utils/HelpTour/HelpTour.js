@@ -166,7 +166,7 @@ function Tour({ onClose }) {
         className="fixed w-[min(360px,calc(100vw-24px))] rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 shadow-2xl p-5 text-slate-900 dark:text-slate-100"
         style={rect && pos ? pos : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
         <button type="button" onClick={onClose} aria-label="Close the tour" className="absolute top-3 right-3 w-8 h-8 rounded-md flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"><X size={18} /></button>
-        {i === 0 && <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center mb-3"><Sparkles size={22} /></span>}
+        {i === 0 && <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center mb-3"><Sparkles size={22} /></span>}
         <h2 className="text-[19px] font-black leading-snug pr-8">{step.title}</h2>
         <p className="mt-1.5 text-[15px] leading-relaxed text-slate-700 dark:text-slate-300">{step.body}</p>
         <div className="mt-4 flex items-center gap-2">
@@ -176,7 +176,7 @@ function Tour({ onClose }) {
             ? <button type="button" onClick={onClose} className="h-9 px-3 rounded-lg text-[14px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer">Skip</button>
             : <button type="button" onClick={() => go(-1)} className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-600 text-[14px] font-bold inline-flex items-center gap-1 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"><ArrowLeft size={15} /> Back</button>}
           <button type="button" ref={nextRef} onClick={() => (last ? onClose() : go(1))}
-            className="h-9 px-4 rounded-lg bg-[#3c267e] hover:bg-[#4a2f9c] text-white text-[14px] font-bold inline-flex items-center gap-1 cursor-pointer">
+            className="h-9 px-4 rounded-lg bg-brand-800 hover:bg-[#4a2f9c] text-white text-[14px] font-bold inline-flex items-center gap-1 cursor-pointer">
             {last ? 'Done' : i === 0 ? 'Show me' : 'Next'} {!last && <ArrowRight size={15} />}
           </button>
         </div>
@@ -199,13 +199,13 @@ function HelpPanel({ onClose, onTour }) {
     <div className="fixed inset-0 z-[2500] bg-black/40 flex justify-end" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside role="dialog" aria-modal="true" aria-label="Help" className="w-full max-w-md h-full bg-white dark:bg-[#16151c] text-slate-900 dark:text-slate-100 shadow-2xl flex flex-col">
         <div className="flex items-center gap-2 px-5 h-14 border-b border-slate-200 dark:border-slate-700 shrink-0">
-          <CircleHelp size={20} className="text-[#3c267e] dark:text-brand-300" />
+          <CircleHelp size={20} className="text-brand-800 dark:text-brand-300" />
           <h2 className="flex-1 text-[19px] font-black">Help</h2>
           <button type="button" onClick={onClose} aria-label="Close help" autoFocus className="w-9 h-9 rounded-md flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"><X size={18} /></button>
         </div>
         <div className="flex-1 overflow-y-auto p-5">
           <button type="button" onClick={onTour}
-            className="w-full flex items-center gap-3 p-4 rounded-xl bg-[#3c267e] hover:bg-[#4a2f9c] text-white text-left cursor-pointer">
+            className="w-full flex items-center gap-3 p-4 rounded-xl bg-brand-800 hover:bg-[#4a2f9c] text-white text-left cursor-pointer">
             <PlayCircle size={26} className="shrink-0" />
             <span>
               <span className="block text-[16px] font-black">Take the one-minute tour</span>

@@ -8,7 +8,7 @@ import { isPhoneApp } from '../../Utils/platform';
  * Preferences are kept on this device (localStorage "voicePrefs").
  */
 const KEY = 'voicePrefs';
-const DEFAULTS = { lang: 'hi-IN', voice: '', speak: true, wake: false, briefing: true };
+const DEFAULTS = { lang: 'hi-IN', voice: '', speak: true, wake: false };
 export const LANGS = [['hi-IN', 'हिंदी'], ['en-IN', 'English']];
 export const getVoicePrefs = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; } };
 export const setVoicePrefs = (patch) => { const p = { ...getVoicePrefs(), ...patch }; try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ } return p; };
@@ -17,29 +17,57 @@ export const setVoicePrefs = (patch) => { const p = { ...getVoicePrefs(), ...pat
 const synth = () => (typeof window !== 'undefined' ? window.speechSynthesis : null);
 export const canSpeak = () => !!synth() && typeof window.SpeechSynthesisUtterance === 'function';
 /** The device's voices for one language ("hi-IN" also matches "hi"). They load a moment after the page opens. */
+// Mac's joke and effect voices (bells, bubbles, robots…): they sing or make noises, and some say nothing at all
+const NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|deranged|hysterical|pipe organ|princess|junior|ralph|fred|kathy)\b/i;
+// the voices that sound like a person: Mac Premium / Enhanced / Siri, Chrome's Google voices, Windows' Natural voices
+const NATURAL = /(premium|enhanced|natural|neural|siri|google|online)/i;
+export const isNaturalVoice = (v) => NATURAL.test(v?.name || '');
+const REGION = { IN: 'India', GB: 'UK', US: 'US', AU: 'Australia', IE: 'Ireland', ZA: 'South Africa', CA: 'Canada', NZ: 'New Zealand', SG: 'Singapore' };
+/** A short name for a voice: "Rishi", or "Eddy · UK" when the device has the same name in more than one accent. */
+export const voiceLabel = (v, list = []) => {
+  const name = String(v.name || '').replace(/\s*\(.*\)$/, '').replace(/^(Microsoft|Google)\s+/i, '').replace(/\s+Online.*$/i, '');
+  const twin = list.some((x) => x !== v && String(x.name || '').replace(/\s*\(.*\)$/, '') === name);
+  const region = String(v.lang || '').replace('_', '-').split('-')[1]?.toUpperCase();
+  return twin && region ? `${name} · ${REGION[region] || region}` : name;
+};
 export const voicesFor = (lang) => {
   const all = synth()?.getVoices?.() || [];
-  const base = String(lang).slice(0, 2).toLowerCase();
-  return all.filter((v) => String(v.lang).replace('_', '-').toLowerCase().startsWith(base));
+  const want = String(lang).replace('_', '-').toLowerCase();
+  const base = want.slice(0, 2);
+  const rank = (v) => { const l = String(v.lang).replace('_', '-').toLowerCase(); return (NATURAL.test(v.name || '') ? 0 : 10) + (l === want ? 0 : /-(gb|us)$/.test(l) ? 1 : 2); };
+  return all
+    .filter((v) => String(v.lang).replace('_', '-').toLowerCase().startsWith(base) && !NOVELTY.test(v.name || ''))
+    .sort((a, b) => rank(a) - rank(b));
 };
-/** Devanagari in the text → read it with a Hindi voice even when the chosen language is English. */
-const langOf = (text, lang) => (/[ऀ-ॿ]/.test(text) ? 'hi-IN' : lang);
+/** Mostly Devanagari → a Hindi voice, even when the chosen language is English. A mostly English answer keeps the English voice. */
+const langOf = (text, lang) => {
+  const hindi = (String(text).match(/[ऀ-ॿ]/g) || []).length;
+  const latin = (String(text).match(/[A-Za-z]/g) || []).length;
+  return hindi > latin || (hindi && /^hi/i.test(lang)) ? 'hi-IN' : lang;
+};
 export const stopSpeaking = () => { try { synth()?.cancel(); } catch { /* nothing playing */ } };
 export const speak = (text, opts = {}) => new Promise((resolve) => {
   const clean = String(text || '').replace(/[*_#`>|]/g, ' ').replace(/https?:\/\/\S+|#\/\S+/g, '').replace(/\s+/g, ' ').trim();
   if (!clean || !canSpeak()) { resolve(); return; }
   const p = getVoicePrefs();
   const lang = langOf(clean, opts.lang || p.lang);
-  const u = new window.SpeechSynthesisUtterance(clean.slice(0, 900));
-  u.lang = lang;
   const list = voicesFor(lang);
-  const v = list.find((x) => x.voiceURI === p.voice) || list.find((x) => x.localService) || list[0];
-  if (v) u.voice = v;
-  u.rate = 1; u.pitch = 1;
+  // the chosen voice, else the most natural one this device has (the list is sorted best first)
+  const v = list.find((x) => x.voiceURI === p.voice) || list[0];
+  // one sentence at a time: the voice pauses and drops its tone at each full stop, like a person, instead of one long run
+  const parts = clean.slice(0, 900).match(/[^.!?।]+[.!?।]*\s*/g) || [clean];
+  const utts = parts.map((s) => s.trim()).filter(Boolean).map((s) => {
+    const u = new window.SpeechSynthesisUtterance(s);
+    u.lang = lang;
+    if (v) u.voice = v;
+    u.rate = isNaturalVoice(v) ? 1 : 0.94; u.pitch = 1;
+    return u;
+  });
   let done = false;
   let watch = null;
   const end = () => { if (!done) { done = true; clearInterval(watch); resolve(); } };
-  u.onend = end; u.onerror = end;
+  const last = utts[utts.length - 1];
+  last.onend = end; utts.forEach((u) => { u.onerror = end; });
   // iPhone web views often never send "end": watch the speaker itself, and finish as soon as it has gone quiet
   let started = false;
   watch = setInterval(() => {
@@ -48,7 +76,7 @@ export const speak = (text, opts = {}) => new Promise((resolve) => {
     else if (started) end();
   }, 200);
   setTimeout(end, Math.min(60000, 4000 + clean.length * 120)); // some web views never fire "end"
-  try { synth().cancel(); synth().speak(u); } catch { end(); }
+  try { synth().cancel(); utts.forEach((u) => synth().speak(u)); } catch { end(); }
 });
 
 /* ------------------------------------------------------------------ listening */

@@ -10,7 +10,9 @@ import LocationMap from './LocationMap';
 import ImageMenu from './ImageMenu';
 import { timeOf, nameColor, QUICK_REACTIONS, EMOJI_SET } from './format';
 
-export const fileUrl = (u) => (!u ? '' : /^https?:|^data:|^blob:/.test(u) ? u : `${window.API_BASE_URL || ''}${u}`);
+import { fileUrl, useAttachment, saveAttachment } from './secureFile';
+
+export { fileUrl };
 
 function Ticks({ status }) {
   if (!status) return null;
@@ -30,6 +32,9 @@ export default function MessageBubble({
   const calls = useCalls();
   const [menu, setMenu] = useState(false);
   const [imgMenu, setImgMenu] = useState(null); // { x, y } where the image options open
+  // The file to show. In an encrypted chat it is fetched and opened on this device: photos and voice messages by
+  // themselves, videos and documents when asked for (they can be large).
+  const att = useAttachment(m, m.message_type === 'image' || m.message_type === 'audio');
   const [picker, setPicker] = useState(false);
   const [placement, setPlacement] = useState({ pickerDown: false, menuStyle: {} });
   const ref = useRef(null);
@@ -199,18 +204,20 @@ export default function MessageBubble({
                 <Ban size={12} aria-hidden="true" /> Deleted message · only Admins can see this
               </p>
               {m.message && m.message_type !== 'call' && <p className="text-[15px] whitespace-pre-wrap break-words text-slate-900 dark:text-slate-100">{m.message}</p>}
-              {m.attachment_url && <a href={fileUrl(m.attachment_url)} target="_blank" rel="noreferrer" className="text-[14px] text-[#2563c9] dark:text-[#0891b2] hover:underline break-all">{m.attachment_name || 'Attachment'}</a>}
+              {m.attachment_url && <a href={att.locked ? '#' : fileUrl(m.attachment_url)} onClick={att.locked ? (e) => { e.preventDefault(); saveAttachment(m).catch(() => { }); } : undefined} target="_blank" rel="noreferrer" className="text-[14px] text-[#2563c9] dark:text-[#0891b2] hover:underline break-all">{m.attachment_name || 'Attachment'}</a>}
               {!m.message && !m.attachment_url && <p className="text-[14px] text-slate-500">(empty)</p>}
             </div>
           ) : (
             <>
               {isImage && (
                 <div className="relative inline-block my-1 group/img">
-                  <button type="button" onClick={() => onOpenImage?.(fileUrl(m.attachment_url))}
+                  <button type="button" onClick={() => att.url && onOpenImage?.(att.url)}
                     onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openImgMenu({ x: e.clientX, y: e.clientY }); }}
                     className="block cursor-zoom-in">
-                    <img src={fileUrl(m.attachment_url)} alt={m.attachment_name || 'Photo'} loading="lazy"
-                      className="rounded-md max-h-72 max-w-full sm:max-w-sm object-cover bg-slate-200 dark:bg-slate-700" />
+                    {att.url
+                      ? <img src={att.url} alt={m.attachment_name || 'Photo'} loading="lazy"
+                        className="rounded-md max-h-72 max-w-full sm:max-w-sm object-cover bg-slate-200 dark:bg-slate-700" />
+                      : <span className="flex items-center justify-center w-56 h-40 rounded-md bg-slate-200 dark:bg-slate-700 text-sm text-slate-600 dark:text-slate-300">{att.failed ? 'Photo could not be opened' : 'Opening photo…'}</span>}
                   </button>
                   {/* the picture's options: Download, Share, Copy, Save, Open in, Details, Delete (right-click works too) */}
                   <button type="button" data-img-menu={m.id} aria-label="Image options" title="More actions" aria-haspopup="menu" aria-expanded={!!imgMenu}
@@ -219,16 +226,25 @@ export default function MessageBubble({
                     <MoreVertical size={16} />
                   </button>
                   {imgMenu && (
-                    <ImageMenu at={imgMenu} message={m} url={fileUrl(m.attachment_url)} isSaved={isStarred}
+                    <ImageMenu at={imgMenu} message={m} url={att.url} isSaved={isStarred}
                       onClose={() => setImgMenu(null)} onShare={onForward} onSave={onStar} onDelete={onDelete} onOpenViewer={onOpenImage} />
                   )}
                 </div>
               )}
               {isAudio && (
-                <audio controls preload="metadata" src={fileUrl(m.attachment_url)} className="h-10 w-60 max-w-full my-0.5" aria-label="Voice message" />
+                att.url
+                  ? <audio controls preload="metadata" src={att.url} className="h-10 w-60 max-w-full my-0.5" aria-label="Voice message" />
+                  : <p className="my-0.5 text-sm text-slate-500">{att.failed ? 'Voice message could not be opened' : 'Opening voice message…'}</p>
               )}
               {isVideo && (
-                <video controls preload="metadata" playsInline src={fileUrl(m.attachment_url)} className="block my-1 rounded-lg max-h-80 max-w-full sm:max-w-sm bg-black" aria-label={m.attachment_name || 'Video'} />
+                att.url
+                  ? <video controls preload="metadata" playsInline src={att.url} className="block my-1 rounded-lg max-h-80 max-w-full sm:max-w-sm bg-black" aria-label={m.attachment_name || 'Video'} />
+                  : (
+                    <button type="button" onClick={att.load} disabled={att.loading}
+                      className="flex items-center justify-center gap-2 my-1 w-64 max-w-full h-36 rounded-lg bg-slate-900 text-white text-sm font-medium cursor-pointer disabled:opacity-70 whitespace-nowrap">
+                      <VideoIcon size={18} aria-hidden="true" /> {att.loading ? 'Opening video…' : att.failed ? 'Could not open. Try again' : `Play video${m.attachment_size ? ` (${m.attachment_size})` : ''}`}
+                    </button>
+                  )
               )}
               {isFile && (
                 <div className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 my-1 max-w-sm">
@@ -240,11 +256,11 @@ export default function MessageBubble({
                     <span className="block text-xs text-slate-500">{m.attachment_size || ''}</span>
                   </span>
                   {isPdf && onOpenPdf && (
-                    <button type="button" onClick={() => onOpenPdf(fileUrl(m.attachment_url), m.attachment_name)} className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer" aria-label="View PDF" title="View">
+                    <button type="button" onClick={async () => { const u = await att.load(); if (u) onOpenPdf(u, m.attachment_name); }} className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer" aria-label="View PDF" title="View">
                       <Eye size={18} />
                     </button>
                   )}
-                  <a href={fileUrl(m.attachment_url)} target="_blank" rel="noreferrer" download={m.attachment_name || true} className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/10" aria-label="Download" title="Download">
+                  <a href={att.locked ? '#' : fileUrl(m.attachment_url)} onClick={att.locked ? (e) => { e.preventDefault(); saveAttachment(m).catch(() => { }); } : undefined} target="_blank" rel="noreferrer" download={m.attachment_name || true} className="p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-black/10 dark:hover:bg-white/10" aria-label="Download" title="Download">
                     <Download size={18} />
                   </a>
                 </div>

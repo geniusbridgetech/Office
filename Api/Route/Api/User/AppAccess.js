@@ -26,9 +26,12 @@ const GetMyAppAccess = async (req, reply) => {
         const limited = PHONE_LIMITED.includes(Number(u?.type));
         // A Calling user always has the phone, on their own number only
         const calling = Number(u?.type) === 6;
+        // Payroll: Admin always; HR while an Admin keeps the switch on (Payroll settings)
+        const payroll = Number(u?.type) === 1 || (Number(u?.type) === 2 && (await require("../Payroll/Payroll").hrAllowed()));
         return reply.send({ error: "False", data: { phone_chat: !limited || Number(u?.phone_chat) === 1,
             cloud_voice: calling ? !!u?.calling_number : Number(u?.cloud_voice) === 1 && Number(u?.type) !== 5,
             calling_number: calling ? (u?.calling_number || null) : null,
+            payroll,
             // is this server linked to a Cloud Voice server at all? (the app hides Phone and the Voice switch when not)
             cloud_voice_ready: !!process.env.CLOUD_VOICE_URL && String(process.env.CLOUD_VOICE_KEY || "").length >= 32 } });
     } catch (e) {

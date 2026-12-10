@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../../../context/ToastContext';
 import {
-  api, useOfficeFile, TitleBar, MenuBarButton, Menu, ShareDialog, Modal, Btn, cx, iconBtn, uploadFile, fileUrl, kindInfo, SaveState,
+  api, createOfficeFile, copyOfficeFile, useOfficeFile, Floating, TitleBar, MenuBarButton, Menu, ShareDialog, Modal, Btn, cx, iconBtn, uploadFile, fileUrl, kindInfo, SaveState,
 } from '../officeCommon';
 import { ColorPalette, FileError } from '../Sheets/SheetEditor';
 import { cleanHtml, exportDocx, docPrintHtml, importDocFile, downloadDoc } from './docFiles';
@@ -306,7 +306,7 @@ export default function DocEditor({ id }) {
   const importInto = async (f) => {
     try {
       const content = await importDocFile(f);
-      const r = await api('createOfficeFile', { kind: 'doc', title: f.name.replace(/\.[^.]+$/, ''), content });
+      const r = await createOfficeFile({ kind: 'doc', title: f.name.replace(/\.[^.]+$/, ''), content });
       if (r?.error !== 'False') throw new Error(r?.message);
       navigate(`/Docs/${r.data.id}`); window.location.reload();
     } catch (e) { toast.error(e.message || 'Could not open that file'); }
@@ -319,7 +319,7 @@ export default function DocEditor({ id }) {
         { label: 'New document', icon: Plus, onClick: async () => { const r = await api('createOfficeFile', { kind: 'doc' }); if (r?.data?.id) { navigate(`/Docs/${r.data.id}`); window.location.reload(); } } },
         { label: 'Open…', icon: FileText, onClick: () => navigate('/Docs') },
         { label: 'Import a file (.docx, .txt, .html, .md)…', icon: Upload, onClick: () => importRef.current?.click() },
-        { label: 'Make a copy', icon: Copy, onClick: async () => { live.flush(); const r = await api('copyOfficeFile', { id }); if (r?.data?.id) { toast.success('Copy made'); navigate(`/Docs/${r.data.id}`); window.location.reload(); } } },
+        { label: 'Make a copy', icon: Copy, onClick: async () => { live.flush(); const r = await copyOfficeFile(id); if (r?.data?.id) { toast.success('Copy made'); navigate(`/Docs/${r.data.id}`); window.location.reload(); } } },
         { divider: true },
         { label: 'Share', icon: Share2, onClick: () => setShare(true) },
         { header: 'Download' },
@@ -575,7 +575,7 @@ function TablePicker({ onPick, onClose }) {
     return () => document.removeEventListener('mousedown', down);
   }, [onClose]);
   return (
-    <div ref={ref} className="absolute z-[900] left-0 top-8 p-2 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700">
+    <Floating ref={ref} className="absolute z-[900] left-0 top-8 p-2 rounded-lg bg-white dark:bg-[#1e1c26] shadow-xl border border-slate-200 dark:border-slate-700">
       <div className="grid grid-cols-8 gap-0.5" onMouseLeave={() => setH({ r: 0, c: 0 })}>
         {Array.from({ length: 64 }).map((_, i) => {
           const r = Math.floor(i / 8) + 1; const c = (i % 8) + 1;
@@ -584,7 +584,7 @@ function TablePicker({ onPick, onClose }) {
         })}
       </div>
       <p className="text-center text-[12px] mt-1">{h.r ? `${h.r} × ${h.c}` : 'Choose a size'}</p>
-    </div>
+    </Floating>
   );
 }
 

@@ -295,6 +295,7 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
   const upfrontPayments = data.payments.filter((p) => p.kind === 'UPFRONT');
   const placementPayments = data.payments.filter((p) => p.kind === 'PLACEMENT');
   const canPay = canManage || (canWork && ['COMPLIANCE', 'PLACED'].includes(c.stage));
+  const canBgc = canPay || !!data.can_bgc; // the BGC team saves the checks without working the stage
   const expectedFee = Number(form.placement_salary) > 0 && Number(form.placement_percent) > 0
     ? (Number(form.placement_salary) * Number(form.placement_percent)) / 100
     : null;
@@ -704,17 +705,17 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                         {[['status', 'Overall'], ['employment_check', 'Employment'], ['education_check', 'Education'], ['identity_check', 'Identity'], ['criminal_check', 'Criminal']].map(([k, label]) => (
                           <Field key={k} label={label}>
-                            <select className={inputClass} value={bgc[k] || 'PENDING'} disabled={!canPay} onChange={(e) => setBgc({ ...bgc, [k]: e.target.value })}>
+                            <select className={inputClass} value={bgc[k] || 'PENDING'} disabled={!canBgc} onChange={(e) => setBgc({ ...bgc, [k]: e.target.value })}>
                               {BGC_STATUSES.map((s) => <option key={s} value={s}>{s.replace('_', ' ').toLowerCase()}</option>)}
                             </select>
                           </Field>
                         ))}
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2 items-end">
-                        <Field label="Vendor"><input className={inputClass} value={bgc.vendor || ''} disabled={!canPay} onChange={(e) => setBgc({ ...bgc, vendor: e.target.value })} placeholder="e.g. Checkr" /></Field>
-                        <Field label="Notes" className="sm:col-span-2"><input className={inputClass} value={bgc.notes || ''} disabled={!canPay} onChange={(e) => setBgc({ ...bgc, notes: e.target.value })} /></Field>
+                        <Field label="Vendor"><input className={inputClass} value={bgc.vendor || ''} disabled={!canBgc} onChange={(e) => setBgc({ ...bgc, vendor: e.target.value })} placeholder="e.g. Checkr" /></Field>
+                        <Field label="Notes" className="sm:col-span-2"><input className={inputClass} value={bgc.notes || ''} disabled={!canBgc} onChange={(e) => setBgc({ ...bgc, notes: e.target.value })} /></Field>
                       </div>
-                      {canPay && (
+                      {canBgc && (
                         <div className="flex justify-end mt-2">
                           <Button variant="secondary" onClick={() => call('savePipelineBgc', { candidate_id: c.id, ...bgc }, 'Background check saved')}>Save background check</Button>
                         </div>

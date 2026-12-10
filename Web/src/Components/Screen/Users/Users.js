@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
-import { Users as UsersIcon, UserPlus, Search, RefreshCw, Loader2, GraduationCap, UserCheck, Briefcase, ShieldCheck, Crown, X, TrendingUp, PhoneCall } from 'lucide-react';
+import PageHero, { heroMainBtn, heroIconBtn } from '../../Utils/PageHero';
+import { Users as UsersIcon, UserPlus, Search, RefreshCw, Loader2, GraduationCap, UserCheck, Briefcase, ShieldCheck, Crown, X, TrendingUp, PhoneCall, Laptop, Headset, Share2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Backend from '../../Backend/Backend';
 import AddUserModal from './AddUserModal';
+import { useResumeUnsaved } from '../../Utils/keepUnsaved';
 import EditUserModal from './EditUserModal';
 import UserVerificationModal from './UserVerificationModal';
 import UserSalaryModal from './UserSalaryModal';
@@ -32,24 +34,33 @@ function FullUsers({ initialRoleFilter }) {
   // One tab per kind of account, shown separately: Candidates, Staff, HR, Managers (and Admins for an Admin)
   // 41 = the Sales team (recruiter accounts in the SALES team), shown apart from the other recruiters
   const SALES_TAB = 41;
-  const GROUP_ORDER = [5, SALES_TAB, 4, 6, 2, 3, 1];
+  // 42 to 45 = the office departments (IT, Support, Social Media, BGC), also shown apart
+  const TEAM_TAB = { SALES: SALES_TAB, IT: 42, SUPPORT: 43, SOCIAL: 44, BGC: 45 };
+  const TAB_TEAM = { 41: 'SALES', 42: 'IT', 43: 'SUPPORT', 44: 'SOCIAL', 45: 'BGC' };
+  const GROUP_ORDER = [5, SALES_TAB, 4, 42, 43, 44, 45, 6, 2, 3, 7, 1];
   const GROUP = {
     5: { label: 'Candidates', icon: GraduationCap, tone: 'text-amber-600 dark:text-amber-400' },
     [SALES_TAB]: { label: 'Sales', icon: TrendingUp, tone: 'text-sky-600 dark:text-sky-400' },
     4: { label: 'Recruiters', icon: UserCheck, tone: 'text-emerald-600 dark:text-emerald-400' },
+    42: { label: 'IT', icon: Laptop, tone: 'text-indigo-600 dark:text-indigo-400' },
+    43: { label: 'Support', icon: Headset, tone: 'text-orange-600 dark:text-orange-400' },
+    44: { label: 'Social Media', icon: Share2, tone: 'text-pink-600 dark:text-pink-400' },
+    45: { label: 'BGC', icon: ShieldCheck, tone: 'text-cyan-600 dark:text-cyan-400' },
     6: { label: 'Calling', icon: PhoneCall, tone: 'text-teal-600 dark:text-teal-400' },
     2: { label: 'HR', icon: Briefcase, tone: 'text-purple-600 dark:text-purple-400' },
     3: { label: 'Managers', icon: ShieldCheck, tone: 'text-blue-600 dark:text-blue-400' },
     1: { label: 'Admins', icon: Crown, tone: 'text-rose-600 dark:text-rose-400' },
+    7: { label: 'Sub Admins', icon: Crown, tone: 'text-fuchsia-600 dark:text-fuchsia-400' },
   };
-  const kindOf = (u) => (parseInt(u.type, 10) === 4 && String(u.team || '').toUpperCase() === 'SALES' ? SALES_TAB : parseInt(u.type, 10));
-  const tabTypes = GROUP_ORDER.filter((t) => visibleTypes.includes(t === SALES_TAB ? 4 : t));
+  const kindOf = (u) => (parseInt(u.type, 10) === 4 && TEAM_TAB[String(u.team || '').toUpperCase()]) || parseInt(u.type, 10);
+  const tabTypes = GROUP_ORDER.filter((t) => visibleTypes.includes(TAB_TEAM[t] ? 4 : t));
   const [roleFilter, setRoleFilter] = useState(() => {
     const wanted = parseInt(initialRoleFilter, 10);
     return String(tabTypes.includes(wanted) ? wanted : (tabTypes[0] || 4));
   });
   const [statusFilter, setStatusFilter] = useState('ACTIVE'); // ALL | ACTIVE | OFF — opens on active people only
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  useResumeUnsaved('user-new', () => setIsAddModalOpen(true));
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
@@ -311,7 +322,7 @@ function FullUsers({ initialRoleFilter }) {
       {/* ─── Phones: purple card with the counts, then search, filter and the account kinds ─── */}
       {phone && (
         <>
-          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-5 py-5 shadow-lg shadow-[#3c267e]/20">
+          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 shadow-lg shadow-brand-800/20">
             <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
             <div className="relative flex items-center gap-3">
               <span className="w-12 h-12 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><UsersIcon size={24} aria-hidden="true" /></span>
@@ -328,7 +339,7 @@ function FullUsers({ initialRoleFilter }) {
             </div>
             {canCreateUsers && (
               <button type="button" onClick={() => setIsAddModalOpen(true)}
-                className="relative mt-3 w-full h-12 rounded-xl bg-white text-[#3c267e] text-[16px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"><UserPlus size={19} /> New user</button>
+                className="relative mt-3 w-full h-12 rounded-xl bg-white text-brand-800 text-[16px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"><UserPlus size={19} /> New user</button>
             )}
           </section>
 
@@ -339,7 +350,7 @@ function FullUsers({ initialRoleFilter }) {
               const on = tabType === t;
               return (
                 <button key={t} type="button" role="tab" aria-selected={on} onClick={() => setRoleFilter(String(t))}
-                  className={`h-10 px-3.5 rounded-full text-[14px] font-bold whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer ${on ? 'bg-[#3c267e] text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
+                  className={`h-10 px-3.5 rounded-full text-[14px] font-bold whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer ${on ? 'bg-brand-800 text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
                   <Icon size={16} aria-hidden="true" /> {g.label}
                   <span className={`text-[12px] px-1.5 rounded-full ${on ? 'bg-white/25' : 'bg-white dark:bg-white/10'}`}>{countOf(t)}</span>
                 </button>
@@ -350,7 +361,7 @@ function FullUsers({ initialRoleFilter }) {
           <div className="relative">
             <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input type="text" placeholder={`Search ${group.label.toLowerCase()}…`} value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} aria-label="Search users"
-              className="keep-size w-full h-12 pl-11 pr-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[16px] text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20" />
+              className="keep-size w-full h-12 pl-11 pr-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[16px] text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20" />
             {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-slate-400 cursor-pointer"><X size={17} /></button>}
           </div>
           <div className="flex items-center gap-2">
@@ -365,10 +376,10 @@ function FullUsers({ initialRoleFilter }) {
 
           <div className="space-y-3">
             {isLoading && usersList.length === 0 ? (
-              <p className="py-10 flex items-center justify-center gap-2 text-[15px] text-slate-500"><Loader2 size={18} className="animate-spin text-[#3c267e]" /> Loading users…</p>
+              <p className="py-10 flex items-center justify-center gap-2 text-[15px] text-slate-500"><Loader2 size={18} className="animate-spin text-brand-800" /> Loading users…</p>
             ) : filteredUsers.length === 0 ? (
               <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] px-5 py-10 text-center">
-                <span className="mx-auto w-12 h-12 rounded-2xl bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><UsersIcon size={24} /></span>
+                <span className="mx-auto w-12 h-12 rounded-2xl bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center"><UsersIcon size={24} /></span>
                 <p className="mt-3 text-[17px] font-black text-slate-900 dark:text-white">No {group.label.toLowerCase()} {searchQuery || statusFilter === 'OFF' ? 'match your search' : 'yet'}</p>
                 {canCreateUsers && <p className="mt-1 text-[14px] text-slate-500">Tap "New user" to add one.</p>}
               </div>
@@ -385,7 +396,7 @@ function FullUsers({ initialRoleFilter }) {
                 ))}
                 {filteredUsers.length > shown && (
                   <button type="button" onClick={() => setShown((n) => n + 30)}
-                    className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-black text-[#3c267e] dark:text-white whitespace-nowrap cursor-pointer">
+                    className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-black text-brand-800 dark:text-white whitespace-nowrap cursor-pointer">
                     Show more ({filteredUsers.length - shown} left)
                   </button>
                 )}
@@ -396,70 +407,62 @@ function FullUsers({ initialRoleFilter }) {
         </>
       )}
 
-      {/* ─── Toolbar: title, search and actions on one line, then one tab per kind of account ─── */}
-      <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200/80 dark:border-slate-800/80 shadow-xs hidden md:block">
-        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-          <div className="flex items-center gap-2 mr-1">
-            <span className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><UsersIcon size={17} aria-hidden="true" /></span>
-            <h1 className="text-[16px] font-bold text-slate-900 dark:text-white">Users</h1>
-            <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-500/10 text-purple-700 dark:text-purple-300" title="All accounts you manage">{managedUsers.length}</span>
-          </div>
-          <div className="relative flex-1 min-w-[180px] max-w-md">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-            <input
-              type="text"
-              placeholder={`Search ${group.label.toLowerCase()} by name, @username, email or mobile…`}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search users"
-              className="w-full h-8 pl-8 pr-7 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[12px] text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-purple-500"
-            />
-            {searchQuery && (
-              <button onClick={() => setSearchQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"><X size={13} /></button>
-            )}
-          </div>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status"
-            className="px-2 h-8 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold outline-none cursor-pointer text-[12px]">
-            <option value="ALL">Active and deactivated</option>
-            <option value="ACTIVE">Active only</option>
-            <option value="OFF">Deactivated only</option>
-          </select>
-          <div className="flex items-center gap-1.5 ml-auto">
-            <ClosePasswordButton />
-            <button onClick={loadUsersFromApi} disabled={isLoading} title="Refresh" aria-label="Refresh"
-              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer">
-              <RefreshCw size={14} className={isLoading ? 'animate-spin text-purple-600' : ''} />
-            </button>
-            {canCreateUsers && (
-              <button onClick={() => setIsAddModalOpen(true)}
-                className="h-8 px-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-[12px] flex items-center gap-1 cursor-pointer">
-                <UserPlus size={15} /> New user
+      {/* ─── The purple card: title, search and actions; under it one tab per kind of account ─── */}
+      <div className="hidden md:block space-y-3">
+        <PageHero icon={UsersIcon} eyebrow={`${managedUsers.length} accounts you manage`} title="Users"
+          text={`${group.label}: ${activeInTab} active · ${countOf(tabType) - activeInTab} deactivated`}
+          actions={(
+            <>
+              <button onClick={loadUsersFromApi} disabled={isLoading} title="Refresh" aria-label="Refresh" className={heroIconBtn}>
+                <RefreshCw size={17} className={isLoading ? 'animate-spin' : ''} />
               </button>
-            )}
+              {canCreateUsers && <button onClick={() => setIsAddModalOpen(true)} className={heroMainBtn}><UserPlus size={17} /> New user</button>}
+            </>
+          )}>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[220px] max-w-xl">
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/60" aria-hidden="true" />
+              <input
+                type="text"
+                placeholder={`Search ${group.label.toLowerCase()} by name, @username, email or mobile…`}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search users"
+                className="keep-size w-full h-11 pl-10 pr-9 rounded-xl bg-white/10 border border-white/15 text-[15px] text-white placeholder:text-white/60 outline-none focus:bg-white/15 focus:border-white/40"
+              />
+              {searchQuery && (
+                <button onClick={() => setSearchQuery('')} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-white/70 hover:text-white cursor-pointer"><X size={15} /></button>
+              )}
+            </div>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status"
+              className="keep-size h-11 px-3 rounded-xl bg-white/10 border border-white/15 text-white text-[14px] font-bold outline-none cursor-pointer [color-scheme:dark]">
+              <option value="ALL">Active and deactivated</option>
+              <option value="ACTIVE">Active only</option>
+              <option value="OFF">Deactivated only</option>
+            </select>
+            <span className="ml-auto"><ClosePasswordButton /></span>
           </div>
-        </div>
+        </PageHero>
 
-        <div className="flex items-center gap-1 px-2 border-t border-slate-100 dark:border-slate-800 overflow-x-auto no-scrollbar" role="tablist" aria-label="Kind of account">
+        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-x-auto no-scrollbar" role="tablist" aria-label="Kind of account">
           {tabTypes.map((t) => {
             const g = GROUP[t];
             const Icon = g.icon;
             const on = tabType === t;
             return (
               <button key={t} type="button" role="tab" aria-selected={on} onClick={() => setRoleFilter(String(t))}
-                className={`relative h-10 px-3 inline-flex items-center gap-1.5 text-[13px] font-bold whitespace-nowrap cursor-pointer ${on ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}>
-                <Icon size={15} className={on ? g.tone : ''} aria-hidden="true" />
+                className={`shrink-0 h-10 px-3.5 rounded-xl inline-flex items-center gap-2 text-[14px] font-bold whitespace-nowrap cursor-pointer ${on ? 'bg-brand-800 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'}`}>
+                <Icon size={16} className={on ? '' : g.tone} aria-hidden="true" />
                 {g.label}
-                <span className={`text-[11px] px-1.5 rounded-full ${on ? 'bg-purple-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>{countOf(t)}</span>
-                {on && <span className="absolute left-2 right-2 -bottom-px h-0.5 rounded bg-purple-600" aria-hidden="true" />}
+                <span className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[12px] inline-flex items-center justify-center tabular-nums ${on ? 'bg-white/20' : 'bg-slate-100 dark:bg-white/10'}`}>{countOf(t)}</span>
               </button>
             );
           })}
-          <span className="ml-auto pr-2 text-[12px] text-slate-500 whitespace-nowrap">{activeInTab} active · {countOf(tabType) - activeInTab} deactivated</span>
         </div>
       </div>
 
       {/* ─── Users Table (Live Database Data) ───────────────────────── */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden hidden md:block">
+      <div className="bg-white dark:bg-[#1e1c26] rounded-2xl border border-slate-200/80 dark:border-slate-700/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-hidden hidden md:block">
         <div ref={tableBox} className="overflow-x-auto md:overflow-y-auto overscroll-contain" style={boxH ? { maxHeight: boxH } : undefined}>
           <table className="mobile-cards w-full text-left text-xs">
             <thead className="md:sticky md:top-0 md:z-10 bg-slate-50 dark:bg-slate-800">
@@ -537,7 +540,8 @@ function FullUsers({ initialRoleFilter }) {
         onClose={() => setIsAddModalOpen(false)}
         onAddUser={handleAddUser}
         currentUserType={currentUserType}
-        preferredType={tabType === SALES_TAB ? 4 : tabType}
+        preferredType={TAB_TEAM[tabType] ? 4 : tabType}
+        preferredTeam={TAB_TEAM[tabType] || ''}
       />
 
       {/* ─── Edit User Modal ────────────────────────────────────────── */}

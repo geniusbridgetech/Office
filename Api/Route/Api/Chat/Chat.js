@@ -4,7 +4,9 @@ const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const Portal = require("../Portal/Portal");
 const { notifyEveryone } = require("../../../Utils/Notify");
+const E2E = require("./E2E");
 const isCand = (u) => Number(u?.type) === 5;
+const MAX_SEALED_LENGTH = 60000; // an encrypted message is longer than its text
 
 // Helper to determine authenticated user
 const getAuthUser = (req) => {
@@ -235,7 +237,7 @@ const attachReplies = async (messages, withDeleted = false) => {
         if (r) {
             m.reply_to = {
                 id: r.id, sender_id: r.sender_id, sender_name: r.sender_name, message_type: r.message_type,
-                message: Number(r.is_deleted) && !withDeleted ? "" : String(r.message || "").slice(0, 300),
+                message: Number(r.is_deleted) && !withDeleted ? "" : (E2E.isSealed(r.message) ? r.message : String(r.message || "").slice(0, 300)),
                 attachment_name: Number(r.is_deleted) && !withDeleted ? null : r.attachment_name,
                 is_deleted: Number(r.is_deleted) ? 1 : 0,
             };
@@ -297,6 +299,13 @@ const parseLocation = (raw) => {
 };
 
 const previewFor = (type, text, attachmentName) => {
+    // An encrypted message: the server cannot read it. A short one is kept whole (the apps open it for the chat list);
+    // a caption is left out.
+    if (E2E.isSealed(text)) {
+        if (type === "text" || type === "broadcast" || !type) return text.length <= 2400 ? text : "Message";
+        text = "";
+    }
+    if (E2E.isSealed(attachmentName)) attachmentName = ""; // a locked file name is not shown in the preview
     const caption = String(text || "").trim();
     if (type === "video") return caption ? `Video · ${caption.slice(0, 200)}` : "Video";
     if (type === "location") return "Location";
@@ -304,7 +313,7 @@ const previewFor = (type, text, attachmentName) => {
     if (type === "call") { try { const c = JSON.parse(text); return c.status === "missed" ? `Missed ${c.kind === "video" ? "video" : "voice"} call` : `${c.kind === "video" ? "Video" : "Voice"} call`; } catch (e) { return "Call"; } }
     if (type === "image") return caption ? `Photo · ${caption.slice(0, 200)}` : "Photo";
     if (type === "audio") return "Voice message";
-    if (type === "file") return `File: ${attachmentName || "attachment"}${caption ? ` · ${caption.slice(0, 200)}` : ""}`;
+    if (type === "file") return `${attachmentName ? `File: ${attachmentName}` : "File"}${caption ? ` · ${caption.slice(0, 200)}` : ""}`;
     return String(text || "").slice(0, 500);
 };
 
@@ -322,7 +331,7 @@ const notifyConversationUpdate = async (conversation, payload) => {
     if (payload.message_id) {
         const { pushChatMessage } = require("../User/PushTokens");
         require("../User/AppAccess").ensureAppAccess()
-            .then(() => pushChatMessage({ conversation, senderId: payload.sender_id, senderName: payload.sender_name, preview: payload.last_message }))
+            .then(() => pushChatMessage({ conversation, senderId: payload.sender_id, senderName: payload.sender_name, preview: E2E.isSealed(payload.last_message) ? "New message" : payload.last_message }))
             .catch(() => {});
     }
 };
@@ -535,9 +544,11 @@ const SendChatMessage = async (req, reply) => {
             priority = 'normal',
             reply_to_id = null,
             temp_id = null,
+            mention_ids = null,
         } = req.body?.data || req.body || {};
         const convId = parseInt(conversation_id);
         let text = String(message ?? "").trim();
+        const sealed = E2E.isSealed(text);
         const type = ["text", "image", "file", "audio", "video", "location", "live_location", "broadcast"].includes(message_type) ? message_type : "text";
 
         if (!user.id) {
@@ -546,7 +557,7 @@ const SendChatMessage = async (req, reply) => {
         if (!convId || (!text && !attachment_url)) {
             return reply.status(200).send({ error: "True", status: 0, message: "Invalid message payload" });
         }
-        if (text.length > 10000) {
+        if (text.length > (sealed ? MAX_SEALED_LENGTH : 10000)) {
             return reply.status(200).send({ error: "True", status: 0, message: "Message is too long" });
         }
         // Attachments must come from our own upload endpoint (no external or data: URLs)
@@ -577,6 +588,31 @@ const SendChatMessage = async (req, reply) => {
         if (conversation.type === 'broadcast' && parseInt(user.type, 10) !== 1) {
             return reply.status(403).send({ error: "True", status: 0, message: "Only Admins can post in the announcements channel." });
         }
+        // An encrypted chat takes only locked text (an app that is too old to lock it must update first);
+        // a chat that is not encrypted takes no locked text (nobody could open it).
+        const secure = await E2E.isOn(convId);
+        const lockable = ["text", "image", "file", "audio", "video"].includes(type);
+        if (secure && lockable && text && !sealed) {
+            return reply.status(200).send({ error: "True", status: 0, message: "This chat is encrypted. Update the app to send messages here." });
+        }
+        if (sealed && (!secure || !lockable)) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Invalid message payload" });
+        }
+        // the same for files: an encrypted chat takes only files that were locked on the sender's device
+        const lockedFile = /\.enc$/.test(String(attachment_url || ""));
+        if (attachment_url && secure && !lockedFile) {
+            return reply.status(200).send({ error: "True", status: 0, message: "This chat is encrypted. Update the app to send files here." });
+        }
+        if (lockedFile && (!secure || !E2E.isSealed(attachment_name))) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Invalid attachment" });
+        }
+        // who is mentioned (the app says so for an encrypted message; only members count)
+        let mentions = null;
+        if (sealed && Array.isArray(mention_ids) && mention_ids.length) {
+            const ids = [...new Set(mention_ids.map((x) => parseInt(x)).filter(Boolean))].slice(0, 40);
+            const ok = ids.length ? await excuteQuery(`SELECT user_id FROM chat_participants WHERE conversation_id = ? AND user_id IN (${ids.map(() => "?").join(",")})`, [convId, ...ids]).catch(() => []) : [];
+            if (ok.length) mentions = `,${ok.map((r) => r.user_id).join(",")},`;
+        }
 
         // A reply must quote a message from the same conversation
         let replyId = null;
@@ -589,12 +625,12 @@ const SendChatMessage = async (req, reply) => {
         const insertRes = await excuteQuery(`
             INSERT INTO chat_messages (
                 conversation_id, sender_id, sender_username, sender_name, sender_type,
-                message, message_type, attachment_url, attachment_name, attachment_size, priority, reply_to_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                message, message_type, attachment_url, attachment_name, attachment_size, priority, reply_to_id, mention_ids
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `, [convId, user.id, user.username, user.name || user.username, user.type || 4,
-            text, type, attachment_url, attachment_name ? String(attachment_name).slice(0, 255) : null,
+            text, type, attachment_url, attachment_name ? String(attachment_name).slice(0, E2E.isSealed(attachment_name) ? 700 : 255) : null,
             attachment_size ? String(attachment_size).slice(0, 50) : null,
-            ['normal', 'important', 'urgent'].includes(priority) ? priority : 'normal', replyId]);
+            ['normal', 'important', 'urgent'].includes(priority) ? priority : 'normal', replyId, mentions]);
         const messageId = insertRes.insertId;
 
         await excuteQuery(`
@@ -993,7 +1029,9 @@ const GetChatUsers = async (req, reply) => {
 /**
  * 8. Upload Chat Attachment
  */
-// Allowed chat attachment types (extension → kind). Anything else (html, svg, js, exe…) is rejected.
+// Chat attachment kinds by extension. Every other file (rar, 7z, apk, exe, code, design files…) is shared too, as a
+// plain "file": the file server sends those as a download only, never as a page (see index.js), so a shared
+// .html or .svg cannot run on our site.
 const ATTACHMENT_TYPES = {
     ".jpg": "image", ".jpeg": "image", ".png": "image", ".gif": "image", ".webp": "image", ".heic": "image",
     ".mp3": "audio", ".m4a": "audio", ".ogg": "audio", ".oga": "audio", ".webm": "audio", ".wav": "audio", ".aac": "audio",
@@ -1007,28 +1045,31 @@ const formatSize = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).t
 
 const UploadChatAttachment = async (req, reply) => {
     try {
-        const { base64, filename } = req.body?.data || req.body || {};
+        const { base64, filename, sealed } = req.body?.data || req.body || {};
+        await E2E.ensure();
         if (!base64 || !filename) {
             return reply.status(200).send({ error: "True", status: 0, message: "base64 and filename are required" });
         }
-        const ext = path.extname(String(filename)).toLowerCase();
-        const kind = ATTACHMENT_TYPES[ext];
-        if (!kind) {
-            return reply.status(200).send({ error: "True", status: 0, message: "This file type is not allowed" });
-        }
+        const rawExt = path.extname(String(filename)).toLowerCase();
+        const ext = /^\.[a-z0-9]{1,10}$/.test(rawExt) ? rawExt : ".bin";   // odd or missing extension: stored as .bin
+        const kind = ATTACHMENT_TYPES[ext] || "file";
 
         const matches = String(base64).match(/^data:[^;,]+;base64,(.+)$/);
         const fileBuffer = Buffer.from(matches ? matches[1] : String(base64), "base64");
         if (!fileBuffer.length) {
             return reply.status(200).send({ error: "True", status: 0, message: "The file is empty" });
         }
-        if (fileBuffer.length > MAX_ATTACHMENT_BYTES) {
+        // a file locked on the sender's device (encrypted chats) is a little longer than the file
+        if (fileBuffer.length > MAX_ATTACHMENT_BYTES + (sealed ? 64 : 0)) {
             return reply.status(200).send({ error: "True", status: 0, message: "File is larger than 20 MB" });
         }
 
         const uploadDir = path.join(__dirname, "../../../public/chat_uploads");
         if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-        const safeName = `chat_${Date.now()}_${require("crypto").randomBytes(8).toString("hex")}${ext}`;
+        // locked files are stored as .enc: the server cannot tell what is inside
+        // the real name rides along after "__" (letters, numbers, - and _ only), so a download keeps a readable name
+        const base = path.basename(String(filename), rawExt).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60);
+        const safeName = `chat_${Date.now()}_${require("crypto").randomBytes(8).toString("hex")}${!sealed && base ? `__${base}` : ""}${sealed ? ".enc" : ext}`;
         fs.writeFileSync(path.join(uploadDir, safeName), fileBuffer);
 
         return reply.status(200).send({
@@ -1038,7 +1079,7 @@ const UploadChatAttachment = async (req, reply) => {
             data: {
                 url: `/public/chat_uploads/${safeName}`,
                 name: path.basename(String(filename)).slice(0, 255),
-                size: formatSize(fileBuffer.length),
+                size: formatSize(Math.max(1, fileBuffer.length - (sealed ? 28 : 0))),
                 kind,
             },
         });
@@ -1277,13 +1318,17 @@ const EditChatMessage = async (req, reply) => {
         if (!message_id || !text) {
             return reply.status(200).send({ error: "True", status: 0, message: "message_id and message are required" });
         }
-        if (text.length > MAX_MESSAGE_LENGTH) {
+        if (text.length > (E2E.isSealed(text) ? MAX_SEALED_LENGTH : MAX_MESSAGE_LENGTH)) {
             return reply.status(200).send({ error: "True", status: 0, message: "Message is too long" });
         }
 
         const msg = await getAccessibleMessage(user, message_id);
         if (!msg) {
             return reply.status(200).send({ error: "True", status: 0, message: "Message not found" });
+        }
+        // an encrypted message stays encrypted, a plain one stays plain
+        if (E2E.isSealed(msg.message) !== E2E.isSealed(text)) {
+            return reply.status(200).send({ error: "True", status: 0, message: E2E.isSealed(msg.message) ? "This chat is encrypted. Update the app to edit messages here." : "Invalid message payload" });
         }
         // Senders edit their own messages; an Admin may edit any message (shown as "edited by <Admin>")
         const byAdmin = msg.sender_id !== user.id;
@@ -1525,6 +1570,7 @@ const GetChatPresence = async (req, reply) => {
 const GetChatActivity = async (req, reply) => {
     try {
         await ensureChatTables();
+        await E2E.ensure();
         const user = getAuthUser(req);
         if (!user.id) return reply.status(200).send({ error: "True", status: 0, message: "Please sign in again.", data: [] });
         const convRows = await excuteQuery(
@@ -1542,8 +1588,8 @@ const GetChatActivity = async (req, reply) => {
 
         const mentions = handles.length ? await excuteQuery(
             `SELECT ${cols} FROM chat_messages m WHERE ${inConv} AND ${recent} AND m.sender_id <> ? AND m.message_type IN ('text','broadcast')
-             AND (${handles.map(() => "m.message LIKE ?").join(" OR ")}) ORDER BY m.id DESC LIMIT 40`,
-            [...convIds, user.id, ...handles.map((h) => `%@${esc(h)}%`)]) : [];
+             AND (m.mention_ids LIKE ? OR ${handles.map(() => "m.message LIKE ?").join(" OR ")}) ORDER BY m.id DESC LIMIT 40`,
+            [...convIds, user.id, `%,${user.id},%`, ...handles.map((h) => `%@${esc(h)}%`)]) : [];
         const replies = await excuteQuery(
             `SELECT ${cols} FROM chat_messages m JOIN chat_messages o ON o.id = m.reply_to_id
              WHERE ${inConv} AND ${recent} AND o.sender_id = ? AND m.sender_id <> ? ORDER BY m.id DESC LIMIT 40`,
@@ -1562,7 +1608,7 @@ const GetChatActivity = async (req, reply) => {
         const item = (kind, m, extra = {}) => ({
             kind, message_id: m.id, conversation_id: m.conversation_id, conversation_title: convTitleOf(m.conversation_id),
             sender_id: m.sender_id, sender_name: m.sender_name, message_type: m.message_type, attachment_name: m.attachment_name,
-            text: m.message_type === "call" ? "" : String(m.message || "").slice(0, 300),
+            text: m.message_type === "call" ? "" : (E2E.isSealed(m.message) ? m.message : String(m.message || "").slice(0, 300)),
             date: m.date_created, unread: m.id > (lastRead.get(m.conversation_id) || 0), ...extra,
         });
         const seen = new Set();

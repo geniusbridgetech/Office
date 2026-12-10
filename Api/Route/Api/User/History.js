@@ -67,6 +67,22 @@ const GetUserHistory = async (req, reply) => {
             signed_in: at(s.created_at), last_active: at(s.last_seen), signed_out: at(s.revoked_at),
         }));
 
+        // Mouse activity (day-wise active vs idle time) — Admins only. Managers/HR never see activity tracking.
+        let activity = null;
+        if (Number(me.type) === 1 && await hasTable("activity_daily")) {
+            const days = (await excuteQuery(
+                `SELECT day, active_seconds, idle_seconds, first_at, last_at FROM activity_daily
+                 WHERE user_id = ? ORDER BY day DESC LIMIT 60`, [u.id])) || [];
+            const rows = days.map((r) => ({
+                day: ymd(r.day), active_mins: Math.round((Number(r.active_seconds) || 0) / 60),
+                idle_mins: Math.round((Number(r.idle_seconds) || 0) / 60),
+                first_at: at(r.first_at), last_at: at(r.last_at),
+            }));
+            const totActive = rows.reduce((a, r) => a + r.active_mins, 0);
+            const totIdle = rows.reduce((a, r) => a + r.idle_mins, 0);
+            activity = { summary: { days: rows.length, active_mins: totActive, idle_mins: totIdle }, rows };
+        }
+
         return ok(reply, {
             user: { id: u.id, name: u.name || u.username, type: Number(u.type) },
             early: {
@@ -77,6 +93,7 @@ const GetUserHistory = async (req, reply) => {
                 summary: { total: sess.length, signed_in_now: sess.filter((s) => !s.revoked_at).length },
                 rows: sessionRows,
             },
+            activity,
         });
     } catch (e) {
         console.error("GetUserHistory:", e.message);

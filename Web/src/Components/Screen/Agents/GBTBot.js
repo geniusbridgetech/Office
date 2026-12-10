@@ -3,8 +3,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { X, Loader2, Check, Search, FilePlus2, CalendarClock, ShieldCheck, ListTodo, Trash2, Settings2, SquarePen, ArrowUp, MessagesSquare, Maximize2, Minimize2, Paperclip, FileText, PanelLeft, PanelLeftClose, MoreHorizontal, Pin, PinOff, Pencil, ChevronDown, ChevronLeft, ChevronRight, Folder, FolderInput, LibraryBig, Blocks, LayoutGrid, Lightbulb, CircleHelp, Plus, Clock, Sheet } from 'lucide-react';
 import { api, cx, myName } from '../Office/officeCommon';
 import { useToast } from '../../context/ToastContext';
-import { getCurrentUserType, roleLabel } from '../../Utils/roles';
+import { getCurrentUserType, roleLabel, myRoleLabel } from '../../Utils/roles';
 import { pathAllowed } from '../../Utils/appMode';
+import { getVoicePrefs } from '../Voice/speech';
 
 /**
  * GBT Bot: the assistant people message (top-bar button, and "GBT Bot" at the top of Direct messages).
@@ -229,7 +230,8 @@ function Conversation({ full, onClose, onExpand, onCollapse, onMenu, onChanged, 
     const t = String(msg ?? text).trim();
     if (!t || sending || state?.busy) return;
     setSending(true);
-    const r = await api('askBot', { text: t, thread: state?.thread || getThread() || undefined });
+    const vp = getVoicePrefs();
+    const r = await api('askBot', { text: t, thread: state?.thread || getThread() || undefined, lang: vp.picked ? vp.lang : undefined });
     setSending(false);
     if (r?.error !== 'False') { toast.error(r?.message || 'Could not send'); return; }
     setText('');
@@ -276,13 +278,13 @@ function Conversation({ full, onClose, onExpand, onCollapse, onMenu, onChanged, 
       : <BotText key={i} text={p} />));
   const first = String(myName() || '').trim().split(/\s+/)[0];
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const greeting = hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const fmtTime = (d) => (d ? new Date(d).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '');
   const iconBtnCls = 'w-8 h-8 rounded-lg inline-flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
   const fullBtnCls = 'w-9 h-9 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer disabled:opacity-40';
   const column = full ? 'w-full max-w-[760px] mx-auto' : '';
   const composer = (
-    <Composer disabled={blocked} busy={state?.busy} sending={sending} onSend={send} big={full}
+    <Composer disabled={false} busy={state?.busy} sending={sending} onSend={send} big={full}
       usedToday={state?.used_today} dailyLimit={state?.daily_limit} boxRef={boxRef} text={text} setText={setText} />
   );
 
@@ -726,7 +728,7 @@ function BotSidebar({ refreshKey, view, project, onView, onProject, onNewChat, o
         <span className="w-9 h-9 shrink-0 rounded-full bg-brand-600 text-white text-[13px] font-black inline-flex items-center justify-center">{initials}</span>
         <div className="flex-1 min-w-0">
           <div className="text-[14px] font-bold text-slate-900 dark:text-white truncate">{me || 'You'}</div>
-          <div className="text-[12px] text-slate-500 truncate">{roleLabel(getCurrentUserType())} · {localStorage.getItem('workspaceName') || 'GBT Office'}</div>
+          <div className="text-[12px] text-slate-500 truncate">{myRoleLabel()} · {localStorage.getItem('workspaceName') || 'GBT Office'}</div>
         </div>
       </div>
     </div>

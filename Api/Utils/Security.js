@@ -51,7 +51,7 @@ const requireRole = (...allowed) => async (req, reply) => {
     }
 };
 
-const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "Recruiter", 5: "Candidate", 6: "Calling" };
+const ROLE_NAMES = { 1: "Admin", 2: "HR", 3: "Manager", 4: "Recruiter", 5: "Candidate", 6: "Calling", 7: "Sub Admin" };
 
 /**
  * Company hierarchy — which user types each role can create, view, edit, activate and delete.
@@ -70,8 +70,20 @@ const MANAGES = {
  * Types the actor can create / manage. Pass the signed-in user (or just their type).
  * Staff in the Sales department (type 4, team SALES) bring candidates in, so they can create Candidate logins.
  */
+/**
+ * Sub Admin: an Admin account (type 1) with the `sub_admin` mark. They can do everything an Admin does,
+ * except add, change or remove Admin accounts. Only the main Admin creates and manages Sub Admins.
+ * On the wire (user lists, create user) a Sub Admin is shown as type 7; in the database it is type 1 + sub_admin 1.
+ */
+const SUB_ADMIN = 7;
+const isSubAdmin = (u) => Number(u?.type) === ROLES.ADMIN && Number(u?.sub_admin) === 1;
+const isMainAdmin = (u) => Number(u?.type) === ROLES.ADMIN && !isSubAdmin(u);
+/** The role as lists and checks see it: 7 for a Sub Admin, else the stored type. */
+const kindOf = (u) => (isSubAdmin(u) ? SUB_ADMIN : Number(u?.type) || 0);
+
 const manageableTypes = (actor) => {
     const type = Number(typeof actor === "object" && actor ? actor.type : actor);
+    if (typeof actor === "object" && isMainAdmin(actor)) return [SUB_ADMIN, ...MANAGES[ROLES.ADMIN]];
     if (type === ROLES.USER && typeof actor === "object" && String(actor?.team || "").toUpperCase() === "SALES") return [ROLES.CANDIDATE];
     return MANAGES[type] || [];
 };
@@ -83,7 +95,8 @@ const roleName = (type) => ROLE_NAMES[Number(type)] || `Type ${type}`;
  * Departments a User (type 4) can belong to. Each owns one step of the candidate pipeline:
  * Sales → Compliance → Resume → Marketing → Placed → (Compliance) → Completed.
  */
-const TEAMS = ["SALES", "COMPLIANCE", "RESUME", "MARKETING"];
+// IT, SUPPORT, SOCIAL and BGC (background checks) are office departments: they work no step of the candidate pipeline
+const TEAMS = ["SALES", "COMPLIANCE", "RESUME", "MARKETING", "IT", "SUPPORT", "SOCIAL", "BGC"];
 const isManagement = (type) => [ROLES.ADMIN, ROLES.SUPER, ROLES.MANAGER].includes(Number(type));
 const userTeam = (user) => {
     const t = String(user?.team || "").toUpperCase();
@@ -113,6 +126,10 @@ const requireTeam = (...args) => async (req, reply) => {
 };
 
 module.exports = {
+    SUB_ADMIN,
+    isSubAdmin,
+    isMainAdmin,
+    kindOf,
     TEAMS,
     isManagement,
     userTeam,

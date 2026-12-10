@@ -29,6 +29,7 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Parents/Route"));
     fastify.register(require("./Agreements/Route"));
     fastify.register(require("./Cvs/Route"));
+    fastify.register(require("./AutoApply/Route"));
     fastify.register(require("./Recruiter/Route"));
     fastify.register(require("./Credentials/Route"));
     fastify.register(require("./AppLock/Route"));
@@ -47,12 +48,17 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Security/Route"));
     fastify.register(require("./IdCards/Route"));
     fastify.register(require("./Social/Route"));
+    fastify.register(require("./Tickets/Route"));
+    fastify.register(require("./Bgc/Route"));
+    fastify.register(require("./Board/Route"));
+    fastify.register(require("./Remote/Route"));
 
     // The bell in the top bar: everyone's saved alerts
     const Notify = require("../../Utils/Notify");
     fastify.post("/getMyNotifications", Notify.GetMyNotifications);
     fastify.post("/markNotificationsRead", Notify.MarkNotificationsRead);
     fastify.post("/clearNotifications", Notify.ClearNotifications);
+    fastify.post("/getStaffNotifications", Notify.GetStaffNotifications); // Admin: another person's alerts
 
     done();
 }

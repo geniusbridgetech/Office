@@ -9,18 +9,19 @@ const PINNED = 'workBrowserPinned';
 const BAR = 'workBrowserBookmarksBar';
 const EVT = 'work-browser-bookmarks';
 const isWeb = (u) => /^https?:\/\//i.test(u || '');
+const isPage = (u) => /^(https?|file):\/\//i.test(u || ''); // a website or a file from this computer
 
 const read = (k, fallback) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ?? fallback; } catch { return fallback; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
 
 export const loadBookmarks = () => {
   const v = read(BOOKMARKS, []);
-  return Array.isArray(v) ? v.filter((b) => b && isWeb(b.url)).slice(0, 300) : [];
+  return Array.isArray(v) ? v.filter((b) => b && isPage(b.url)).slice(0, 300) : [];
 };
 const saveBookmarks = (list) => { write(BOOKMARKS, list); window.dispatchEvent(new Event(EVT)); };
 export const findBookmark = (url) => loadBookmarks().find((b) => b.url === url);
 export const addBookmark = (url, title, icon) => {
-  if (!isWeb(url) || findBookmark(url)) return;
+  if (!isPage(url) || findBookmark(url)) return;
   saveBookmarks([...loadBookmarks(), { url, title: String(title || '').slice(0, 120), icon: isWeb(icon) ? icon : '' }]);
 };
 export const removeBookmark = (url) => saveBookmarks(loadBookmarks().filter((b) => b.url !== url));
@@ -40,7 +41,7 @@ export function useBookmarks() {
 
 export const loadPinned = () => {
   const v = read(PINNED, []);
-  return Array.isArray(v) ? v.filter((p) => p && isWeb(p.url)) : [];
+  return Array.isArray(v) ? v.filter((p) => p && isPage(p.url)) : [];
 };
 export const savePinned = (list) => write(PINNED, list);
 

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { Banknote, Settings2, Loader2, X, Check, Pencil, FileText, Printer, Lock, Unlock, BadgeIndianRupee, Wallet, CalendarDays, Info } from 'lucide-react';
 import { api } from '../Office/officeCommon';
+import PageHero, { heroMainBtn, heroQuietBtn } from '../../Utils/PageHero';
+import { getCurrentUserType } from '../../Utils/roles';
 import { useToast } from '../../context/ToastContext';
 import { inr } from '../Billing/invoiceHtml';
 import { payslipHtml, printPayslip, roleOf } from './payslipHtml';
@@ -12,10 +14,10 @@ import { payslipHtml, printPayslip, roleOf } from './payslipHtml';
  * weekly offs, holidays and paid leave stay paid. Adjust a person, finalise (frozen), print the slip, mark paid.
  */
 const field = 'w-full h-8 px-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[13px] text-slate-900 dark:text-white outline-none focus:border-[#2563c9] focus:ring-2 focus:ring-[#2563c9]/25 disabled:opacity-60';
-const card = 'rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26]';
+const card = 'rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
 const lbl = 'block text-[11.5px] font-bold text-slate-600 dark:text-slate-300 mb-1';
 const btn = 'h-8 px-3 rounded-md border border-slate-300 dark:border-slate-600 text-[13px] font-bold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer disabled:opacity-50';
-const primary = 'h-8 px-3 rounded-md bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60';
+const primary = 'h-8 px-3 rounded-md bg-brand-800 hover:bg-brand-900 text-white text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60';
 const pad = (n) => String(n).padStart(2, '0');
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
@@ -39,7 +41,7 @@ function Modal({ title, icon: Icon = Banknote, onClose, busy, children, footer, 
     <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <Tag onSubmit={onSubmit} role="dialog" aria-modal="true" aria-label={title} className={`w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} max-h-[94vh] flex flex-col rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 shadow-2xl`}>
         <div className="flex items-center gap-2 px-5 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800">
-          <span className="w-9 h-9 rounded-lg bg-[#3c267e] text-white flex items-center justify-center"><Icon size={17} /></span>
+          <span className="w-9 h-9 rounded-lg bg-brand-800 text-white flex items-center justify-center"><Icon size={17} /></span>
           <h2 className="flex-1 text-[17px] font-black text-slate-900 dark:text-white">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10 flex items-center justify-center cursor-pointer"><X size={17} /></button>
         </div>
@@ -83,7 +85,7 @@ function SettingsBox({ settings, onClose, onSaved }) {
           <div className="flex flex-wrap gap-1.5">
             {DAYS.map((d, i) => (
               <button key={d} type="button" aria-pressed={s.week_offs.includes(i)} onClick={() => toggleDay(i)}
-                className={`h-8 px-3 rounded-md border text-[13px] font-bold cursor-pointer ${s.week_offs.includes(i) ? 'bg-[#3c267e] border-[#3c267e] text-white' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'}`}>{d}</button>
+                className={`h-8 px-3 rounded-md border text-[13px] font-bold cursor-pointer ${s.week_offs.includes(i) ? 'bg-brand-800 border-brand-800 text-white' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200'}`}>{d}</button>
             ))}
           </div>
         </div>
@@ -102,6 +104,13 @@ function SettingsBox({ settings, onClose, onSaved }) {
             <div><label htmlFor="ps-pta" className={lbl}>Amount a month (₹)</label><input id="ps-pta" type="number" min="0" className={`${field} text-right`} disabled={!s.pt_enabled} value={s.pt_amount} onChange={(e) => setS({ ...s, pt_amount: e.target.value })} /></div>
             <div><label htmlFor="ps-ptl" className={lbl}>When earned gross is at least (₹)</label><input id="ps-ptl" type="number" min="0" className={`${field} text-right`} disabled={!s.pt_enabled} value={s.pt_limit} onChange={(e) => setS({ ...s, pt_limit: e.target.value })} /></div>
           </div>
+        </div>
+        {/* Admin only: let HR open Payroll (HR never sees these settings) */}
+        <div className="rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-slate-700 p-3">
+          <label className="flex items-center gap-2 text-[13px] font-bold text-slate-800 dark:text-slate-100 cursor-pointer">
+            <input type="checkbox" className="keep-size w-4 h-4" checked={!!s.hr_access} onChange={(e) => setS({ ...s, hr_access: e.target.checked })} /> Show Payroll to HR
+          </label>
+          <p className="mt-1 text-[12px] text-slate-500">{s.hr_access ? 'On: HR can open Payroll, edit pay slips and mark them paid.' : 'Off: only Admin can open Payroll.'}</p>
         </div>
       </div>
     </Modal>
@@ -267,9 +276,11 @@ export default function Payroll() {
   const load = useCallback(async () => {
     const r = await api('getPayroll', { year: y, month: m });
     setD(r?.error === 'False' ? r.data : { error: r?.message || 'Could not load payroll' });
+    if (r?.error === 'False' && r.data?.company) setCompany((c) => c || r.data.company);
   }, [y, m]);
   useEffect(() => { setD(null); load(); }, [load]);
-  useEffect(() => { api('getBillingSettings', {}).then((r) => r?.error === 'False' && setCompany(r.data)); }, []);
+  // Admin reads the company details from Billing; for HR they come with the payroll itself
+  useEffect(() => { if (Number(getCurrentUserType()) === 1) api('getBillingSettings', {}).then((r) => r?.error === 'False' && setCompany(r.data)); }, []);
 
   const finaliseAll = async () => {
     const open = (d?.rows || []).filter((r) => r.status !== 'FINAL' && r.status !== 'PAID' && r.has_salary).length;
@@ -297,39 +308,50 @@ export default function Payroll() {
   const counts = rows.reduce((a, r) => ({ ...a, [r.status]: (a[r.status] || 0) + 1 }), {});
   const divisorText = d?.settings ? (d.settings.divisor === 'MONTH' ? 'days in month' : d.settings.divisor) : '';
 
-  return (
-    <div className="w-full space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="w-10 h-10 rounded-xl bg-[#3c267e] text-white hidden sm:flex items-center justify-center"><Banknote size={19} /></span>
-        <div className="flex-1 min-w-[200px] hidden sm:block">
-          <h1 className="text-[21px] leading-tight font-black text-slate-900 dark:text-white">Payroll</h1>
-          <p className="text-[13px] text-slate-600 dark:text-slate-400">Pay slips from working days: weekly offs, holidays and paid leave are paid; LOP days are cut.</p>
-        </div>
-        <label className="flex items-center gap-1.5">
-          <CalendarDays size={15} className="text-slate-500" />
-          <span className="sr-only">Month</span>
-          <input type="month" className={`${field} w-36 sm:w-40`} value={ym} max={`${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}`} onChange={(e) => e.target.value && setYm(e.target.value)} />
-        </label>
-        <button type="button" onClick={() => setShowSettings(true)} disabled={!d?.settings} className={btn}><Settings2 size={14} /> Settings</button>
-        <button type="button" onClick={finaliseAll} disabled={busy || !withSalary.length} className={primary}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />} Finalise all</button>
-      </div>
+  const monthPick = (
+    <label className="flex items-center">
+      <span className="sr-only">Month</span>
+      <input type="month" className="keep-size h-11 w-40 px-3 rounded-xl bg-white/10 border border-white/15 text-[15px] font-bold text-white outline-none focus:border-white/50 [color-scheme:dark]" value={ym} max={`${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}`} onChange={(e) => e.target.value && setYm(e.target.value)} />
+    </label>
+  );
 
-      {d && !d.error && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          {[
-            ['Net pay', `₹ ${inr(d.totals.net)}`, `${withSalary.length} of ${rows.length} with a salary`],
-            ['Earnings', `₹ ${inr(d.totals.gross)}`, `Deductions ₹ ${inr(d.totals.deductions)}`],
-            ['LOP days', dd(d.totals.lop), `Pay per day = gross ÷ ${divisorText}`],
-            ['Slips', `${counts.PAID || 0} paid · ${counts.FINAL || 0} final`, `${(counts.DRAFT || 0) + (counts.NEW || 0)} still open`],
-          ].map(([a, b, c]) => (
-            <div key={a} className={`${card} px-3 py-2`}>
-              <p className="text-[11.5px] font-bold text-slate-500">{a}</p>
-              <p className="text-[17px] font-black text-slate-900 dark:text-white tabular-nums whitespace-nowrap">{b}</p>
-              <p className="text-[11.5px] text-slate-500 truncate">{c}</p>
-            </div>
-          ))}
+  return (
+    <div className="w-full space-y-4">
+      {/* the purple card: the month, the buttons and the month's totals */}
+      <PageHero icon={Banknote} eyebrow={d?.month?.label || 'Pay slips'} title="Payroll"
+        text="Pay slips from working days: weekly offs, holidays and paid leave are paid; LOP days are cut."
+        actions={(
+          <span className="hidden lg:flex flex-wrap items-center gap-2">
+            {monthPick}
+            {d?.can_settings !== false && <button type="button" onClick={() => setShowSettings(true)} disabled={!d?.settings} className={heroQuietBtn}><Settings2 size={16} /> Settings</button>}
+            <button type="button" onClick={finaliseAll} disabled={busy || !withSalary.length} className={heroMainBtn}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Lock size={16} />} Finalise all</button>
+          </span>
+        )}>
+        <div className="lg:hidden mb-3 flex flex-wrap items-center gap-2">
+          {monthPick}
+          {d?.can_settings !== false && <button type="button" onClick={() => setShowSettings(true)} disabled={!d?.settings} className={heroQuietBtn}><Settings2 size={16} /> Settings</button>}
+          <button type="button" onClick={finaliseAll} disabled={busy || !withSalary.length} className={`${heroMainBtn} flex-1`}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Lock size={16} />} Finalise all</button>
         </div>
-      )}
+        {d && !d.error && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+            {[
+              [Wallet, 'Net pay', `₹ ${inr(d.totals.net)}`, `${withSalary.length} of ${rows.length} with a salary`],
+              [BadgeIndianRupee, 'Earnings', `₹ ${inr(d.totals.gross)}`, `Deductions ₹ ${inr(d.totals.deductions)}`],
+              [CalendarDays, 'LOP days', dd(d.totals.lop), `Pay per day = gross ÷ ${divisorText}`],
+              [FileText, 'Slips', `${counts.PAID || 0} paid · ${counts.FINAL || 0} final`, `${(counts.DRAFT || 0) + (counts.NEW || 0)} still open`],
+            ].map(([I, a, b, c]) => (
+              <div key={a} className="min-w-0 rounded-2xl bg-white/10 px-3.5 py-3 flex items-center gap-3">
+                <span className="hidden sm:flex w-11 h-11 rounded-xl bg-white/15 items-center justify-center shrink-0"><I size={20} aria-hidden="true" /></span>
+                <span className="min-w-0">
+                  <span className="block text-[12.5px] font-bold text-white/75">{a}</span>
+                  <span className="block text-[19px] sm:text-[22px] font-black tabular-nums leading-tight whitespace-nowrap truncate">{b}</span>
+                  <span className="block text-[12px] text-white/70 truncate">{c}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </PageHero>
 
       <div className={`${card} overflow-hidden`}>
         {!d ? <p className="p-4 text-sm text-slate-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading…</p>
@@ -366,7 +388,7 @@ export default function Payroll() {
                   );
                 })}
               </ul>
-              <div className="sm:hidden px-3 py-2.5 bg-[#3c267e] text-white flex items-center justify-between">
+              <div className="sm:hidden px-3 py-2.5 bg-brand-800 text-white flex items-center justify-between">
                 <span className="text-[13px] font-bold">Total · {withSalary.length} with a salary</span>
                 <span className="text-[15px] font-black tabular-nums">₹{inr(d.totals.net)}</span>
               </div>
@@ -427,7 +449,7 @@ export default function Payroll() {
                     })}
                   </tbody>
                   <tfoot className="sticky bottom-0 z-10">
-                    <tr className="bg-[#3c267e] text-white">
+                    <tr className="bg-brand-800 text-white">
                       <td colSpan={3} className="px-3 py-2 text-[13px] font-bold whitespace-nowrap">Total · {withSalary.length} with a salary</td>
                       <td className="px-3 py-2 text-right tabular-nums font-bold">{dd(d.totals.lop)}</td>
                       <td className="px-3 py-2 text-right tabular-nums font-bold whitespace-nowrap">₹ {inr(d.totals.gross)}</td>

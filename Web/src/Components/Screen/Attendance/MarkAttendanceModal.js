@@ -508,7 +508,7 @@ export default function MarkAttendanceModal({
       >
         <div className="flex-1 overflow-y-auto overscroll-contain">
           {/* ─── Top: what is happening now, and the one button that matters ─── */}
-          <div className="relative overflow-hidden bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-4 pb-5 sm:rounded-b-3xl rounded-b-3xl" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
+          <div className="relative overflow-hidden bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-4 pb-5 sm:rounded-b-3xl rounded-b-3xl" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
             <div className="pointer-events-none absolute -top-16 -right-12 h-48 w-48 rounded-full bg-white/[0.06]" />
             <div className="relative flex items-center gap-3">
               <div className="min-w-0 flex-1">
@@ -553,7 +553,7 @@ export default function MarkAttendanceModal({
                     type="button"
                     onClick={handleStampAndSave}
                     disabled={isSaving}
-                    className="mt-2 w-full h-12 rounded-xl bg-white text-[#3c267e] font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
+                    className="mt-2 w-full h-12 rounded-xl bg-white text-brand-800 font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-60"
                   >
                     {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} />}
                     <span>{NEXT_LABEL[currentStep.nextField]} now</span>
@@ -691,7 +691,7 @@ export default function MarkAttendanceModal({
               <button type="button" onClick={onClose} className="h-12 px-5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-black text-[15px] whitespace-nowrap cursor-pointer">
                 Cancel
               </button>
-              <button type="submit" disabled={isSaving} className="flex-1 h-12 rounded-xl bg-[#3c267e] hover:bg-[#33206c] text-white font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+              <button type="submit" disabled={isSaving} className="flex-1 h-12 rounded-xl bg-brand-800 hover:bg-[#33206c] text-white font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
                 {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
                 <span>Save punches</span>
               </button>
@@ -708,7 +708,7 @@ export default function MarkAttendanceModal({
 const CARD = 'rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
 const HEAD = 'text-[15px] font-black text-slate-900 dark:text-white';
 const LABEL = 'block text-[12px] font-bold text-slate-500 dark:text-slate-400 mb-1';
-const FIELD = 'w-full h-11 px-3 text-[14px] font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#3c267e]/40';
+const FIELD = 'w-full h-11 px-3 text-[14px] font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-800/40';
 
 /** Same names as the Quick Punch card on the Attendance screen. */
 const BREAKS = [
@@ -766,11 +766,11 @@ function TimeCell({ field, label, formData, setFormData, locked, onNow, nextFiel
   const isNext = nextField === field;
   if (locked) {
     return (
-      <div className={`h-12 rounded-xl px-3 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border ${isNext ? 'border-[#3c267e] ring-2 ring-[#3c267e]/15' : 'border-slate-200 dark:border-slate-700'}`}>
+      <div className={`h-12 rounded-xl px-3 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 border ${isNext ? 'border-brand-800 ring-2 ring-brand-800/15' : 'border-slate-200 dark:border-slate-700'}`}>
         <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{label || 'Time'}</span>
         {value
           ? <span className="text-[15px] font-black tabular-nums text-slate-900 dark:text-white whitespace-nowrap">{fmt12(value)}</span>
-          : <span className={`text-[11px] font-black whitespace-nowrap ${isNext ? 'text-[#3c267e] dark:text-purple-300' : 'text-slate-300 dark:text-slate-600'}`}>{isNext ? 'Next' : 'Not yet'}</span>}
+          : <span className={`text-[11px] font-black whitespace-nowrap ${isNext ? 'text-brand-800 dark:text-purple-300' : 'text-slate-300 dark:text-slate-600'}`}>{isNext ? 'Next' : 'Not yet'}</span>}
       </div>
     );
   }
@@ -778,13 +778,13 @@ function TimeCell({ field, label, formData, setFormData, locked, onNow, nextFiel
     <div>
       <div className="flex items-center justify-between mb-1">
         <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{label || 'Time'}</span>
-        <button type="button" onClick={() => onNow(field)} className="text-[11px] font-black text-[#3c267e] dark:text-purple-300 px-1 cursor-pointer">Now</button>
+        <button type="button" onClick={() => onNow(field)} className="text-[11px] font-black text-brand-800 dark:text-purple-300 px-1 cursor-pointer">Now</button>
       </div>
       <input
         type="time"
         value={value}
         onChange={(e) => setFormData({ ...formData, [field]: e.target.value })}
-        className={`w-full h-11 px-2 text-[14px] font-bold tabular-nums rounded-xl border bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#3c267e]/40 ${isNext ? 'border-[#3c267e]' : 'border-slate-200 dark:border-slate-700'}`}
+        className={`w-full h-11 px-2 text-[14px] font-bold tabular-nums rounded-xl border bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-800/40 ${isNext ? 'border-brand-800' : 'border-slate-200 dark:border-slate-700'}`}
       />
     </div>
   );

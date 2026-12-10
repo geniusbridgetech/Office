@@ -13,7 +13,7 @@ export default function MyDailyReport() {
   return (
     <div className="w-full max-w-4xl space-y-4">
       <div className="flex items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center"><ClipboardList size={22} /></span>
+        <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center"><ClipboardList size={22} /></span>
         <div>
           <h1 className="text-[24px] leading-tight font-black text-slate-900 dark:text-white">Daily report</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">What your team did for you each day: job applications sent, screenings and interviews.</p>

@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AtSign, MessageSquareText, SmilePlus, PhoneMissed, RefreshCw, Bell, Loader2 } from 'lucide-react';
+import { startE2E, openPreview, isSealed } from '../../Utils/e2e';
 import Backend from '../../Backend/Backend';
 import SocketContext from '../../context/SocketContext';
 import { useChatNav } from '../../context/ChatNavContext';
@@ -32,7 +33,14 @@ export default function Activity() {
     const res = await backendRef.current.call('getChatActivity', {});
     if (res?.error !== 'False') { setError(res?.message || 'Could not load activity'); setItems([]); return; }
     setError('');
-    setItems(res.data || []);
+    // encrypted chats: the text is opened on this device
+    const call = (endpoint, data) => backendRef.current.call(endpoint, data);
+    await startE2E(call, parseInt(localStorage.getItem('id') || '0', 10));
+    setItems(await Promise.all((res.data || []).map(async (it) => (isSealed(it.text) || isSealed(it.attachment_name) ? {
+      ...it,
+      text: isSealed(it.text) ? (await openPreview(it.conversation_id, it.text)).slice(0, 300) : it.text,
+      attachment_name: isSealed(it.attachment_name) ? await openPreview(it.conversation_id, it.attachment_name) : it.attachment_name,
+    } : it))));
   }, []);
   // Preferences → Alerts → What to show in Activity
   const allowed = useCallback((it) => (it.kind !== 'reaction' || prefs.activityReactions) && (it.kind !== 'missed_call' || prefs.activityCalls),

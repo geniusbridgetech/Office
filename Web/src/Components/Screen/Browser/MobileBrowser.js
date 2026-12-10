@@ -108,7 +108,7 @@ export default function MobileBrowser() {
           <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input value={text} onChange={(e) => setText(e.target.value)} inputMode="url" enterKeyHint="go" autoCapitalize="none" autoCorrect="off" spellCheck={false}
             placeholder="Search Google or type a website" aria-label="Search or website address"
-            className="keep-size w-full h-12 pl-11 pr-11 rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 text-[16px] text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#3c267e]/30 shadow-sm" />
+            className="keep-size w-full h-12 pl-11 pr-11 rounded-2xl bg-white dark:bg-[#1e1c26] border border-slate-200 dark:border-slate-700 text-[16px] text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-800/30 shadow-sm" />
           {text && <button type="button" onClick={() => setText('')} aria-label="Clear" className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-100 dark:bg-white/10 flex items-center justify-center text-slate-500"><X size={14} /></button>}
         </form>
 
@@ -153,7 +153,7 @@ export default function MobileBrowser() {
         {/* recent */}
         <section className={card}>
           <div className="flex items-center gap-2 px-4 pt-3.5 pb-2">
-            <History size={16} className="text-[#3c267e] dark:text-purple-300" aria-hidden="true" />
+            <History size={16} className="text-brand-800 dark:text-purple-300" aria-hidden="true" />
             <h2 className="flex-1 text-[15px] font-black text-slate-900 dark:text-white">Recent</h2>
           </div>
           {!recent.length && <p className="px-4 pb-3.5 text-[13.5px] text-slate-500">Sites you open show here.</p>}

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { X, Search, Loader2, UserCheck, UserMinus, UserPlus, History, Users as UsersIcon } from 'lucide-react';
+import { X, Search, Loader2, UserCheck, UserMinus, UserPlus, History, Users as UsersIcon, Check } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Backend from '../../Backend/Backend';
-import { roleLabel, teamLabel } from '../../Utils/roles';
+import { teamLabel } from '../../Utils/roles';
 import { stageById } from '../Pipeline/pipelineConfig';
 
 /*
@@ -81,81 +81,98 @@ export default function CandidateAssignModal({ candidate, staff, onClose, onSave
   const assignees = info?.assignees || [];
   const history = info?.history || [];
 
+  const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const TONES = ['#5a3bbd', '#1D9E75', '#2563c9', '#e08a2b', '#c0397b', '#0e8a9a', '#7a5af0'];
+  const toneOf = (id) => TONES[Number(id) % TONES.length];
+  const Avatar = ({ id, name, size = 34 }) => (
+    <span className="shrink-0 rounded-full text-white font-black flex items-center justify-center" style={{ width: size, height: size, background: toneOf(id), fontSize: size * 0.36 }}>{initials(name)}</span>
+  );
+  // assigned people first, then by name
+  const ordered = [...shown].sort((x, y) => (initial.has(Number(y.id)) - initial.has(Number(x.id))));
+  const changed = added.length + removed.length;
+
   return (
-    <div className="pop fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/50" onMouseDown={onClose}>
-      <div className="pop-panel w-full max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xl"
+    <div className="pop fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[2px]" onMouseDown={onClose}>
+      <div className="pop-panel w-full max-w-[760px] max-h-[88vh] flex flex-col bg-white dark:bg-[#1e1c26] rounded-2xl shadow-2xl overflow-hidden"
         onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label={`Assign ${cname} to recruiters`}>
-        {/* Header */}
-        <div className="pop-head flex items-start justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">Assign {cname}</h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              {info?.candidate?.stage ? <>Pipeline step: <b>{stageById(info.candidate.stage).label}</b> · </> : null}
-              Pick one or more recruiters. They see {cname.split(' ')[0]} in "Assigned to me" and can chat with them.
-            </p>
+        {/* Header: who is being assigned */}
+        <div className="bg-brand-800 text-white px-5 pt-4 pb-4">
+          <div className="flex items-start gap-3">
+            <span className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0"><UserCheck size={22} /></span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[17px] font-black leading-tight truncate">Assign recruiters</h2>
+              <p className="text-[13px] text-white/80 truncate">
+                {cname}{info?.candidate?.stage ? <> · <span className="font-bold text-white">{stageById(info.candidate.stage).label}</span></> : null}
+              </p>
+            </div>
+            <button type="button" onClick={onClose} className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><X size={16} /></button>
           </div>
-          <button type="button" onClick={onClose} className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer" aria-label="Close"><X size={16} /></button>
+          {/* tabs */}
+          <div className="mt-4 inline-flex p-1 rounded-xl bg-white/10">
+            {[{ id: 'ASSIGN', label: 'Choose', icon: UsersIcon }, { id: 'HISTORY', label: `History${history.length ? ` · ${history.length}` : ''}`, icon: History }].map((t) => (
+              <button key={t.id} type="button" onClick={() => setTab(t.id)}
+                className={`flex items-center gap-1.5 h-8 px-3.5 rounded-lg text-[12.5px] font-bold whitespace-nowrap cursor-pointer ${tab === t.id ? 'bg-white text-brand-800' : 'text-white/85 hover:bg-white/10'}`}>
+                <t.icon size={14} /> {t.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Assigned now */}
-        <div className="px-4 pt-3">
-          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Assigned now ({assignees.length})</div>
-          {loading ? <div className="h-6" /> : assignees.length === 0 ? (
-            <p className="text-xs text-slate-400">{info?.linked === false ? 'No application yet. Saving creates one in Sales / Pipeline.' : 'Nobody yet.'}</p>
+        <div className="px-5 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Assigned now · {assignees.length}</div>
+          {loading ? <div className="h-8" /> : assignees.length === 0 ? (
+            <p className="text-[13px] text-slate-500">{info?.linked === false ? 'No application yet. Saving creates one in Sales / Pipeline.' : 'Nobody is assigned yet. Pick recruiters below.'}</p>
           ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {assignees.map((a) => (
-                <span key={a.id} className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-200 text-[11px] font-semibold"
-                  title={`Since ${when(a.assigned_on)}${a.assigned_by_name ? ` · by ${a.assigned_by_name}` : ''}`}>
-                  {a.name || a.username}
-                  <button type="button" onClick={() => { setTab('ASSIGN'); toggle(Number(a.id)); }} aria-label={`Remove ${a.name || a.username}`}
-                    className={`p-0.5 rounded-full cursor-pointer ${checked.has(Number(a.id)) ? 'hover:bg-purple-200 dark:hover:bg-purple-800' : 'bg-rose-200 text-rose-700'}`}>
-                    <X size={11} />
-                  </button>
-                </span>
-              ))}
+            <div className="flex flex-wrap gap-2">
+              {assignees.map((a) => {
+                const off = !checked.has(Number(a.id));
+                return (
+                  <span key={a.id} className={`inline-flex items-center gap-2 pl-1 pr-1.5 py-1 rounded-full border text-[12.5px] font-bold ${off ? 'border-rose-200 bg-rose-50 text-rose-700 line-through dark:bg-rose-950/40 dark:border-rose-900' : 'border-brand-200 bg-brand-50 text-brand-800 dark:bg-white/5 dark:border-white/10 dark:text-white'}`}
+                    title={`Since ${when(a.assigned_on)}${a.assigned_by_name ? ` · by ${a.assigned_by_name}` : ''}`}>
+                    <Avatar id={a.id} name={a.name || a.username} size={24} />
+                    {a.name || a.username}
+                    <button type="button" onClick={() => { setTab('ASSIGN'); toggle(Number(a.id)); }} aria-label={off ? `Keep ${a.name || a.username}` : `Remove ${a.name || a.username}`}
+                      className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-black/10 cursor-pointer"><X size={12} /></button>
+                  </span>
+                );
+              })}
             </div>
           )}
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1.5 px-4 pt-3">
-          {[{ id: 'ASSIGN', label: 'Choose recruiters', icon: UsersIcon }, { id: 'HISTORY', label: `History (${history.length})`, icon: History }].map((t) => (
-            <button key={t.id} type="button" onClick={() => setTab(t.id)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${tab === t.id ? 'bg-purple-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
-              <t.icon size={12} /> {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="px-4 py-2 overflow-y-auto flex-1 min-h-[220px]">
+        <div className="px-5 py-3 overflow-y-auto flex-1 min-h-[240px]">
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-400"><Loader2 size={16} className="animate-spin text-purple-600" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-slate-500"><Loader2 size={16} className="animate-spin text-brand-700" /> Loading…</div>
           ) : tab === 'ASSIGN' ? (
             <>
-              <div className="relative mb-2">
-                <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search recruiters by name, username or department"
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-purple-500" />
+              <div className="relative mb-3">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search recruiters"
+                  className="w-full h-10 pl-9 pr-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-slate-700 text-[13.5px] text-slate-900 dark:text-white outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20" />
               </div>
-              {shown.length === 0 ? <p className="py-10 text-center text-xs text-slate-400">No recruiters match.</p> : (
-                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {shown.map((u) => {
-                    const on = checked.has(Number(u.id));
-                    const was = initial.has(Number(u.id));
+              {ordered.length === 0 ? <p className="py-10 text-center text-[13px] text-slate-500">No recruiters match.</p> : (
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {ordered.map((u) => {
+                    const id = Number(u.id);
+                    const on = checked.has(id);
+                    const was = initial.has(id);
+                    const team = Number(u.type) === 4 && u.team ? teamLabel(u.team) : '';
                     return (
                       <li key={u.id}>
-                        <label className="flex items-center gap-2.5 py-2 cursor-pointer text-xs">
-                          <input type="checkbox" className="accent-purple-600" checked={on} onChange={() => toggle(Number(u.id))} />
+                        <button type="button" onClick={() => toggle(id)} aria-pressed={on}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border text-left cursor-pointer transition-colors ${on ? 'border-brand-600 bg-brand-50 dark:bg-white/5' : 'border-slate-200 dark:border-slate-700 hover:border-brand-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                          <Avatar id={u.id} name={u.name || u.username} />
                           <span className="flex-1 min-w-0">
-                            <span className="font-semibold text-slate-800 dark:text-slate-100">{u.name || u.username}</span>
-                            <span className="text-slate-400"> · @{u.username}</span>
-                            <span className="block text-[11px] text-slate-400">{roleLabel(u.type)}{Number(u.type) === 4 ? ` · ${teamLabel(u.team)}` : ''}</span>
+                            <span className="block text-[14px] font-bold text-slate-900 dark:text-white truncate">{u.name || u.username}</span>
+                            <span className="block text-[12px] text-slate-500 truncate">@{u.username}{team ? ` · ${team}` : ''}</span>
                           </span>
-                          {on && !was && <span className="text-[10px] font-bold text-emerald-600">+ add</span>}
-                          {!on && was && <span className="text-[10px] font-bold text-rose-600">remove</span>}
-                          {on && was && <span className="text-[10px] text-slate-400">assigned</span>}
-                        </label>
+                          {on && !was && <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 whitespace-nowrap">New</span>}
+                          {!on && was && <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 whitespace-nowrap">Removing</span>}
+                          <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${on ? 'bg-brand-800 border-brand-800 text-white' : 'border-slate-300 dark:border-slate-600'}`}>
+                            {on && <Check size={14} strokeWidth={3} />}
+                          </span>
+                        </button>
                       </li>
                     );
                   })}
@@ -163,21 +180,21 @@ export default function CandidateAssignModal({ candidate, staff, onClose, onSave
               )}
             </>
           ) : history.length === 0 ? (
-            <p className="py-10 text-center text-xs text-slate-400">No assignments yet.</p>
+            <p className="py-10 text-center text-[13px] text-slate-500">No assignments yet.</p>
           ) : (
-            <ol className="relative border-l border-slate-200 dark:border-slate-700 ml-2 my-1">
+            <ol className="relative border-l-2 border-slate-100 dark:border-slate-800 ml-3 my-1">
               {history.map((h) => {
                 const add = h.action === 'ASSIGNED';
                 return (
-                  <li key={h.id} className="ml-4 py-2">
-                    <span className={`absolute -left-[9px] mt-0.5 flex items-center justify-center w-[18px] h-[18px] rounded-full ${add ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
-                      {add ? <UserPlus size={10} /> : <UserMinus size={10} />}
+                  <li key={h.id} className="ml-5 py-2.5">
+                    <span className={`absolute -left-[13px] mt-0.5 flex items-center justify-center w-6 h-6 rounded-full ${add ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
+                      {add ? <UserPlus size={12} /> : <UserMinus size={12} />}
                     </span>
-                    <div className="text-xs text-slate-700 dark:text-slate-200">
+                    <div className="text-[13.5px] text-slate-800 dark:text-slate-100">
                       <b>{h.user_name || nameOf(h.user_id)}</b> {add ? 'assigned' : 'removed'}
                       {h.by_name && <span className="text-slate-500 dark:text-slate-400"> by {h.by_name}</span>}
                     </div>
-                    <div className="text-[11px] text-slate-400">{when(h.created_at)}</div>
+                    <div className="text-[12px] text-slate-500">{when(h.created_at)}</div>
                   </li>
                 );
               })}
@@ -186,14 +203,14 @@ export default function CandidateAssignModal({ candidate, staff, onClose, onSave
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-slate-100 dark:border-slate-800">
-          <span className="mr-auto text-[11px] text-slate-500">
-            {checked.size} selected{added.length || removed.length ? ` · ${added.length} to add, ${removed.length} to remove` : ''}
+        <div className="flex items-center gap-2 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-white/[0.02]">
+          <span className="mr-auto text-[12.5px] text-slate-600 dark:text-slate-300">
+            <b>{checked.size}</b> selected{changed ? <> · <span className="text-emerald-700 font-bold">{added.length} new</span>, <span className="text-rose-700 font-bold">{removed.length} removed</span></> : ''}
           </span>
-          <button type="button" onClick={onClose} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">Close</button>
-          <button type="button" onClick={save} disabled={saving || loading || (!added.length && !removed.length)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-md cursor-pointer disabled:opacity-50">
-            {saving ? <Loader2 size={14} className="animate-spin" /> : <UserCheck size={14} />} Save
+          <button type="button" onClick={onClose} className="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-[13px] font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap">Close</button>
+          <button type="button" onClick={save} disabled={saving || loading || !changed}
+            className="h-10 flex items-center gap-1.5 px-5 rounded-xl bg-brand-800 hover:bg-brand-700 text-white text-[13px] font-bold shadow-md cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed">
+            {saving ? <Loader2 size={15} className="animate-spin" /> : <UserCheck size={15} />} Save
           </button>
         </div>
       </div>

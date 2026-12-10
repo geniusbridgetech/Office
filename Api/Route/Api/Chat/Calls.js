@@ -156,6 +156,12 @@ const register = (ioServer, socket) => {
         for (const uid of members) {
             io.to(`user_id_${uid}`).emit("call_incoming", { call_id: c.id, kind: c.kind, conversation_id: convId, is_group: c.is_group, title: c.title, from: { id: user.id, name: user.name || user.username } });
         }
+        // ring their phones too (only people who may use Chat in the phone app)
+        excuteQuery(`SELECT id FROM user WHERE id IN (${members.map(() => "?").join(",")}) AND (type NOT IN (2, 3, 4) OR COALESCE(phone_chat, 0) = 1)`, members)
+            .then((rows) => require("../User/PushTokens").pushToUsers((rows || []).map((r) => r.id), {
+                title: `Incoming ${c.kind === "video" ? "video" : "voice"} call`, body: `${user.name || user.username} is calling you`,
+                route: `/GBTConnect?c=${convId}`, threadId: `call-${c.id}`, senderId: user.id }))
+            .catch(() => { });
         c.ringTimer = setTimeout(() => { if (calls.has(c.id) && !c.answered_at) finish(c, "no_answer"); }, RING_SECONDS * 1000);
         reply(ack, { ok: true, ...out });
     }));

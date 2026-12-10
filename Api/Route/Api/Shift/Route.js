@@ -6,6 +6,7 @@ function shiftRoutes(fastify, options, done) {
     fastify.post("/getMyShift", ShiftController.GetMyShift);
     fastify.post("/saveShift", ShiftController.SaveShift);
     fastify.post("/saveDefaultShift", ShiftController.SaveDefaultShift);
+    fastify.post("/savePowerHourAudience", ShiftController.SavePowerHourAudience);
     fastify.post("/deleteShift", ShiftController.DeleteShift);
     fastify.post("/assignShift", ShiftController.AssignShift);
     done();

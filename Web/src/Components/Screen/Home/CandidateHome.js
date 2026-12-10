@@ -80,7 +80,7 @@ export default function CandidateHome() {
   return (
     <div className="max-w-[1180px] w-full mx-auto">
       {/* ─── Where the application stands ─── */}
-      <section aria-labelledby="app-status" className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white p-5 sm:p-6 shadow-lg shadow-[#3c267e]/20">
+      <section aria-labelledby="app-status" className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-5 sm:p-6 shadow-lg shadow-brand-800/20">
         <span className="pointer-events-none absolute -right-14 -top-20 w-56 h-56 rounded-full bg-white/[0.06]" aria-hidden="true" />
         <p className="relative text-[13px] font-bold text-white/65">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <h1 className="relative text-[26px] sm:text-[30px] leading-tight font-black tracking-tight">Hello{name ? `, ${name}` : ''}</h1>
@@ -139,9 +139,9 @@ export default function CandidateHome() {
                   return (
                     <li key={s.id} aria-current={now ? 'step' : undefined} className="relative flex items-center gap-3 pb-3 last:pb-0">
                       {!last && <span className={`absolute left-[15px] top-8 bottom-0 w-0.5 ${done ? 'bg-emerald-400' : 'bg-slate-200 dark:bg-slate-700'}`} aria-hidden="true" />}
-                      <span className={`relative w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-[13px] font-black ${done ? 'bg-emerald-500 text-white' : now ? 'bg-[#3c267e] text-white ring-4 ring-[#3c267e]/15' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'}`}>{done ? <Check size={16} /> : i + 1}</span>
+                      <span className={`relative w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-[13px] font-black ${done ? 'bg-emerald-500 text-white' : now ? 'bg-brand-800 text-white ring-4 ring-brand-800/15' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'}`}>{done ? <Check size={16} /> : i + 1}</span>
                       <span className={`min-w-0 flex-1 text-[15px] truncate ${now ? 'font-black text-slate-900 dark:text-white' : done ? 'font-bold text-slate-700 dark:text-slate-200' : 'text-slate-400'}`}>{s.label}</span>
-                      <span className={`shrink-0 whitespace-nowrap text-[11px] font-black px-2 py-0.5 rounded-full ${done ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400' : now ? 'bg-[#3c267e] text-white' : 'text-slate-400'}`}>{done ? 'Done' : now ? 'Now' : 'Next'}</span>
+                      <span className={`shrink-0 whitespace-nowrap text-[11px] font-black px-2 py-0.5 rounded-full ${done ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400' : now ? 'bg-brand-800 text-white' : 'text-slate-400'}`}>{done ? 'Done' : now ? 'Now' : 'Next'}</span>
                     </li>
                   );
                 })}
@@ -159,12 +159,12 @@ export default function CandidateHome() {
             <p className={sub}>Your resume and any papers your team asks for. PDF, Word or pictures, up to 20 MB each.</p>
             <div className="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
               <label htmlFor="doc-kind" className="sr-only">Type of document</label>
-              <select id="doc-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="h-12 px-3 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[15px] font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#3c267e]/30">
+              <select id="doc-kind" value={kind} onChange={(e) => setKind(e.target.value)} className="h-12 px-3 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[15px] font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-800/30">
                 {KINDS.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
               </select>
               <input ref={fileRef} type="file" className="hidden" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.txt,.rtf" onChange={(e) => upload(e.target.files?.[0])} />
               <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}
-                className="h-12 px-5 rounded-xl bg-[#3c267e] hover:bg-[#33206c] text-white font-black text-[15px] whitespace-nowrap inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+                className="h-12 px-5 rounded-xl bg-brand-800 hover:bg-[#33206c] text-white font-black text-[15px] whitespace-nowrap inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
                 {busy ? <Loader2 size={17} className="animate-spin" /> : <Upload size={17} />} Upload a file
               </button>
             </div>
@@ -176,7 +176,7 @@ export default function CandidateHome() {
                 return (
                   <li key={d.id} className="rounded-xl border border-slate-200/80 dark:border-slate-700 p-3">
                     <div className="flex items-center gap-3">
-                      <span className="w-10 h-10 shrink-0 rounded-xl bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><FileText size={18} /></span>
+                      <span className="w-10 h-10 shrink-0 rounded-xl bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center"><FileText size={18} /></span>
                       <span className="min-w-0 flex-1">
                         <a href={fileUrl(d.url)} target="_blank" rel="noreferrer" className="block font-bold text-[14.5px] truncate text-slate-900 dark:text-white hover:underline">{d.name}</a>
                         <span className="block text-[12px] text-slate-500 truncate">{kindLabel(d.kind)} · {d.size} · {listTime(d.date)}</span>
@@ -220,7 +220,7 @@ export default function CandidateHome() {
               <li key={p.id} className="flex items-center gap-3">
                 <Avatar name={p.name} size="md" square />
                 <span className="min-w-0 flex-1"><span className="block font-bold text-[15px] truncate text-slate-900 dark:text-white">{p.name}</span><span className="block text-[12.5px] text-slate-500 truncate">{app?.recruiter?.id === p.id ? 'Your recruiter' : (p.department || 'GBT team')}</span></span>
-                <button type="button" onClick={() => message(p)} className="h-10 px-3.5 shrink-0 rounded-xl bg-[#3c267e]/10 hover:bg-[#3c267e]/15 dark:bg-white/10 text-[#3c267e] dark:text-white text-[14px] font-black whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer"><MessageCircle size={15} /> Message</button>
+                <button type="button" onClick={() => message(p)} className="h-10 px-3.5 shrink-0 rounded-xl bg-brand-800/10 hover:bg-brand-800/15 dark:bg-white/10 text-brand-800 dark:text-white text-[14px] font-black whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer"><MessageCircle size={15} /> Message</button>
               </li>
             ))}
           </ul>

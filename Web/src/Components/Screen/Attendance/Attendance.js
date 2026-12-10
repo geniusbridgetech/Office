@@ -37,6 +37,7 @@ const gate = (page) => (needsPhoneCheckin(gateUserType()) ? <PhonePermissionGate
 import BiometricImportModal from './BiometricImportModal';
 import GoogleSheetImportModal from './GoogleSheetImportModal';
 import InOutSheetTable from './InOutSheetTable';
+import { api } from '../Office/officeCommon';
 import AttendanceRow from './AttendanceRow';
 
 export default function Attendance() {
@@ -55,6 +56,19 @@ export default function Attendance() {
   const [usersList, setUsersList] = useState([]);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  // Mouse activity: can this person see it on the sheet, and (for Admin) is it shared with Managers & HR?
+  const [activityAccess, setActivityAccess] = useState({ can_see: false, i_am_admin: false, show_activity: false });
+  useEffect(() => {
+    let alive = true;
+    api('getActivityAccess').then((r) => { if (alive && r?.error === 'False') setActivityAccess(r.data); }).catch(() => { });
+    return () => { alive = false; };
+  }, []);
+  const toggleActivityToManagers = useCallback(async (next) => {
+    setActivityAccess((a) => ({ ...a, show_activity: next })); // optimistic
+    const r = await api('saveRemoteSettings', { show_activity: next }).catch(() => null);
+    if (r?.error === 'False') setActivityAccess((a) => ({ ...a, show_activity: !!r.data.show_activity }));
+    else setActivityAccess((a) => ({ ...a, show_activity: !next })); // undo on failure
+  }, []);
 
   // View Mode: 'sheet' (Google Sheet View) | 'daily' | 'monthly' | 'history'
   const [viewMode, setViewMode] = useState('sheet');
@@ -570,7 +584,7 @@ export default function Attendance() {
       {/* ─── Phones: the team tools as one tidy row of tiles under the My day card (the wide toolbar above is for larger screens) ─── */}
       {!isStaffUser && (() => {
         const tools = [
-          { label: 'Add / edit', icon: Plus, tone: 'bg-[#3c267e] text-white', onClick: handleOpenAdd },
+          { label: 'Add / edit', icon: Plus, tone: 'bg-brand-800 text-white', onClick: handleOpenAdd },
           ...(!isManagerUser ? [
             { label: 'Import sheet', icon: FileSpreadsheet, tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300', onClick: () => setIsSheetImportModalOpen(true) },
             { label: 'Biometric', icon: UploadCloud, tone: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300', onClick: () => setIsBiometricModalOpen(true) },
@@ -613,7 +627,7 @@ export default function Attendance() {
             <button
               onClick={() => setViewMode('sheet')}
               className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${viewMode === 'sheet'
-                ? 'bg-[#3c267e] text-white shadow-xs'
+                ? 'bg-brand-800 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
@@ -624,7 +638,7 @@ export default function Attendance() {
             {!isStaffUser && <button
               onClick={() => setViewMode('daily')}
               className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${viewMode === 'daily'
-                ? 'bg-[#3c267e] text-white shadow-xs'
+                ? 'bg-brand-800 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
@@ -635,7 +649,7 @@ export default function Attendance() {
             <button
               onClick={() => setViewMode('monthly')}
               className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${viewMode === 'monthly'
-                ? 'bg-[#3c267e] text-white shadow-xs'
+                ? 'bg-brand-800 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
@@ -646,7 +660,7 @@ export default function Attendance() {
             <button
               onClick={() => setViewMode('history')}
               className={`flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-1.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${viewMode === 'history'
-                ? 'bg-[#3c267e] text-white shadow-xs'
+                ? 'bg-brand-800 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
             >
@@ -769,6 +783,10 @@ export default function Attendance() {
           selectedYear={selectedYear}
           onEdit={handleOpenEdit}
           personal={isStaffUser}
+          canSeeActivity={activityAccess.can_see}
+          isAdmin={activityAccess.i_am_admin}
+          activityToManagers={activityAccess.show_activity}
+          onToggleActivityToManagers={toggleActivityToManagers}
           emptyHint={isStaffUser ? 'Press “Start my day” above to record today. Missed a day? Ask your manager to add it.' : 'Use “Add / edit attendance” at the top, or import a sheet or biometric file.'}
         />
       )}

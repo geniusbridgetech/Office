@@ -13,7 +13,10 @@ export const ROLES = {
   4: { label: 'Recruiter', desc: 'Staff' },
   5: { label: 'Candidate', desc: 'Signs in to see their own application' },
   6: { label: 'Calling', desc: 'Phone only, on one company number' },
+  7: { label: 'Sub Admin', desc: 'Everything an Admin does, except Admin accounts' },
 };
+/** Sub Admin: an Admin account (type 1) marked sub_admin; shown as type 7 in user lists. */
+export const SUB_ADMIN = 7;
 
 export const MANAGES = {
   1: [2, 3, 4, 5, 6], // only an Admin creates Calling users (they get a company number)
@@ -28,6 +31,8 @@ export const getCurrentUserType = () =>
 export const manageableTypes = (actorType) => {
   // Sales staff bring candidates in, so they can create Candidate logins
   if (Number(actorType) === 4 && Number(actorType) === getCurrentUserType() && getCurrentUserTeam() === 'SALES') return [5];
+  // only the main Admin adds and manages Sub Admins
+  if (Number(actorType) === 1 && getCurrentUserType() === 1 && !isSubAdmin()) return [SUB_ADMIN, ...MANAGES[1]];
   return MANAGES[Number(actorType)] || [];
 };
 export const isCandidateUser = () => getCurrentUserType() === 5;
@@ -46,7 +51,14 @@ export const TEAMS = [
   { id: 'COMPLIANCE', label: 'Compliance' },
   { id: 'RESUME', label: 'Resume' },
   { id: 'MARKETING', label: 'Marketing' },
+  // office departments: no step of the candidate pipeline
+  { id: 'IT', label: 'IT', office: true },
+  { id: 'SUPPORT', label: 'Support', office: true },
+  { id: 'SOCIAL', label: 'Social Media', office: true },
+  { id: 'BGC', label: 'BGC', office: true }, // background checks
 ];
+/** IT, Support and Social Media: staff who do not work with candidates. */
+export const isOfficeTeam = (id) => !!TEAMS.find((t) => t.id === String(id || '').toUpperCase())?.office;
 export const teamLabel = (id) => TEAMS.find((t) => t.id === String(id || '').toUpperCase())?.label || 'No department';
 
 export const getCurrentUser = () => {
@@ -60,5 +72,9 @@ export const getCurrentUserTeam = () => {
   const t = String(getCurrentUser().team || '').toUpperCase();
   return TEAMS.some((x) => x.id === t) ? t : null;
 };
-export const isManagementType = (type) => [1, 2, 3].includes(Number(type));
+export const isManagementType = (type) => [1, 2, 3, 7].includes(Number(type));
+/** Signed in as a Sub Admin (an Admin who cannot manage Admin accounts). */
+export const isSubAdmin = () => getCurrentUserType() === 1 && Number(getCurrentUser().sub_admin) === 1;
+/** My role's name, with Sub Admin told apart from Admin. */
+export const myRoleLabel = () => (isSubAdmin() ? 'Sub Admin' : roleLabel(getCurrentUserType()));
 export const isSalesUser = () => getCurrentUserType() === 4 && getCurrentUserTeam() === 'SALES';

@@ -4,6 +4,7 @@ const UserController = require("./User");
 function userRoutes(fastify, options, done) {
     // User CRUD Operations
     fastify.post("/getUsers", UserController.GetUsers);
+    fastify.post("/getOfficeRoster", { preHandler: requireRole(1, 2, 3, 4) }, require("./OfficeRoster").GetOfficeRoster); // 3D Workspace: every staff member
     fastify.post("/getMyAppAccess", require("./AppAccess").GetMyAppAccess);
     fastify.post("/setPhoneChat", require("./AppAccess").SetPhoneChat);
     fastify.post("/savePushToken", require("./PushTokens").SavePushToken);

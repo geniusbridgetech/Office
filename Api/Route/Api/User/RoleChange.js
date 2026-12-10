@@ -8,7 +8,7 @@ const { excuteQuery } = require("../../../Database/db");
  */
 const ROLES = { 2: "Human Resources", 3: "Management", 4: "Recruiter" };
 const NAMES = { 2: "HR", 3: "Manager", 4: "Recruiter" };
-const TEAMS = ["SALES", "COMPLIANCE", "RESUME", "MARKETING"];
+const TEAMS = ["SALES", "COMPLIANCE", "RESUME", "MARKETING", "IT", "SUPPORT", "SOCIAL", "BGC"];
 
 /** POST /changeUserRole { user_id, type: 2|3|4, team? } */
 const ChangeUserRole = async (req, reply) => {

@@ -4,6 +4,10 @@ import { FileText, X, Lock, Upload, Download, Eye, Loader2, History, Paperclip }
 import { api, apiBase, downloadBlob } from '../Office/officeCommon';
 import appConfig from '../../config/appConfig';
 import { useToast } from '../../context/ToastContext';
+import { startE2E, sealCompanyFile, openCompanyFile, rewrapFileKey } from '../../Utils/e2e';
+
+const TYPES = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword' };
+const secure = () => startE2E(api, parseInt(localStorage.getItem('id') || '0', 10));
 
 /**
  * A candidate's CVs:
@@ -23,7 +27,21 @@ export async function uploadCv({ kind, file, note, target = {} }) {
   form.append('kind', kind); // fields before the file: the server reads them first
   Object.entries(target).forEach(([k, v]) => { if (v) form.append(k, String(v)); });
   if (note) form.append('note', note);
-  form.append('file', file, file.name);
+  // End-to-end encryption: the CV is locked here, for the company and for the candidate (when they have a key pair).
+  // The server stores it without being able to read it.
+  let body = file;
+  try {
+    await secure();
+    const info = await api('getCandidateCvs', { sale_id: target.sale_id || null, pipeline_id: target.pipeline_id || null, candidate_user_id: target.candidate_user_id || null });
+    if (info?.data?.e2e?.company) {
+      const locked = await sealCompanyFile('cv', await file.arrayBuffer(), info.data.e2e.candidate ? [info.data.e2e.candidate] : []);
+      if (!locked) return { error: 'True', message: 'CVs are encrypted. This device cannot lock the file yet. Open Chat once and try again.' };
+      form.append('sealed', '1');
+      form.append('e2e_keys', JSON.stringify(locked.wraps));
+      body = new Blob([locked.bytes], { type: 'application/octet-stream' });
+    }
+  } catch (e) { return { error: 'True', message: e.message || 'Could not lock the CV' }; }
+  form.append('file', body, file.name);
   try {
     const r = await fetch(`${apiBase()}/uploadCandidateCv`, { method: 'POST', headers: headers(), body: form });
     return await r.json();
@@ -31,26 +49,35 @@ export async function uploadCv({ kind, file, note, target = {} }) {
 }
 
 /** The CV file as a Blob (fetched with the login), or null. */
-export async function fetchCv(id) {
+export async function fetchCv(id, onProblem) {
   try {
     const r = await fetch(`${apiBase()}/candidateCvFile`, { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { id } }) });
-    return r.ok ? await r.blob() : null;
-  } catch { return null; }
+    if (!r.ok) return null;
+    const info = await api('candidateCvKey', { id });
+    if (info?.error !== 'False' || !info.data?.sealed) return await r.blob();
+    // a locked CV: opened on this device
+    await secure();
+    const plain = await openCompanyFile('cv', await r.arrayBuffer(), info.data.key);
+    // the candidate may open this CV too: lock its key for them (once)
+    if (info.data.hand_to) rewrapFileKey('cv', info.data.key, info.data.hand_to).then((w) => api('saveCandidateCvKey', { id, wraps: [w] })).catch(() => { });
+    return new Blob([plain], { type: TYPES[info.data.type] || 'application/octet-stream' });
+  } catch (e) { if (onProblem) onProblem(e.message); return null; }
 }
 
 export async function downloadCv(cv, toast) {
-  const blob = await fetchCv(cv.id);
-  if (!blob) { toast?.error('Could not open the CV'); return; }
+  let why = '';
+  const blob = await fetchCv(cv.id, (m) => { why = m; });
+  if (!blob) { toast?.error(why || 'Could not open the CV'); return; }
   downloadBlob(blob, cv.name || 'cv'); // phone app: share sheet; computer: normal download
 }
 
 /** A PDF is shown inside the app; a Word file is downloaded. */
 export function CvViewer({ cv, onClose }) {
   const [url, setUrl] = useState('');
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   useEffect(() => {
     let u = '';
-    fetchCv(cv.id).then((b) => { if (!b) { setFailed(true); return; } u = URL.createObjectURL(b); setUrl(u); });
+    fetchCv(cv.id, (m) => setFailed(m)).then((b) => { if (!b) { setFailed((m) => m || 'Could not open the CV.'); return; } u = URL.createObjectURL(b); setUrl(u); });
     return () => { if (u) URL.revokeObjectURL(u); };
   }, [cv.id]);
   return createPortal(
@@ -63,7 +90,7 @@ export function CvViewer({ cv, onClose }) {
           <button type="button" onClick={onClose} className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer" aria-label="Close"><X size={17} /></button>
         </div>
         <div className="flex-1 min-h-0 bg-slate-100 dark:bg-slate-950 flex items-center justify-center">
-          {failed ? <p className="text-rose-600 text-sm">Could not open the CV.</p> : !url ? <Loader2 className="animate-spin text-slate-400" /> : (
+          {failed ? <p className="text-rose-600 text-sm text-center px-6">{failed}</p> : !url ? <Loader2 className="animate-spin text-slate-400" /> : (
             <iframe title={cv.name} src={url} className="w-full h-full border-0 bg-white" />
           )}
         </div>
@@ -135,18 +162,18 @@ export default function CvModal({ saleId, pipelineId, candidateUserId, title, on
   };
 
   return createPortal(
-    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Candidate CVs" className="pop-panel w-full max-w-2xl max-h-[92vh] flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden text-[13px]">
-        <div className="pop-head flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800">
-          <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shrink-0"><FileText size={18} aria-hidden="true" /></span>
+    <div className="pop fixed inset-0 z-[99999] flex items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-3" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label="Candidate CVs" className="pop-panel w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl bg-white dark:bg-[#1e1c26] shadow-2xl overflow-hidden text-[13px]">
+        <div className="pop-head flex items-center gap-3 px-5 py-3.5 bg-brand-800 text-white">
+          <span className="w-11 h-11 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0"><FileText size={21} aria-hidden="true" /></span>
           <div className="flex-1 min-w-0">
-            <h2 className="text-[15px] font-bold text-slate-900 dark:text-white truncate">CVs · {title}</h2>
-            <p className="pop-sub text-[12px] text-slate-500">{data?.original_hidden ? 'The CV prepared by our team, with every version.' : 'The original never changes. Every change to the company CV is kept as a new version.'}</p>
+            <h2 className="text-[17px] font-black text-white truncate">CVs · {title}</h2>
+            <p className="pop-sub text-[12.5px] text-white/80 mt-0.5">{data?.original_hidden ? 'The CV prepared by our team, with every version.' : 'The original never changes. Every change to the company CV is kept as a new version.'}</p>
           </div>
-          <button type="button" onClick={onClose} disabled={!!busy} className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer" aria-label="Close"><X size={17} /></button>
+          <button type="button" onClick={onClose} disabled={!!busy} className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer shrink-0" aria-label="Close"><X size={18} /></button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 space-y-5">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {data === undefined ? <p className="flex items-center gap-2 text-slate-500"><Loader2 size={16} className="animate-spin" /> Loading…</p> : data === null ? (
             <p className="text-slate-600 dark:text-slate-300">{message || 'This candidate has no record yet.'}</p>
           ) : (

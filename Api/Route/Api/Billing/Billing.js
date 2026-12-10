@@ -90,11 +90,14 @@ const out = (r) => {
         created_by: r.created_by_name || "", created_at: r.date_created,
     };
 };
-/** Lines as sent → checked lines with the ₹ amount worked out here (never trusted from the page). */
+/** Lines as sent → checked lines: the ₹ amount paid as typed, the USD worked out here from it and the rate. */
 const cleanItems = (list, settings = DEFAULTS) => {
     const items = [];
     for (const it of (Array.isArray(list) ? list : []).slice(0, 30)) {
-        const usd = round2(it?.usd);
+        // Lines are typed as the ₹ amount paid and the exchange rate; USD = ₹ ÷ rate. (Older lines: USD × rate.)
+        const paid = round2(it?.inr);
+        const rateIn = Number(it?.rate) || 0;
+        const usd = paid > 0 && rateIn > 0 ? round2(paid / rateIn) : round2(it?.usd);
         // no service typed: $1–500 is the registration fee, above $500 the placement / staffing service
         const service = clean(it?.service, 200) || (usd > 0 ? (usd <= 500 ? settings.registration_service : settings.default_service) : "");
         const rate = Math.round((Number(it?.rate) || 0) * 1000000) / 1000000;
@@ -102,9 +105,9 @@ const cleanItems = (list, settings = DEFAULTS) => {
         if (!service && !usd) continue;
         if (!service) return { error: "Write the service for every line" };
         if (!date) return { error: `Pick the date for “${service}”` };
-        if (!(usd > 0)) return { error: `Write the USD amount for “${service}”` };
+        if (!(usd > 0)) return { error: `Write the amount paid for “${service}”` };
         if (!(rate > 0 && rate < 1000)) return { error: `Write the exchange rate for “${service}” (₹ for 1 USD)` };
-        items.push({ date, service, usd, rate, amount: round2(usd * rate) });
+        items.push({ date, service, usd, rate, amount: paid > 0 ? paid : round2(usd * rate) });
     }
     if (!items.length) return { error: "Add at least one line" };
     return { items };
@@ -366,6 +369,99 @@ const saveImported = async (invoices, { status = "PAID", by = {} } = {}) => {
 };
 
 /** { rows: [...from the spreadsheet], status? } → { added, skipped: [{ invoice_no, row?, reason }] } */
+/**
+ * The rupee–dollar rate for a date: RBI's reference rate (from RBI's Reference Rate Archive page; FBIL's own feed as a
+ * backup, it can lag behind by days). Published on working days at about 1:30 pm IST. A holiday, a weekend, or today before it is out gives the last working day before it,
+ * and the answer says which day that was. Past days are kept in fx_rates, so each day is asked for only once.
+ */
+const FX_URL = "https://www.fbil.org.in/wasdm/refrates/fetchfiltered";
+const ensureFx = once(async () => {
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS fx_rates (
+            rate_date DATE NOT NULL,
+            pair VARCHAR(12) NOT NULL DEFAULT 'USD',
+            rate DECIMAL(12,4) NOT NULL,
+            source VARCHAR(20) NOT NULL DEFAULT 'FBIL',
+            date_fetched DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (rate_date, pair)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+});
+const dayStr = (v) => (v instanceof Date ? ymd(v) : String(v || "").slice(0, 10));
+const fetchFx = async (from, to) => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 12000);
+    try {
+        const r = await fetch(`${FX_URL}?fromDate=${from}&toDate=${to}&authenticated=false`, { signal: ctl.signal, headers: { accept: "application/json" } });
+        if (!r.ok) throw new Error(`FBIL ${r.status}`);
+        const rows = await r.json();
+        return (Array.isArray(rows) ? rows : [])
+            .filter((x) => String(x.subProdName || "").replace(/\s+/g, " ").trim() === "INR / 1 USD" && Number(x.rate) > 0)
+            .map((x) => ({ date: String(x.processRunDate).slice(0, 10), rate: Math.round(Number(x.rate) * 10000) / 10000 }));
+    } finally { clearTimeout(t); }
+};
+// RBI's archive page is a form: read it once for its hidden fields, then ask for the dates (DD/MM/YYYY)
+const RBI_URL = "https://www.rbi.org.in/scripts/ReferenceRateArchive.aspx";
+const RBI_UA = { "user-agent": "Mozilla/5.0 (compatible; GBT-Office billing)" };
+const dmy = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+const fetchRbi = async (from, to) => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 15000);
+    try {
+        const g = await fetch(RBI_URL, { headers: RBI_UA, signal: ctl.signal });
+        const html = await g.text();
+        const cookie = (g.headers.getSetCookie?.() || []).map((c) => c.split(";")[0]).join("; ");
+        const val = (n) => (html.match(new RegExp(`name="${n}"[^>]*value="([^"]*)"`)) || [])[1] || "";
+        const form = new URLSearchParams({
+            __VIEWSTATE: val("__VIEWSTATE"), __VIEWSTATEGENERATOR: val("__VIEWSTATEGENERATOR"), __EVENTVALIDATION: val("__EVENTVALIDATION"),
+            chkUSD: "on", txtFromDate: dmy(from), txtToDate: dmy(to), btnSubmit: " GO ",
+        });
+        const p = await fetch(RBI_URL, { method: "POST", signal: ctl.signal, headers: { ...RBI_UA, "content-type": "application/x-www-form-urlencoded", referer: RBI_URL, ...(cookie ? { cookie } : {}) }, body: form });
+        if (!p.ok) throw new Error(`RBI ${p.status}`);
+        const out = await p.text();
+        if (!/INR\s*\/\s*1\s*USD/i.test(out)) throw new Error("RBI page changed");
+        return [...out.matchAll(/<tr[^>]*>\s*<td[^>]*>\s*(\d{2})\/(\d{2})\/(\d{4})\s*<\/td>\s*<td[^>]*>\s*([\d.]+)\s*<\/td>/g)]
+            .map((m) => ({ date: `${m[3]}-${m[2]}-${m[1]}`, rate: Math.round(Number(m[4]) * 10000) / 10000 }))
+            .filter((x) => x.rate > 0);
+    } finally { clearTimeout(t); }
+};
+const lastAsked = new Map();   // date asked → when the sources were last asked (a day without its own rate: ask again after 30 min)
+const GetUsdRate = async (req, reply) => {
+    try {
+        if (!guard(req, reply)) return;
+        const want = String(body(req).date || "").slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(want) || Number.isNaN(Date.parse(want))) return fail(reply, "Pick a date");
+        const today = ymd(new Date());
+        if (want > today) return fail(reply, "No rate yet for a future date");
+        if (want < "2018-07-10") return fail(reply, "Rates are available from July 2018");
+        await ensureFx();
+        // the last working day up to that date (holidays: at most about 10 days back)
+        const back = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() - n); return x.toISOString().slice(0, 10); };
+        const from = back(want, 10);
+        const known = async () => (await excuteQuery("SELECT rate_date, rate FROM fx_rates WHERE pair = 'USD' AND rate_date BETWEEN ? AND ? ORDER BY rate_date DESC LIMIT 1", [from, want]))[0];
+        let row = await known();
+        // asked for a day we have no exact rate for: ask FBIL (it may be out now, or the cached one is an older day)
+        if (!row || (dayStr(row.rate_date) !== want && Date.now() - (lastAsked.get(want) || 0) > 30 * 60000)) {
+            lastAsked.set(want, Date.now());
+            try {
+                let got = [];
+                try { got = await fetchRbi(from, want); } catch (e) { console.error("[Billing] RBI rate", e.message); }
+                if (!got.length) got = await fetchFx(from, want);   // RBI not reachable: FBIL's feed
+                for (const g of got) await excuteQuery("INSERT INTO fx_rates (rate_date, pair, rate) VALUES (?, 'USD', ?) ON DUPLICATE KEY UPDATE rate = VALUES(rate)", [g.date, g.rate]);
+                row = await known();
+            } catch (e) {
+                console.error("[Billing] FBIL rate", e.message);
+                if (!row) return fail(reply, "Could not get the rate now. Type it in.");
+            }
+        }
+        if (!row) return fail(reply, "No rate found for that date. Type it in.");
+        const of = dayStr(row.rate_date);
+        return ok(reply, { date: want, rate_date: of, rate: Number(row.rate), source: "RBI reference rate", exact: of === want });
+    } catch (e) {
+        console.error("[Billing] rate", e.message);
+        return fail(reply, "Could not get the rate");
+    }
+};
+
 const ImportInvoices = async (req, reply) => {
     try {
         if (!guard(req, reply)) return;
@@ -384,4 +480,4 @@ const ImportInvoices = async (req, reply) => {
     }
 };
 
-module.exports = { prepareImport, saveImported, ImportInvoices, ensureTables, GetBillingSettings, SaveBillingSettings, GetInvoices, GetInvoice, SaveInvoice, SetInvoiceStatus, DeleteInvoice };
+module.exports = { GetUsdRate, prepareImport, saveImported, ImportInvoices, ensureTables, GetBillingSettings, SaveBillingSettings, GetInvoices, GetInvoice, SaveInvoice, SetInvoiceStatus, DeleteInvoice };

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Share2, Loader2, Copy, Download, Link2, MoreHorizontal } from 'lucide-react';
+import { Share2, Loader2, Copy, Download, FileDown, Link2, MoreHorizontal } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
-import { SHARE_TO, openOutside, copyImageBlob, canCopyImage, saveBlob, canShareNatively, shareNatively } from './share';
+import { SHARE_TO, openOutside, copyImageBlob, canCopyImage, saveBlob, canShareNatively, shareNatively, imageBlobToPdf } from './share';
 
 /**
  * A "Share" button with a list: WhatsApp, Telegram, Instagram, Facebook, X, LinkedIn, Email,
@@ -12,7 +12,7 @@ import { SHARE_TO, openOutside, copyImageBlob, canCopyImage, saveBlob, canShareN
  * link       a link to share (optional)
  * fileName   name for the picture file
  */
-export default function ShareButton({ getBlob, text = '', link = '', fileName = 'image.png', disabled, title, className = '', label = 'Share' }) {
+export default function ShareButton({ getBlob, text = '', link = '', fileName = 'image.png', disabled, title, className = '', label = 'Share', pdfScale = 4 }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -69,6 +69,7 @@ export default function ShareButton({ getBlob, text = '', link = '', fileName = 
           <div className="my-1 border-t border-slate-200 dark:border-slate-700" role="separator" />
           {canCopyImage() && <Item icon={Copy} onClick={run(async () => { await copyImageBlob(await picture()); toast.success('Card copied'); })}>Copy image</Item>}
           <Item icon={Download} onClick={run(async () => saveBlob(await picture(), fileName))}>Download picture</Item>
+          <Item icon={FileDown} onClick={run(async () => saveBlob(await imageBlobToPdf(await picture(), { scale: pdfScale }), fileName.replace(/\.[a-z0-9]+$/i, '') + '.pdf'))}>Download PDF</Item>
           {link && <Item icon={Link2} onClick={run(async () => { await navigator.clipboard.writeText(link); toast.success('Link copied'); })}>Copy link</Item>}
           {canShareNatively() && <Item icon={MoreHorizontal} onClick={run(async () => shareNatively({ blob: await picture(), name: fileName, text, url: link }))}>More…</Item>}
         </div>

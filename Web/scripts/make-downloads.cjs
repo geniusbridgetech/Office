@@ -19,6 +19,7 @@ const want = [
     { platform: "mac-arm64", from: path.join(el, `GBT-Office-${version}-arm64-mac.dmg`) },
     { platform: "mac-x64", from: path.join(el, `GBT-Office-${version}-x64-mac.dmg`) },
     { platform: "win-x64", from: path.join(el, `GBT-Office-Setup-${version}.exe`) },
+    { platform: "linux", from: path.join(el, `GBT-Office-${version}-x86_64.AppImage`) },
     { platform: "android", from: path.join(root, "android/app/build/outputs/apk/release/app-release.apk"), as: `GBT-Office-${version}.apk` },
     { platform: "android", from: path.join(root, "android/app/build/outputs/apk/debug/app-debug.apk"), as: `GBT-Office-${version}.apk` },
 ];

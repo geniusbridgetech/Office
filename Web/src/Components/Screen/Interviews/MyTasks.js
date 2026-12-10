@@ -7,7 +7,7 @@ import { TZ } from './interviewUi';
 import PageHero, { softCard } from '../../Utils/PageHero';
 
 /** Candidate: what the team needs from me — give availability, answer a question, or confirm. */
-const field = 'h-12 sm:h-11 px-3 min-w-0 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[15px] text-slate-900 dark:text-white outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20';
+const field = 'h-12 sm:h-11 px-3 min-w-0 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[15px] text-slate-900 dark:text-white outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20';
 const todayIso = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
 function AnswerForm({ task, onSent }) {
@@ -62,7 +62,7 @@ function AnswerForm({ task, onSent }) {
           <input aria-label="Note (optional)" placeholder="Note (optional)" className={`${field} w-full`} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
         </>
       )}
-      <button type="submit" disabled={busy} className="w-full sm:w-auto h-12 px-6 rounded-xl bg-[#3c267e] hover:bg-[#2f1f63] text-white text-[15px] font-black whitespace-nowrap inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+      <button type="submit" disabled={busy} className="w-full sm:w-auto h-12 px-6 rounded-xl bg-brand-800 hover:bg-brand-900 text-white text-[15px] font-black whitespace-nowrap inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
         {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} {task.status === 'DONE' ? 'Send changed answer' : 'Send answer'}
       </button>
     </form>

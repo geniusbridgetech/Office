@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useLayoutEffect, useState, useMemo } from 'react';
-import { ArrowLeft, Search, Info, Eye, EyeOff, Volume2, VolumeX, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon, Star } from 'lucide-react';
+import { BellRing, ArrowLeft, Search, Info, Eye, EyeOff, Volume2, VolumeX, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon, Star } from 'lucide-react';
 import { useChatNav } from '../../../context/ChatNavContext';
 import ThreadPanel from './ThreadPanel';
 import { isChatSoundOn, setChatSoundOn, playSound } from '../../../Sound/SoundManager';
@@ -13,7 +13,7 @@ import { getPrefs, usePrefs, isHiddenPerson } from '../../../Utils/Prefs/prefs';
 
 /** Right pane: header, pinned banner, message list and composer for one conversation. */
 export default function ConversationPane({
-  conversation: c, messages, hasMore, loadingOlder, onLoadOlder, currentUserId, currentUserType, showDeleted, onToggleDeleted, presence, typingNames,
+  conversation: c, messages, hasMore, loadingOlder, onLoadOlder, currentUserId, currentUserType, showDeleted, onToggleDeleted, onStaffNotifications, presence, typingNames,
   firstUnreadId, statusOf, starredIds, onBack, onShowInfo, actions, composerProps, isMobile,
 }) {
   const scrollRef = useRef(null);
@@ -128,8 +128,8 @@ export default function ConversationPane({
   const onDrop = (e) => {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer?.files?.[0];
-    if (file && canSend) composerProps.onDropFile(file);
+    const dropped = [...(e.dataTransfer?.files || [])];
+    if (dropped.length && canSend) composerProps.onDropFile(dropped.length === 1 ? dropped[0] : dropped);
   };
 
   // Threads: a reply to a message that is loaded here lives in that message's thread, not in the channel
@@ -218,7 +218,7 @@ export default function ConversationPane({
     >
       {/* Header: name, members, calls, search; tabs underneath */}
       {/* phones: purple bar with the full name, who is here, calls; views and search underneath */}
-      <header className="sm:hidden shrink-0 relative overflow-hidden rounded-b-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-3 pt-2.5 pb-3 shadow-lg shadow-[#3c267e]/20">
+      <header className="sm:hidden shrink-0 relative overflow-hidden rounded-b-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-3 pt-2.5 pb-3 shadow-lg shadow-brand-800/20">
         <span aria-hidden="true" className="pointer-events-none absolute -top-14 -right-10 w-40 h-40 rounded-full bg-white/10" />
         <div className="relative flex items-center gap-2">
           <button type="button" onClick={onBack} aria-label="Back to chats" className={phoneBtn}><ArrowLeft size={20} /></button>
@@ -243,7 +243,7 @@ export default function ConversationPane({
           <div className="flex-1 min-w-0 flex p-1 rounded-xl bg-white/10" role="tablist" aria-label="Chat views">
             {tabs.map((t) => (
               <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-                className={`flex-1 min-w-0 h-8 rounded-lg text-[13px] font-bold whitespace-nowrap truncate ${tab === t.id ? 'bg-white text-[#3c267e]' : 'text-white/85'}`}>{t.label}</button>
+                className={`flex-1 min-w-0 h-8 rounded-lg text-[13px] font-bold whitespace-nowrap truncate ${tab === t.id ? 'bg-white text-brand-800' : 'text-white/85'}`}>{t.label}</button>
             ))}
           </div>
           {onToggleDeleted && (
@@ -302,6 +302,9 @@ export default function ConversationPane({
                 </>
               )}
             </div>
+          )}
+          {onStaffNotifications && (
+            <IconButton label="People's notifications (Admins only)" onClick={onStaffNotifications}><BellRing size={18} /></IconButton>
           )}
           {onToggleDeleted && (
             <IconButton label={showDeleted ? 'Hide deleted messages' : 'Show deleted messages (Admins only)'} active={showDeleted} onClick={onToggleDeleted}>

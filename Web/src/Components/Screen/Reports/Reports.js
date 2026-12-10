@@ -18,7 +18,7 @@ const nice = (s) => new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { we
 const short = (s) => new Date(`${s}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const shift = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const num = (f, v) => (f.money ? `$${Number(v || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : Number(v || 0).toLocaleString());
-const TEAM_TONE = { SALES: 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200', MARKETING: 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200', RESUME: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200', COMPLIANCE: 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100', OTHER: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' };
+const TEAM_TONE = { HR: 'bg-rose-100 text-rose-800 dark:bg-rose-900/50 dark:text-rose-200', SALES: 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200', MARKETING: 'bg-violet-100 text-violet-800 dark:bg-violet-900/50 dark:text-violet-200', RESUME: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200', COMPLIANCE: 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-100', OTHER: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' };
 
 /** A recruiter's numbers per candidate, read-only. */
 // Long = full application on the company site; Short = quick / easy apply
@@ -161,7 +161,7 @@ function MyReport() {
   const fields = data.form?.fields || [];
   const rep = data.report;
 
-  const field = 'w-full px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[16px] text-slate-900 dark:text-white outline-none placeholder:text-slate-400 focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20';
+  const field = 'w-full px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[16px] text-slate-900 dark:text-white outline-none placeholder:text-slate-400 focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20';
   const soft = 'rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
   const head = 'text-[16px] font-black text-slate-900 dark:text-white';
   const stepNum = (k, d) => setNumbers((n) => ({ ...n, [k]: String(Math.max(0, (Number(n[k]) || 0) + d)) }));
@@ -170,7 +170,7 @@ function MyReport() {
     <>
       {/* today's status: which department, which day, sent or not */}
       <section className={cx(soft, 'mt-4 p-4 flex items-center gap-3')} aria-labelledby="my-report-h">
-        <span className={cx('w-11 h-11 rounded-xl flex items-center justify-center shrink-0', rep && !editing ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white')}>
+        <span className={cx('w-11 h-11 rounded-xl flex items-center justify-center shrink-0', rep && !editing ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300' : 'bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white')}>
           {rep && !editing ? <CheckCircle2 size={22} /> : <ClipboardList size={22} />}
         </span>
         <div className="flex-1 min-w-0">
@@ -212,7 +212,7 @@ function MyReport() {
                           className="keep-size w-12 h-11 text-center text-[18px] font-black tabular-nums bg-transparent text-slate-900 dark:text-white outline-none placeholder:text-slate-400 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           value={numbers[f.key] ?? ''} placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => setNumbers((n) => ({ ...n, [f.key]: e.target.value }))} />
                         <button type="button" onClick={() => stepNum(f.key, 1)} aria-label={`One more: ${f.label}`}
-                          className="w-11 h-11 text-[22px] font-bold bg-[#3c267e] text-white active:bg-[#4a2f9c] cursor-pointer">+</button>
+                          className="w-11 h-11 text-[22px] font-bold bg-brand-800 text-white active:bg-[#4a2f9c] cursor-pointer">+</button>
                       </div>
                     )}
                   </li>
@@ -235,10 +235,10 @@ function MyReport() {
                   const set = (k, val) => setCands((all) => ({ ...all, [c.pipeline_id]: { ...(all[c.pipeline_id] || {}), [k]: val } }));
                   const busyRow = CF.some(([k]) => Number(v[k]) > 0);
                   return (
-                    <div key={c.pipeline_id} className={cx('rounded-xl border p-3 transition-colors', busyRow ? 'border-[#3c267e]/40 bg-[#3c267e]/[0.04] dark:bg-white/5' : 'border-slate-200 dark:border-slate-700')}>
+                    <div key={c.pipeline_id} className={cx('rounded-xl border p-3 transition-colors', busyRow ? 'border-brand-800/40 bg-brand-800/[0.04] dark:bg-white/5' : 'border-slate-200 dark:border-slate-700')}>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                         <div className="flex items-center gap-2.5 min-w-[180px] flex-1">
-                          <span className="w-9 h-9 rounded-full bg-[#3c267e] text-white flex items-center justify-center text-[14px] font-black shrink-0">{(c.name || '?').charAt(0)}</span>
+                          <span className="w-9 h-9 rounded-full bg-brand-800 text-white flex items-center justify-center text-[14px] font-black shrink-0">{(c.name || '?').charAt(0)}</span>
                           <div className="min-w-0">
                             <p className="text-[15px] font-bold text-slate-900 dark:text-white truncate">{c.name}</p>
                             {c.job_role && <p className="text-[12px] text-slate-500 truncate">{c.job_role}</p>}
@@ -248,7 +248,7 @@ function MyReport() {
                           {CF.map(([k, l]) => <Counter key={k} field={k} label={l} tone={CF_TONE[k]} value={v[k]} onChange={(val) => set(k, val)} who={c.name} />)}
                         </div>
                       </div>
-                      <input aria-label={`Note for ${c.name}`} className="mt-2.5 w-full h-10 px-3 rounded-lg border border-transparent bg-slate-50 dark:bg-white/5 text-[15px] text-slate-900 dark:text-white outline-none placeholder:text-slate-400 focus:bg-white dark:focus:bg-[#16151c] focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20"
+                      <input aria-label={`Note for ${c.name}`} className="mt-2.5 w-full h-10 px-3 rounded-lg border border-transparent bg-slate-50 dark:bg-white/5 text-[15px] text-slate-900 dark:text-white outline-none placeholder:text-slate-400 focus:bg-white dark:focus:bg-[#16151c] focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20"
                         value={v.note || ''} maxLength={300} onChange={(e) => set('note', e.target.value)} placeholder="Add a note (optional)" />
                     </div>
                   );
@@ -276,7 +276,7 @@ function MyReport() {
           <div className="mt-4 flex gap-2">
             {rep && <button type="button" onClick={() => load(date)} className="h-12 px-5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-black text-slate-800 dark:text-white whitespace-nowrap cursor-pointer">Cancel</button>}
             <button type="button" onClick={submit} disabled={busy}
-              className="flex-1 sm:flex-none sm:min-w-[220px] h-12 px-6 rounded-xl bg-[#3c267e] hover:bg-[#4a2f9c] text-white text-[16px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60">
+              className="flex-1 sm:flex-none sm:min-w-[220px] h-12 px-6 rounded-xl bg-brand-800 hover:bg-[#4a2f9c] text-white text-[16px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60">
               {busy ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />} {rep ? 'Save correction' : 'Submit report'}
             </button>
           </div>

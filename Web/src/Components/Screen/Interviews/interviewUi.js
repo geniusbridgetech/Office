@@ -54,7 +54,7 @@ export function InterviewCard({ iv, today, actions, big = false }) {
   return (
     <article className={`rounded-xl border bg-white dark:bg-[#1e1c26] p-4 ${soon ? 'border-emerald-400 ring-2 ring-emerald-300/40' : 'border-slate-200 dark:border-slate-700'}`}>
       <div className="flex items-start gap-3">
-        <div className={`shrink-0 rounded-xl text-center px-3 py-2 ${upcoming ? 'bg-[#3c267e] text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
+        <div className={`shrink-0 rounded-xl text-center px-3 py-2 ${upcoming ? 'bg-brand-800 text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
           <p className="text-[11px] font-bold uppercase opacity-80">{asDate(iv.date).toLocaleDateString('en-US', { month: 'short' })}</p>
           <p className="text-[22px] leading-none font-black">{asDate(iv.date).getDate()}</p>
           <p className="text-[11px] font-bold opacity-80">{asDate(iv.date).toLocaleDateString('en-US', { weekday: 'short' })}</p>

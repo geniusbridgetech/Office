@@ -29,8 +29,10 @@ export const newProfileId = () => Math.random().toString(36).slice(2, 10);
 export const loadPickerOnStart = () => { try { return localStorage.getItem(PICKER_KEY) !== 'off'; } catch { return true; } };
 export const savePickerOnStart = (on) => { try { localStorage.setItem(PICKER_KEY, on ? 'on' : 'off'); } catch { /* ignore */ } };
 /** The storage a profile's tabs use in the desktop app (the desktop app only accepts these names). */
-export const partitionOf = (id) => (id && id !== 'main' ? `persist:gbt-work-browser-p${id}` : 'persist:gbt-work-browser');
-export const profileOfPartition = (partition) => (/^persist:gbt-work-browser-p([a-z0-9]{1,24})$/.exec(String(partition || '')) || [])[1] || 'main';
+/** Incognito: a window whose sign-ins, cookies and site data are kept in memory only and deleted when it closes. */
+export const INCOGNITO = { id: 'incognito', name: 'Incognito', color: '#334155' };
+export const partitionOf = (id) => (id === 'incognito' ? 'gbt-work-browser-incognito' : id && id !== 'main' ? `persist:gbt-work-browser-p${id}` : 'persist:gbt-work-browser');
+export const profileOfPartition = (partition) => (partition === 'gbt-work-browser-incognito' ? 'incognito' : '') || (/^persist:gbt-work-browser-p([a-z0-9]{1,24})$/.exec(String(partition || '')) || [])[1] || 'main';
 /** Delete a removed profile's cookies, sign-ins and site storage (desktop app only). */
 export const clearProfileData = (id) => {
   if (!id || id === 'main') return;

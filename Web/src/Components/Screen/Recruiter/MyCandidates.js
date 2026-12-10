@@ -84,7 +84,7 @@ export default function MyCandidates() {
   return (
     <div className="w-full max-w-[1180px] mx-auto space-y-4 animate-in fade-in duration-150">
       {/* the purple card from Home: title, my counts and the search */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-5 py-5 sm:px-8 sm:py-7 shadow-lg shadow-[#3c267e]/20">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 sm:px-8 sm:py-7 shadow-lg shadow-brand-800/20">
         <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
         <span aria-hidden="true" className="pointer-events-none absolute -bottom-36 right-44 w-[200px] h-[200px] rounded-full bg-white/[0.08]" />
         <div className="relative flex items-center gap-3">
@@ -117,17 +117,17 @@ export default function MyCandidates() {
         <p className="flex items-center gap-2 text-slate-500 text-sm p-4"><Loader2 size={16} className="animate-spin" /> Loading your candidates…</p>
       ) : shown.length === 0 ? (
         <div className={`${cardCls} px-6 py-12 text-center`}>
-          <span className="mx-auto w-14 h-14 rounded-2xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><GraduationCap size={26} aria-hidden="true" /></span>
+          <span className="mx-auto w-14 h-14 rounded-2xl bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center"><GraduationCap size={26} aria-hidden="true" /></span>
           <p className="mt-4 text-[18px] font-black text-slate-900 dark:text-white">{q ? 'No candidate matches your search' : 'No candidates are assigned to you yet'}</p>
           <p className="mt-1 text-[14px] text-slate-500 dark:text-slate-400">{q ? 'Try a shorter word, or clear the search.' : 'When a manager assigns a candidate to you, they show up here with their profile, CVs and agreements.'}</p>
-          {q && <button type="button" onClick={() => setQ('')} className="mt-5 h-11 px-5 rounded-xl bg-[#3c267e] hover:bg-[#33206c] text-white text-[14px] font-black inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"><X size={16} /> Clear search</button>}
+          {q && <button type="button" onClick={() => setQ('')} className="mt-5 h-11 px-5 rounded-xl bg-brand-800 hover:bg-[#33206c] text-white text-[14px] font-black inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"><X size={16} /> Clear search</button>}
         </div>
       ) : (
         <div className="grid gap-3.5 md:grid-cols-2">
           {shown.map((c) => (
             <article key={c.pipeline_id} className={`${cardCls} p-5 flex flex-col gap-3.5`} aria-label={c.name}>
               <header className="flex items-start gap-3">
-                <span className="w-11 h-11 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center text-[14px] font-black uppercase shrink-0">{String(c.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('')}</span>
+                <span className="w-11 h-11 rounded-xl bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center text-[14px] font-black uppercase shrink-0">{String(c.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('')}</span>
                 <div className="flex-1 min-w-0">
                   <h2 className="text-[16px] font-black text-slate-900 dark:text-white truncate">{c.name}</h2>
                   <p className="text-[13px] text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-x-2">
@@ -184,7 +184,7 @@ export default function MyCandidates() {
               </div>
 
               <footer className="grid grid-cols-3 gap-2 md:flex md:flex-wrap md:items-center pt-3 border-t border-slate-100 dark:border-slate-700/60 [&>button]:justify-center md:[&>button]:justify-start [&>button]:whitespace-nowrap">
-                <button type="button" onClick={() => setCvFor(c)} className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:border-[#3c267e]">
+                <button type="button" onClick={() => setCvFor(c)} className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:border-brand-800">
                   <FileText size={14} aria-hidden="true" /> CVs
                   <span className="hidden md:inline text-slate-500 font-normal">{c.cv_versions ? `company v${c.cv_versions}` : 'none yet'}</span>
                 </button>
@@ -195,10 +195,10 @@ export default function MyCandidates() {
                   </button>
                 ); })()}
                 <button type="button" onClick={() => setReportFor(c)} title="This candidate's numbers day by day from the daily reports"
-                  className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:border-[#3c267e]">
+                  className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer hover:border-brand-800">
                   <BarChart3 size={14} aria-hidden="true" /> Report
                 </button>
-                <button type="button" onClick={() => message(c)} disabled={busy === c.pipeline_id} className="col-span-3 h-10 md:h-9 md:ml-auto px-4 rounded-xl bg-[#3c267e] hover:bg-[#33206c] text-white text-[13px] font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
+                <button type="button" onClick={() => message(c)} disabled={busy === c.pipeline_id} className="col-span-3 h-10 md:h-9 md:ml-auto px-4 rounded-xl bg-brand-800 hover:bg-[#33206c] text-white text-[13px] font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60">
                   {busy === c.pipeline_id ? <Loader2 size={14} className="animate-spin" /> : <MessageCircle size={14} aria-hidden="true" />} Message
                 </button>
               </footer>

@@ -207,7 +207,7 @@ function PersonDialog({ u, photo, onClose, onSaved }) {
             <p className="text-[13px] text-slate-600 dark:text-slate-400">Drag the photo to move it. The dotted circle shows what round designs keep, so put the whole face inside it.</p>
             <label className="mt-2 flex items-center gap-2 text-[13px] font-bold text-slate-700 dark:text-slate-200">
               <ZoomOut size={15} aria-hidden="true" />
-              <input type="range" min="0.5" max="3" step="0.01" value={adj.zoom} disabled={!img} onChange={(e) => move({ zoom: Number(e.target.value) })} aria-label="Zoom" className="flex-1 accent-[#3c267e]" />
+              <input type="range" min="0.5" max="3" step="0.01" value={adj.zoom} disabled={!img} onChange={(e) => move({ zoom: Number(e.target.value) })} aria-label="Zoom" className="flex-1 accent-brand-800" />
               <ZoomIn size={15} aria-hidden="true" />
             </label>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -477,7 +477,7 @@ export default function IdCards() {
         </div>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><IdCard size={22} /></span>
+        <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center shrink-0"><IdCard size={22} /></span>
         <div className="flex-1 min-w-[220px]">
           <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">ID Cards</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">Choose people, a card design and a lanyard band, then print. Each card prints at 86 × 54 mm.</p>
@@ -506,7 +506,7 @@ export default function IdCards() {
           <div className="flex flex-wrap gap-1.5 mt-2" role="group" aria-label="Role">
             {ROLE_FILTERS.map(([id, text]) => (
               <button key={id} type="button" aria-pressed={role === id} onClick={() => { setRole(id); if (id !== '4' && id !== 'ALL') setTeam('ALL'); }}
-                className={cx('h-7 px-2.5 rounded-full text-[13px] font-bold cursor-pointer border', role === id ? 'bg-[#3c267e] border-[#3c267e] text-white' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10')}>{text}</button>
+                className={cx('h-7 px-2.5 rounded-full text-[13px] font-bold cursor-pointer border', role === id ? 'bg-brand-800 border-brand-800 text-white' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10')}>{text}</button>
             ))}
           </div>
           {(role === 'ALL' || role === '4') && (
@@ -517,7 +517,7 @@ export default function IdCards() {
             </select>
           )}
           <label className="flex items-center gap-2 mt-3 px-2 text-[14px] font-bold text-slate-800 dark:text-slate-100 cursor-pointer">
-            <input type="checkbox" className="w-4 h-4 accent-[#3c267e]" checked={allShownSelected} onChange={toggleAll} disabled={!shown.length} />
+            <input type="checkbox" className="w-4 h-4 accent-brand-800" checked={allShownSelected} onChange={toggleAll} disabled={!shown.length} />
             Select all {shown.length} shown
             {selected.size > 0 && <button type="button" onClick={(e) => { e.preventDefault(); setSelected(new Set()); }} className="ml-auto text-[13px] text-brand-600 dark:text-brand-300 hover:underline cursor-pointer">Clear</button>}
           </label>
@@ -529,7 +529,7 @@ export default function IdCards() {
                   return (
                     <li key={u.id} className={cx('flex items-center gap-2 px-2 py-1.5 rounded-md', focusUser?.id === u.id && 'bg-brand-50 dark:bg-white/[.06]')}>
                       <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
-                        <input type="checkbox" className="w-4 h-4 accent-[#3c267e] shrink-0" checked={on} onChange={() => toggle(u)} />
+                        <input type="checkbox" className="w-4 h-4 accent-brand-800 shrink-0" checked={on} onChange={() => toggle(u)} />
                         <span className="min-w-0">
                           <span className="block text-[14px] font-bold text-slate-900 dark:text-white truncate">{u.name || u.username}</span>
                           <span className="block text-[12px] text-slate-500 truncate">{u.title || defaultTitle(u)} · {toPerson(u, settings).idNo}{Number(u.status) === 0 ? ' · Off' : ''}</span>
@@ -559,7 +559,7 @@ export default function IdCards() {
               <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-600 overflow-hidden" role="group" aria-label="Side">
                 {[['front', 'Front'], ['back', 'Back'], ['both', 'Both']].map(([id, text]) => (
                   <button key={id} type="button" aria-pressed={side === id} onClick={() => setSide(id)}
-                    className={cx('h-8 px-3 text-[13px] font-bold cursor-pointer', side === id ? 'bg-[#3c267e] text-white' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10')}>{text}</button>
+                    className={cx('h-8 px-3 text-[13px] font-bold cursor-pointer', side === id ? 'bg-brand-800 text-white' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10')}>{text}</button>
                 ))}
               </div>
             </div>
@@ -587,7 +587,7 @@ export default function IdCards() {
               <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-600 overflow-hidden" role="group" aria-label="Card shape">
                 {[['ALL', 'All'], ['L', 'Wide'], ['P', 'Tall']].map(([id, text]) => (
                   <button key={id} type="button" aria-pressed={shape === id} onClick={() => setShape(id)}
-                    className={cx('h-8 px-3 text-[13px] font-bold cursor-pointer', shape === id ? 'bg-[#3c267e] text-white' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10')}>{text}</button>
+                    className={cx('h-8 px-3 text-[13px] font-bold cursor-pointer', shape === id ? 'bg-brand-800 text-white' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10')}>{text}</button>
                 ))}
               </div>
             </div>
@@ -624,7 +624,7 @@ export default function IdCards() {
                 <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-600 overflow-hidden" role="group" aria-label="Band width">
                   {BAND_WIDTHS.map((bw) => (
                     <button key={bw} type="button" aria-pressed={bandWidth === bw} onClick={() => change({ bandWidth: bw })}
-                      className={cx('h-8 px-3 cursor-pointer', bandWidth === bw ? 'bg-[#3c267e] text-white' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10')}>{bw} mm{bw === 20 ? ' (usual)' : ''}</button>
+                      className={cx('h-8 px-3 cursor-pointer', bandWidth === bw ? 'bg-brand-800 text-white' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10')}>{bw} mm{bw === 20 ? ' (usual)' : ''}</button>
                   ))}
                 </div>
               </div>
@@ -660,7 +660,7 @@ export default function IdCards() {
               </div>
               <div className="flex items-end">
                 <label className="flex items-center gap-2 h-9 text-[14px] font-bold text-slate-800 dark:text-slate-100 cursor-pointer">
-                  <input type="checkbox" className="w-4 h-4 accent-[#3c267e]" checked={!!settings.cutLines} onChange={(e) => change({ cutLines: e.target.checked })} /> Dotted cutting lines
+                  <input type="checkbox" className="w-4 h-4 accent-brand-800" checked={!!settings.cutLines} onChange={(e) => change({ cutLines: e.target.checked })} /> Dotted cutting lines
                 </label>
               </div>
             </div>

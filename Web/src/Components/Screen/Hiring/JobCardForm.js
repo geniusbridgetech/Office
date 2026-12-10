@@ -3,6 +3,7 @@ import { Paperclip, Loader2, FileText } from 'lucide-react';
 import { Modal, Btn } from '../Office/officeCommon';
 import { useToast } from '../../context/ToastContext';
 import { sendCard, CV_ACCEPT, field, label } from './hiringCommon';
+import { useKeepUnsaved, UnsavedNote } from '../../Utils/keepUnsaved';
 
 /** New job card (name, email, phone, job, CV) or change one (`card` given: the CV is then optional). */
 export default function JobCardForm({ card, onClose, onSaved }) {
@@ -12,6 +13,8 @@ export default function JobCardForm({ card, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const pick = useRef(null);
+  // the typed fields are kept until saved (the CV file itself cannot be kept)
+  const keep = useKeepUnsaved({ id: 'jobcard-new', label: 'Job card', path: '/Hiring', value: f, setValue: setF, active: !card, summary: f.name });
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setErr(''); };
 
   const save = async (e) => {
@@ -25,6 +28,7 @@ export default function JobCardForm({ card, onClose, onSaved }) {
     setBusy(false);
     if (r?.error !== 'False') return setErr(r?.message || 'Could not save');
     toast.success(r.message);
+    keep.clear();
     onSaved(r.data?.id || card?.id);
   };
 
@@ -35,6 +39,7 @@ export default function JobCardForm({ card, onClose, onSaved }) {
         <Btn primary onClick={save} disabled={busy}>{busy && <Loader2 size={15} className="animate-spin" />} {card ? 'Save' : 'Add job card'}</Btn>
       </>}>
       <form onSubmit={save} className="space-y-3">
+        <UnsavedNote keep={keep} what="job card" />
         <div>
           <label htmlFor="jc-name" className={label}>Full name</label>
           <input id="jc-name" autoFocus className={field} value={f.name} onChange={set('name')} maxLength={150} autoComplete="off" />

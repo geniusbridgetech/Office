@@ -253,6 +253,51 @@
         "cd /Applications/GBT/WebMain && VITE_API_BASE_URL=http://127.0.0.1:2140 npx vite --port 5183 --strictPort"
       ],
       "port": 5183
+    },
+    {
+      "name": "web-live-built",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && npx vite preview --port 5177 --strictPort"
+      ],
+      "port": 5177
+    },
+    {
+      "name": "pairup-api",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/PairUp/Api && PORT=2300 HOST=0.0.0.0 node index.js"
+      ],
+      "port": 2300
+    },
+    {
+      "name": "pairup-web",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/PairUp/Web && npx vite --port 5210 --strictPort"
+      ],
+      "port": 5210
+    },
+    {
+      "name": "mybackground-web",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/MyBackGround/Web && npx vite --port 5220 --strictPort"
+      ],
+      "port": 5220
+    },
+    {
+      "name": "mybackground-api",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/MyBackGround/Api && node index.js"
+      ],
+      "port": 2400
     }
   ]
 }

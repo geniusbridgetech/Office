@@ -13,7 +13,7 @@ import { DesignThumb } from './designs';
 const PAGE = 24;
 const SUPPORT = 'support@geniusbridgetech.com';
 const card = 'rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26]';
-const field = 'h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#15131c] text-[15px] text-slate-900 dark:text-white outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20';
+const field = 'h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#15131c] text-[15px] text-slate-900 dark:text-white outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20';
 
 export const libraryId = (type, style) => `l-${type}-${style}`;
 
@@ -74,7 +74,7 @@ export function TemplateLibrary({ library, current, busy, onPick }) {
           const inUse = String(current || '').startsWith(`l-${t.id}-`);
           return (
             <button key={t.id} type="button" disabled={busy} onClick={() => setOpen(t)}
-              className={cx('text-left rounded-xl border-2 bg-white dark:bg-[#1e1c26] overflow-hidden cursor-pointer transition hover:shadow-md disabled:opacity-60', inUse ? 'border-ok-600' : 'border-slate-200 dark:border-slate-700 hover:border-[#3c267e]')}>
+              className={cx('text-left rounded-xl border-2 bg-white dark:bg-[#1e1c26] overflow-hidden cursor-pointer transition hover:shadow-md disabled:opacity-60', inUse ? 'border-ok-600' : 'border-slate-200 dark:border-slate-700 hover:border-brand-800')}>
               <DesignThumb t={s} title={t.title} button={t.button} key={id} />
               <span className="block px-3 py-2.5 border-t border-slate-200 dark:border-slate-700">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-black text-slate-900 dark:text-white">{t.name}
@@ -98,7 +98,7 @@ export function TemplateLibrary({ library, current, busy, onPick }) {
               const id = libraryId(open.id, s.id);
               return (
                 <button key={s.id} type="button" disabled={busy} onClick={() => setChosen({ type: open, style: s })}
-                  className={cx('text-left rounded-xl border-2 overflow-hidden cursor-pointer transition hover:shadow-md disabled:opacity-60', current === id ? 'border-ok-600' : 'border-slate-200 dark:border-slate-700 hover:border-[#3c267e]')}>
+                  className={cx('text-left rounded-xl border-2 overflow-hidden cursor-pointer transition hover:shadow-md disabled:opacity-60', current === id ? 'border-ok-600' : 'border-slate-200 dark:border-slate-700 hover:border-brand-800')}>
                   <DesignThumb t={s} title={open.title} button={open.button} />
                   <span className="block px-2.5 py-2 border-t border-slate-200 dark:border-slate-700 text-[14px] font-black text-slate-900 dark:text-white">{s.name}
                     {current === id && <span className="ml-1.5 text-[12px] font-black text-emerald-700 dark:text-emerald-300">In use</span>}
@@ -137,7 +137,7 @@ export function CustomRequest({ business }) {
       <div className="flex-1 min-w-[240px]">
         <h2 className="text-[17px] font-black text-slate-900 dark:text-white flex items-center gap-2"><Wand2 size={18} /> Need something made just for you?</h2>
         <p className="mt-1 text-[14px] text-slate-600 dark:text-slate-400">If the templates are not enough, our team can design and build a custom website for your business. Send us what you need and we will reply by email.</p>
-        <p className="mt-1.5 text-[14px] text-slate-700 dark:text-slate-200">Write to <a href={href} className="font-bold underline text-[#3c267e] dark:text-[#b9a6f5]">{SUPPORT}</a></p>
+        <p className="mt-1.5 text-[14px] text-slate-700 dark:text-slate-200">Write to <a href={href} className="font-bold underline text-brand-800 dark:text-[#b9a6f5]">{SUPPORT}</a></p>
       </div>
       <div className="flex flex-wrap gap-2">
         <a href={href} className="h-10 px-4 rounded-lg text-[14px] font-bold inline-flex items-center gap-1.5 bg-ok-600 hover:bg-ok-700 text-white"><Mail size={16} /> Request custom development</a>

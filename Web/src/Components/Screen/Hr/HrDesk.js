@@ -15,9 +15,9 @@ import { useToast } from '../../context/ToastContext';
  * The server (Api/Route/Api/Hr) checks every permission; this screen only hides what can't be used.
  */
 const card = 'rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)]';
-const mainBtn = 'h-12 px-5 rounded-xl bg-[#3c267e] hover:bg-[#32206b] text-white text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-50';
+const mainBtn = 'h-12 px-5 rounded-xl bg-brand-800 hover:bg-[#32206b] text-white text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-50';
 const quietBtn = 'h-12 px-5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-slate-100 text-[15px] font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-50';
-const input = 'w-full h-12 px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[16px] text-slate-900 dark:text-white outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20';
+const input = 'w-full h-12 px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[16px] text-slate-900 dark:text-white outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20';
 const label = 'block text-[14px] font-bold text-slate-700 dark:text-slate-200 mb-1.5';
 const muted = 'text-slate-500 dark:text-slate-400';
 
@@ -53,13 +53,25 @@ function useLoad(endpoint, params) {
     if (r?.error === 'False') { setData(r.data); setError(''); } else setError(r?.message || 'Could not load. Check your connection and try again.');
   }, [endpoint, key]);
   useEffect(() => { setData(null); reload(); }, [reload]);
+  // Live reload: someone asked for leave, decided one, resigned, posted a notice … → this list loads again by itself.
+  // Also when the app comes back to the front (a phone may have missed the live message while it slept).
+  const socket = useContext(SocketContext);
+  useEffect(() => {
+    let timer = null;
+    const soon = () => { clearTimeout(timer); timer = setTimeout(reload, 300); };
+    const onShow = () => { if (document.visibilityState === 'visible') soon(); };
+    socket?.on('hr_changed', soon);
+    socket?.on('connect', soon);
+    document.addEventListener('visibilitychange', onShow);
+    return () => { clearTimeout(timer); socket?.off('hr_changed', soon); socket?.off('connect', soon); document.removeEventListener('visibilitychange', onShow); };
+  }, [socket, reload]);
   return { data, error, reload };
 }
 
 /* ------------------------------------------------------------------ shared pieces */
 function Hero({ title, text, onBack, action, children }) {
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white shadow-lg shadow-[#3c267e]/20 p-5 sm:p-7">
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white shadow-lg shadow-brand-800/20 p-5 sm:p-7">
       <span className="absolute -right-14 -top-20 w-52 h-52 rounded-full bg-white/[0.08]" aria-hidden="true" />
       <span className="absolute right-24 -bottom-24 w-40 h-40 rounded-full bg-white/[0.08]" aria-hidden="true" />
       <div className="relative flex items-start gap-3">
@@ -74,7 +86,7 @@ function Hero({ title, text, onBack, action, children }) {
     </section>
   );
 }
-const heroBtn = 'w-full sm:w-auto h-12 px-5 rounded-xl bg-white text-[#3c267e] text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer';
+const heroBtn = 'w-full sm:w-auto h-12 px-5 rounded-xl bg-white text-brand-800 text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer';
 const HeroStats = ({ items }) => (
   <div className="grid grid-cols-3 gap-2.5">
     {items.map(([k, v]) => (
@@ -91,8 +103,8 @@ function Seg({ value, onChange, options }) {
     <div className="flex p-1 rounded-2xl bg-slate-100 dark:bg-white/10" role="tablist">
       {options.map(([id, text, n]) => (
         <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)}
-          className={`flex-1 h-10 rounded-xl text-[14px] font-black whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 ${value === id ? 'bg-[#3c267e] text-white shadow' : 'text-slate-600 dark:text-slate-300'}`}>
-          {text}{n > 0 && <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11.5px] leading-5 ${value === id ? 'bg-[#f4c145] text-[#3b2a00]' : 'bg-[#3c267e] text-white'}`}>{n}</span>}
+          className={`flex-1 h-10 rounded-xl text-[14px] font-black whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 ${value === id ? 'bg-brand-800 text-white shadow' : 'text-slate-600 dark:text-slate-300'}`}>
+          {text}{n > 0 && <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11.5px] leading-5 ${value === id ? 'bg-[#f4c145] text-[#3b2a00]' : 'bg-brand-800 text-white'}`}>{n}</span>}
         </button>
       ))}
     </div>
@@ -109,14 +121,14 @@ const Problem = ({ text, onRetry }) => (
 function Empty({ icon: Icon, title, text, children }) {
   return (
     <div className={`${card} px-5 py-9 text-center`}>
-      <span className="mx-auto w-14 h-14 rounded-2xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><Icon size={26} /></span>
+      <span className="mx-auto w-14 h-14 rounded-2xl bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center"><Icon size={26} /></span>
       <p className="mt-3 text-[17px] font-black text-slate-900 dark:text-white">{title}</p>
       {text && <p className={`mt-1 text-[14px] ${muted}`}>{text}</p>}
       {children && <div className="mt-4">{children}</div>}
     </div>
   );
 }
-const Avatar = ({ name }) => <span className="w-10 h-10 shrink-0 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center text-[13px] font-black">{initials(name)}</span>;
+const Avatar = ({ name }) => <span className="w-10 h-10 shrink-0 rounded-xl bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center text-[13px] font-black">{initials(name)}</span>;
 
 /** A form that slides up from the bottom on phones and sits in the centre on a computer. */
 function Sheet({ title, onClose, children, footer }) {
@@ -194,7 +206,7 @@ function LeaveForm({ types, today, onClose, onDone }) {
         <span className={label}>Kind of leave</span>
         <div className="flex flex-wrap gap-2">
           {types.map((t) => <button key={t} type="button" onClick={() => setF({ ...f, leave_type: t })} aria-pressed={f.leave_type === t}
-            className={`h-10 px-4 rounded-full text-[14px] font-bold whitespace-nowrap cursor-pointer ${f.leave_type === t ? 'bg-[#3c267e] text-white' : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{t}</button>)}
+            className={`h-10 px-4 rounded-full text-[14px] font-bold whitespace-nowrap cursor-pointer ${f.leave_type === t ? 'bg-brand-800 text-white' : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{t}</button>)}
         </div>
       </div>
       <div className={`grid gap-3 ${half ? '' : 'grid-cols-2'}`}>
@@ -388,14 +400,14 @@ function NoticeForm({ kinds, onClose, onDone }) {
       <label className="block"><span className={label}>Message</span><textarea rows={4} className={`${input} h-auto py-3`} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} /></label>
       {all ? <p className={`text-[14px] ${muted}`}>Goes to everyone on the staff.</p> : (
         <div>
-          <span className={label}>Who is it for? {f.user_ids.length > 0 && <span className="text-[#3c267e] dark:text-brand-300">({f.user_ids.length} chosen)</span>}</span>
+          <span className={label}>Who is it for? {f.user_ids.length > 0 && <span className="text-brand-800 dark:text-brand-300">({f.user_ids.length} chosen)</span>}</span>
           <label className="relative block mb-2"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input className={`${input} pl-10`} placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} /></label>
           <div className="max-h-52 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
             {!people.data ? <Loading /> : shown.map((p) => {
               const on = f.user_ids.includes(p.id);
               return (
                 <button key={p.id} type="button" onClick={() => toggle(p.id)} aria-pressed={on} className="w-full flex items-center gap-3 px-3.5 min-h-[48px] border-b last:border-b-0 border-slate-100 dark:border-slate-700/60 text-left cursor-pointer">
-                  {on ? <CircleCheck size={22} className="text-[#3c267e] dark:text-brand-300 shrink-0" /> : <Circle size={22} className="text-slate-300 dark:text-slate-600 shrink-0" />}
+                  {on ? <CircleCheck size={22} className="text-brand-800 dark:text-brand-300 shrink-0" /> : <Circle size={22} className="text-slate-300 dark:text-slate-600 shrink-0" />}
                   <span className="flex-1 min-w-0 truncate text-[15px] font-bold text-slate-900 dark:text-white">{p.name}</span>
                   <span className={`text-[13px] ${muted}`}>{p.role}</span>
                 </button>
@@ -431,7 +443,7 @@ function Notices({ desk, home, onBack, only }) {
               const [tone, name] = KIND[n.kind] || KIND.NOTICE;
               const unread = tab === 'mine' && !n.read_at;
               return (
-                <div key={n.id} className={`${card} p-4 ${unread ? 'ring-2 ring-[#3c267e]/30' : ''}`}>
+                <div key={n.id} className={`${card} p-4 ${unread ? 'ring-2 ring-brand-800/30' : ''}`}>
                   <div className="flex items-start gap-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="text-[16px] font-black text-slate-900 dark:text-white">{n.title}</p>
@@ -679,25 +691,30 @@ function CallView({ onBack }) {
             </div>
           ))}
           <div className={`${card} p-4 space-y-3`}>
-            <p className="text-[15.5px] font-black text-slate-900 dark:text-white">1. Who? {picked.length > 0 && <span className="text-[#3c267e] dark:text-brand-300">({picked.length} chosen)</span>}</p>
+            <p className="text-[15.5px] font-black text-slate-900 dark:text-white">1. Who? {picked.length > 0 && <span className="text-brand-800 dark:text-brand-300">({picked.length} chosen)</span>}</p>
             <label className="relative block"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input className={`${input} pl-10`} placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-            <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700">
+            {/* people as boxes, so many fit on one screen */}
+            <div className="max-h-[48vh] overflow-y-auto -mx-1 px-1 py-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5">
               {people.map((p) => {
                 const on = picked.includes(p.id);
+                const ini = String(p.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+                const tone = ['#5a3bbd', '#1D9E75', '#2563c9', '#e08a2b', '#c0397b', '#0e8a9a', '#7a5af0'][Number(p.id) % 7];
                 return (
-                  <button key={p.id} type="button" onClick={() => toggle(p.id)} aria-pressed={on} className={`w-full flex items-center gap-3 px-3.5 min-h-[50px] border-b last:border-b-0 border-slate-100 dark:border-slate-700/60 text-left cursor-pointer ${on ? 'bg-[#3c267e]/[0.06] dark:bg-white/[0.06]' : ''}`}>
-                    {on ? <CircleCheck size={22} className="text-[#3c267e] dark:text-brand-300 shrink-0" /> : <Circle size={22} className="text-slate-300 dark:text-slate-600 shrink-0" />}
-                    <span className="flex-1 min-w-0 truncate text-[15px] font-bold text-slate-900 dark:text-white">{p.name}</span>
-                    <span className={`text-[13px] ${muted}`}>{p.role}</span>
+                  <button key={p.id} type="button" onClick={() => toggle(p.id)} aria-pressed={on}
+                    className={`relative flex flex-col items-center text-center gap-1.5 px-2 pt-4 pb-3 rounded-2xl border-2 cursor-pointer transition-colors ${on ? 'border-brand-800 bg-brand-800/[0.06] dark:border-brand-300 dark:bg-white/[0.06]' : 'border-slate-200 dark:border-slate-700 hover:border-brand-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                    <span className="absolute top-2 right-2">{on ? <CircleCheck size={20} className="text-brand-800 dark:text-brand-300" /> : <Circle size={20} className="text-slate-300 dark:text-slate-600" />}</span>
+                    <span className="w-12 h-12 rounded-full text-white text-[16px] font-black flex items-center justify-center" style={{ background: tone }}>{ini}</span>
+                    <span className="w-full truncate text-[14.5px] font-bold text-slate-900 dark:text-white">{p.name}</span>
+                    <span className={`w-full truncate text-[12.5px] ${muted}`}>{p.role}</span>
                   </button>
                 );
               })}
-              {people.length === 0 && <p className={`px-4 py-5 text-center text-[14px] ${muted}`}>Nobody with that name.</p>}
+              {people.length === 0 && <p className={`col-span-full px-4 py-5 text-center text-[14px] ${muted}`}>Nobody with that name.</p>}
             </div>
             <p className="text-[15.5px] font-black text-slate-900 dark:text-white pt-1">2. Message</p>
             <div className="flex flex-wrap gap-2">
               {data.messages.map((m) => <button key={m} type="button" onClick={() => setMsg(m)} aria-pressed={message === m}
-                className={`h-10 px-4 rounded-full text-[14px] font-bold whitespace-nowrap cursor-pointer ${message === m ? 'bg-[#3c267e] text-white' : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{m}</button>)}
+                className={`h-10 px-4 rounded-full text-[14px] font-bold whitespace-nowrap cursor-pointer ${message === m ? 'bg-brand-800 text-white' : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{m}</button>)}
             </div>
             <input className={input} maxLength={200} placeholder="Or type your own message" value={msg} onChange={(e) => setMsg(e.target.value)} />
             <button type="button" className={`${mainBtn} w-full`} disabled={busy || !picked.length}
@@ -746,7 +763,7 @@ function ChecklistMine() {
           <p className="flex-1 text-[16px] font-black text-slate-900 dark:text-white">{done === items.length ? 'All done for today' : `${done} of ${items.length} done`}</p>
           <Pill tone={done === items.length ? 'green' : 'amber'}>{Math.round((done / items.length) * 100)}%</Pill>
         </div>
-        <div className="mt-3 h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-[#3c267e] dark:bg-brand-300 transition-all" style={{ width: `${(done / items.length) * 100}%` }} /></div>
+        <div className="mt-3 h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-brand-800 dark:bg-brand-300 transition-all" style={{ width: `${(done / items.length) * 100}%` }} /></div>
         <p className={`mt-2 text-[13px] ${muted}`}>{day(data.day)} · {data.role} list · starts fresh every day</p>
       </div>
       <div className={`${card} overflow-hidden`}>
@@ -800,7 +817,7 @@ function ChecklistSetup() {
         <input className={input} placeholder="For example: Send the Good morning message in the group" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
         <div className="flex flex-wrap gap-2">
           {data.roles.map((r) => <button key={r} type="button" onClick={() => setF({ ...f, for_role: r })} aria-pressed={f.for_role === r}
-            className={`h-10 px-4 rounded-full text-[14px] font-bold whitespace-nowrap cursor-pointer ${f.for_role === r ? 'bg-[#3c267e] text-white' : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{r}</button>)}
+            className={`h-10 px-4 rounded-full text-[14px] font-bold whitespace-nowrap cursor-pointer ${f.for_role === r ? 'bg-brand-800 text-white' : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{r}</button>)}
         </div>
         <button type="button" className={`${mainBtn} w-full`} disabled={busy} onClick={async () => { if (await act('saveChecklistItem', f)) setF({ ...f, title: '' }); }}><Plus size={18} /> Add to the checklist</button>
       </div>
@@ -909,10 +926,10 @@ function ProjectsView({ onBack }) {
           : (
             <div className="grid sm:grid-cols-2 gap-3">
               {data.projects.map((p) => (
-                <button key={p.id} type="button" onClick={() => setOpenId(p.id)} className={`${card} p-4 text-left cursor-pointer hover:border-[#3c267e]/40`}>
+                <button key={p.id} type="button" onClick={() => setOpenId(p.id)} className={`${card} p-4 text-left cursor-pointer hover:border-brand-800/40`}>
                   <div className="flex items-start gap-2"><p className="flex-1 text-[16px] font-black text-slate-900 dark:text-white">{p.name}</p>{p.status === 'CLOSED' ? <Pill>Closed</Pill> : p.tasks > 0 && p.done === p.tasks ? <Pill tone="green">All done</Pill> : null}</div>
                   <p className={`text-[13.5px] ${muted}`}>{[p.due_date ? `Due ${day(p.due_date)}` : '', `${p.done} of ${p.tasks} tasks done`].filter(Boolean).join(' · ')}</p>
-                  <div className="mt-3 h-1.5 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-[#3c267e] dark:bg-brand-300" style={{ width: `${p.tasks ? (p.done / p.tasks) * 100 : 0}%` }} /></div>
+                  <div className="mt-3 h-1.5 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-brand-800 dark:bg-brand-300" style={{ width: `${p.tasks ? (p.done / p.tasks) * 100 : 0}%` }} /></div>
                 </button>
               ))}
             </div>
@@ -933,9 +950,9 @@ function ProjectsView({ onBack }) {
 
 /* ------------------------------------------------------------------ home */
 function Tile({ icon: Icon, title, text, badge, tone = 'purple', onClick }) {
-  const chip = { purple: 'bg-[#3c267e]/[0.08] text-[#3c267e] dark:bg-white/10 dark:text-white', red: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-200' }[tone];
+  const chip = { purple: 'bg-brand-800/[0.08] text-brand-800 dark:bg-white/10 dark:text-white', red: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-200' }[tone];
   return (
-    <button type="button" onClick={onClick} className={`${card} relative p-4 text-left cursor-pointer active:scale-[0.98] transition-transform hover:border-[#3c267e]/40 flex flex-col min-h-[124px]`}>
+    <button type="button" onClick={onClick} className={`${card} relative p-4 text-left cursor-pointer active:scale-[0.98] transition-transform hover:border-brand-800/40 flex flex-col min-h-[124px]`}>
       <span className={`w-11 h-11 rounded-2xl flex items-center justify-center ${chip}`}><Icon size={22} /></span>
       {badge > 0 && <span className="absolute top-3.5 right-3.5 min-w-[24px] h-6 px-2 rounded-full bg-[#f4c145] text-[#3b2a00] text-[12.5px] font-black leading-6 text-center">{badge}</span>}
       <span className="mt-3 text-[15.5px] font-black text-slate-900 dark:text-white leading-tight">{title}</span>

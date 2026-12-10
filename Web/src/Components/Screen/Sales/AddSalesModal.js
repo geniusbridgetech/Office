@@ -8,6 +8,8 @@ import { ProofPicker } from './PaymentProof';
 import { isDealClosed } from './NewCandidate';
 import { currentSheetMonth, todaySalesDate } from './salesMonths';
 import { getCurrentUserType, getCurrentUserTeam, isManagementType } from '../../Utils/roles';
+import { fixUrl, urlBoxProps } from '../../Utils/fixUrl';
+import { useKeepUnsaved, UnsavedNote } from '../../Utils/keepUnsaved';
 
 /** Only active Sales-team staff can be the rep or caller (no candidates, managers, HR or admins). */
 const salesStaffOnly = (list) => (Array.isArray(list) ? list : []).filter((u) =>
@@ -56,6 +58,9 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
     paymentDate: '',
     month: currentSheetMonth()
   });
+  // a new sale being typed is kept until it is added (the bar at the bottom offers Continue)
+  const keep = useKeepUnsaved({ id: 'sale-new', label: 'Sale', path: '/Sales', value: formData, setValue: setFormData,
+    active: isOpen && !sale, summary: formData.candidateName, ignore: ['date', 'month', 'leadBy', 'callBy', 'linkedInId'] });
 
   // Adding: the date is always today and the sheet is this month (they cannot be changed)
   useEffect(() => {
@@ -217,7 +222,7 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
       visa: formData.visa,
       contactNumber: formData.contactNumber.trim(),
       feedback: formData.feedback.trim() || 'Voice Mail> Call Reschedule',
-      linkedInUrl: formData.linkedInUrl.trim(),
+      linkedInUrl: fixUrl(formData.linkedInUrl),
       email: formData.email.trim(),
       amount: formData.amount.trim() || '$200',
       notes: formData.notes.trim(),
@@ -247,6 +252,7 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
     setProofFile(null);
     if (result && result.duplicates) { setDuplicates(result.duplicates); return; } // keep the form open
     if (!result) return;
+    keep.clear();
     setDuplicates([]);
     onClose();
     setIsCustomHandle(false);
@@ -282,7 +288,8 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
     'Not ready to pay anything/ do not call',
     'Deal Closed / Signed',
     'Payment Pending',
-    'Follow-up Scheduled'
+    'Follow-up Scheduled',
+    'Drop'
   ];
 
   const visaOptions = ['USC', 'GC', 'H1B', 'OPT', 'CPT', 'TN', 'EAD', 'Citizen', 'Other'];
@@ -349,12 +356,12 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
   });
 
   // One look for every field: tall enough to tap, 16px text so the iPhone does not zoom in
-  const F = 'keep-size w-full h-12 px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[16px] text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20';
+  const F = 'keep-size w-full h-12 px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[16px] text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20';
   const L = 'block text-[14px] font-bold text-slate-800 dark:text-slate-200 mb-1.5';
   const CARD = 'rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-4';
   const HEAD = 'flex items-center gap-2 text-[16px] font-black text-slate-900 dark:text-white mb-3';
-  const HEAD_ICON = 'w-8 h-8 rounded-lg bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0';
-  const SWAP = 'text-[13px] font-bold text-[#3c267e] dark:text-brand-300 whitespace-nowrap cursor-pointer';
+  const HEAD_ICON = 'w-8 h-8 rounded-lg bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0';
+  const SWAP = 'text-[13px] font-bold text-brand-800 dark:text-brand-300 whitespace-nowrap cursor-pointer';
   const set = (k) => (e) => setFormData({ ...formData, [k]: e.target.value });
   const staffSelect = (k, emptyText) => (availableUsers.length > 0 ? (
     <select value={formData[k]} onChange={set(k)} className={`${F} cursor-pointer`}>
@@ -367,10 +374,10 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
 
   return createPortal(
     <div className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center bg-black/60 sm:p-4 animate-in fade-in duration-150">
-      <div className="relative w-full sm:max-w-2xl h-full sm:h-auto sm:max-h-[92vh] bg-slate-50 dark:bg-[#16151c] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+      <div role="dialog" aria-modal="true" aria-label={sale ? 'Change sale' : 'Add sale'} className="relative w-full sm:max-w-2xl h-full sm:h-auto sm:max-h-[92vh] bg-slate-50 dark:bg-[#16151c] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
 
         {/* Header */}
-        <div className="relative overflow-hidden shrink-0 bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-4 sm:px-5 py-4 flex items-center gap-3">
+        <div className="relative overflow-hidden shrink-0 bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-4 sm:px-5 py-4 flex items-center gap-3">
           <span aria-hidden="true" className="pointer-events-none absolute -top-24 -right-10 w-[220px] h-[220px] rounded-full bg-white/[0.08]" />
           <span className="relative w-11 h-11 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><TrendingUp size={22} aria-hidden="true" /></span>
           <div className="relative flex-1 min-w-0">
@@ -382,6 +389,7 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
 
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-3 sm:p-5 space-y-3">
+            <UnsavedNote keep={keep} what="sale" />
 
             {/* Candidate */}
             <section className={CARD}>
@@ -431,7 +439,7 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
                 </div>
                 <div className="sm:col-span-2">
                   <label className={L} htmlFor="sale-li-url">LinkedIn profile link <span className="font-normal text-slate-500">(optional)</span></label>
-                  <input id="sale-li-url" type="url" inputMode="url" autoCapitalize="none" placeholder="https://www.linkedin.com/in/…" value={formData.linkedInUrl} onChange={set('linkedInUrl')} className={F} />
+                  <input id="sale-li-url" {...urlBoxProps((v) => setFormData((f) => ({ ...f, linkedInUrl: v })))} placeholder="linkedin.com/in/…" value={formData.linkedInUrl} onChange={set('linkedInUrl')} className={F} />
                 </div>
               </div>
             </section>
@@ -601,7 +609,7 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
             <button type="button" onClick={onClose}
               className="h-12 px-5 rounded-xl border border-slate-300 dark:border-slate-600 text-[15px] font-black text-slate-800 dark:text-white whitespace-nowrap cursor-pointer">Cancel</button>
             <button type="submit" disabled={saving}
-              className={`flex-1 h-12 px-5 rounded-xl text-white text-[16px] font-black whitespace-nowrap cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 ${duplicates.length && !editing ? 'bg-amber-600' : 'bg-[#3c267e] hover:bg-[#4a2f9c]'}`}>
+              className={`flex-1 h-12 px-5 rounded-xl text-white text-[16px] font-black whitespace-nowrap cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 ${duplicates.length && !editing ? 'bg-amber-600' : 'bg-brand-800 hover:bg-[#4a2f9c]'}`}>
               {duplicates.length && !editing ? <AlertTriangle size={18} /> : <CheckCircle2 size={18} />}
               <span>{saving ? 'Saving…' : editing ? 'Save changes' : duplicates.length ? 'Add anyway' : 'Save sale'}</span>
             </button>

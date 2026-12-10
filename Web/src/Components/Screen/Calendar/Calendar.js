@@ -76,7 +76,7 @@ function EntryModal({ init, people, leaveTypes, onClose, onSaved }) {
         <div className="grid grid-cols-2 gap-2 mb-4" role="radiogroup" aria-label="What to add">
           {[['HOLIDAY', 'Holiday', PartyPopper, 'A day off, for everyone or some people'], ['LEAVE', 'Leave', Plane, 'Time off for one person or a few']].map(([k, t, Icon, sub]) => (
             <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-              className={cx('p-3 rounded-xl border-2 text-left cursor-pointer', kind === k ? 'border-[#3c267e] bg-[#3c267e]/5 dark:border-brand-300 dark:bg-white/5' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400')}>
+              className={cx('p-3 rounded-xl border-2 text-left cursor-pointer', kind === k ? 'border-brand-800 bg-brand-800/5 dark:border-brand-300 dark:bg-white/5' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400')}>
               <span className="flex items-center gap-2 text-[15px] font-black text-slate-900 dark:text-white"><Icon size={17} /> {t}</span>
               <span className="block text-[13px] text-slate-500 mt-0.5">{sub}</span>
             </button>
@@ -117,8 +117,8 @@ function EntryModal({ init, people, leaveTypes, onClose, onSaved }) {
         <legend className={label}>{isLeave ? 'Who is on leave?' : 'Who gets this holiday?'}</legend>
         {!isLeave && (
           <div className="flex gap-2 mb-2">
-            <button type="button" aria-pressed={all} onClick={() => setAll(true)} className={cx('h-9 px-3 rounded-lg border text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer', all ? 'bg-[#3c267e] border-[#3c267e] text-white' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200')}><Users size={15} /> Everyone</button>
-            <button type="button" aria-pressed={!all} onClick={() => setAll(false)} className={cx('h-9 px-3 rounded-lg border text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer', !all ? 'bg-[#3c267e] border-[#3c267e] text-white' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200')}><User size={15} /> Chosen people</button>
+            <button type="button" aria-pressed={all} onClick={() => setAll(true)} className={cx('h-9 px-3 rounded-lg border text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer', all ? 'bg-brand-800 border-brand-800 text-white' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200')}><Users size={15} /> Everyone</button>
+            <button type="button" aria-pressed={!all} onClick={() => setAll(false)} className={cx('h-9 px-3 rounded-lg border text-[14px] font-bold inline-flex items-center gap-1.5 cursor-pointer', !all ? 'bg-brand-800 border-brand-800 text-white' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200')}><User size={15} /> Chosen people</button>
           </div>
         )}
         {!everyone && (
@@ -203,7 +203,7 @@ export default function CalendarPage() {
     <div className="w-full">
       {/* one compact bar: title, person, month, the month's counts, and the buttons */}
       <div className={cx(card, 'p-2.5 flex flex-wrap items-center gap-2')}>
-        <span className="hidden sm:flex w-9 h-9 rounded-lg bg-[#3c267e] text-white items-center justify-center shrink-0"><CalendarDays size={18} /></span>
+        <span className="hidden sm:flex w-9 h-9 rounded-lg bg-brand-800 text-white items-center justify-center shrink-0"><CalendarDays size={18} /></span>
         <h1 className="hidden sm:block text-[19px] font-black text-slate-900 dark:text-white mr-1">Calendar</h1>
         {canPick && (
           <>
@@ -256,7 +256,7 @@ export default function CalendarPage() {
                     return (
                       <div key={c.date} className={cx('group min-h-[52px] sm:min-h-[64px] p-0.5 sm:p-1 border-b border-r border-slate-100 dark:border-slate-800 flex flex-col gap-0.5', k.cell)}>
                         <div className="flex items-center justify-center sm:justify-start gap-1">
-                          <span className={cx('w-6 h-6 rounded-full flex items-center justify-center text-[12.5px] font-bold', c.date === today ? 'bg-[#3c267e] text-white' : 'text-slate-800 dark:text-slate-200')} aria-label={c.date === today ? `${nice(c.date)}, today` : nice(c.date)}>{c.d}</span>
+                          <span className={cx('w-6 h-6 rounded-full flex items-center justify-center text-[12.5px] font-bold', c.date === today ? 'bg-brand-800 text-white' : 'text-slate-800 dark:text-slate-200')} aria-label={c.date === today ? `${nice(c.date)}, today` : nice(c.date)}>{c.d}</span>
                           {!all && k.word && <span className={cx('hidden sm:inline text-[10.5px] font-black px-1 py-px rounded', k.chip)}>{a?.status && kind === 'WORKED' && a.status !== 'Present' ? a.status : k.word}</span>}
                           {canEdit && <button type="button" onClick={() => add('HOLIDAY', c.date)} className="ml-auto w-5 h-5 rounded flex items-center justify-center text-slate-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-slate-900 hover:bg-black/5 dark:hover:text-white dark:hover:bg-white/10 cursor-pointer" aria-label={`Add a holiday or leave on ${nice(c.date)}`} title="Add here"><Plus size={13} /></button>}
                         </div>

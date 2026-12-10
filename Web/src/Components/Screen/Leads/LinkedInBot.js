@@ -194,7 +194,7 @@ export default function LinkedInBot() {
       <div className={cx(card, 'p-5')}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center">
+            <div className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center">
               <Bot size={22} />
             </div>
             <div>
@@ -296,7 +296,7 @@ export default function LinkedInBot() {
                 className={cx(
                   'px-3 py-1.5 rounded-full text-sm font-bold border transition cursor-pointer',
                   active
-                    ? 'bg-[#3c267e] text-white border-[#3c267e]'
+                    ? 'bg-brand-800 text-white border-brand-800'
                     : 'bg-white dark:bg-[#16151c] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600'
                 )}
               >
@@ -326,7 +326,7 @@ export default function LinkedInBot() {
               type="checkbox"
               checked={openOnly}
               onChange={(e) => setOpenOnly(e.target.checked)}
-              className="w-4 h-4 accent-[#3c267e]"
+              className="w-4 h-4 accent-brand-800"
             />
             Open to Work profiles only
           </label>

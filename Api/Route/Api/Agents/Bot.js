@@ -20,6 +20,7 @@ const tenant = require("../../../Database/tenant");
 const once = require("../../../Utils/once");
 const A = require("./Agents");
 const Checkin = require("../Attendance/Checkin");
+const QuickReminder = require("./QuickReminder");
 
 const body = (req) => req.body?.data || req.body || {};
 const ok = (reply, data, message = "OK") => reply.send({ error: "False", status: 1, message, data });
@@ -467,7 +468,7 @@ const runTool = async (ctx, call) => {
 };
 
 // ---------- the model ----------
-const systemPrompt = (user, voice) => {
+const systemPrompt = (user, voice, lang) => {
     const ws = user.workspace?.name || "GeniusBridgeTech";
     const d = new Date();
     return [
@@ -483,6 +484,7 @@ const systemPrompt = (user, voice) => {
         "Talk like a helpful colleague, never like a program. Never mention tools, functions, APIs, code, JSON, databases or ids (user id, reminder id, file id, conversation id) in your reply.",
         "Instead of saying how you would do something, offer it in plain words, for example: 'Want me to submit it?' or 'Shall I send it?'.",
         "Answer in the language the user used: Hindi in Devanagari for Hindi, Hinglish for Hinglish, English for English.",
+        ...(/^hi/i.test(lang || "") ? ["The user chose Hindi: always reply in simple Hindi (Devanagari script)."] : /^en/i.test(lang || "") ? ["The user chose English: always reply in simple English, even when they write in Hindi."] : []),
         ...(voice ? ["This conversation is by voice: your reply is read aloud. Answer in one to three short spoken sentences. No lists, no symbols, no links, no markdown. Say times the way people say them."] : []),
     ].join("\n");
 };
@@ -582,7 +584,7 @@ const openaiMessages = (system, turns) => {
 /** One model call. Returns { text, calls:[{id,name,input}], raw, usage }. */
 const modelStep = async (ctx, rows) => {
     const turns = toTurns(rows);
-    const system = systemPrompt(ctx.user, ctx.voice);
+    const system = systemPrompt(ctx.user, ctx.voice, ctx.lang);
     if (ctx.agent === "claude") {
         const client = A.claudeClient(ctx.key);
         const params = {
@@ -776,10 +778,23 @@ const AskBot = async (req, reply) => {
     try {
         await ensureTables();
         const ctx = await context(req);
-        if (!ctx.agent) return fail(reply, ctx.reason);
         const text = String(body(req).text || "").trim();
         ctx.voice = !!body(req).voice; // asked by voice: the answer is read aloud, so it must be short and plain
+        ctx.lang = String(body(req).lang || "").slice(0, 10); // the language the person picked (en-IN / hi-IN)
         if (!text) return fail(reply, "Type a message first.");
+        // "remind me…": saved at once, without the AI, for everyone
+        const quick = QuickReminder.parse(text);
+        if (quick) {
+            if (busy.has(busyKey(ctx.user.id))) return fail(reply, "GBT Bot is still working on your last message.");
+            await settlePending(ctx, "Not done: the user sent a new message instead of confirming.");
+            const saved = await excuteQuery("INSERT INTO ai_bot_reminders (user_id, text, due_at) VALUES (?, ?, ?)", [ctx.user.id, quick.text, quick.due_at]);
+            const said = QuickReminder.answer(text, quick, ctx.lang);
+            const u = await addRow(ctx, "user", text, null);
+            await addRow(ctx, "assistant", said, null, "OK");
+            await touchThread(ctx.user.id, ctx.thread, text);
+            return ok(reply, { id: u.insertId, reminder: { id: saved.insertId, ...quick }, reply: { role: "assistant", text: said, status: "OK" } });
+        }
+        if (!ctx.agent) return fail(reply, ctx.reason);
         if (text.length > MAX_TEXT) return fail(reply, `That message is too long (${MAX_TEXT.toLocaleString()} characters at most).`);
         if (busy.has(busyKey(ctx.user.id))) return fail(reply, "GBT Bot is still working on your last message.");
         if (await A.sentToday(ctx.user.id) >= ctx.daily_limit) return fail(reply, `You have used today's ${ctx.daily_limit} messages. More tomorrow.`);
@@ -807,6 +822,7 @@ const ConfirmBot = async (req, reply) => {
         const data = parse(row.data, {}) || {};
         ctx.thread = row.thread;
         ctx.voice = !!d.voice;
+        ctx.lang = String(d.lang || "").slice(0, 10);
         // take the row first so a double click cannot run it twice
         const took = await excuteQuery("UPDATE ai_bot_messages SET status = 'RUNNING' WHERE id = ? AND status = 'CONFIRM'", [row.id]);
         if (!took.affectedRows) return fail(reply, "This request was already answered.");

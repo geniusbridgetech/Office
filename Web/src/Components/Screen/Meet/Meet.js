@@ -195,7 +195,7 @@ function Lobby({ code }) {
   const ctrl = (on) => `w-12 h-12 rounded-2xl flex items-center justify-center text-white cursor-pointer backdrop-blur ${on ? 'bg-white/15 hover:bg-white/25' : 'bg-red-500 hover:bg-red-600'}`;
   return (
     <div className="w-full min-w-0 max-w-[1180px] mx-auto">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white p-4 sm:p-7 shadow-lg shadow-[#3c267e]/20">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-4 sm:p-7 shadow-lg shadow-brand-800/20">
         <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
         <div className="relative grid lg:grid-cols-5 gap-5 lg:gap-8 items-center">
           <div className="lg:col-span-3">

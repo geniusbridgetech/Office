@@ -12,6 +12,13 @@ export default function FindBar({ view, result, focusTick, onClose }) {
     try { if (text) el.findInPage(text); else el.stopFindInPage('clearSelection'); } catch { /* page not ready */ }
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const step = (forward) => { const el = view(); if (el && text) { try { el.findInPage(text, { forward, findNext: true }); } catch { /* ignore */ } } };
+  // ⌘G / F3 (next) and ⇧⌘G / Shift+F3 (previous) from the keyboard
+  const stepRef = useRef(step); stepRef.current = step;
+  useEffect(() => {
+    const on = (e) => stepRef.current(e.detail?.forward !== false);
+    window.addEventListener('wb-find-step', on);
+    return () => window.removeEventListener('wb-find-step', on);
+  }, []);
   const btn = 'w-8 h-8 rounded-md inline-flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-white/10 cursor-pointer disabled:opacity-35';
 
   return (

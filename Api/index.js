@@ -30,9 +30,22 @@ fastify.register(require('@fastify/multipart'), {
         fileSize: 30 * 1024 * 1024
     }
 });
+// Files people share in chat: pictures, sound and video open in place; anything else (zip, rar, exe, html, svg…)
+// is sent as a download only, so it can never run as a page on this site.
+const INLINE_CHAT_EXT = /\.(jpe?g|png|gif|webp|heic|mp3|m4a|ogg|oga|webm|wav|aac|mp4|mov|m4v|pdf)$/i;
 fastify.register(require("@fastify/static"), {
     root: path.join(__dirname, "public"),
     prefix: "/public/",
+    setHeaders: (res, filePath) => {
+        if (!/[\\/]chat_uploads[\\/]/.test(filePath)) return;
+        const set = (k, v) => (typeof res.setHeader === "function" ? res.setHeader(k, v) : res.header(k, v)); // this version passes the reply
+        set("X-Content-Type-Options", "nosniff");
+        if (!INLINE_CHAT_EXT.test(filePath)) {
+            set("Content-Type", "application/octet-stream");
+            const m = /__([\w-]{1,60})(\.[a-z0-9]{1,10})$/i.exec(filePath);   // chat_<time>_<key>__<name>.<ext>
+            set("Content-Disposition", m ? `attachment; filename="${m[1]}${m[2]}"` : "attachment");
+        }
+    },
 });
 
 // Request data must be an object ({ data: { … } }); anything else is refused before any handler runs
@@ -60,6 +73,8 @@ fastify.register(require("./Route/Website/Route")); // public website (geniusbri
 fastify.register(require("./Route/Api/Parents/Route").public); // parent consent links (no login)
 fastify.register(require("./Route/Api/IdCards/Route").public); // the page an ID card's QR code opens (no login)
 fastify.register(require("./Route/Api/Agreements/Route").public); // candidate agreement signing links (no login)
+// mail read receipts: the invisible image in mail sent outside (no login)
+fastify.get("/m/o/:token", { config: { rateLimit: { max: 120, timeWindow: "1 minute", keyGenerator: (req) => req.ip } } }, (req, reply) => require("./Route/Api/Office/Mail").TrackOpen(req, reply));
 fastify.register(require("./Route/Api/Route"));
 
 // Health / Ping check route
@@ -267,6 +282,8 @@ io.on("connection", (rawSocket) => {
     require("./Route/Api/Chat/Calls").register(tio, socket);
     // Live screens: real-time pictures of the work browser for Admin and Managers
     require("./Route/Api/Browse/Browse").registerLive(tio, socket);
+    // Remote connect (view + control a staff PC) and PC activity (who is actively working)
+    require("./Route/Api/Remote/Remote").register(tio, socket);
 
     // Real-time client touch/system log push over socket (identity comes from the session)
     socket.on("system_log_push", async (logData) => {

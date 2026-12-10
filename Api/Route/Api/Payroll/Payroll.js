@@ -16,6 +16,8 @@ const body = (req) => req.body?.data || req.body || {};
 const ok = (reply, data, message = "OK") => reply.send({ error: "False", status: 1, message, data });
 const fail = (reply, message, code = 200) => reply.code(code).send({ error: "True", status: 0, message });
 const clean = (s, max) => String(s ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+// bank details may be locked by the app ("e2c1:…"): they go on the payslip as they are, and the app opens them
+const lockedOr = (s, max) => require("../Chat/E2E").field(s, (v) => clean(v, max));
 const isAdmin = (u) => Number(u?.type) === 1;
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const num = (v, max = 1e9) => Math.min(max, Math.max(0, Number(v) || 0));
@@ -33,6 +35,7 @@ const DEFAULTS = {
     pt_enabled: true,          // Gujarat professional tax: ₹200 a month when earned gross ≥ ₹12,000
     pt_amount: 200,
     pt_limit: 12000,
+    hr_access: false,          // HR can open Payroll: off until an Admin switches it on
 };
 
 const ensureTables = once(async () => {
@@ -62,7 +65,15 @@ const ensureTables = once(async () => {
             UNIQUE KEY uq_slip (user_id, pay_year, pay_month)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 });
-const guard = (req, reply) => { if (!isAdmin(req.userdata)) { fail(reply, "Payroll is for Admin only", 403); return false; } return true; };
+const adminOnly = (req, reply) => { if (!isAdmin(req.userdata)) { fail(reply, "Only an Admin can change this", 403); return false; } return true; };
+/** Payroll is for Admin. HR may use it too while an Admin keeps "HR can use Payroll" switched on (Payroll settings). */
+const hrAllowed = async () => { try { await ensureTables(); return (await getSettings()).hr_access === true; } catch { return false; } };
+const guard = async (req, reply) => {
+    if (isAdmin(req.userdata)) return true;
+    if (Number(req.userdata?.type) === 2 && (await hrAllowed())) return true;
+    fail(reply, "Payroll is not switched on for your account", 403);
+    return false;
+};
 
 const getSettings = async () => {
     const [row] = await excuteQuery("SELECT data FROM payroll_settings WHERE id = 1");
@@ -77,6 +88,7 @@ const cleanSettings = (d) => ({
     pt_enabled: d.pt_enabled !== false,
     pt_amount: num(d.pt_amount, 10000),
     pt_limit: num(d.pt_limit, 1e7),
+    hr_access: d.hr_access === true,   // HR can open Payroll (Admin switches it on or off)
 });
 
 const monthOf = (d) => {
@@ -189,7 +201,7 @@ const computeSlip = (user, sal, counts, adjust, settings, mon) => {
     const net = round2(Math.max(0, totalEarnings - totalDeductions));
     return {
         user: { id: user.id, name: user.name || user.username, username: user.username, type: user.type, team: user.team || "", department: user.department || "",
-            pan: clean(sal?.pan_no, 20), bank: clean(sal?.bank_name, 80), account: clean(sal?.bank_account, 40), ifsc: clean(sal?.bank_ifsc, 20) },
+            pan: lockedOr(sal?.pan_no, 20), bank: lockedOr(sal?.bank_name, 80), account: lockedOr(sal?.bank_account, 40), ifsc: lockedOr(sal?.bank_ifsc, 20) },
         month: { year: mon.y, month: mon.m, label: mon.label, days: mon.days },
         counts, lop_days: lop, lop_edited: lop !== counts.lop, paid_days: round2(mon.days - lop),
         divisor, per_day: round2(perDay), monthly_gross: gross, lop_amount: lopAmount,
@@ -241,7 +253,7 @@ const buildMonth = async (mon, onlyId) => {
 // ---------------- handlers ----------------
 
 const GetPayroll = async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!(await guard(req, reply))) return;
     try {
         await ensureTables();
         const mon = monthOf(body(req));
@@ -251,7 +263,10 @@ const GetPayroll = async (req, reply) => {
             gross: round2(t.gross + r.total_earnings), deductions: round2(t.deductions + r.total_deductions),
             net: round2(t.net + r.net_pay), lop: round2(t.lop + r.lop_days),
         }), { gross: 0, deductions: 0, net: 0, lop: 0 });
-        ok(reply, { month: { year: mon.y, month: mon.m, label: mon.label, days: mon.days }, settings, rows, totals });
+        // the company details printed on a pay slip (HR cannot read Billing settings, so they come with the payroll)
+        let company = null;
+        try { const [b] = await excuteQuery("SELECT data FROM billing_settings WHERE id = 1"); company = b ? JSON.parse(b.data) : null; } catch { company = null; }
+        ok(reply, { month: { year: mon.y, month: mon.m, label: mon.label, days: mon.days }, settings, rows, totals, company, can_settings: isAdmin(req.userdata) });
     } catch (e) {
         req.log?.error?.(e);
         fail(reply, "Could not load payroll", 500);
@@ -260,7 +275,7 @@ const GetPayroll = async (req, reply) => {
 
 /** Save the Admin's changes for one person (DRAFT), or finalise it (FINAL: frozen copy). */
 const SavePayslip = async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!(await guard(req, reply))) return;
     try {
         await ensureTables();
         const d = body(req);
@@ -298,7 +313,7 @@ const SavePayslip = async (req, reply) => {
 
 /** Finalise every DRAFT/NEW slip of the month that has a salary. */
 const FinaliseMonth = async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!(await guard(req, reply))) return;
     try {
         await ensureTables();
         const mon = monthOf(body(req));
@@ -326,7 +341,7 @@ const FinaliseMonth = async (req, reply) => {
 
 /** FINAL → DRAFT again (to fix something), only before it is paid. */
 const ReopenPayslip = async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!(await guard(req, reply))) return;
     try {
         await ensureTables();
         const id = parseInt(body(req).id, 10);
@@ -343,7 +358,7 @@ const ReopenPayslip = async (req, reply) => {
 
 /** FINAL → PAID, with the pay date; can also add the salary to Expenses. */
 const MarkPayslipPaid = async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!(await guard(req, reply))) return;
     try {
         await ensureTables();
         const d = body(req);
@@ -371,13 +386,15 @@ const MarkPayslipPaid = async (req, reply) => {
 };
 
 const SavePayrollSettings = async (req, reply) => {
-    if (!guard(req, reply)) return;
+    if (!adminOnly(req, reply)) return;
     try {
         await ensureTables();
         const s = cleanSettings(body(req));
         await excuteQuery(
             "INSERT INTO payroll_settings (id, data, updated_by) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_by = VALUES(updated_by)",
             [JSON.stringify(s), req.userdata.id]);
+        // HR apps show or hide Payroll at once
+        try { if (global.io) global.io.to("broadcast_channel").emit("app_access_changed", { payroll_hr: s.hr_access }); } catch { /* live update is best-effort */ }
         ok(reply, s, "Payroll settings saved");
     } catch (e) {
         req.log?.error?.(e);
@@ -436,4 +453,4 @@ const GetMyEarnings = async (req, reply) => {
 };
 
 
-module.exports = { GetPayroll, SavePayslip, FinaliseMonth, ReopenPayslip, MarkPayslipPaid, SavePayrollSettings, GetMyEarnings, _test: { countDays, computeSlip, DEFAULTS } };
+module.exports = { hrAllowed, GetPayroll, SavePayslip, FinaliseMonth, ReopenPayslip, MarkPayslipPaid, SavePayrollSettings, GetMyEarnings, _test: { countDays, computeSlip, DEFAULTS } };

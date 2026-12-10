@@ -243,7 +243,7 @@ export default function Studio({ boot, onClose, onLive }) {
           <nav className="shrink-0 flex gap-0.5 p-1.5 overflow-x-auto border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26]" role="tablist" aria-label="What to change">
             {TABS.map(([k, label, Icon]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); if (k !== 'sections') setSelId(''); }}
-                className={cx('h-9 px-2.5 rounded-lg text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer', tab === k ? 'bg-[#3c267e] text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10')}>
+                className={cx('h-9 px-2.5 rounded-lg text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer', tab === k ? 'bg-brand-800 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10')}>
                 <Icon size={15} /> {label}
               </button>
             ))}
@@ -297,7 +297,7 @@ export default function Studio({ boot, onClose, onLive }) {
               <>
                 <button type="button" onClick={() => setSelId('')} className="inline-flex items-center gap-1 text-[14px] font-bold text-[#2563c9] dark:text-[#0891b2] hover:underline cursor-pointer"><ChevronLeft size={16} /> All sections</button>
                 <div className="flex items-center gap-2.5">
-                  <span className="w-9 h-9 rounded-lg bg-[#3c267e] text-white flex items-center justify-center shrink-0"><SiteIcon name={typeOf[section.type].icon} size={18} /></span>
+                  <span className="w-9 h-9 rounded-lg bg-brand-800 text-white flex items-center justify-center shrink-0"><SiteIcon name={typeOf[section.type].icon} size={18} /></span>
                   <div className="min-w-0"><h2 className="text-[17px] font-black leading-tight truncate">{sectionTitle(section)}</h2><p className="text-[12px] text-slate-500 dark:text-slate-400">{typeOf[section.type].about}</p></div>
                 </div>
                 <Group title="Content" open>
@@ -351,7 +351,7 @@ export default function Studio({ boot, onClose, onLive }) {
           <div className="grid sm:grid-cols-2 gap-2">
             {schema.types.map((t) => (
               <button key={t.id} type="button" onClick={() => addSection(t.id)}
-                className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-left hover:border-[#3c267e] hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer">
+                className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-left hover:border-brand-800 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer">
                 <span className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-white/10 flex items-center justify-center shrink-0"><SiteIcon name={t.icon} size={18} /></span>
                 <span><span className="block text-[15px] font-black">{t.label}</span><span className="block text-[13px] text-slate-600 dark:text-slate-400">{t.about}</span></span>
               </button>

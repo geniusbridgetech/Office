@@ -157,7 +157,7 @@ function MyRequest({ c, onView, reload }) {
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/70 overflow-hidden">
               {[[Video, 'Consent video', c.has_video], [PenLine, 'Signature', c.has_signature]].map(([Icon, t, on], i) => (
                 <div key={t} className={cx('flex items-center gap-3 px-3 py-2.5', i > 0 && 'border-t border-slate-100 dark:border-slate-700/60')}>
-                  <span className={cx('w-9 h-9 rounded-xl flex items-center justify-center shrink-0', on ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white')}>{on ? <CheckCircle2 size={17} /> : <Icon size={17} />}</span>
+                  <span className={cx('w-9 h-9 rounded-xl flex items-center justify-center shrink-0', on ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white')}>{on ? <CheckCircle2 size={17} /> : <Icon size={17} />}</span>
                   <span className="flex-1 min-w-0 text-[14px] font-bold text-slate-900 dark:text-white">{t}</span>
                   <span className={cx('text-[12px] font-black px-2 py-0.5 rounded-full whitespace-nowrap', on ? TONE.ALLOWED : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')}>{on ? 'Received' : 'Not yet'}</span>
                 </div>
@@ -167,17 +167,17 @@ function MyRequest({ c, onView, reload }) {
               ? <b className="text-red-700 dark:text-red-300">The link has expired. Make a new one and send it again.</b>
               : 'Send the private link to your parent or guardian. They record a short video and sign on their phone. No account is needed.'}</p>
             {c.link_expired ? (
-              <button type="button" onClick={renew} disabled={busy} className="mt-3 w-full h-12 rounded-xl bg-[#3c267e] text-white text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 active:scale-[0.99]">
+              <button type="button" onClick={renew} disabled={busy} className="mt-3 w-full h-12 rounded-xl bg-brand-800 text-white text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 active:scale-[0.99]">
                 {busy ? <Loader2 size={18} className="animate-spin" /> : <RefreshCw size={18} />} Make a new link
               </button>
             ) : (
               <>
-                <button type="button" onClick={() => sendLink(c, toast)} className="mt-3 w-full h-12 rounded-xl bg-[#3c267e] text-white text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap active:scale-[0.99]">
+                <button type="button" onClick={() => sendLink(c, toast)} className="mt-3 w-full h-12 rounded-xl bg-brand-800 text-white text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap active:scale-[0.99]">
                   <Send size={18} /> Send link to my parent
                 </button>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => copyLink(c.token, toast)} className="h-11 rounded-xl bg-[#3c267e]/[0.07] dark:bg-white/10 text-[#3c267e] dark:text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"><Copy size={16} /> Copy link</button>
-                  <button type="button" onClick={renew} disabled={busy} className="h-11 rounded-xl bg-[#3c267e]/[0.07] dark:bg-white/10 text-[#3c267e] dark:text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60">{busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} New link</button>
+                  <button type="button" onClick={() => copyLink(c.token, toast)} className="h-11 rounded-xl bg-brand-800/[0.07] dark:bg-white/10 text-brand-800 dark:text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"><Copy size={16} /> Copy link</button>
+                  <button type="button" onClick={renew} disabled={busy} className="h-11 rounded-xl bg-brand-800/[0.07] dark:bg-white/10 text-brand-800 dark:text-white text-[14px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60">{busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} New link</button>
                 </div>
                 <p className="mt-2.5 text-center text-[12px] text-slate-500 dark:text-slate-400">Link works until {when(c.link_expires)}</p>
               </>
@@ -340,7 +340,7 @@ function PlanDetail({ id, onClose, onEdit, onView, onChanged, tick }) {
         className="w-full sm:max-w-xl max-h-[92dvh] flex flex-col bg-slate-50 dark:bg-[#16151c] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
         <div className="flex-1 overflow-y-auto overscroll-contain">
           {/* what, when, where, and how many may go */}
-          <div className="relative overflow-hidden bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-4 pt-4 pb-5 rounded-b-3xl">
+          <div className="relative overflow-hidden bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-4 pt-4 pb-5 rounded-b-3xl">
             <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-white/[0.06]" />
             <div className="relative flex items-start gap-3">
               <div className="min-w-0 flex-1">
@@ -376,7 +376,7 @@ function PlanDetail({ id, onClose, onEdit, onView, onChanged, tick }) {
               {people.map((c) => (
                 <li key={c.id} className={cx(card, 'p-4 !rounded-2xl')}>
                   <div className="flex items-center gap-3">
-                    <span className="h-10 w-10 shrink-0 rounded-xl bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center text-[14px] font-black">
+                    <span className="h-10 w-10 shrink-0 rounded-xl bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center text-[14px] font-black">
                       {String(c.user_name || '?').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
                     </span>
                     <span className="min-w-0 flex-1 text-[16px] font-black text-slate-900 dark:text-white truncate">{c.user_name}</span>
@@ -405,7 +405,7 @@ function PlanDetail({ id, onClose, onEdit, onView, onChanged, tick }) {
           <button type="button" onClick={remove} className="h-12 px-4 shrink-0 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer">
             <Trash2 size={17} /> Delete
           </button>
-          <button type="button" onClick={() => onEdit(plan, people.map((c) => c.user_id))} className="flex-1 min-w-0 h-12 rounded-xl bg-[#3c267e] hover:bg-[#33206c] text-white font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer">
+          <button type="button" onClick={() => onEdit(plan, people.map((c) => c.user_id))} className="flex-1 min-w-0 h-12 rounded-xl bg-brand-800 hover:bg-[#33206c] text-white font-black text-[15px] whitespace-nowrap flex items-center justify-center gap-2 cursor-pointer">
             <Pencil size={17} /> Change plan
           </button>
         </div>
@@ -450,7 +450,7 @@ export default function Parents() {
   return (
     <div className="w-full">
       {/* phones: the same hero card as Home */}
-      <section className="sm:hidden relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white p-5 shadow-lg shadow-[#3c267e]/20">
+      <section className="sm:hidden relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-5 shadow-lg shadow-brand-800/20">
         <span aria-hidden className="absolute -top-12 -right-10 w-40 h-40 rounded-full bg-white/10" />
         <span aria-hidden className="absolute -bottom-16 -left-10 w-36 h-36 rounded-full bg-white/5" />
         <div className="relative flex items-center gap-3">
@@ -474,14 +474,14 @@ export default function Parents() {
           </div>
         )}
         {manage && (
-          <button type="button" onClick={() => setForm({})} className="relative mt-4 w-full h-12 rounded-xl bg-white text-[#3c267e] text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer active:scale-[0.99]">
+          <button type="button" onClick={() => setForm({})} className="relative mt-4 w-full h-12 rounded-xl bg-white text-brand-800 text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer active:scale-[0.99]">
             <Plus size={18} /> New plan
           </button>
         )}
       </section>
 
       <div className="hidden sm:flex flex-wrap items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><HeartHandshake size={22} /></span>
+        <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center shrink-0"><HeartHandshake size={22} /></span>
         <div className="flex-1 min-w-[200px]">
           <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">Parents</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">{manage
@@ -506,7 +506,7 @@ export default function Parents() {
         <div className="mt-4 space-y-3">
           {!data.plans.length && (
             <div className={cx(card, 'p-6 text-center')}>
-              <span className="sm:hidden mx-auto mb-3 w-12 h-12 rounded-2xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><CalendarDays size={22} /></span>
+              <span className="sm:hidden mx-auto mb-3 w-12 h-12 rounded-2xl bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center"><CalendarDays size={22} /></span>
               <p className="text-[17px] font-black text-slate-900 dark:text-white">No plans yet</p>
               <p className="mt-1 text-[15px] text-slate-600 dark:text-slate-300">Press “New plan”, describe the trip or event and pick the people. Each of them gets a private link for their parent.</p>
             </div>
@@ -546,7 +546,7 @@ export default function Parents() {
                 [Video, 'They record a short video', 'They say they give permission. No account.'],
                 [PenLine, 'They sign on their phone', 'After that you are allowed to go.']].map(([Icon, t, d], i) => (
                 <div key={t} className="flex items-center gap-3 px-4 py-2.5 border-t border-slate-100 dark:border-slate-700/60">
-                  <span className="w-9 h-9 rounded-xl bg-[#3c267e]/[0.07] text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0"><Icon size={17} /></span>
+                  <span className="w-9 h-9 rounded-xl bg-brand-800/[0.07] text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0"><Icon size={17} /></span>
                   <span className="min-w-0">
                     <span className="block text-[14px] font-bold text-slate-900 dark:text-white">{i + 1}. {t}</span>
                     <span className="block text-[13px] text-slate-500 dark:text-slate-400">{d}</span>

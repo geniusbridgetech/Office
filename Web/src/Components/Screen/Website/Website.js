@@ -101,7 +101,7 @@ export default function Website() {
       {view === 'design' ? (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><Globe size={22} /></span>
+            <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center shrink-0"><Globe size={22} /></span>
             <div className="flex-1 min-w-[200px]">
               <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">Website design</h1>
               <p className="text-[14px] text-slate-600 dark:text-slate-400">Choose a design, change anything on it by hand, and put it live when you are happy with it.</p>
@@ -193,7 +193,7 @@ function WebsiteInbox() {
   return (
     <div className="w-full">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="w-11 h-11 rounded-xl bg-[#3c267e] text-white flex items-center justify-center shrink-0"><Globe size={22} /></span>
+        <span className="w-11 h-11 rounded-xl bg-brand-800 text-white flex items-center justify-center shrink-0"><Globe size={22} /></span>
         <div className="flex-1 min-w-[200px]">
           <h1 className="text-[26px] leading-tight font-black text-slate-900 dark:text-white">Website</h1>
           <p className="text-[14px] text-slate-600 dark:text-slate-400">Leads, job applications and reviews from geniusbridgetech.com. New ones show up here on their own.</p>

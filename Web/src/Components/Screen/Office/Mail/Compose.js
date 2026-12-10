@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   X, Minus, Maximize2, Minimize2, Paperclip, Trash2, ChevronDown, Bold, Italic, Underline, Baseline, List, ListOrdered, Quote, Link2,
-  RemoveFormatting, Type, Loader2, Clock, Send, Image as ImageIcon, Strikethrough, AlignLeft, AlignCenter, AlignRight, Undo2, Redo2, FileText,
+  RemoveFormatting, Type, Loader2, Clock, Send, Image as ImageIcon, Strikethrough, AlignLeft, AlignCenter, AlignRight, Undo2, Redo2, FileText, PenLine, Check, Settings,
 } from 'lucide-react';
 import DOMPurify from 'dompurify';
-import { api, uploadFile, fileUrl, cx, iconBtn, Menu, Modal, Btn } from '../officeCommon';
+import { uploadFile, fileUrl, cx, iconBtn, Menu, Modal, Btn } from '../officeCommon';
+import { api } from './mailAs';
 import { ColorPalette } from '../Sheets/SheetEditor';
 import Avatar from '../../GBTConnect/chat/Avatar';
 import askText from '../../../Utils/askText';
@@ -163,17 +164,27 @@ export function MailEditor({ initialHtml, onChange, editorRef, onFiles, minHeigh
 
 /* ------------------------------------------------------------------ helpers for reply / forward */
 const fmtDate = (d) => new Date(d).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-const sigBlock = (sig) => (sig ? `<p><br></p><div class="gbt-signature">-- <br>${sig}</div>` : '');
+/** The signature as it sits in a message. dash: the "--" line Gmail puts above a signature. */
+const sigInner = (sig, dash = true) => `${dash ? '-- <br>' : ''}${sig}`;
+const sigBlock = (sig, dash = true) => (sig ? `<p><br></p><div class="gbt-signature">${sigInner(sig, dash)}</div>` : '');
+/** The signature this mailbox uses for a new mail ('new') or for a reply / forward ('reply'): { id, html } or null. */
+export const signatureFor = (settings, kind) => {
+  const id = kind === 'new' ? settings?.sig_new : settings?.sig_reply;
+  return (settings?.signatures || []).find((x) => x.id === id) || null;
+};
 
-export function buildCompose(mode, msg, { me, signature }) {
+export function buildCompose(mode, msg, { me, signature, beforeQuote = true }) {
+  // Gmail: the signature goes under the quoted text, unless "before quoted text" is on (then without the "--" line)
+  const top = beforeQuote ? sigBlock(signature, false) : '';
+  const end = beforeQuote ? '' : sigBlock(signature, true);
   if (mode === 'new' || !msg) return { to: [], cc: [], bcc: [], subject: '', html: `<p><br></p>${sigBlock(signature)}` };
   const subj = msg.subject || '';
-  const quote = `<p><br></p>${sigBlock(signature)}<p><br></p><div class="gmail_quote"><p>On ${esc(fmtDate(msg.date))}, ${esc(msg.from.name || msg.from.address)} &lt;${esc(msg.from.address)}&gt; wrote:</p><blockquote>${msg.html}</blockquote></div>`;
+  const quote = `<p><br></p>${top}<p><br></p><div class="gmail_quote"><p>On ${esc(fmtDate(msg.date))}, ${esc(msg.from.name || msg.from.address)} &lt;${esc(msg.from.address)}&gt; wrote:</p><blockquote>${msg.html}</blockquote></div>${end}`;
   if (mode === 'forward') {
     return {
       to: [], cc: [], bcc: [], attachments: msg.attachments || [],
       subject: /^fwd?:/i.test(subj) ? subj : `Fwd: ${subj}`,
-      html: `<p><br></p>${sigBlock(signature)}<p><br></p><div class="gmail_quote"><p>---------- Forwarded message ---------<br>From: <b>${esc(msg.from.name)}</b> &lt;${esc(msg.from.address)}&gt;<br>Date: ${esc(fmtDate(msg.date))}<br>Subject: ${esc(subj)}<br>To: ${esc(msg.to.map(addrText).join(', '))}${msg.cc?.length ? `<br>Cc: ${esc(msg.cc.map(addrText).join(', '))}` : ''}</p><p><br></p>${msg.html}</div>`,
+      html: `<p><br></p>${top}<p><br></p><div class="gmail_quote"><p>---------- Forwarded message ---------<br>From: <b>${esc(msg.from.name)}</b> &lt;${esc(msg.from.address)}&gt;<br>Date: ${esc(fmtDate(msg.date))}<br>Subject: ${esc(subj)}<br>To: ${esc(msg.to.map(addrText).join(', '))}${msg.cc?.length ? `<br>Cc: ${esc(msg.cc.map(addrText).join(', '))}` : ''}</p><p><br></p>${msg.html}</div>${end}`,
     };
   }
   const subject = /^re:/i.test(subj) ? subj : `Re: ${subj}`;
@@ -222,11 +233,29 @@ export default function Compose({ init, contacts, settings, onClose, onSend, var
   const [schedOpen, setSchedOpen] = useState(false);
   const [pickTime, setPickTime] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [sigOpen, setSigOpen] = useState(false);
+  const [sigId, setSigId] = useState(init.signature_id ?? null);
   const editorRef = useRef(null);
   const fileRef = useRef(null);
   const dirty = useRef(false);
   const draftRef = useRef(init.draft_id || null);
   draftRef.current = draftId;
+
+  // Signature menu: swap the signature in the message (above the quoted text in a reply, else at the end)
+  const useSignature = (x) => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    let box = ed.querySelector('.gbt-signature');
+    if (!x) { if (box) box.remove(); setSigId(''); touch(); return; }
+    const quote = ed.querySelector('.gmail_quote');
+    const before = !!quote && settings?.sig_before_quote !== false;
+    if (!box) {
+      box = document.createElement('div'); box.className = 'gbt-signature';
+      if (before) ed.insertBefore(box, quote); else ed.appendChild(box);
+    }
+    box.innerHTML = DOMPurify.sanitize(sigInner(x.html, !before));
+    setSigId(x.id); touch();
+  };
 
   // An address still being typed (not yet a chip) counts too: pressing Send or closing right after typing must not lose it
   const sectionRef = useRef(null);
@@ -353,6 +382,19 @@ export default function Compose({ init, contacts, settings, onClose, onSend, var
             <button type="button" className={cx(iconBtn, bar && 'bg-slate-100 dark:bg-white/10')} onClick={() => setBar((b) => !b)} aria-label="Formatting options" title="Formatting options"><Type size={17} /></button>
             <button type="button" className={iconBtn} onClick={() => fileRef.current?.click()} aria-label="Attach files" title="Attach files"><Paperclip size={17} /></button>
             <button type="button" className={iconBtn} onClick={() => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => addFiles([...i.files], true); i.click(); }} aria-label="Insert photo" title="Insert photo"><ImageIcon size={17} /></button>
+            {(settings?.signatures || []).length > 0 && (
+              <span className="relative">
+                <button type="button" className={cx(iconBtn, sigOpen && 'bg-slate-100 dark:bg-white/10')} onClick={() => setSigOpen((o) => !o)} aria-haspopup="menu" aria-label="Insert signature" title="Insert signature"><PenLine size={17} /></button>
+                {sigOpen && (
+                  <Menu onClose={() => setSigOpen(false)} className="left-0 bottom-9" items={[
+                    { header: 'Signature' },
+                    ...settings.signatures.map((x) => ({ label: x.name, icon: sigId === x.id ? Check : undefined, onClick: () => useSignature(x) })),
+                    { label: 'No signature', icon: sigId === '' ? Check : undefined, onClick: () => useSignature(null) },
+                    { label: 'Manage signatures', icon: Settings, onClick: () => window.dispatchEvent(new Event('gbt_mail_settings')) },
+                  ]} />
+                )}
+              </span>
+            )}
             <input ref={fileRef} type="file" multiple className="hidden" onChange={(e) => { addFiles([...e.target.files], false); e.target.value = ''; }} />
             <span className="flex-1 text-right text-[12px] text-slate-500 pr-1">{saved}</span>
             <button type="button" className={iconBtn} onClick={discard} aria-label="Discard draft" title="Discard draft"><Trash2 size={17} /></button>

@@ -3,7 +3,8 @@
 // Respects the "Sound effects" switch in Profile (localStorage "sound" = "false" mutes everything).
 import loginSrc from './GBT/login.m4a';
 import logoutSrc from './GBT/logout.m4a';
-import messageSrc from './GBT/message.m4a';
+import popSrc from './GBT/message.m4a';
+import chimeSrc from './GBT/chime.m4a';
 import notifySrc from './GBT/notify.m4a';
 import successSrc from './GBT/success.m4a';
 import errorSrc from './GBT/error.m4a';
@@ -16,7 +17,8 @@ import { isNotifyQuiet, getPrefs } from '../Utils/Prefs/prefs';
 export const SOUNDS = {
     login: loginSrc,     // signed in
     logout: logoutSrc,   // signed out
-    message: messageSrc, // new GBTConnect chat message
+    message: chimeSrc,   // new GBTConnect chat message: GBT's own chime (also the Android push sound)
+    pop: popSrc,         // the earlier soft pop
     notify: notifySrc,   // office announcement / notification
     success: successSrc, // saved
     error: errorSrc,     // something failed
@@ -27,7 +29,7 @@ export const SOUNDS = {
 };
 
 // Default loudness per sound (0–1) so nothing is louder than it needs to be
-const VOLUME = { login: 0.7, logout: 0.6, message: 0.55, notify: 0.7, success: 0.55, error: 0.6, punch: 0.6, ring: 0.8, calling: 0.45, callend: 0.55 };
+const VOLUME = { login: 0.7, logout: 0.6, message: 0.6, pop: 0.55, notify: 0.7, success: 0.55, error: 0.6, punch: 0.6, ring: 0.8, calling: 0.45, callend: 0.55 };
 
 export const isSoundOn = () => {
     try { return localStorage.getItem('sound') !== 'false'; } catch (e) { return true; }
@@ -88,7 +90,8 @@ const CALL_SOUNDS = ['ring', 'calling', 'callend'];
 export const RING_CHOICES = [
     { id: 'ring', label: 'Ring (default)' },
     { id: 'notify', label: 'Chime' },
-    { id: 'message', label: 'Soft pop' },
+    { id: 'message', label: 'GBT chime' },
+    { id: 'pop', label: 'Soft pop' },
 ];
 
 /**

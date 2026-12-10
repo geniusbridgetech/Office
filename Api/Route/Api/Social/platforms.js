@@ -304,12 +304,75 @@ const whatsapp = {
     },
 };
 
+/* ───────────────────────── YouTube (videos and Shorts on the company channel) ───────────────────────── */
+
+const YT = "https://www.googleapis.com/youtube/v3";
+/** A fresh access token from the saved refresh token (Google access tokens live one hour). */
+const ytToken = async (c) => {
+    const r = await io.http("POST", "https://oauth2.googleapis.com/token", {
+        form: new URLSearchParams({ client_id: c.client_id, client_secret: c.client_secret, refresh_token: c.refresh_token, grant_type: "refresh_token" }),
+    });
+    need(r.access_token, "Google did not give an access token. Make the refresh token again.");
+    return { Authorization: `Bearer ${r.access_token}` };
+};
+const youtube = {
+    id: "youtube", name: "YouTube", icon: "youtube", limit: 5000, media: "required",
+    about: "Uploads a video to your channel. A tall video of up to 3 minutes shows as a Short.",
+    steps: [
+        "In console.cloud.google.com make a project and switch on \"YouTube Data API v3\".",
+        "Under Credentials make an \"OAuth client ID\" (type: Web application) and add https://developers.google.com/oauthplayground as a redirect address.",
+        "Open developers.google.com/oauthplayground, press the gear, tick \"Use your own OAuth credentials\" and enter the client ID and secret.",
+        "Choose the scopes youtube.upload, youtube.readonly and youtube.force-ssl, sign in with the channel's Google account, and press \"Exchange authorization code for tokens\". Copy the refresh token.",
+        "Until Google has checked your project, every video uploaded this way stays private on the channel.",
+    ],
+    fields: [{ key: "client_id", label: "Client ID" }, { key: "client_secret", label: "Client secret", secret: true }, { key: "refresh_token", label: "Refresh token", secret: true }],
+    check: async (c) => {
+        const r = await io.http("GET", `${YT}/channels?part=snippet,statistics&mine=true`, { headers: await ytToken(c) });
+        const ch = r.items?.[0];
+        need(ch, "This Google account has no YouTube channel.");
+        const subs = ch.statistics?.hiddenSubscriberCount ? null : Number(ch.statistics?.subscriberCount);
+        return { name: ch.snippet?.title || "YouTube channel", handle: ch.snippet?.customUrl || "", followers: Number.isFinite(subs) ? subs : null, channel: ch.id };
+    },
+    /** The first line of the text is the title; all of it is the description. Words that start with # become tags. */
+    publish: async (c, p) => {
+        const v = videos(p)[0];
+        need(v, "YouTube needs a video.");
+        const head = await ytToken(c);
+        const text = withLink(p.text, p.link);
+        const title = (String(p.text || "").split("\n").find((l) => l.trim()) || v.name || "Video").replace(/[<>]/g, "").trim().slice(0, 100);
+        const tags = [...new Set((text.match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1)))].slice(0, 15);
+        const size = fs.statSync(v.path).size;
+        const type = { ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm" }[path.extname(v.path).toLowerCase()] || "video/*";
+        // 1. say what the video is; YouTube answers with the address to send the file to
+        const start = await io.http("POST", "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+            headers: { ...head, "X-Upload-Content-Length": String(size), "X-Upload-Content-Type": type },
+            json: { snippet: { title, description: text.replace(/[<>]/g, "").slice(0, 5000), tags, categoryId: "22" }, status: { privacyStatus: "public", selfDeclaredMadeForKids: false } },
+        });
+        const to = start.__headers?.get?.("location");
+        need(to, "YouTube did not open an upload. Try again.");
+        // 2. send the file
+        const r = await io.http("PUT", to, { headers: { ...head, "Content-Type": type }, body: fileBlob(v), timeout: 20 * 60 * 1000 });
+        need(r.id, "YouTube did not confirm the upload.");
+        const note = r.status?.privacyStatus && r.status.privacyStatus !== "public" ? `YouTube saved it as ${r.status.privacyStatus}. Google keeps uploads private until it has checked your project.` : "";
+        return { id: String(r.id), url: `https://www.youtube.com/watch?v=${r.id}`, note };
+    },
+    stats: async (c, id) => {
+        const r = await io.http("GET", `${YT}/videos?part=statistics&id=${encodeURIComponent(id)}`, { headers: await ytToken(c) });
+        const m = r.items?.[0]?.statistics || {};
+        return { likes: Number(m.likeCount) || 0, comments: Number(m.commentCount) || 0, shares: 0, views: Number(m.viewCount) || 0 };
+    },
+    comments: async (c, id) => {
+        const r = await io.http("GET", `${YT}/commentThreads?part=snippet&maxResults=50&order=time&videoId=${encodeURIComponent(id)}`, { headers: await ytToken(c) });
+        return (r.items || []).map((t) => { const s = t.snippet?.topLevelComment?.snippet || {}; return { id: t.snippet?.topLevelComment?.id || t.id, from: s.authorDisplayName || "", text: s.textOriginal || "", at: s.publishedAt || "" }; });
+    },
+    reply: async (c, commentId, text) => { await io.http("POST", `${YT}/comments?part=snippet`, { headers: await ytToken(c), json: { snippet: { parentId: commentId, textOriginal: text } } }); },
+};
+
 /* ───────────────────────── not built yet: shown in the list so the Admin knows they are planned ───────────────────────── */
 
 const soon = (id, name, about) => ({ id, name, icon: id, soon: true, about, fields: [], steps: [], limit: 0, media: "optional" });
 
-const LIST = [whatsapp, instagram, facebook, linkedin, telegram, x, pinterest,
-    soon("youtube", "YouTube", "Video uploads to your channel. Coming later."),
+const LIST = [whatsapp, instagram, facebook, linkedin, youtube, telegram, x, pinterest,
     soon("google", "Google Business", "Updates on your Google Business Profile. Coming later.")];
 const byId = Object.fromEntries(LIST.map((p) => [p.id, p]));
 

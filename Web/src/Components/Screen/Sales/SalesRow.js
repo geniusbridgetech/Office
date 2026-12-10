@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Phone, MessageSquare, Mail, ExternalLink, Copy, Check, Pencil, CircleDollarSign, Paperclip, FileSignature, FileText, Lock } from 'lucide-react';
+import { Phone, MessageSquare, Mail, ExternalLink, Copy, Check, Pencil, CircleDollarSign, Paperclip, FileSignature, FileText, Lock, CalendarPlus } from 'lucide-react';
 import { ProofViewer } from './PaymentProof';
 import { isDealClosed } from './NewCandidate';
 import AgreementModal from '../Agreements/AgreementModal';
@@ -15,6 +15,7 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
   const [agreementOpen, setAgreementOpen] = useState(false);
   const [finalOpen, setFinalOpen] = useState(false);
   const [cvOpen, setCvOpen] = useState(false);
+  const [pickFollow, setPickFollow] = useState(false);   // no follow-up date yet: a small "Set date" until clicked
   const signedDeal = isDealClosed(sale.feedback);
 
   const getStatusBadge = (feedback) => {
@@ -24,6 +25,12 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
       return {
         bg: 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
         dot: 'bg-emerald-500'
+      };
+    }
+    if (fb.trim() === 'drop') {
+      return {
+        bg: 'bg-red-500/10 dark:bg-red-500/20 text-red-600 dark:text-red-400 border-red-500/20',
+        dot: 'bg-red-500'
       };
     }
     if (fb.includes('google meet') || fb.includes('call on')) {
@@ -87,7 +94,8 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
     'Not ready to pay anything/ do not call',
     'Deal Closed / Signed',
     'Payment Pending',
-    'Follow-up Scheduled'
+    'Follow-up Scheduled',
+    'Drop'
   ];
 
   const phone = sale.contactNumber || sale.phone || '';
@@ -98,7 +106,7 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
 
   // Phone: one card per lead, with big buttons (Sales.js shows cards under 768px)
   if (card) {
-    const round = 'w-10 h-10 rounded-full bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 cursor-pointer active:bg-[#3c267e]/20';
+    const round = 'w-10 h-10 rounded-full bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 cursor-pointer active:bg-brand-800/20';
     const chipBtn = 'inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[13px] font-bold whitespace-nowrap cursor-pointer';
     const agTone = (st) => (st === 'SIGNED' ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
       : st === 'SENT' ? 'border-amber-300 text-amber-800 dark:text-amber-200' : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200');
@@ -106,7 +114,7 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
     return (
       <article className={`rounded-2xl border bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)] p-4 ${payPending ? 'border-orange-300 dark:border-orange-800 shadow-[inset_4px_0_0_#f97316]' : 'border-slate-200/80 dark:border-slate-700/70'}`}>
         <div className="flex items-start gap-3">
-          <span className="w-11 h-11 rounded-full bg-[#3c267e] text-white flex items-center justify-center text-[16px] font-black shrink-0" aria-hidden="true">{candidateName.charAt(0).toUpperCase()}</span>
+          <span className="w-11 h-11 rounded-full bg-brand-800 text-white flex items-center justify-center text-[16px] font-black shrink-0" aria-hidden="true">{candidateName.charAt(0).toUpperCase()}</span>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <h3 className="text-[16px] font-black text-slate-900 dark:text-white uppercase truncate">{candidateName}</h3>
@@ -118,7 +126,7 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
           <div className="text-right shrink-0">
             <p className="text-[18px] font-black text-slate-900 dark:text-white tabular-nums leading-tight">{sale.amount || '$200'}</p>
             {pipelineStage && (
-              <span className={`inline-block mt-1 text-[11.5px] font-bold px-2 py-0.5 rounded-full ${pipelineStage === 'DROPPED' ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400' : 'bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white'}`}>{STEP_LABEL[pipelineStage] || pipelineStage}</span>
+              <span className={`inline-block mt-1 text-[11.5px] font-bold px-2 py-0.5 rounded-full ${pipelineStage === 'DROPPED' ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400' : 'bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white'}`}>{STEP_LABEL[pipelineStage] || pipelineStage}</span>
             )}
           </div>
         </div>
@@ -171,7 +179,7 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
             </div>
             {canEdit && onFollowUpChange ? (
               <input type="date" value={sale.followUpDate || ''} onChange={(e) => onFollowUpChange(sale.id, e.target.value)} aria-label={`Follow-up date for ${candidateName}`}
-                className={`keep-size flex-1 min-w-0 h-11 px-3 rounded-xl border text-[15px] outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20 ${followDays !== null && followDays <= ALERT_DAYS
+                className={`keep-size flex-1 min-w-0 h-11 px-3 rounded-xl border text-[15px] outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20 ${followDays !== null && followDays <= ALERT_DAYS
                   ? `${followUpTone(followDays)} font-bold` : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-slate-900 dark:text-white'}`} />
             ) : (
               <span className="flex-1 text-right text-[15px] font-bold text-slate-800 dark:text-slate-200">{sale.followUpDate ? prettyDate(sale.followUpDate) : 'Not set'}</span>
@@ -205,7 +213,7 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
           )}
           {canEdit && onEdit && (!signedDeal || canEditClosed) && (
             <button type="button" onClick={() => onEdit(sale)} aria-label={`Edit ${candidateName}`}
-              className="h-10 px-4 rounded-xl bg-[#3c267e] text-white text-[14px] font-black inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"><Pencil size={15} aria-hidden="true" /> Edit</button>
+              className="h-10 px-4 rounded-xl bg-brand-800 text-white text-[14px] font-black inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"><Pencil size={15} aria-hidden="true" /> Edit</button>
           )}
         </div>
         {viewProof && <ProofViewer sale={sale} onClose={() => setViewProof(false)} />}
@@ -225,10 +233,17 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
       {/* Candidate */}
       <td className="py-1.5 px-3">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="font-bold text-slate-900 dark:text-white uppercase truncate max-w-[180px]" title={candidateName}>{candidateName}</span>
+          <span className="font-bold text-slate-900 dark:text-white uppercase truncate max-w-[170px]" title={candidateName}>{candidateName}</span>
           <span className={`px-1 rounded text-[9.5px] font-bold border shrink-0 ${getVisaBadge(sale.visa)}`}>{sale.visa || 'USC'}</span>
         </div>
-        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[220px]">{sale.jobRole || sale.service || 'Candidate'}</div>
+        <div className="flex items-center gap-1.5 min-w-0 mt-0.5">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[150px]" title={sale.jobRole || sale.service || ''}>{sale.jobRole || sale.service || 'Candidate'}</span>
+          {pipelineStage && pipelineStage !== 'SALES' && (
+            <span title="Where this candidate is now" className={`shrink-0 text-[10px] font-bold px-1.5 py-px rounded-full ${pipelineStage === 'DROPPED' ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400' : pipelineStage === 'PLACED' || pipelineStage === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300'}`}>
+              {STEP_LABEL[pipelineStage] || pipelineStage}
+            </span>
+          )}
+        </div>
       </td>
 
       {/* Rep and date */}
@@ -242,7 +257,8 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
       {/* Contact */}
       <td className="py-1.5 px-3 whitespace-nowrap">
         <div className="flex items-center gap-0.5">
-          <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 mr-1">{phone || 'N/A'}</span>
+          {phone ? <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 mr-1">{phone}</span>
+            : <span className="text-[11px] text-slate-400 dark:text-slate-500 mr-1">No phone</span>}
           {phone && (
             <>
               <button type="button" onClick={() => { navigator.clipboard.writeText(phone); toast.success(`Copied phone: ${phone}`); }} title="Copy phone" aria-label="Copy phone" className={iconBtn}><Copy size={12} /></button>
@@ -256,7 +272,7 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
       </td>
 
       {/* Stage (a minimum width: the buttons on the right must not squeeze it to an empty box) */}
-      <td className="py-1.5 px-3 min-w-[190px]">
+      <td className="py-1.5 px-3 min-w-[165px]">
         {signedDeal && !canEditClosed ? (
           // A closed deal is final: only Admin or a Manager can change it
           <span title="Deal closed: only Admin or a Manager can change it" className={`inline-flex items-center gap-1.5 h-7 px-2 rounded-md text-[11.5px] font-semibold border ${statusStyle.bg}`}>
@@ -269,7 +285,7 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
             onChange={(e) => onStatusChange(sale.id, e.target.value)}
             aria-label={`Stage of ${candidateName}`}
             title={sale.feedback || 'Voice Mail> Call Reschedule'}
-            className={`w-full min-w-[175px] max-w-[230px] h-7 text-[11.5px] font-semibold px-2 rounded-md border outline-none cursor-pointer ${statusStyle.bg}`}
+            className={`w-full min-w-[150px] max-w-[210px] h-7 text-[11.5px] font-semibold px-2 rounded-md border outline-none cursor-pointer ${statusStyle.bg}`}
           >
             {(sale.feedback && !feedbackOptions.includes(sale.feedback) ? [sale.feedback, ...feedbackOptions] : feedbackOptions).map((opt) => (
               <option key={opt} value={opt} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-normal">{opt}</option>
@@ -287,8 +303,14 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
       <td className="py-1.5 px-3 whitespace-nowrap">
         {signedDeal ? (
           <span className="text-[11.5px] text-slate-400 dark:text-slate-500" title="Deal closed: no follow-up needed">—</span>
+        ) : canEdit && onFollowUpChange && !sale.followUpDate && !pickFollow ? (
+          <button type="button" onClick={() => setPickFollow(true)} aria-label={`Set a follow-up date for ${candidateName}`}
+            className="h-7 px-2 rounded-md border border-dashed border-slate-300 dark:border-slate-600 text-[11.5px] font-semibold text-slate-500 dark:text-slate-400 hover:border-purple-400 hover:text-purple-700 dark:hover:text-purple-300 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer">
+            <CalendarPlus size={13} aria-hidden="true" /> Set date
+          </button>
         ) : canEdit && onFollowUpChange ? (
-          <input type="date" value={sale.followUpDate || ''} onChange={(e) => onFollowUpChange(sale.id, e.target.value)}
+          <input type="date" autoFocus={pickFollow && !sale.followUpDate} ref={(el) => { if (el && pickFollow && !sale.followUpDate && !el.dataset.opened) { el.dataset.opened = '1'; try { el.showPicker(); } catch { /* older browser: the box is focused */ } } }}
+            onBlur={() => { if (!sale.followUpDate) setPickFollow(false); }} value={sale.followUpDate || ''} onChange={(e) => onFollowUpChange(sale.id, e.target.value)}
             aria-label={`Follow-up date for ${candidateName}`}
             title={followDays !== null ? whenText(followDays) : 'No follow-up date'}
             className={`h-7 w-[128px] text-[11.5px] px-1.5 rounded-md border outline-none focus:ring-1 focus:ring-purple-500 ${followDays !== null && followDays <= ALERT_DAYS
@@ -325,13 +347,8 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
       </td>
 
       {/* Actions */}
-      <td className="py-1.5 px-3 text-right whitespace-nowrap">
+      <td className={`py-1.5 pl-2 pr-4 text-right whitespace-nowrap md:sticky md:right-0 md:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)] ${payPending ? 'bg-orange-50 dark:bg-[#2a1c12]' : 'bg-white dark:bg-slate-900'}`}>
         <div className="flex items-center justify-end gap-1">
-          {pipelineStage && (
-            <span title="Where this candidate is now" className={`text-[10.5px] font-medium px-1.5 py-0.5 rounded ${pipelineStage === 'DROPPED' ? 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400' : pipelineStage === 'SALES' ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' : 'bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300'}`}>
-              {STEP_LABEL[pipelineStage] || pipelineStage}
-            </span>
-          )}
           {sale.hasPaymentProof && (
             <button type="button" onClick={() => setViewProof(true)}
               title={`Payment proof${sale.paymentProofName ? `: ${sale.paymentProofName}` : ''}`} aria-label={`Open payment proof for ${candidateName}`}
@@ -348,7 +365,7 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
                 ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
                 : sale.agreementStatus === 'SENT' ? 'border-amber-300 text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/40'
                   : 'border-purple-300 dark:border-purple-800 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40'}`}>
-              <FileSignature size={12} aria-hidden="true" /> {sale.agreementStatus === 'SIGNED' ? 'Joining signed' : sale.agreementStatus === 'SENT' ? 'Joining sent' : 'Joining agreement'}
+              {sale.agreementStatus === 'SIGNED' && <Check size={12} aria-hidden="true" />}{sale.agreementStatus === 'SENT' ? 'Joining sent' : 'Joining'}
             </button>
           )}
           {agreementOpen && <AgreementModal saleId={sale.id} title={candidateName} onClose={() => setAgreementOpen(false)} onChanged={(ag) => onAgreementChanged && onAgreementChanged(sale.id, ag.status)} />}
@@ -360,13 +377,13 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
                 ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
                 : sale.finalAgreementStatus === 'SENT' ? 'border-amber-300 text-amber-800 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-amber-950/40'
                   : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
-              <FileSignature size={12} aria-hidden="true" /> {sale.finalAgreementStatus === 'SIGNED' ? 'Final signed' : sale.finalAgreementStatus === 'SENT' ? 'Final sent' : 'Final agreement'}
+              {sale.finalAgreementStatus === 'SIGNED' && <Check size={12} aria-hidden="true" />}{sale.finalAgreementStatus === 'SENT' ? 'Final sent' : 'Final'}
             </button>
           )}
           {showPaperwork && signedDeal && (
             <button type="button" onClick={() => setCvOpen(true)} title="CVs: original (never changes) and the company CV with every version"
               className="inline-flex items-center gap-0.5 h-7 px-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
-              <FileText size={12} aria-hidden="true" /> CVs
+              CVs
             </button>
           )}
           {cvOpen && <CvModal saleId={sale.id} title={candidateName} onClose={() => setCvOpen(false)} />}

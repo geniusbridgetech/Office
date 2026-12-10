@@ -9,6 +9,8 @@ import FollowUpAlert, { daysUntil, ALERT_DAYS } from './FollowUps';
 import { PaymentReceivedModal, uploadPaymentProof } from './PaymentProof';
 import { currentSheetMonth, sheetTabs, sameSheet } from './salesMonths';
 import NewCandidateModal, { isDealClosed } from './NewCandidate';
+import { TargetWatcher } from '../Dashboard/SalesTargets';
+import { useResumeUnsaved } from '../../Utils/keepUnsaved';
 import { getCurrentUserTeam, isManagementType, isSalesUser } from '../../Utils/roles';
 
 export default function Sales() {
@@ -23,6 +25,7 @@ export default function Sales() {
   const [feedbackFilter, setFeedbackFilter] = useState('ALL');
   const [visaFilter, setVisaFilter] = useState('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  useResumeUnsaved('sale-new', () => setIsAddModalOpen(true));
   const [usersList, setUsersList] = useState([]);
   const [salesList, setSalesList] = useState([]);
   const [isLoadingSales, setIsLoadingSales] = useState(false);
@@ -88,6 +91,7 @@ export default function Sales() {
           setSalesList(fresh.data);
         }
         if (res.data?.id && isDealClosed(newSale.feedback)) setAskCandidate({ ...newSale, id: res.data.id });
+        window.dispatchEvent(new Event('gbt-sales-changed'));
         return { id: res.data?.id || null };
       } else if (res?.duplicate) {
         // Same phone or email already in Sales: the form shows who and offers "Add anyway"
@@ -115,6 +119,7 @@ export default function Sales() {
       const res = await backend.editSale({ id: saleId, feedback: newFeedback });
       if (res && res.error === 'False') {
         toast.info(`Stage updated to "${newFeedback}"`);
+        window.dispatchEvent(new Event('gbt-sales-changed'));
         // Just signed: ask whether to add them as a new candidate
         if (before && isDealClosed(newFeedback) && !isDealClosed(before.feedback)) setAskCandidate({ ...before, feedback: newFeedback });
         // A closed deal needs no follow-up: clear an old date so it stops showing in reminders
@@ -139,6 +144,7 @@ export default function Sales() {
       if (res && res.error === 'False') {
         setSalesList(prev => prev.map(s => s.id === changes.id ? { ...s, ...changes } : s));
         toast.success(`${changes.candidateName || 'Sales record'} updated`);
+        window.dispatchEvent(new Event('gbt-sales-changed'));
         if (isDealClosed(changes.feedback) && !isDealClosed(before?.feedback)) setAskCandidate({ ...before, ...changes });
         setFollowKey((k) => k + 1);
         const fresh = await backend.getSales();
@@ -266,7 +272,7 @@ export default function Sales() {
       {/* ─── Phones: purple card with the numbers, then search, filters and the month chips ─────────────── */}
       {phone && (
         <>
-          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#3c267e] via-[#5b1d5c] to-[#2f1f63] text-white px-5 py-5 shadow-lg shadow-[#3c267e]/20">
+          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 shadow-lg shadow-brand-800/20">
             <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
             <div className="relative flex items-center gap-3">
               <div className="flex-1 min-w-0">
@@ -279,14 +285,14 @@ export default function Sales() {
             <div className="relative mt-4"><SalesStatsCards hero sales={filteredSales} activeMonth={activeMonth} /></div>
             {canEditSales && (
               <button type="button" onClick={() => setIsAddModalOpen(true)}
-                className="relative mt-3 w-full h-12 rounded-xl bg-white text-[#3c267e] text-[16px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"><Plus size={19} /> Add sale</button>
+                className="relative mt-3 w-full h-12 rounded-xl bg-white text-brand-800 text-[16px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"><Plus size={19} /> Add sale</button>
             )}
           </section>
 
           <div className="relative">
             <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input type="text" placeholder="Search name, phone, email, staff…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} aria-label="Search sales records"
-              className="keep-size w-full h-12 pl-11 pr-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[16px] text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-[#3c267e] focus:ring-2 focus:ring-[#3c267e]/20" />
+              className="keep-size w-full h-12 pl-11 pr-10 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[16px] text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-brand-800 focus:ring-2 focus:ring-brand-800/20" />
             {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-slate-400 cursor-pointer"><X size={17} /></button>}
           </div>
           <div className="flex gap-2">
@@ -297,6 +303,7 @@ export default function Sales() {
               <option value="Deal Closed / Signed">Deal Closed / Signed</option>
               <option value="Payment Pending">Stage: Payment Pending</option>
               <option value="Follow-up Scheduled">Follow-up Scheduled</option>
+              <option value="Drop">Drop</option>
               <option value="Had call on Google meet/ $300-1000">Google Meet consultation</option>
               <option value="Company detail sent, $200">Quote sent ($200)</option>
               <option value="Company detail sent, $300/$500">Quote sent ($300/$500)</option>
@@ -319,7 +326,7 @@ export default function Sales() {
               const isActive = activeMonth === tab;
               return (
                 <button key={tab} type="button" role="tab" aria-selected={isActive} onClick={() => setActiveMonth(tab)}
-                  className={`h-9 px-3.5 rounded-full text-[14px] font-bold whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer ${isActive ? 'bg-[#3c267e] text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
+                  className={`h-9 px-3.5 rounded-full text-[14px] font-bold whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer ${isActive ? 'bg-brand-800 text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
                   {tab}
                   {count > 0 && <span className={`text-[12px] px-1.5 rounded-full ${isActive ? 'bg-white/25' : 'bg-white dark:bg-white/10'}`}>{count}</span>}
                 </button>
@@ -360,6 +367,7 @@ export default function Sales() {
             <option value="Deal Closed / Signed">Deal Closed / Signed</option>
             <option value="Payment Pending">Stage: Payment Pending</option>
             <option value="Follow-up Scheduled">Follow-up Scheduled</option>
+              <option value="Drop">Drop</option>
             <option value="Had call on Google meet/ $300-1000">Google Meet consultation</option>
             <option value="Company detail sent, $200">Quote sent ($200)</option>
             <option value="Company detail sent, $300/$500">Quote sent ($300/$500)</option>
@@ -419,7 +427,7 @@ export default function Sales() {
       {phone && (
         <div className="space-y-3">
           {isLoadingSales ? (
-            <p className="py-10 flex items-center justify-center gap-2 text-[15px] text-slate-500"><Loader2 size={18} className="animate-spin text-[#3c267e]" /> Loading sales…</p>
+            <p className="py-10 flex items-center justify-center gap-2 text-[15px] text-slate-500"><Loader2 size={18} className="animate-spin text-brand-800" /> Loading sales…</p>
           ) : filteredSales.length ? (
             <>
               {filteredSales.slice(0, shown).map((sale) => (
@@ -430,7 +438,7 @@ export default function Sales() {
               ))}
               {filteredSales.length > shown && (
                 <button type="button" onClick={() => setShown((n) => n + 30)}
-                  className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-black text-[#3c267e] dark:text-white whitespace-nowrap cursor-pointer">
+                  className="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-[15px] font-black text-brand-800 dark:text-white whitespace-nowrap cursor-pointer">
                   Show more ({filteredSales.length - shown} left)
                 </button>
               )}
@@ -438,7 +446,7 @@ export default function Sales() {
             </>
           ) : (
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] px-5 py-10 text-center">
-              <span className="mx-auto w-12 h-12 rounded-2xl bg-[#3c267e]/10 text-[#3c267e] dark:bg-white/10 dark:text-white flex items-center justify-center"><TrendingUp size={24} /></span>
+              <span className="mx-auto w-12 h-12 rounded-2xl bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center"><TrendingUp size={24} /></span>
               <p className="mt-3 text-[17px] font-black text-slate-900 dark:text-white">No sales in {activeMonth}</p>
               <p className="mt-1 text-[14px] text-slate-500">{hasActiveFilters ? 'Try another search or filter.' : 'Tap "Add sale" to add the first one.'}</p>
             </div>
@@ -454,13 +462,14 @@ export default function Sales() {
           <table className="mobile-cards sales-cards w-full text-left border-collapse">
             <thead className="md:sticky md:top-0 md:z-10">
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-[10.5px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                <th className="py-2 px-3">Candidate</th>
-                <th className="py-2 px-3">Rep / date</th>
-                <th className="py-2 px-3">Contact</th>
-                <th className="py-2 px-3">Stage</th>
-                <th className="py-2 px-3">Follow-up</th>
-                <th className="py-2 px-3 text-right">Amount</th>
-                <th className="py-2 px-3 text-right"><span className="sr-only">Actions</span></th>
+                {/* the name takes the spare width; the other columns keep to their content (no empty gap before the buttons) */}
+                <th className="py-2 px-3 min-w-[200px]">Candidate</th>
+                <th className="py-2 px-3 w-[1%] whitespace-nowrap">Rep / date</th>
+                <th className="py-2 px-3 w-[1%] whitespace-nowrap">Contact</th>
+                <th className="py-2 px-3 w-[1%] whitespace-nowrap">Stage</th>
+                <th className="py-2 px-3 w-[1%] whitespace-nowrap">Follow-up</th>
+                <th className="py-2 px-3 w-[1%] whitespace-nowrap text-right">Amount</th>
+                <th className="py-2 pl-2 pr-4 w-[1%] text-right md:sticky md:right-0 bg-slate-50 dark:bg-slate-800"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-[11px]">
@@ -523,6 +532,8 @@ export default function Sales() {
       </div>
 
       {/* ─── Add Sales Record Modal ─────────────── */}
+      {/* a sales target level just reached: the celebration */}
+      <TargetWatcher />
       {askCandidate && <NewCandidateModal sale={askCandidate} onClose={() => setAskCandidate(null)} onDone={() => setSalesList(prev => prev.map(s => s.id === askCandidate.id ? { ...s, agreementStatus: s.agreementStatus || 'DRAFT' } : s))} />}
 
       {receivingSale && (

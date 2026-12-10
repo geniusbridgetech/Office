@@ -100,7 +100,9 @@ export const fileToDataUrl = (file) => new Promise((resolve, reject) => {
 
 export const IMAGE_EXT = /\.(jpe?g|png|gif|webp|heic)$/i;
 export const AUDIO_EXT = /\.(mp3|m4a|ogg|oga|webm|wav|aac)$/i;
-export const ALLOWED_EXT = /\.(jpe?g|png|gif|webp|heic|mp3|m4a|ogg|oga|webm|wav|aac|pdf|docx?|xlsx?|csv|pptx?|txt|rtf|zip|odt|ods|odp|mp4|mov|m4v)$/i;
+// every kind of file may be shared (zip, rar, 7z, apk, exe, code, design files…); the server makes the risky ones download only
+export const ALLOWED_EXT = /^.+$/;
+export const MAX_FILES_AT_ONCE = 10;
 export const VIDEO_EXT = /\.(mp4|mov|m4v)$/i;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Edit3, X, Globe, Building2, Briefcase, DollarSign, Calendar, Trash2, Save, CheckCircle2 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { fixUrl, urlBoxProps } from '../../Utils/fixUrl';
 
 export default function EditMarketingModal({
   isOpen,
@@ -65,7 +66,7 @@ export default function EditMarketingModal({
         platform: formData.platform.trim(),
         clientName: formData.clientName.trim(),
         jobTitle: formData.jobTitle.trim(),
-        jobUrl: formData.jobUrl.trim(),
+        jobUrl: fixUrl(formData.jobUrl),
         rate: formData.rate.trim(),
         marketedBy: formData.marketedBy.trim(),
         notes: formData.notes.trim(),
@@ -192,8 +193,8 @@ export default function EditMarketingModal({
                 Job Posting URL / Reference
               </label>
               <input
-                type="url"
-                placeholder="https://linkedin.com/jobs/view/..."
+                {...urlBoxProps((v) => setFormData((f) => ({ ...f, jobUrl: v })))}
+                placeholder="linkedin.com/jobs/view/... or a reference"
                 value={formData.jobUrl}
                 onChange={(e) => setFormData({ ...formData, jobUrl: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 focus:outline-hidden font-mono text-[11px]"

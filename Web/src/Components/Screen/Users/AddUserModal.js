@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Users, X, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { cloudVoiceReady } from '../../Voice/voiceApi';
 import { ROLES, TEAMS, manageableTypes, getCurrentUserType } from '../../Utils/roles';
 import CallingNumberField from './CallingNumberField';
+import { useKeepUnsaved, UnsavedNote } from '../../Utils/keepUnsaved';
 
-export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserType, preferredType }) {
+export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserType, preferredType, preferredTeam = '' }) {
   const toast = useToast();
 
   const effectiveUserType = currentUserType !== undefined ? Number(currentUserType) : getCurrentUserType();
@@ -36,10 +37,19 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
     if (isOpen) {
       setFormData(prev => ({
         ...prev,
-        userType: defaultType
+        userType: defaultType,
+        team: preferredTeam, // the department tab the person is on
       }));
     }
-  }, [isOpen, defaultType]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen, defaultType, preferredTeam]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Unsaved work is kept on this device until it is saved: never the password
+  const keptValue = useMemo(() => { const { password, ...rest } = formData; return rest; }, [formData]); // eslint-disable-line no-unused-vars
+  const keep = useKeepUnsaved({
+    id: 'user-new', label: 'New user', path: '/Users', value: keptValue, active: !!isOpen,
+    setValue: (v) => setFormData((cur) => ({ ...(typeof v === 'function' ? v(cur) : v), password: typeof v === 'function' ? cur.password : '' })),
+    summary: formData.name || formData.username, ignore: ['userType', 'team', 'status'],
+  });
 
   if (!isOpen) return null;
 
@@ -87,6 +97,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
     try {
       const ok = await onAddUser(newUser);
       if (ok) {
+        keep.clear();
         onClose();
         setFormData({
           name: '',
@@ -111,7 +122,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
 
   return createPortal(
     <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/65 p-3 sm:p-4 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
+      <div role="dialog" aria-modal="true" aria-label="Add user" className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-lg shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[92vh] flex flex-col">
 
         {/* Modal Header */}
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
@@ -134,6 +145,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
 
         {/* Modal Form */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1 text-xs">
+          <UnsavedNote keep={keep} what="user" />
           
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -225,7 +237,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
             {String(formData.userType) === '4' && (
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Department (pipeline step)
+                  Department
                 </label>
                 <select
                   value={formData.team}

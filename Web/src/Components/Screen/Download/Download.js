@@ -45,14 +45,14 @@ export default function Download() {
   const card = (f) => {
     const k = KINDS[f.platform];
     return (
-      <li key={f.platform} className={`rounded-xl border p-4 bg-white dark:bg-[#1e1c26] ${isMine(f.platform) ? 'border-[#3c267e] dark:border-brand-300 ring-1 ring-[#3c267e]/20' : 'border-slate-200 dark:border-slate-700'}`}>
+      <li key={f.platform} className={`rounded-xl border p-4 bg-white dark:bg-[#1e1c26] ${isMine(f.platform) ? 'border-brand-800 dark:border-brand-300 ring-1 ring-brand-800/20' : 'border-slate-200 dark:border-slate-700'}`}>
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[160px]">
             <h3 className="text-[17px] font-black text-slate-900 dark:text-white flex items-center gap-2">{k.title}{isMine(f.platform) && <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200 inline-flex items-center gap-1"><CheckCircle2 size={12} /> Your device</span>}</h3>
             <p className="text-[13px] text-slate-500">{k.sub} · {fmtSize(f.size)}</p>
           </div>
           <a href={`./downloads/${encodeURIComponent(f.file)}`} download onClick={() => setOpen(f.platform)}
-            className="h-10 px-4 rounded-lg bg-[#3c267e] hover:bg-[#4a2f9c] text-white text-[15px] font-bold inline-flex items-center gap-2">
+            className="h-10 px-4 rounded-lg bg-brand-800 hover:bg-[#4a2f9c] text-white text-[15px] font-bold inline-flex items-center gap-2">
             <DownloadIcon size={17} /> Download
           </a>
         </div>
@@ -91,7 +91,7 @@ export default function Download() {
               <h2 id="dl-mobile" className="text-[15px] font-black flex items-center gap-2 mb-2"><Smartphone size={17} /> Phone</h2>
               <ul className="space-y-3">
                 {group('mobile').map(card)}
-                <li className={`rounded-xl border p-4 bg-white dark:bg-[#1e1c26] ${mine === 'ios' ? 'border-[#3c267e] dark:border-brand-300' : 'border-slate-200 dark:border-slate-700'}`}>
+                <li className={`rounded-xl border p-4 bg-white dark:bg-[#1e1c26] ${mine === 'ios' ? 'border-brand-800 dark:border-brand-300' : 'border-slate-200 dark:border-slate-700'}`}>
                   <h3 className="text-[17px] font-black text-slate-900 dark:text-white">iPhone and iPad</h3>
                   <p className="mt-1 text-[14px] text-slate-700 dark:text-slate-300">There is no download for iPhone yet. Open this website in Safari, tap the Share button, then “Add to Home Screen”. GBT Office then opens like an app.</p>
                 </li>

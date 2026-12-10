@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import WorkBrowser from './WorkBrowser';
 import MobileBrowser from './MobileBrowser';
 import { Capacitor } from '@capacitor/core';
@@ -17,6 +17,15 @@ export default function KeptBrowser() {
   const shown = pathname.toLowerCase() === '/browser';
   const [opened, setOpened] = useState(shown);
   useEffect(() => { if (shown) setOpened(true); }, [shown]);
+  // Desktop app: a file sent by the computer's "Open with" list opens the Browser, where it gets a tab
+  const nav = useNavigate();
+  useEffect(() => {
+    const el = window.electronAPI;
+    if (!el?.isElectron || !el.onWorkBrowserFiles) return undefined;
+    const show = () => nav('/Browser');
+    el.waitingWorkBrowserFiles?.().then((n) => { if (n > 0) show(); }).catch(() => {});
+    return el.onWorkBrowserFiles(show);
+  }, [nav]);
   if (isPhoneApp) return shown ? <div className="flex-1 min-h-0 h-full flex flex-col"><MobileBrowser /></div> : null;
   if (!opened) return null;
   return (

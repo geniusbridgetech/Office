@@ -31,3 +31,49 @@
     RMDir /r $INSTDIR
   ${endif}
 !macroend
+
+; "Open with" list: GBT Office is offered for PDFs, pictures, text and saved web pages (they open in a tab of its
+; browser). It is only added to the list; the program that opens these files by default is not changed.
+!macro gbtOpenWithType EXT
+  WriteRegStr HKCU "Software\Classes\${EXT}\OpenWithProgids" "GBTOffice.Document" ""
+  WriteRegStr HKCU "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}\SupportedTypes" "${EXT}" ""
+!macroend
+!macro gbtOpenWithTypeRemove EXT
+  DeleteRegValue HKCU "Software\Classes\${EXT}\OpenWithProgids" "GBTOffice.Document"
+!macroend
+!macro customInstall
+  WriteRegStr HKCU "Software\Classes\GBTOffice.Document" "" "GBT Office document"
+  WriteRegStr HKCU "Software\Classes\GBTOffice.Document\DefaultIcon" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME},0"
+  WriteRegStr HKCU "Software\Classes\GBTOffice.Document\shell\open" "FriendlyAppName" "GBT Office"
+  WriteRegStr HKCU "Software\Classes\GBTOffice.Document\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+  WriteRegStr HKCU "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}" "FriendlyAppName" "GBT Office"
+  WriteRegStr HKCU "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+  !insertmacro gbtOpenWithType ".pdf"
+  !insertmacro gbtOpenWithType ".htm"
+  !insertmacro gbtOpenWithType ".html"
+  !insertmacro gbtOpenWithType ".txt"
+  !insertmacro gbtOpenWithType ".png"
+  !insertmacro gbtOpenWithType ".jpg"
+  !insertmacro gbtOpenWithType ".jpeg"
+  !insertmacro gbtOpenWithType ".gif"
+  !insertmacro gbtOpenWithType ".webp"
+  !insertmacro gbtOpenWithType ".svg"
+  ; tell Windows the list changed
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+!macroend
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    DeleteRegKey HKCU "Software\Classes\GBTOffice.Document"
+    DeleteRegKey HKCU "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}"
+    !insertmacro gbtOpenWithTypeRemove ".pdf"
+    !insertmacro gbtOpenWithTypeRemove ".htm"
+    !insertmacro gbtOpenWithTypeRemove ".html"
+    !insertmacro gbtOpenWithTypeRemove ".txt"
+    !insertmacro gbtOpenWithTypeRemove ".png"
+    !insertmacro gbtOpenWithTypeRemove ".jpg"
+    !insertmacro gbtOpenWithTypeRemove ".jpeg"
+    !insertmacro gbtOpenWithTypeRemove ".gif"
+    !insertmacro gbtOpenWithTypeRemove ".webp"
+    !insertmacro gbtOpenWithTypeRemove ".svg"
+  ${endif}
+!macroend

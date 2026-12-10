@@ -1,4 +1,36 @@
 import appConfig from "../config/appConfig";
+import { sealField, openFields, FIELD_LOCKED } from "../Utils/e2e";
+
+// End-to-end encryption of private fields: the fields below are locked on this device before they are sent, and every
+// locked field in an answer is opened here, so the screens work with plain text. (See Utils/e2e.js.)
+const LOCK_FIELDS = {
+  saveUserSalary: ["bank_name", "bank_account", "bank_ifsc", "upi_id", "pan_no", "notes"],
+  saveLeaveRequest: ["reason"], decideLeaveRequest: ["note"], saveResignation: ["reason"], decideResignation: ["note"],
+  createPipelineCandidate: ["notes"], updatePipelineCandidate: ["notes"], movePipelineCandidate: ["note"],
+  addPipelinePayment: ["reference", "note"], savePipelineBgc: ["notes"],
+  createSale: ["notes"], editSale: ["notes"],
+};
+const plainFetch = (...a) => globalThis.fetch(...a);
+// every request of this file goes through here
+const fetch = async (url, opts) => {
+  const fields = LOCK_FIELDS[String(url).split("/").pop()];
+  if (fields && opts && typeof opts.body === "string") {
+    try {
+      const b = JSON.parse(opts.body);
+      const d = b && b.data;
+      if (d && typeof d === "object") {
+        for (const f of fields) {
+          if (typeof d[f] !== "string") continue;
+          // this device could not open the field, so what is in the form is not the real text: never save over it
+          if (d[f].includes(FIELD_LOCKED)) return new Response(JSON.stringify({ error: "True", status: 0, message: "This device is still opening the encrypted details. Reload the page in a moment, then try again." }));
+          d[f] = await sealField(d[f]);
+        }
+        opts = { ...opts, body: JSON.stringify(b) };
+      }
+    } catch { /* sent as it is */ }
+  }
+  return plainFetch(url, opts);
+};
 
 /** Sign out on this device only (keeps the server address, recent accounts and seen tips). `reason` shows on the sign-in page. */
 export const localLogout = (reason = "") => {
@@ -30,7 +62,9 @@ export const tellServerSignOut = () => {
 
 // Parse every API response; if the server says the session is invalid/expired, log out locally.
 const handleResponse = async (response) => {
-  const data = await response.json();
+  const text = await response.text();
+  let data = JSON.parse(text);
+  if (text.includes('"e2c1:') && !/E2E/.test(response.url || "")) { try { data = await openFields(data); } catch { /* shown as it came */ } }
   if (data && (data.logout === 1 || data.logout === "1") && localStorage.getItem("IsLoggedIn") === "1") localLogout();
   return data;
 };
