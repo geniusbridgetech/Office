@@ -90,7 +90,7 @@ const closeDue = async (now = new Date()) => {
             if (!still || isSet(still.punch_out)) continue;
             await upsertAttendanceRow(rec.user_id, rec.day, { ...computed, source: "AUTO_CLOSE", notes: item.notes }, punchRecords);
             closed++;
-            try { global.io?.to(`user_${rec.user_id}`).emit("attendance_auto_closed", { date: rec.day, time: plan.out }); } catch { /* live update is optional */ }
+            try { global.io?.to(`user_id_${rec.user_id}`).emit("attendance_auto_closed", { date: rec.day, time: plan.out }); } catch { /* live update is optional */ }
         } catch (e) {
             console.error("[AutoClose] could not close a day:", e.message);
         }

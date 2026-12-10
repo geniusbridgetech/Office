@@ -1134,6 +1134,9 @@ const PunchAttendance = async (req, reply) => {
             } catch (e) { /* non-fatal */ }
         }
 
+        // my other devices (desktop and phone) refresh their "My day" at once
+        try { global.io?.to(`user_id_${userId}`).emit("attendance_updated", { user_id: userId, date: clock.date, action }); } catch { /* live update is optional */ }
+
         const saved = await excuteQuery("SELECT * FROM user_attendance WHERE user_id = ? AND attendance_date = ? LIMIT 1", [userId, clock.date]);
         return reply.status(200).send({
             error: "False",

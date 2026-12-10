@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import SocketContext from '../../context/SocketContext';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { CountUp } from '../../Utils/Motion/Motion';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -115,11 +116,21 @@ export default function Dashboard() {
     const r = await api('getMyDashboard', {});
     if (r?.error === 'False') { setD(r.data); setErr(''); } else setErr(r?.message || 'Could not load the dashboard');
   }, []);
+  const socket = useContext(SocketContext);
   useEffect(() => {
     load();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
-    return () => clearInterval(t);
-  }, [load]);
+    const again = () => { if (document.visibilityState === 'visible') load(); };
+    const t = setInterval(again, 60000);
+    // back to the app (phones sleep in the background), or a punch on my other device: show it at once
+    window.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
+    socket?.on?.('attendance_updated', load);
+    socket?.on?.('attendance_auto_closed', load);
+    return () => {
+      clearInterval(t); window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again);
+      socket?.off?.('attendance_updated', load); socket?.off?.('attendance_auto_closed', load);
+    };
+  }, [load, socket]);
 
   if (!d) return <p className="p-6 text-sm text-slate-500 flex items-center gap-2">{err || <><Loader2 size={14} className="animate-spin" /> Loading your dashboard…</>}</p>;
   const me = d.me || {};

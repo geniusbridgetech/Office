@@ -146,8 +146,19 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
     if (!socket) return undefined;
     const changed = () => { loadEarly(); fetchToday().then(() => onPunchRef.current && onPunchRef.current(null)); };
     socket.on('early_end_changed', changed);
-    return () => { socket.off('early_end_changed', changed); };
+    // a punch on my other device (desktop / phone), or the day closed by itself: show it here at once
+    socket.on('attendance_updated', changed);
+    socket.on('attendance_auto_closed', changed);
+    return () => { socket.off('early_end_changed', changed); socket.off('attendance_updated', changed); socket.off('attendance_auto_closed', changed); };
   }, [socket, loadEarly, fetchToday]);
+  // phones sleep their connection in the background: look again when the app comes back, and every minute while open
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') fetchToday().then(() => onPunchRef.current && onPunchRef.current(null)); };
+    window.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
+    const t = setInterval(again, 60000);
+    return () => { window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again); clearInterval(t); };
+  }, [fetchToday]);
   const sendAsk = async () => {
     const extra = details.trim();
     if (!reason) { toast.error('Pick a reason.'); return; }
