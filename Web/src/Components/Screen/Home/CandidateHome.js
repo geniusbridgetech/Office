@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Check, Upload, FileText, Trash2, MessageCircle, Loader2, Clock, CheckCircle2, XCircle, Briefcase, MapPin, ExternalLink } from 'lucide-react';
 import { api, fileUrl, readFileAs } from '../Office/officeCommon';
@@ -81,6 +82,7 @@ export default function CandidateHome() {
     <div className="max-w-[1180px] w-full mx-auto">
       {/* ─── Where the application stands ─── */}
       <section aria-labelledby="app-status" className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-5 sm:p-6 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor />
         <span className="pointer-events-none absolute -right-14 -top-20 w-56 h-56 rounded-full bg-white/[0.06]" aria-hidden="true" />
         <p className="relative text-[13px] font-bold text-white/65">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <h1 className="relative text-[26px] sm:text-[30px] leading-tight font-black tracking-tight">Hello{name ? `, ${name}` : ''}</h1>

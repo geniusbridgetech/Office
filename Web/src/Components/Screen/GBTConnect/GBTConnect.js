@@ -11,13 +11,12 @@ import ConversationPane from './chat/ConversationPane';
 import InfoPanel from './chat/InfoPanel';
 import StaffNotifications from './chat/StaffNotifications';
 import { NewChatDialog, AddMembersDialog, ForwardDialog, MessageInfoDialog, DeleteDialog, Lightbox } from './chat/Dialogs';
-import { fileToDataUrl, IMAGE_EXT, AUDIO_EXT, VIDEO_EXT } from './chat/format';
+import { fileToDataUrl, dayNum, IMAGE_EXT, AUDIO_EXT, VIDEO_EXT } from './chat/format';
 import { startLiveLocation, stopLiveLocation, isSharing } from './utils/liveLocation';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { startE2E, refreshE2E, sealFor, sealFile, willSeal, bytesToBase64, openMessage, openMessages, openConversations, openPreview, isSealed, mentionIds } from '../../Utils/e2e';
 import { attachmentUrl, isLockedFile } from './chat/secureFile';
-import SecureChatBar from './chat/SecureChatBar';
 
 const useIsMobile = () => {
   const [m, setM] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
@@ -310,6 +309,31 @@ export default function GBTConnect() {
     }
   }, [activeId, loadingOlder, hasMore, messages, api]);
 
+  // "Jump to…" on a date: load older pages until the chat reaches that day (a dayNum; 0 = the very beginning).
+  // At most 40 pages of 200 messages, so a very long chat cannot hang the app.
+  const loadBackTo = useCallback(async (target) => {
+    if (!activeId) return;
+    let all = messages;
+    let more = hasMore;
+    const convId = activeId;
+    const reached = () => { const first = all.find((m) => m.id && m.date_created); return first && target && dayNum(first.date_created) < target; };
+    if (!more || reached()) return;
+    setLoadingOlder(true);
+    try {
+      for (let page = 0; page < 40 && more && !reached(); page += 1) {
+        const res = await api('getChatMessages', { conversation_id: convId, before_id: all.find((m) => m.id)?.id, limit: 200 });
+        if (res?.error !== 'False' || activeIdRef.current !== convId) break;
+        all = [...(await openMessages(res.data || [])), ...all];
+        more = !!res.has_more;
+      }
+    } finally {
+      setLoadingOlder(false);
+    }
+    if (activeIdRef.current !== convId) return;
+    setMessages(all);
+    setHasMore(more);
+  }, [activeId, messages, hasMore, api]);
+
   // ---------- Read receipts ----------
   const markReadIfVisible = useCallback((convId, messageId) => {
     if (!inFront() || String(convId) !== String(activeIdRef.current)) return;
@@ -517,6 +541,8 @@ export default function GBTConnect() {
       const res = await api('sendChatMessage', {
         conversation_id: active.id, message: sealed, message_type: type, temp_id, reply_to_id: replyId,
         attachment_url: att?.url || null, attachment_name: att?.name || null, attachment_size: att?.size || null,
+        // a GIF: the chat list and phone alerts say "GIF", not "Photo" (an encrypted chat's file name is locked)
+        ...(type === 'image' && (file?.type === 'image/gif' || /\.gif$/i.test(file?.name || '')) ? { is_gif: true } : {}),
         ...(isSealed(sealed) ? { mention_ids: mentionIds(text, active.participants) } : {}),
       });
       if (res?.error !== 'False') throw new Error(res?.message || 'Message not sent');
@@ -638,6 +664,7 @@ export default function GBTConnect() {
       const res = await api('sendChatMessage', {
         conversation_id: id, message: body, message_type: m.message_type === 'broadcast' ? 'text' : m.message_type,
         attachment_url: file.url, attachment_name: file.name, attachment_size: file.size,
+        ...(m.message_type === 'image' && /\.gif$/i.test(m.attachment_name || '') ? { is_gif: true } : {}),
       });
       if (res?.error === 'False') ok++;
     }
@@ -784,7 +811,6 @@ export default function GBTConnect() {
 
       {showConversation && (
         <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col">
-          <SecureChatBar conversationId={active.id} />
           <div className="flex-1 min-h-0">
           <ConversationPane
             conversation={active}
@@ -792,6 +818,7 @@ export default function GBTConnect() {
             hasMore={hasMore}
             loadingOlder={loadingOlder}
             onLoadOlder={loadOlder}
+            onLoadBackTo={loadBackTo}
             currentUserId={me.id}
             currentUserType={me.type}
             showDeleted={showDeleted}

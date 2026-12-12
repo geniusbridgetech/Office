@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from './Festival/Festival';
 import React from 'react';
 
 /**
@@ -11,7 +12,8 @@ export const softCard = 'rounded-2xl border border-slate-200/80 dark:border-slat
 
 export default function PageHero({ icon: Icon, eyebrow, title, text, actions, children, className = '' }) {
   return (
-    <section className={`relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 sm:px-8 sm:py-7 shadow-lg shadow-brand-800/20 ${className}`}>
+    <section className={`relative overflow-hidden [overflow:clip] rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 sm:px-8 sm:py-7 shadow-lg shadow-brand-800/20 ${className}`}>
+<FestivalCardDecor />
       <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
       <span aria-hidden="true" className="pointer-events-none absolute -bottom-36 right-44 w-[200px] h-[200px] rounded-full bg-white/[0.08]" />
       <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3">

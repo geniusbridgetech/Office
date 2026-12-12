@@ -1,9 +1,11 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Mic, Square, Settings, Send, Check, X, Volume2, VolumeX, Loader2, Sun, Bot, Keyboard, Sparkles } from 'lucide-react';
 import MyReminders from '../Home/MyReminders';
 import { api } from '../Office/officeCommon';
-import { LANGS, getVoicePrefs, setVoicePrefs, speak, stopSpeaking, listen, stopListening, canListen, canSpeak, voicesFor, voiceLabel, isNaturalVoice, afterWakeWord } from './speech';
+import { warmOffline } from './offlineSpeech';
+import { LANGS, getVoicePrefs, setVoicePrefs, speak, stopSpeaking, listen, stopListening, canListen, canWake, listensOffline, canSpeak, voicesFor, voiceLabel, isNaturalVoice, afterWakeWord } from './speech';
 
 /**
  * Voice assistant: talk to GBT Bot. What you say becomes a message to the bot (the same bot as the typed chat, with the
@@ -28,6 +30,14 @@ function Toggle({ on, onChange, title, text, disabled }) {
     </button>
   );
 }
+
+/** What the desktop app's offline listener is doing, in the chosen language. */
+const stageText = (st, lang) => {
+  const hi = lang === 'hi-IN';
+  if (st.stage === 'listening') return hi ? 'सुन रहा हूँ… बोलिए, फिर रुकिए' : 'Listening… speak, then pause';
+  if (st.stage === 'download') return hi ? `आवाज़ पहचानने का इंजन एक बार डाउनलोड हो रहा है: ${st.percent || 0}%` : `Getting the speech engine, once only: ${st.percent || 0}%${st.mb ? ` of ${st.mb} MB` : ''}`;
+  return hi ? 'आपकी बात समझ रहा हूँ…' : 'Turning your words into text…';
+};
 
 export default function Voice() {
   const navigate = useNavigate();
@@ -54,6 +64,10 @@ export default function Voice() {
   const save = (patch) => { const p = setVoicePrefs(patch); prefsRef.current = p; setPrefs(p); };
   const t = SAY[prefs.lang] || SAY['en-IN'];
   const hearing = canListen();
+  const wakeable = canWake();   // "Hey GBT": phone and Chrome only
+  // desktop app: what the offline listener is doing (listening / downloading the speech engine once / turning it into text)
+  const [stage, setStage] = useState(null);
+  useEffect(() => { if (listensOffline()) warmOffline(prefs.lang); }, [prefs.lang]);
 
   useEffect(() => {
     const load = () => setVoices(voicesFor(prefs.lang));
@@ -139,7 +153,8 @@ export default function Voice() {
         // Hindi: the moment "Hey GBT" is heard, stop and take the question (in English the question follows in the same breath)
         until: wakeOnly && prefsRef.current.lang === 'hi-IN' ? (p) => afterWakeWord(p) !== null : undefined,
         quietMs: wakeOnly ? 900 : 1300, // how long a pause means "finished talking"
-      });
+        onStage: (st) => { if (alive.current) setStage(st); },
+      }).finally(() => { if (alive.current) setStage(null); });
       if (!alive.current) return;
       set('idle'); setWakeOn(false);
       if (wakeOnly) {
@@ -166,7 +181,7 @@ export default function Voice() {
 
   // Wake word: while this screen is open and nothing else is going on, keep listening for "Hey GBT"
   useEffect(() => {
-    if (!prefs.wake || !hearing) return undefined;
+    if (!prefs.wake || !wakeable) return undefined;
     let on = true;
     (async () => {
       while (on && alive.current) {
@@ -175,7 +190,7 @@ export default function Voice() {
       }
     })();
     return () => { on = false; if (stateRef.current === 'listening') stopListening(); };
-  }, [prefs.wake, hearing, hear]);
+  }, [prefs.wake, wakeable, hear]);
 
   // "My day": only when the button is pressed (it never plays by itself). Pressed while it is talking: stops.
   const [briefBusy, setBriefBusy] = useState(false);
@@ -212,6 +227,7 @@ export default function Voice() {
   return (
     <div className="h-full min-h-0 w-full max-w-[1180px] mx-auto p-3 sm:p-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white shadow-lg shadow-brand-800/20 flex flex-col min-h-0">
+<FestivalCardDecor />
         <span className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.07]" aria-hidden="true" />
         <span className="pointer-events-none absolute -bottom-40 -left-20 w-[260px] h-[260px] rounded-full bg-white/[0.05]" aria-hidden="true" />
 
@@ -219,7 +235,7 @@ export default function Voice() {
           <button type="button" onClick={() => navigate(-1)} aria-label="Back" className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><ArrowLeft size={19} /></button>
           <div className="flex-1 min-w-0">
             <h1 className="text-[20px] font-black leading-tight">Voice assistant</h1>
-            <p className="text-[13px] text-white/65 truncate">GBT Bot · {LANGS.find(([id]) => id === prefs.lang)?.[1]}{chosen ? ` · ${voiceLabel(chosen, voices)}` : ''}{prefs.wake && hearing ? ' · say “Hey GBT”' : ''}</p>
+            <p className="text-[13px] text-white/65 truncate">GBT Bot · {LANGS.find(([id]) => id === prefs.lang)?.[1]}{chosen ? ` · ${voiceLabel(chosen, voices)}` : ''}{prefs.wake && wakeable ? ' · say “Hey GBT”' : ''}</p>
           </div>
           <button type="button" onClick={() => { if (prefs.speak) { stopSpeaking(); if (stateRef.current === 'speaking') set('idle'); } save({ speak: !prefs.speak }); }}
             aria-pressed={!prefs.speak} aria-label={prefs.speak ? 'Mute the voice' : 'Turn the voice on'} title={prefs.speak ? 'Mute: stop the voice, answers only show on screen' : 'Voice is off: tap to hear answers again'}
@@ -249,7 +265,12 @@ export default function Voice() {
                       : hearing ? <Mic size={32} /> : <Keyboard size={30} />}
               </span>
             </button>
-            <p className="mt-3 text-[14.5px] font-bold text-white/80 text-center" aria-live="polite">{status}</p>
+            <p className="mt-3 text-[14.5px] font-bold text-white/80 text-center" aria-live="polite">{stage ? stageText(stage, prefs.lang) : status}</p>
+            {stage?.stage === 'download' && (
+              <div className="mt-2 w-56 h-1.5 rounded-full bg-white/15 overflow-hidden" role="progressbar" aria-valuenow={stage.percent || 0} aria-valuemin={0} aria-valuemax={100}>
+                <div className="h-full bg-[#f4c145] transition-[width] duration-300" style={{ width: `${stage.percent || 0}%` }} />
+              </div>
+            )}
             {nudge && <p className="mt-1 text-[13px] text-[#ffd9a0] text-center">The desktop app can’t hear yet: type in the box below.</p>}
             {wakeOn && wakeHeard && <p className="mt-1 max-w-full text-center text-[13px] text-white/50 truncate">{wakeHeard}</p>}
           </div>
@@ -328,7 +349,7 @@ export default function Voice() {
             <button type="button" onClick={() => setSettings(true)} className="h-8 px-3 rounded-lg text-[12.5px] font-bold text-brand-700 dark:text-brand-200 hover:bg-brand-50 dark:hover:bg-brand-900/50 whitespace-nowrap cursor-pointer">Change</button>
           </div>
           {chosen && !isNaturalVoice(chosen) && (
-            <p className="mt-3 text-[12.5px] leading-snug text-slate-500 dark:text-slate-400">For a more human voice on a Mac: System Settings → Accessibility → Spoken Content → System voice → Manage Voices, and download a <b>Premium</b> voice (for example Rishi or Lekha). It then shows here.</p>
+            <p className="mt-3 text-[12.5px] leading-snug text-slate-500 dark:text-slate-400">For a more human voice on a Mac: System Settings → Accessibility → Read &amp; Speak (Spoken Content on older Macs) → System voice → the ⓘ or Manage Voices, and download a <b>Premium</b> voice (for example Rishi or Lekha). It then shows here.</p>
           )}
         </section>
       </aside>
@@ -366,7 +387,7 @@ export default function Voice() {
             )}
             <div className="mt-4 divide-y divide-white/10">
               <Toggle on={prefs.speak} onChange={(speakOn) => { if (!speakOn) stopSpeaking(); save({ speak: speakOn }); }} title="Read answers aloud" text="Off: answers only show on the screen" />
-              <Toggle on={prefs.wake && hearing} disabled={!hearing} onChange={(wake) => save({ wake })} title="Wake word “Hey GBT”" text={hearing ? 'Listens while this screen is open, so you need not tap the mic' : 'Needs the phone app or Chrome'} />
+              <Toggle on={prefs.wake && wakeable} disabled={!wakeable} onChange={(wake) => save({ wake })} title="Wake word “Hey GBT”" text={wakeable ? 'Listens while this screen is open, so you need not tap the mic' : listensOffline() ? 'Phone app and Chrome only. In the desktop app, tap the mic to speak' : 'Needs the phone app or Chrome'} />
             </div>
           </div>
         </div>

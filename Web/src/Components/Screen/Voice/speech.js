@@ -1,4 +1,5 @@
 import { isPhoneApp } from '../../Utils/platform';
+import { listenOffline, stopOffline } from './offlineSpeech';
 
 /**
  * Talking and listening for the voice assistant and the "Call someone" pop-up.
@@ -92,19 +93,24 @@ const native = async () => {
   if (!nativePlugin) { const mod = await import('@capacitor-community/speech-recognition'); nativePlugin = { plugin: mod.SpeechRecognition }; }
   return nativePlugin;
 };
-export const canListen = () => isPhoneApp() || (!!WebRec() && !isElectron());
+// the desktop app has no speech service of its own: it records and turns speech into text on the computer (offlineSpeech.js)
+export const canListen = () => isPhoneApp() || (isElectron() ? !!navigator.mediaDevices?.getUserMedia : !!WebRec());
+/** "Hey GBT" needs a listener that is always on: the phone and Chrome only (on the desktop it would keep the computer busy). */
+export const canWake = () => canListen() && !isElectron();
+export const listensOffline = () => !isPhoneApp() && isElectron();
 
 /** Diagnostic lines for the voice code. Off unless this device has localStorage "voiceDebug" = "1" (then they show in the phone's debug log). */
 const vlog = (...a) => { try { if (localStorage.getItem('voiceDebug') === '1') console.log('[voice]', ...a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))); } catch { /* no console */ } };
 let stopCurrent = null;
 /** Stop listening now; listen() then resolves with what was heard so far. */
-export const stopListening = () => { if (stopCurrent) stopCurrent(); };
+export const stopListening = () => { if (stopCurrent) stopCurrent(); stopOffline(); };
 
 /**
  * Listens once. Resolves with the text ("" when nothing was said). Rejects with a plain message when it cannot listen.
  * onPartial(text) is called while the person is still talking. until(text) → true ends the round at once.
  */
-export const listen = async ({ lang = getVoicePrefs().lang, onPartial, maxMs = 15000, quietMs = 1700, until } = {}) => {
+export const listen = async ({ lang = getVoicePrefs().lang, onPartial, maxMs = 15000, quietMs = 1700, until, onStage } = {}) => {
+  if (listensOffline()) return listenOffline({ lang, maxMs, quietMs, onStage });
   const { plugin } = await native();
   if (plugin) {
     const ok = await plugin.available().catch(() => ({ available: false }));
@@ -161,7 +167,7 @@ export const listen = async ({ lang = getVoicePrefs().lang, onPartial, maxMs = 1
     });
   }
   const Rec = WebRec();
-  if (!Rec || isElectron()) throw new Error('Listening is not available in the desktop app. Type your question, or use the phone app or Chrome.');
+  if (!Rec) throw new Error('This browser cannot listen. Type your question, or use Chrome or the phone app.');
   return new Promise((resolve, reject) => {
     const r = new Rec();
     r.lang = lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;

@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -8,6 +9,7 @@ import {
 import SocketContext from '../../context/SocketContext';
 import { api } from '../Office/officeCommon';
 import { useToast } from '../../context/ToastContext';
+import { useChatNav } from '../../context/ChatNavContext';
 
 /**
  * HR desk. HR, Admin and Managers get the ten HR jobs; everyone else gets their own Leave, Resignation and Notices.
@@ -69,16 +71,17 @@ function useLoad(endpoint, params) {
 }
 
 /* ------------------------------------------------------------------ shared pieces */
-function Hero({ title, text, onBack, action, children }) {
+function Hero({ title, text, onBack, action, children, compact }) {
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white shadow-lg shadow-brand-800/20 p-5 sm:p-7">
+    <section className={`relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white shadow-lg shadow-brand-800/20 ${compact ? 'px-4 py-4 sm:px-6 sm:py-5' : 'p-5 sm:p-7'}`}>
+<FestivalCardDecor />
       <span className="absolute -right-14 -top-20 w-52 h-52 rounded-full bg-white/[0.08]" aria-hidden="true" />
       <span className="absolute right-24 -bottom-24 w-40 h-40 rounded-full bg-white/[0.08]" aria-hidden="true" />
       <div className="relative flex items-start gap-3">
         {onBack && <button type="button" onClick={onBack} aria-label="Back to HR" className="w-10 h-10 shrink-0 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><ArrowLeft size={19} /></button>}
         <div className="min-w-0 flex-1">
-          <h1 className="text-[24px] sm:text-[28px] font-black leading-tight">{title}</h1>
-          {text && <p className="text-[14px] text-white/75 mt-1">{text}</p>}
+          <h1 className={`${compact ? 'text-[22px] sm:text-[24px]' : 'text-[24px] sm:text-[28px]'} font-black leading-tight`}>{title}</h1>
+          {text && <p className={`${compact ? 'text-[13.5px] mt-0.5' : 'text-[14px] mt-1'} text-white/75`}>{text}</p>}
         </div>
       </div>
       {children && <div className="relative mt-4">{children}</div>}
@@ -659,11 +662,23 @@ function DailyReport({ onBack }) {
 }
 
 /* ------------------------------------------------------------------ call someone */
+const CALL_TONES = ['#5a3bbd', '#1D9E75', '#2563c9', '#e08a2b', '#c0397b', '#0e8a9a', '#7a5af0'];
+const callTone = (id) => CALL_TONES[Math.abs(Number(id) || 0) % CALL_TONES.length];
+/** A round avatar in the person's colour, with a green dot when the chat says they are online. */
+const CallFace = ({ p, online, size = 'w-10 h-10 text-[13.5px]' }) => (
+  <span className={`relative ${size} shrink-0 rounded-full text-white font-black flex items-center justify-center`} style={{ background: callTone(p.id) }}>
+    {initials(p.name)}
+    {online && <span className="absolute -right-0.5 -bottom-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#1e1c26]" title="Online" />}
+  </span>
+);
+
 function CallView({ onBack }) {
   const { data, error, reload } = useLoad('getOfficeCalls', {});
   const socket = useContext(SocketContext);
+  const presence = useChatNav()?.presence || {};
   const [picked, setPicked] = useState([]);
   const [q, setQ] = useState('');
+  const [role, setRole] = useState('');
   const [msg, setMsg] = useState('');
   const { act, busy } = useAct(reload);
   useEffect(() => {
@@ -673,12 +688,55 @@ function CallView({ onBack }) {
     return () => { socket.off('office_call_answer', reload); socket.off('office_call', reload); };
   }, [socket, reload]);
   const message = msg.trim() || data?.messages?.[0] || '';
-  const people = (data?.people || []).filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const all = data?.people || [];
+  // the role filter: every role with how many people have it, biggest first
+  const roles = useMemo(() => {
+    const n = {};
+    all.forEach((p) => { const r = p.role || 'Staff'; n[r] = (n[r] || 0) + 1; });
+    return Object.entries(n).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [all]);
+  const term = q.trim().toLowerCase();
+  const people = all
+    .filter((p) => (!role || (p.role || 'Staff') === role) && (!term || `${p.name} ${p.role}`.toLowerCase().includes(term)))
+    .sort((a, b) => (presence[b.id] ? 1 : 0) - (presence[a.id] ? 1 : 0));
+  const chosen = picked.map((id) => all.find((p) => p.id === id)).filter(Boolean);
   const toggle = (id) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+  const allShown = people.length > 0 && people.every((p) => picked.includes(p.id));
+  const pickShown = () => setPicked((l) => (allShown ? l.filter((id) => !people.some((p) => p.id === id)) : [...new Set([...l, ...people.map((p) => p.id)])]));
+  const callText = !chosen.length ? 'Pick someone to call'
+    : chosen.length === 1 ? `Call ${chosen[0].name}`
+      : chosen.length === 2 ? `Call ${chosen[0].name} and ${chosen[1].name}`
+        : `Call ${chosen[0].name} and ${chosen.length - 1} others`;
+  const call = async () => { if (await act('callSomeone', { user_ids: picked, message })) { setPicked([]); setMsg(''); } };
   const TONE = { COMING: 'green', LATER: 'amber', BUSY: 'red' };
+  const callButton = (
+    <button type="button" onClick={call} disabled={busy || !chosen.length}
+      className={`w-full min-h-[56px] px-4 py-2 rounded-2xl flex items-center gap-3 text-left transition-colors ${chosen.length
+        ? 'bg-brand-800 hover:bg-[#32206b] text-white shadow-lg shadow-brand-800/25 cursor-pointer'
+        : 'bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400 cursor-not-allowed'} disabled:cursor-not-allowed`}>
+      <span className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${chosen.length ? 'bg-white/15' : 'bg-white dark:bg-white/10'}`}>
+        {busy ? <Loader2 size={19} className="animate-spin" /> : <BellRing size={19} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15.5px] font-black">{busy ? 'Calling…' : callText}</span>
+        <span className={`block truncate text-[12.5px] ${chosen.length ? 'text-white/75' : ''}`}>“{message}”</span>
+      </span>
+      {chosen.length > 0 && <ChevronRight size={20} className="shrink-0 opacity-80" />}
+    </button>
+  );
+  const chip = (on) => `h-9 px-3.5 rounded-full text-[13.5px] font-bold whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 border transition-colors ${on
+    ? 'bg-brand-800 border-brand-800 text-white shadow-sm'
+    : 'bg-white dark:bg-white/[0.04] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-800/40 hover:bg-brand-800/[0.04]'}`;
+  const step = (n, t, extra) => (
+    <div className="flex items-center gap-2.5">
+      <span className="w-6 h-6 shrink-0 rounded-full bg-brand-800 text-white text-[12.5px] font-black flex items-center justify-center">{n}</span>
+      <p className="text-[15.5px] font-black text-slate-900 dark:text-white">{t}</p>
+      {extra && <div className="ml-auto">{extra}</div>}
+    </div>
+  );
   return (
     <>
-      <Hero title="Call someone" text="It pops up on their screen with a chime and is read out. They answer with one tap." onBack={onBack} />
+      <Hero compact title="Call someone" text="It pops up on their screen with a chime and is read out. They answer with one tap." onBack={onBack} />
       {error ? <Problem text={error} onRetry={reload} /> : !data ? <Loading /> : (
         <>
           {data.waiting.map((c) => (
@@ -690,40 +748,89 @@ function CallView({ onBack }) {
               </div>
             </div>
           ))}
-          <div className={`${card} p-4 space-y-3`}>
-            <p className="text-[15.5px] font-black text-slate-900 dark:text-white">1. Who? {picked.length > 0 && <span className="text-brand-800 dark:text-brand-300">({picked.length} chosen)</span>}</p>
-            <label className="relative block"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input className={`${input} pl-10`} placeholder="Find a person" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-            {/* people as boxes: two rows show, the rest scroll inside, so the message and Call now stay in view */}
-            <div className="max-h-[min(284px,calc(100vh-430px))] min-h-[140px] overflow-y-auto overscroll-contain -mx-1 px-1 py-1 grid auto-rows-[132px] grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5">
-              {people.map((p) => {
-                const on = picked.includes(p.id);
-                const ini = String(p.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-                const tone = ['#5a3bbd', '#1D9E75', '#2563c9', '#e08a2b', '#c0397b', '#0e8a9a', '#7a5af0'][Number(p.id) % 7];
-                return (
-                  <button key={p.id} type="button" onClick={() => toggle(p.id)} aria-pressed={on}
-                    className={`relative h-[132px] flex flex-col items-center justify-center text-center gap-1.5 px-2 rounded-2xl border-2 cursor-pointer transition-colors ${on ? 'border-brand-800 bg-brand-800/[0.06] dark:border-brand-300 dark:bg-white/[0.06]' : 'border-slate-200 dark:border-slate-700 hover:border-brand-300 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
-                    <span className="absolute top-2 right-2">{on ? <CircleCheck size={20} className="text-brand-800 dark:text-brand-300" /> : <Circle size={20} className="text-slate-300 dark:text-slate-600" />}</span>
-                    <span className="w-12 h-12 rounded-full text-white text-[16px] font-black flex items-center justify-center" style={{ background: tone }}>{ini}</span>
-                    <span className="w-full truncate text-[14.5px] font-bold text-slate-900 dark:text-white">{p.name}</span>
-                    <span className={`w-full truncate text-[12.5px] ${muted}`}>{p.role}</span>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
+            {/* who: search, a role filter and a compact list of people */}
+            <section className={`${card} p-4 sm:p-5 space-y-3.5`}>
+              {step(1, 'Who should come?', (
+                <button type="button" onClick={pickShown} disabled={!people.length}
+                  className="text-[13.5px] font-bold text-brand-800 dark:text-brand-300 hover:underline cursor-pointer disabled:opacity-40 disabled:no-underline">
+                  {allShown ? 'Clear these' : `Pick all ${people.length}`}
+                </button>
+              ))}
+              <label className="relative block">
+                <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input className={`${input} !h-11 pl-10 pr-10 !text-[15px]`} placeholder="Find a person or role" value={q} onChange={(e) => setQ(e.target.value)} />
+                {q && <button type="button" onClick={() => setQ('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"><X size={16} /></button>}
+              </label>
+              {roles.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-0.5 [scrollbar-width:none]">
+                  {[['', 'Everyone', all.length], ...roles.map(([r, n]) => [r, r, n])].map(([id, text, n]) => (
+                    <button key={id || 'all'} type="button" aria-pressed={role === id} onClick={() => setRole(id)} className={chip(role === id)}>
+                      {text}<span className={`text-[12px] font-black ${role === id ? 'text-white/75' : 'text-slate-400'}`}>{n}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="grid content-start grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-1.5">
+                {people.map((p) => {
+                  const on = picked.includes(p.id);
+                  const online = !!presence[p.id];
+                  return (
+                    <button key={p.id} type="button" onClick={() => toggle(p.id)} aria-pressed={on}
+                      className={`flex items-center gap-2.5 h-[50px] pl-2 pr-2.5 rounded-xl border text-left cursor-pointer transition-colors ${on
+                        ? 'border-brand-800 bg-brand-800/[0.06] ring-1 ring-brand-800 dark:border-brand-300 dark:ring-brand-300 dark:bg-white/[0.06]'
+                        : 'border-slate-200 dark:border-slate-700 hover:border-brand-800/40 hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                      <CallFace p={p} online={online} size="w-8 h-8 text-[12px]" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-bold leading-tight text-slate-900 dark:text-white">{p.name}</span>
+                        <span className={`block truncate text-[12px] leading-tight ${muted}`}>{p.role}{online && <span className="text-emerald-600 dark:text-emerald-400"> · Online</span>}</span>
+                      </span>
+                      <span className={`w-5 h-5 shrink-0 rounded-full flex items-center justify-center transition-colors ${on ? 'bg-brand-800 text-white dark:bg-brand-300 dark:text-brand-900' : 'border-2 border-slate-300 dark:border-slate-600'}`}>
+                        {on && <Check size={13} strokeWidth={3} />}
+                      </span>
+                    </button>
+                  );
+                })}
+                {people.length === 0 && <p className={`col-span-full px-4 py-6 text-center text-[14px] ${muted}`}>Nobody matches “{q || role}”.</p>}
+              </div>
+            </section>
+
+            {/* message, who is chosen, and the Call button: stays in view on a computer, sticks to the bottom on a phone */}
+            <section className={`${card} p-4 sm:p-5 space-y-3.5 lg:sticky lg:top-3`}>
+              {step(2, 'Message')}
+              <div className="flex flex-wrap gap-2">
+                {data.messages.map((m) => (
+                  <button key={m} type="button" onClick={() => setMsg(m)} aria-pressed={message === m} className={chip(message === m)}>
+                    {message === m && <Check size={14} strokeWidth={3} />}{m}
                   </button>
-                );
-              })}
-              {people.length === 0 && <p className={`col-span-full px-4 py-5 text-center text-[14px] ${muted}`}>Nobody with that name.</p>}
-            </div>
-            <p className="text-[15.5px] font-black text-slate-900 dark:text-white pt-1">2. Message</p>
-            <div className="flex flex-wrap gap-2">
-              {data.messages.map((m) => <button key={m} type="button" onClick={() => setMsg(m)} aria-pressed={message === m}
-                className={`h-10 px-4 rounded-full text-[14px] font-bold whitespace-nowrap cursor-pointer ${message === m ? 'bg-brand-800 text-white' : 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{m}</button>)}
-            </div>
-            <input className={input} maxLength={200} placeholder="Or type your own message" value={msg} onChange={(e) => setMsg(e.target.value)} />
-            {/* Call now stays stuck to the bottom of the screen, so it never scrolls out of view */}
-            <div className="sticky bottom-0 z-10 -mx-4 -mb-4 px-4 pt-2 pb-4 rounded-b-2xl bg-white/95 dark:bg-[#1e1c26]/95 backdrop-blur">
-              <button type="button" className={`${mainBtn} w-full shadow-lg`} disabled={busy || !picked.length}
-                onClick={async () => { if (await act('callSomeone', { user_ids: picked, message })) { setPicked([]); setMsg(''); } }}>
-                <BellRing size={18} /> {picked.length > 1 ? `Call ${picked.length} people` : picked.length ? 'Call now' : 'Call now · pick someone first'}
-              </button>
-            </div>
+                ))}
+              </div>
+              <div className="relative">
+                <input className={`${input} !h-11 pr-14 !text-[15px]`} maxLength={200} placeholder="Or type your own message" value={msg} onChange={(e) => setMsg(e.target.value)} />
+                <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-[12px] ${muted}`}>{msg.length}/200</span>
+              </div>
+
+              <div className="pt-1">
+                {step(3, chosen.length ? `Calling ${chosen.length} ${chosen.length === 1 ? 'person' : 'people'}` : 'Nobody chosen yet', chosen.length > 0 && (
+                  <button type="button" onClick={() => setPicked([])} className="text-[13.5px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer">Clear</button>
+                ))}
+                {chosen.length > 0 ? (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5 max-h-[112px] overflow-y-auto">
+                    {chosen.map((p) => (
+                      <span key={p.id} className="h-8 pl-1 pr-1 rounded-full bg-brand-800/[0.07] dark:bg-white/10 inline-flex items-center gap-1.5 text-[13px] font-bold text-slate-800 dark:text-slate-100">
+                        <CallFace p={p} size="w-6 h-6 text-[10px]" />
+                        <span className="max-w-[140px] truncate">{p.name}</span>
+                        <button type="button" onClick={() => toggle(p.id)} aria-label={`Remove ${p.name}`} className="w-6 h-6 rounded-full flex items-center justify-center text-slate-500 hover:bg-black/10 dark:hover:bg-white/15 cursor-pointer"><X size={13} strokeWidth={2.5} /></button>
+                      </span>
+                    ))}
+                  </div>
+                ) : <p className={`mt-1.5 text-[13.5px] ${muted}`}>Tap people in the list to add them.</p>}
+              </div>
+
+              <div className="hidden lg:block pt-1">{callButton}</div>
+            </section>
+            {/* on a phone the Call button rides along the bottom of the screen, so it is always one tap away */}
+            <div className="lg:hidden sticky bottom-2 z-20 rounded-2xl p-1.5 bg-white/90 dark:bg-[#1e1c26]/90 backdrop-blur shadow-[0_-4px_24px_rgba(0,0,0,0.08)]">{callButton}</div>
           </div>
           {data.sent.length > 0 && (
             <div className={`${card} overflow-hidden`}>

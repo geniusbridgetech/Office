@@ -149,7 +149,7 @@ const accountView = (r) => {
     const shown = Object.fromEntries((p.fields || []).map((f) => [f.key, f.secret ? (c[f.key] ? `••••${String(c[f.key]).slice(-4)}` : "") : (c[f.key] || "")]));
     return { id: r.id, platform: r.platform, label: r.label || json(r.info, {}).name || p.name, info: json(r.info, {}), problem: r.problem || "", shown, created_by: r.created_by, checked_at: r.checked_at };
 };
-const accounts = async () => (await excuteQuery(`SELECT id, platform, label, creds, info, problem, created_by, ${ISO("checked_at")} AS checked_at FROM social_accounts ORDER BY id`)) || [];
+const accounts = async () => ((await excuteQuery(`SELECT id, platform, label, creds, info, problem, created_by, ${ISO("checked_at")} AS checked_at FROM social_accounts ORDER BY id`)) || []).filter((r) => P.byId[r.platform]);
 const POST_COLS = `id, body, link, media, targets, list_id, status, ${ISO("scheduled_at")} AS scheduled_at, repeat_rule, source, note, created_by, created_name, decided_name, ${ISO("created_at")} AS created_at, ${ISO("sent_at")} AS sent_at`;
 const postView = (r) => ({ ...r, text: r.body || "", body: undefined, media: json(r.media, []), targets: json(r.targets, []) });
 const lists = async () => ((await excuteQuery("SELECT id, name, numbers FROM social_lists ORDER BY name")) || [])
@@ -807,7 +807,15 @@ const start = () => {
     setTimeout(tick, 40 * 1000).unref?.();
 };
 
+/** The first connected Instagram business account's id and token (for the AI Sales Crew's lead checks). */
+const instagramCreds = async () => {
+    const r = (await excuteQuery("SELECT creds FROM social_accounts WHERE platform = 'instagram' ORDER BY id LIMIT 1").catch(() => null))?.[0];
+    const c = r ? unseal(r.creds) : null;
+    return c?.account && c?.token ? { account: c.account, token: c.token } : null;
+};
+
 module.exports = {
+    instagramCreds,
     SocialAccessSave,
     SocialInit, SocialAccountSave, SocialAccountRemove, SocialAccountCheck, SocialListSave, SocialListRemove,
     SocialPostSave, SocialPosts, SocialPostRemove, SocialPostRetry, SocialPostDecide,

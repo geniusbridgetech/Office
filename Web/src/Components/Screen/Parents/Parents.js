@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   HeartHandshake, Plus, Loader2, CheckCircle2, XCircle, Clock, Video, PenLine, Copy, ExternalLink, RefreshCw, Pencil, Trash2,
@@ -341,6 +342,7 @@ function PlanDetail({ id, onClose, onEdit, onView, onChanged, tick }) {
         <div className="flex-1 overflow-y-auto overscroll-contain">
           {/* what, when, where, and how many may go */}
           <div className="relative overflow-hidden bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-4 pt-4 pb-5 rounded-b-3xl">
+<FestivalCardDecor bigIcon="right-3 -bottom-4" iconSize={86} />
             <div className="pointer-events-none absolute -top-16 -right-12 h-44 w-44 rounded-full bg-white/[0.06]" />
             <div className="relative flex items-start gap-3">
               <div className="min-w-0 flex-1">
@@ -451,6 +453,7 @@ export default function Parents() {
     <div className="w-full">
       {/* phones: the same hero card as Home */}
       <section className="sm:hidden relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-5 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor />
         <span aria-hidden className="absolute -top-12 -right-10 w-40 h-40 rounded-full bg-white/10" />
         <span aria-hidden className="absolute -bottom-16 -left-10 w-36 h-36 rounded-full bg-white/5" />
         <div className="relative flex items-center gap-3">

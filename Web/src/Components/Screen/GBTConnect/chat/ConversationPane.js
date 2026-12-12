@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../../Utils/Festival/Festival';
 import React, { useRef, useEffect, useLayoutEffect, useState, useMemo } from 'react';
 import { BellRing, ArrowLeft, Search, Info, Eye, EyeOff, Volume2, VolumeX, Pin, ChevronDown, X, ChevronUp, Loader2, Upload, Phone, Video, CalendarPlus, Hash, Megaphone, MessageSquare, Paperclip, FileText, Image as ImageIcon, Star } from 'lucide-react';
 import { useChatNav } from '../../../context/ChatNavContext';
@@ -5,15 +6,17 @@ import ThreadPanel from './ThreadPanel';
 import { isChatSoundOn, setChatSoundOn, playSound } from '../../../Sound/SoundManager';
 import { useCalls } from '../../../Calls/CallProvider';
 import Avatar from './Avatar';
+import SecureLock from './SecureChatBar';
 import MessageBubble from './MessageBubble';
 import Composer from './Composer';
 import { IconButton, convTitle } from './ChatList';
-import { dayKey, dayLabel, lastSeenText, previewText, listTime } from './format';
+import { dayKey, dayNum, dayLabel, lastSeenText, previewText, listTime } from './format';
+import DayPill from './JumpToDate';
 import { getPrefs, usePrefs, isHiddenPerson } from '../../../Utils/Prefs/prefs';
 
 /** Right pane: header, pinned banner, message list and composer for one conversation. */
 export default function ConversationPane({
-  conversation: c, messages, hasMore, loadingOlder, onLoadOlder, currentUserId, currentUserType, showDeleted, onToggleDeleted, onStaffNotifications, presence, typingNames,
+  conversation: c, messages, hasMore, loadingOlder, onLoadOlder, onLoadBackTo, currentUserId, currentUserType, showDeleted, onToggleDeleted, onStaffNotifications, presence, typingNames,
   firstUnreadId, statusOf, starredIds, onBack, onShowInfo, actions, composerProps, isMobile,
 }) {
   const scrollRef = useRef(null);
@@ -123,6 +126,30 @@ export default function ConversationPane({
     setNewBelow(0);
   };
 
+  // "Jump to…" on a date line: Most recent, Last week, Last month, The very beginning, or a day on the calendar.
+  // Older messages are loaded first when that day is not here yet; the chat then opens at the first message of that
+  // day (or the next day that has one).
+  const shownRef = useRef([]);
+  const [jumping, setJumping] = useState(false);
+  const jumpToDay = async (target) => {
+    const sc = scrollRef.current;
+    if (!sc) return;
+    if (target === 'recent') { scrollDown(); return; }
+    setJumping(true);
+    sc.dataset.loadingOlder = '1';
+    prevHeightRef.current = sc.scrollHeight;
+    try { await onLoadBackTo?.(target); } finally { setJumping(false); }
+    setTimeout(() => {
+      const list = shownRef.current;
+      const first = target ? list.find((m) => m.id && dayNum(m.date_created) >= target) : list.find((m) => m.id);
+      const el = first && document.getElementById(`msg-${first.id}`);
+      if (!el) { scrollDown(); return; }
+      sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 56;   // under the date line
+      setHighlightId(first.id);
+      setTimeout(() => setHighlightId((h) => (h === first.id ? null : h)), 1800);
+    }, 80);
+  };
+
   const canSend = !isBroadcast || Number(currentUserType) === 1;
 
   const onDrop = (e) => {
@@ -162,13 +189,14 @@ export default function ConversationPane({
   const files = useMemo(() => messages.filter((m) => m.attachment_url && !Number(m.is_deleted)).slice().reverse(), [messages]);
 
   // Group rows: date separators, unread divider, sender runs
+  shownRef.current = channelMessages.filter((m) => !isHiddenPerson(m.sender_id));
   const rows = [];
   let lastDay = null;
   channelMessages.forEach((m, i) => {
     if (isHiddenPerson(m.sender_id)) return; // Preferences → Privacy: people you've hidden
     const day = dayKey(m.date_created);
     if (day !== lastDay) {
-      rows.push({ kind: 'day', key: `d-${day}-${m.id}`, label: dayLabel(m.date_created) });
+      rows.push({ kind: 'day', key: `d-${day}-${m.id}`, day, label: dayLabel(m.date_created) });
       lastDay = day;
     }
     if (firstUnreadId && m.id === firstUnreadId) {
@@ -179,6 +207,13 @@ export default function ConversationPane({
     const newRun = !prev || prev.sender_id !== m.sender_id || prev.message_type === 'system' || dayKey(prev.date_created) !== day
       || new Date(m.date_created) - new Date(prev.date_created) > 5 * 60000;
     rows.push({ kind: 'msg', key: m.id || m.temp_id, m, showName: newRun });
+  });
+
+  // rows grouped by day, so each date label is sticky inside its own day only
+  const sections = [];
+  rows.forEach((r) => {
+    if (r.kind === 'day' || !sections.length) sections.push({ key: `s-${r.day || r.key}`, rows: [] });   // keyed by the day, so loading older messages of that day keeps its messages mounted
+    sections[sections.length - 1].rows.push(r);
   });
 
   const isAdmin = Number(currentUserType) === 1;
@@ -219,6 +254,7 @@ export default function ConversationPane({
       {/* Header: name, members, calls, search; tabs underneath */}
       {/* phones: purple bar with the full name, who is here, calls; views and search underneath */}
       <header className="sm:hidden shrink-0 relative overflow-hidden rounded-b-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-3 pt-2.5 pb-3 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor bigIcon="right-3 -bottom-4" iconSize={86} />
         <span aria-hidden="true" className="pointer-events-none absolute -top-14 -right-10 w-40 h-40 rounded-full bg-white/10" />
         <div className="relative flex items-center gap-2">
           <button type="button" onClick={onBack} aria-label="Back to chats" className={phoneBtn}><ArrowLeft size={20} /></button>
@@ -227,7 +263,7 @@ export default function ConversationPane({
               {c.type === 'direct' ? <Avatar name={convTitle(c)} size="sm" square online={online} /> : <TitleIcon size={18} strokeWidth={2.4} aria-hidden="true" />}
             </span>
             <span className="min-w-0">
-              <span className="block text-[16px] leading-tight font-black truncate">{c.type === 'direct' ? convTitle(c) : plainTitle}</span>
+              <span className="flex items-center gap-1.5 min-w-0"><span className="text-[16px] leading-tight font-black truncate">{c.type === 'direct' ? convTitle(c) : plainTitle}</span><SecureLock conversationId={c.id} className="text-white/70" /></span>
               <span className={`block text-[12px] truncate ${typingNames.length ? 'text-emerald-300 font-bold' : 'text-white/75'}`}>{subtitle || 'Tap for details'}</span>
             </span>
           </button>
@@ -261,6 +297,7 @@ export default function ConversationPane({
               ? <Avatar name={convTitle(c)} size="xs" square online={online} />
               : <TitleIcon size={18} strokeWidth={2.4} className="text-slate-800 dark:text-slate-100 shrink-0" aria-hidden="true" />}
             <span className="font-black text-[18px] text-slate-900 dark:text-white truncate">{c.type === 'direct' ? convTitle(c) : plainTitle}</span>
+            <SecureLock conversationId={c.id} className="text-slate-400 dark:text-slate-500" />
             <ChevronDown size={16} className="text-slate-500 shrink-0" aria-hidden="true" />
           </button>
           {chatNav?.toggleStar && c.type !== 'broadcast' && (
@@ -360,7 +397,7 @@ export default function ConversationPane({
                 className="w-full flex items-center gap-3 px-5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-white/[0.04] cursor-pointer">
                 {tab === 'files'
                   ? <span className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0"><Icon size={18} className="text-slate-600 dark:text-slate-300" aria-hidden="true" /></span>
-                  : <Avatar name={m.sender_name} size="sm" square />}
+                  : <Avatar name={m.sender_name} userId={m.sender_id} size="sm" square />}
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-bold text-slate-900 dark:text-white truncate">{tab === 'files' ? (m.attachment_name || 'File') : m.sender_name}</span>
                   <span className="block text-[13px] text-slate-500 truncate">{tab === 'files' ? `${m.sender_name} · ${m.attachment_size || ''}` : previewText(m)}</span>
@@ -372,6 +409,13 @@ export default function ConversationPane({
         </div>
       )}
 
+      {jumping && (
+        <div className="relative z-20 h-0">
+          <div role="status" className="absolute left-1/2 -translate-x-1/2 top-3 h-8 px-3.5 inline-flex items-center gap-2 rounded-full bg-slate-900/90 dark:bg-white/90 text-white dark:text-slate-900 text-[12.5px] font-bold shadow-lg">
+            <Loader2 size={13} className="animate-spin" /> Finding that day…
+          </div>
+        </div>
+      )}
       {/* Messages */}
       <div ref={scrollRef} onScroll={onScroll} hidden={tab !== 'messages'}
         onLoadCapture={() => { if (atBottomRef.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }}
@@ -387,12 +431,16 @@ export default function ConversationPane({
         {messages.length === 0 && (
           <p className="text-center text-sm text-slate-500 mt-10">No messages yet. Say hello!</p>
         )}
-        {rows.map((r) => {
+        {/* one block per day: its date label sticks to the top only while that day's messages are on screen, and the next
+            day's label pushes it away (all the labels in one list stuck at the same spot and piled on top of each other) */}
+        {sections.map((sec) => (
+          <div key={sec.key}>
+          {sec.rows.map((r) => {
           if (r.kind === 'day') {
             return (
               <div key={r.key} className="relative flex justify-center my-4 sticky top-1 z-10">
                 <span className="absolute left-0 right-0 top-1/2 border-t border-slate-200 dark:border-slate-700" aria-hidden="true" />
-                <span className="relative px-4 h-7 flex items-center rounded-full text-[13px] font-bold text-slate-800 dark:text-slate-200 bg-white dark:bg-[#16151c] border border-slate-200 dark:border-slate-700">{r.label}</span>
+                <DayPill label={r.label} onJump={jumpToDay} />
               </div>
             );
           }
@@ -421,7 +469,9 @@ export default function ConversationPane({
               onOpenThread={m.id && !Number(m.is_deleted) && m.message_type !== 'call' ? (x) => setThreadId(x.id) : undefined}
             />
           );
-        })}
+          })}
+          </div>
+        ))}
       </div>
 
       {tab === 'messages' && (showDown || newBelow > 0) && (

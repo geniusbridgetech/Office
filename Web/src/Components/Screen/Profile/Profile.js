@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useState, useEffect, useCallback } from 'react';
 import { forgetPhonePush } from '../../Utils/PhonePush';
 import { useNavigate } from 'react-router-dom';
@@ -46,6 +47,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
+import { saveMyPhoto } from '../../Utils/userPhotos';
+import PhotoCropper from './PhotoCropper';
 import { playLogout, playSuccess, playSound } from '../../Sound/SoundManager';
 import MyDocumentsCard from './MyDocumentsCard';
 import MyIdCard from '../IdCards/MyIdCard';
@@ -159,13 +162,14 @@ export default function Profile() {
   const [avatarGradient, setAvatarGradient] = useState(() => localStorage.getItem('userAvatarGradient') || 'purple');
   const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
   const fileInputRef = React.useRef(null);
+  const [cropSrc, setCropSrc] = useState('');   // the picked picture, while you place it
 
   const handleImageUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      toast.error('Please upload an image file (PNG, JPG, WebP)');
+      toast.error('Please upload a picture (PNG, JPG, WebP or GIF)');
       return;
     }
 
@@ -174,45 +178,33 @@ export default function Profile() {
       return;
     }
 
+    // a GIF keeps moving: it is used as it is (placing it would freeze it on one frame), so it must be small
+    const gif = file.type === 'image/gif';
+    if (gif && file.size > 2 * 1024 * 1024) {
+      toast.error('A GIF must be under 2 MB. Choose a smaller one.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    // first you place the photo (move it up, down, sideways, zoom); it is saved from there
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxDim = 360;
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > maxDim) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          }
-        } else {
-          if (height > maxDim) {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-
-        setUserAvatar(dataUrl);
-        setAvatarPreset('');
-        localStorage.setItem('userAvatar', dataUrl);
-        localStorage.removeItem('userAvatarPreset');
-        window.dispatchEvent(new Event('user_avatar_updated'));
-        window.dispatchEvent(new Event('storage'));
-        toast.success('Profile photo updated successfully!');
-      };
-      img.src = event.target.result;
-    };
+    reader.onload = (event) => (gif ? applyPhoto(event.target.result) : setCropSrc(event.target.result));
     reader.readAsDataURL(file);
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  /** Save the placed photo: on this device, and on the server so everyone sees it. */
+  const applyPhoto = (dataUrl) => {
+    setCropSrc('');
+    setUserAvatar(dataUrl);
+    setAvatarPreset('');
+    try { localStorage.setItem('userAvatar', dataUrl); } catch { /* too big for this device's store: the server keeps it */ }
+    localStorage.removeItem('userAvatarPreset');
+    window.dispatchEvent(new Event('user_avatar_updated'));
+    window.dispatchEvent(new Event('storage'));
+    saveMyPhoto(dataUrl).then((saved) => {
+      if (saved) toast.success('Profile photo updated. Everyone can see it now.');
+      else toast.error('The photo is saved on this device only. It could not be sent to the server, so others will not see it yet.');
+    });
   };
 
   const handleSelectPreset = (preset) => {
@@ -221,6 +213,7 @@ export default function Profile() {
     localStorage.setItem('userAvatarPreset', preset.id);
     localStorage.removeItem('userAvatar');
     window.dispatchEvent(new Event('user_avatar_updated'));
+    saveMyPhoto('');   // others go back to seeing initials
     window.dispatchEvent(new Event('storage'));
     toast.success(`Avatar set to ${preset.label} ${preset.emoji}`);
   };
@@ -237,6 +230,7 @@ export default function Profile() {
     localStorage.removeItem('userAvatar');
     localStorage.removeItem('userAvatarPreset');
     window.dispatchEvent(new Event('user_avatar_updated'));
+    saveMyPhoto('');   // others go back to seeing initials
     window.dispatchEvent(new Event('storage'));
     toast.info('Reset to default initials');
   };
@@ -483,6 +477,7 @@ export default function Profile() {
 
       {/* ─── Phones: profile card with photo, name, role and the two actions ─── */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-5 sm:px-8 sm:py-7 shadow-lg shadow-brand-800/20 sm:flex sm:items-center sm:gap-6">
+<FestivalCardDecor />
         <span className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/10" aria-hidden="true" />
         <div className="relative flex flex-col items-center text-center sm:flex-row sm:text-left sm:gap-5 sm:flex-1 sm:min-w-0">
           <button type="button" onClick={() => setIsAvatarModalOpen(true)} aria-label="Change profile photo" className="relative shrink-0 cursor-pointer">
@@ -1272,6 +1267,7 @@ export default function Profile() {
       />
 
       {/* Avatar Customization Modal */}
+      {cropSrc && <PhotoCropper src={cropSrc} onCancel={() => setCropSrc('')} onSave={applyPhoto} />}
       {isAvatarModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200">
           <div 
@@ -1441,7 +1437,7 @@ export default function Profile() {
                       }`}
                       title={grad.name}
                     >
-                      <div className={`w-8 h-8 rounded-lg ${grad.preview} shadow-xs flex items-center justify-center text-white font-bold text-xs`}>
+                      <div className={`w-8 h-8 rounded-lg ${grad.classes} shadow-xs flex items-center justify-center text-white font-bold text-xs`}>
                         {userInitials}
                       </div>
                       <span className="text-[9px] font-bold text-slate-600 dark:text-slate-400 truncate max-w-[60px]">

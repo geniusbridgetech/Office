@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { TrendingUp, Plus, Search, RefreshCw, Layers, Loader2, Calendar, Filter, X } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
@@ -273,6 +274,7 @@ export default function Sales() {
       {phone && (
         <>
           <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor />
             <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
             <div className="relative flex items-center gap-3">
               <div className="flex-1 min-w-0">

@@ -1,14 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   WandSparkles, Upload, FileText, Loader2, Trash2, Download, Copy, Mail, Phone, MapPin, Link2, CodeXml, Globe,
-  CheckCircle2, ExternalLink, X, Briefcase, GraduationCap, Award, FolderKanban, Sparkles, Languages, Search, Clock, AlertTriangle, Gauge, Eye, EyeOff, BriefcaseBusiness, Wifi, Building2, Plane, DollarSign, ShieldCheck, ShieldAlert, ShieldQuestion, Settings2, Check, Plus, ChevronDown, KeyRound, Lock,
+   ExternalLink, X, Briefcase, GraduationCap, Award, FolderKanban, Sparkles, Languages, Search, Clock, AlertTriangle, Gauge, Eye, EyeOff, BriefcaseBusiness, Wifi, Building2, Plane, DollarSign, ShieldCheck, ShieldAlert, ShieldQuestion, Settings2, Check, Plus, ChevronDown, KeyRound, Lock,
 } from 'lucide-react';
 import PageHero, { heroMainBtn, softCard } from '../../Utils/PageHero';
 import { api } from '../Office/officeCommon';
 import { useToast } from '../../context/ToastContext';
 import ConfirmationModal from '../../Utils/ConfirmationModal/ConfirmationModal';
-import { useNavigate } from 'react-router-dom';
-import { loadProfiles, saveProfiles, newProfileId, nameOf, COLORS } from '../Browser/Profiles';
 
 /**
  * Auto Apply: upload a CV and every detail is read out of it (contacts, experience, skills, education…) with a short summary.
@@ -56,6 +54,15 @@ export default function AutoApply() {
       if (sc != null && sc < 50) toast.error(`${r.data.name || file.name}: CV score ${sc}/100, below 50. See what to fix.`);
       else toast.success(`${r.data.name || file.name}: details ready${sc != null ? `, CV score ${sc}/100` : ''}`);
       if (r.data.note) toast.error(r.data.note);
+      const prof = chromeSupported() ? await autoChromeFor(r.data) : null;
+      if (prof) toast.success(prof.created === false ? `Chrome profile "${prof.name}" already there: picked for this CV` : `Chrome profile "${prof.name || prof}" made for this CV`);
+      if (prof?.key) {
+        const st = await chromeStatus(prof.key);
+        if (st && !st.signedIn) {
+          toast.error(`Sign in to ${prof.name}'s Google account in the Chrome window that just opened`);
+          openChrome(r.data, prof.key, prof.name);
+        }
+      }
       setCv(r.data); setOpenId(r.data.id);
       load();
     } catch (e) { toast.error(e.message || 'Could not upload'); } finally { setBusy(''); if (fileRef.current) fileRef.current.value = ''; }
@@ -123,7 +130,7 @@ export default function AutoApply() {
           ) : !cv ? <div className={`${softCard} py-16 flex justify-center text-slate-400`}><Loader2 className="animate-spin" /></div>
             : cv.failed ? <div className={`${softCard} py-10 text-center text-[13px] font-bold text-rose-600`}>{cv.failed}</div>
               : <CvDetails cv={cv} busy={busy} showAnalysis={showAnalysis} onDownload={download} onDelete={remove} onCopy={copySummary}
-                gmailStep={<BrowserStep cv={cv} />}
+                gmailStep={chromeSupported() ? <ChromeStep cv={cv} /> : null}
                 jobsStep={<JobsStep cv={cv} />} />}
         </div>
       </div>
@@ -263,64 +270,119 @@ function CvDetails({ cv, busy, onDownload, onDelete, onCopy, gmailStep, jobsStep
   );
 }
 
-/* ------------------------------------------------------------------ step 2: the Browser profile for this CV */
-// Each CV is tied to one of the app's own Browser profiles (Main or another), kept on this computer.
-// The candidate's sign-ins live in that profile, and job links open there.
-const isDesktopApp = typeof window !== 'undefined' && !!window.electronAPI?.openWorkBrowserWindow;
-const PROFILE_MAP = 'autoApplyBrowserProfile'; // { cvId: Browser profile id }
-const readMap = () => { try { return JSON.parse(localStorage.getItem(PROFILE_MAP) || '{}') || {}; } catch { return {}; } };
-const profileIdFor = (cv) => { const id = readMap()[cv.id]; return id && loadProfiles().some((p) => p.id === id) ? id : null; };
-const setProfileFor = (cv, id) => { try { localStorage.setItem(PROFILE_MAP, JSON.stringify({ ...readMap(), [cv.id]: id })); } catch { /* storage off */ } };
+/* ------------------------------------------------------------------ step 2: the candidate's Chrome profile */
+const personOf = (cv) => String(cv.details?.name || cv.name || 'Candidate').replace(/\.[a-z]+$/i, '').trim().slice(0, 40);
 
-/** Open the app's Browser in a profile, with an address when given. Main is the Browser inside the app; others get their own window. */
-const openInProfile = (nav, id, url) => {
-  if (!isDesktopApp) { if (url) window.open(url, '_blank', 'noopener'); else nav('/Browser'); return; }
-  if (!id || id === 'main') {
-    if (url) {
-      try { sessionStorage.setItem('gbt_browser_open', url); } catch { /* storage off */ }
-      window.dispatchEvent(new CustomEvent('gbt_browser_open', { detail: { url } }));
-    }
-    nav('/Browser');
-    return;
-  }
-  // the profile's window picks the address up (now, or when it opens)
-  if (url) { try { localStorage.setItem(`gbt_browser_open_${id}`, JSON.stringify({ url, at: Date.now() })); } catch { /* storage off */ } }
-  try { window.electronAPI.openWorkBrowserWindow(id); } catch { /* old app */ }
+/* the candidate's own Google Chrome profile (desktop app): { cvId: Chrome profile key } */
+const CHROME_MAP = 'autoApplyChromeProfile';
+const chromeSupported = () => typeof window !== 'undefined' && !!window.electronAPI?.createCandidateChrome;
+const readChromeMap = () => { try { return JSON.parse(localStorage.getItem(CHROME_MAP) || '{}') || {}; } catch { return {}; } };
+const chromeKeyFor = (cv) => readChromeMap()[cv.id] || null;
+const setChromeFor = (cv, key) => { try { localStorage.setItem(CHROME_MAP, JSON.stringify({ ...readChromeMap(), [cv.id]: key })); } catch { /* storage off */ } };
+const listChrome = async () => { try { return (await window.electronAPI.listCandidateChrome()) || { chrome: false, list: [] }; } catch { return { chrome: false, list: [] }; } };
+/** On upload: the Chrome profile named after the candidate is picked, or a new one is made. Returns { key, name, created }. */
+const autoChromeFor = async (cv) => {
+  if (!cv?.id || chromeKeyFor(cv)) return null;
+  try {
+    const p = await window.electronAPI.createCandidateChrome(personOf(cv));
+    if (p?.key) { setChromeFor(cv, p.key); return p; }
+  } catch { /* older app */ }
+  return null;
+};
+/** { signedIn, email }: is the candidate's Google account signed in in that Chrome profile (null: cannot tell) */
+const chromeStatus = async (key) => { try { return window.electronAPI.candidateChromeStatus ? await window.electronAPI.candidateChromeStatus(key) : null; } catch { return null; } };
+/** Open the candidate's Chrome profile, at a job page when given (Google's sign-in page otherwise). */
+const openChrome = (cv, key, name, url) => window.electronAPI.openCandidateChrome(key, name || personOf(cv), url || '').catch(() => null);
+
+/** Open a job page outside the app (the work browser was taken out): the computer's own browser. */
+const openPage = (url) => {
+  if (!/^https?:\/\//i.test(String(url || ''))) return;
+  if (window.electronAPI?.openExternal) window.electronAPI.openExternal(url);
+  else window.open(url, '_blank', 'noopener');
 };
 
-function BrowserStep({ cv }) {
+function ChromeStep({ cv }) {
   const toast = useToast();
-  const nav = useNavigate();
-  const [profiles, setProfiles] = useState(loadProfiles);
-  const [picked, setPicked] = useState(() => profileIdFor(cv));
+  const [data, setData] = useState(null); // { chrome, list }
+  const [picked, setPicked] = useState(() => chromeKeyFor(cv));
   const [changing, setChanging] = useState(false);
-  useEffect(() => { setProfiles(loadProfiles()); setPicked(profileIdFor(cv)); setChanging(false); }, [cv.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const person = String(cv.details?.name || cv.name || 'Candidate').replace(/\.[a-z]+$/i, '').trim().slice(0, 40);
-  const pick = (id) => {
-    setProfileFor(cv, id); setPicked(id); setChanging(false);
-    toast.success(`${nameOf(loadProfiles(), id)} profile picked for ${person}`);
-    openInProfile(nav, id);
+  const person = personOf(cv);
+  const reload = async () => {
+    const d = await listChrome();
+    // a CV from before: the Chrome profile already named after the candidate is picked by itself
+    if (!chromeKeyFor(cv)) {
+      const same = d.list.find((p) => p.name.trim().toLowerCase() === person.toLowerCase());
+      if (same) { setChromeFor(cv, same.key); setPicked(same.key); }
+    }
+    setData(d);
   };
-  const addProfile = () => {
-    const list = loadProfiles();
-    const p = { id: newProfileId(), name: person, color: COLORS[list.length % COLORS.length] };
-    saveProfiles([...list, p]); setProfiles(loadProfiles());
-    pick(p.id);
+  useEffect(() => { setPicked(chromeKeyFor(cv)); setChanging(false); reload(); }, [cv.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the Google sign-in of the picked profile: checked now, when the app comes back to the front, and every few
+  // seconds while it is not signed in (Chrome writes a new sign-in to its files a little later)
+  const [status, setStatus] = useState(null);
+  const check = async () => { if (picked) setStatus(await chromeStatus(picked)); };
+  useEffect(() => {
+    setStatus(null);
+    if (!picked) return undefined;
+    check();
+    const onFocus = () => check();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!picked || !status || status.signedIn) return undefined;
+    const t = setInterval(check, 5000);
+    return () => clearInterval(t);
+  }, [picked, status?.signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (p) => {
+    setChromeFor(cv, p.key); setPicked(p.key); setChanging(false);
+    toast.success(`Chrome profile "${p.name}" picked for ${person}`);
+    chromeStatus(p.key).then((st) => { if (st && !st.signedIn) open(p); });
+  };
+  const addProfile = async () => {
+    const p = await window.electronAPI.createCandidateChrome(person).catch(() => null);
+    if (!p?.key) { toast.error('Could not make the Chrome profile'); return; }
+    await reload(); pick(p);
+  };
+  const open = async (p) => {
+    const r = await openChrome(cv, p.key, p.name);
+    if (r && r.chrome === false) toast.error('Google Chrome is not installed: install it to use a Chrome profile');
   };
   const small = 'h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-[13px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer';
-  const me = profiles.find((p) => p.id === picked);
+  if (!data) return <section className={`${softCard} p-5 flex items-center gap-2 text-slate-500`}><Loader2 size={16} className="animate-spin" /> Chrome profiles…</section>;
+  const me = data.list.find((p) => p.key === picked);
+  const signIn = me && status && !status.signedIn;
+  const dot = (name, color = '#2563c9') => <span className="w-10 h-10 rounded-full text-white text-[16px] font-black flex items-center justify-center shrink-0" style={{ background: color }}>{(name || '?').charAt(0).toUpperCase()}</span>;
 
+  if (signIn && !changing) {
+    return (
+      <section className={`${softCard} p-4 sm:p-5 flex flex-wrap items-center gap-3 border-2 border-amber-300 dark:border-amber-500/40`}>
+        {dot(me.name, '#d97706')}
+        <div className="flex-1 min-w-[200px]">
+          <p className="text-[11.5px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">Step 2 · Sign in to Google first</p>
+          <p className="text-[15px] font-black text-slate-900 dark:text-white truncate">{me.name}</p>
+          <p className="text-[12.5px] text-slate-500">This Chrome profile has no Google account yet. Sign in to {person}'s Google account in Chrome; this step finishes by itself once it is signed in.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => open(me)} className="h-9 px-3.5 rounded-lg bg-brand-800 hover:bg-brand-900 text-white text-[13px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"><Globe size={15} /> Sign in to Google</button>
+          <button type="button" className={small} onClick={check}>Check again</button>
+          <button type="button" className={small} onClick={() => { reload(); setChanging(true); }}>Change</button>
+        </div>
+      </section>
+    );
+  }
   if (me && !changing) {
     return (
       <section className={`${softCard} p-4 sm:p-5 flex flex-wrap items-center gap-3 border border-emerald-200 dark:border-emerald-500/30`}>
-        <span className="w-10 h-10 rounded-full text-white text-[16px] font-black flex items-center justify-center shrink-0" style={{ background: me.color }}>{me.name.charAt(0).toUpperCase()}</span>
+        {dot(me.name)}
         <div className="flex-1 min-w-[180px]">
-          <p className="text-[11.5px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Step 2 done · Browser profile</p>
-          <p className="text-[15px] font-black text-slate-900 dark:text-white truncate">{me.name}</p>
+          <p className="text-[11.5px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Step 2 done · Chrome profile{status?.signedIn ? ' · Google signed in' : ''}</p>
+          <p className="text-[15px] font-black text-slate-900 dark:text-white truncate">{me.name}{status?.email ? <span className="ml-2 text-[13px] font-semibold text-slate-500">{status.email}</span> : null}</p>
+          {!data.chrome && <p className="text-[12.5px] text-amber-700 dark:text-amber-300">Google Chrome is not installed on this computer: job links open in the normal browser.</p>}
         </div>
         <div className="flex gap-2">
-          <button type="button" className={small} onClick={() => openInProfile(nav, me.id)}><Globe size={15} /> Open Browser</button>
-          <button type="button" className={small} onClick={() => { setProfiles(loadProfiles()); setChanging(true); }}>Change</button>
+          <button type="button" className={small} onClick={() => open(me)}><Globe size={15} /> Open Chrome</button>
+          <button type="button" className={small} onClick={() => { reload(); setChanging(true); }}>Change</button>
         </div>
       </section>
     );
@@ -330,24 +392,24 @@ function BrowserStep({ cv }) {
       <div className="flex flex-wrap items-center gap-3">
         <span className="w-10 h-10 rounded-xl bg-brand-800 text-white text-[15px] font-black flex items-center justify-center shrink-0">2</span>
         <div className="flex-1 min-w-[200px]">
-          <h3 className="text-[16px] font-black text-slate-900 dark:text-white">Pick a Browser profile for {person}</h3>
-          <p className="text-[13px] text-slate-500">The Browser opens in this profile, and job links open there too. Each profile keeps its own sign-ins.</p>
+          <h3 className="text-[16px] font-black text-slate-900 dark:text-white">Pick a Chrome profile for {person}</h3>
+          <p className="text-[13px] text-slate-500">Job links open in Google Chrome in this profile. Each profile keeps its own sign-ins.</p>
         </div>
         {changing && <button type="button" className={small} onClick={() => setChanging(false)}>Cancel</button>}
       </div>
       <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-        {profiles.map((p) => (
-          <button key={p.id} type="button" onClick={() => pick(p.id)}
-            className={`p-3 rounded-xl border text-left flex items-center gap-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5 ${p.id === picked ? 'border-brand-800 dark:border-purple-400 bg-brand-800/5' : 'border-slate-200 dark:border-slate-700'}`}>
-            <span className="w-9 h-9 rounded-full text-white text-[15px] font-black flex items-center justify-center shrink-0" style={{ background: p.color }}>{p.name.charAt(0).toUpperCase()}</span>
+        {data.list.map((p) => (
+          <button key={p.key} type="button" onClick={() => pick(p)}
+            className={`p-3 rounded-xl border text-left flex items-center gap-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5 ${p.key === picked ? 'border-brand-800 dark:border-purple-400 bg-brand-800/5' : 'border-slate-200 dark:border-slate-700'}`}>
+            <span className="w-9 h-9 rounded-full bg-[#2563c9] text-white text-[15px] font-black flex items-center justify-center shrink-0">{p.name.charAt(0).toUpperCase()}</span>
             <span className="min-w-0 flex-1 text-[14px] font-bold text-slate-900 dark:text-white truncate">{p.name}</span>
-            {p.id === picked && <Check size={16} className="text-brand-800 dark:text-purple-300 shrink-0" />}
+            {p.key === picked && <Check size={16} className="text-brand-800 dark:text-purple-300 shrink-0" />}
           </button>
         ))}
         <button type="button" onClick={addProfile}
           className="p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-left flex items-center gap-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5">
           <span className="w-9 h-9 rounded-full bg-brand-800/10 dark:bg-purple-400/15 text-brand-800 dark:text-purple-200 flex items-center justify-center shrink-0"><Plus size={18} /></span>
-          <span className="min-w-0 flex-1 text-[14px] font-bold text-brand-800 dark:text-purple-200 truncate">New profile</span>
+          <span className="min-w-0 flex-1 text-[14px] font-bold text-brand-800 dark:text-purple-200 truncate">New profile · {person}</span>
         </button>
       </div>
     </section>
@@ -483,8 +545,24 @@ function JobsStep({ cv }) {
     setRes(r.data); setAsked({ title: list.join(', '), titles: list, modes: [...modes], h1b }); setAsk(false); setF(NO_FILTERS);
     toast.success(r.message);
   };
-  const nav = useNavigate();
-  const apply = (job) => openInProfile(nav, profileIdFor(cv) || 'main', job.url);
+  const inBrowser = (job) => openPage(job.url);
+  // desktop app: the job opens in the candidate's Chrome profile (made now if Step 2 was skipped)
+  const apply = async (job) => {
+    if (!chromeSupported()) { inBrowser(job); return; }
+    let key = chromeKeyFor(cv);
+    let name = personOf(cv);
+    if (!key) { const p = await autoChromeFor(cv); key = p?.key; name = p?.name || name; }
+    else { const d = await listChrome(); name = d.list.find((p) => p.key === key)?.name || name; }
+    if (!key) { inBrowser(job); return; }
+    const st = await chromeStatus(key);
+    if (st && !st.signedIn) {
+      toast.error(`Sign in to ${name}'s Google account in Chrome first, then press APPLY again`);
+      openChrome(cv, key, name);
+      return;
+    }
+    const r = await openChrome(cv, key, name, job.url);
+    if (r && r.chrome === false) toast.error('Google Chrome is not installed, so your normal browser opened it');
+  };
 
   return (
     <section className={`${softCard} p-4 sm:p-5`}>
@@ -510,7 +588,7 @@ function JobsStep({ cv }) {
           {res.jobs.length > 0 && !filterJobs(res.jobs, f, asked?.titles).length && (
             <p className="py-6 text-center text-[14px] text-slate-500">No jobs match these filters. <button type="button" onClick={() => setF(NO_FILTERS)} className="font-bold text-brand-800 dark:text-purple-300 underline cursor-pointer">Clear filters</button></p>
           )}
-          {filterJobs(res.jobs, f, asked?.titles).map((j) => <JobCard key={j.id} job={j} onApply={() => apply(j)} />)}
+          {filterJobs(res.jobs, f, asked?.titles).map((j) => <JobCard key={j.id} job={j} onApply={() => apply(j)} onBrowser={null} />)}
           {res.jobs.length > 0 && <p className="text-[12px] text-slate-400 text-center">Searched {res.searched.toLocaleString()} open jobs at {res.companies}+ US companies ({(res.sources || ['company boards']).join(', ')}){res.similar_titles ? ` · ${res.similar_titles} similar titles included` : ''}.</p>}
         </div>
       )}
@@ -734,7 +812,7 @@ function JobSourcesModal({ sources, onClose }) {
   );
 }
 
-function JobCard({ job, onApply }) {
+function JobCard({ job, onApply, onBrowser }) {
   const m = job.match;
   const look = MATCH_LOOK[m.level] || MATCH_LOOK.fair;
   const deg = Math.round((m.score / 100) * 360);
@@ -777,6 +855,12 @@ function JobCard({ job, onApply }) {
         )}
         <div className="mt-3 flex items-center justify-end gap-3">
           {job.url_note === 'Search' && <span className="text-[12px] text-slate-500">Opens a search for the employer's own job page</span>}
+          {onBrowser && (
+            <button type="button" onClick={onBrowser} title="Open this job in the app's own Browser instead of Chrome"
+              className="h-9 px-3.5 rounded-full border border-slate-300 dark:border-white/20 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 text-[13px] font-bold whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer">
+              App Browser
+            </button>
+          )}
           <button type="button" onClick={onApply} className="h-9 px-4 rounded-full bg-emerald-400 hover:bg-emerald-500 text-slate-900 text-[13px] font-black whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer">
             {job.url_note === 'Search' ? 'FIND & APPLY' : 'APPLY'} <ExternalLink size={14} />
           </button>
@@ -801,20 +885,102 @@ function JobCard({ job, onApply }) {
 
 /* the job titles the dropdown offers (the CV's own titles come first) */
 const JOB_TITLES = [
-  'Software Engineer', 'Senior Software Engineer', 'Frontend Engineer', 'Backend Engineer', 'Full Stack Engineer', 'Java Developer', 'Python Developer',
-  'React Developer', 'Node.js Developer', '.NET Developer', 'Mobile Engineer', 'iOS Engineer', 'Android Engineer', 'DevOps Engineer', 'Site Reliability Engineer',
-  'Cloud Engineer', 'Data Engineer', 'Data Analyst', 'Data Scientist', 'Machine Learning Engineer', 'AI Engineer', 'QA Engineer', 'Test Automation Engineer',
-  'Security Engineer', 'Cybersecurity Analyst', 'Network Engineer', 'Solutions Architect', 'Salesforce Developer', 'SAP Consultant', 'Product Manager',
-  'Project Manager', 'Program Manager', 'Scrum Master', 'Business Analyst', 'Business Systems Analyst', 'UX Designer', 'Product Designer',
-  'AML Analyst', 'KYC Analyst', 'Compliance Analyst', 'Financial Crimes Analyst', 'Fraud Analyst', 'Sanctions Analyst', 'Risk Analyst', 'Credit Analyst',
-  'Financial Analyst', 'Accountant', 'Operations Analyst', 'Customer Success Manager', 'Account Executive', 'Recruiter', 'HR Generalist', 'Technical Support Engineer',
+  // Software
+  'Software Engineer', 'Senior Software Engineer', 'Staff Software Engineer', 'Principal Software Engineer', 'Lead Software Engineer', 'Junior Software Engineer', 'Software Developer', 'Senior Software Developer',
+  'Application Developer', 'Frontend Engineer', 'Frontend Developer', 'Senior Frontend Engineer', 'Backend Engineer', 'Backend Developer', 'Senior Backend Engineer', 'Full Stack Engineer',
+  'Full Stack Developer', 'Senior Full Stack Engineer', 'Web Developer', 'UI Developer', 'Java Developer', 'Senior Java Developer', 'Java Full Stack Developer', 'Python Developer',
+  'Senior Python Developer', 'JavaScript Developer', 'TypeScript Developer', 'React Developer', 'React Native Developer', 'Angular Developer', 'Vue.js Developer', 'Node.js Developer',
+  '.NET Developer', 'C# Developer', 'C++ Developer', 'Go Developer', 'Golang Engineer', 'Rust Engineer', 'Ruby on Rails Developer', 'PHP Developer',
+  'Laravel Developer', 'WordPress Developer', 'Scala Developer', 'Kotlin Developer', 'Swift Developer', 'Embedded Software Engineer', 'Firmware Engineer', 'Systems Engineer',
+  'Software Engineer in Test', 'SDET', 'Mobile Engineer', 'Mobile Developer', 'iOS Engineer', 'iOS Developer', 'Android Engineer', 'Android Developer',
+  'Flutter Developer', 'Game Developer', 'Unity Developer', 'Unreal Engine Developer', 'Blockchain Developer', 'Smart Contract Developer', 'API Developer', 'Integration Engineer',
+  'Mainframe Developer', 'COBOL Developer', 'ETL Developer', 'Informatica Developer', 'SQL Developer', 'PL/SQL Developer', 'Database Developer', 'ServiceNow Developer',
+  'Salesforce Developer', 'Salesforce Administrator', 'Salesforce Architect', 'Workday Consultant', 'Workday Integration Developer', 'SAP Consultant', 'SAP ABAP Developer', 'SAP FICO Consultant',
+  'SAP MM Consultant', 'SAP SD Consultant', 'SAP Basis Administrator', 'Oracle Developer', 'Oracle EBS Consultant', 'Dynamics 365 Developer', 'SharePoint Developer', 'Power BI Developer',
+  'Power Platform Developer', 'RPA Developer', 'UiPath Developer', 'Pega Developer', 'Guidewire Developer', 'Mulesoft Developer', 'Technical Lead', 'Engineering Manager',
+  'Senior Engineering Manager', 'Director of Engineering', 'VP of Engineering', 'CTO', 'Software Architect', 'Solutions Architect', 'Enterprise Architect', 'Technical Architect',
+  'Application Architect',
+  // Cloud & DevOps
+  'DevOps Engineer', 'Senior DevOps Engineer', 'Site Reliability Engineer', 'Platform Engineer', 'Cloud Engineer', 'Cloud Architect', 'AWS Engineer', 'AWS Solutions Architect',
+  'Azure Engineer', 'Azure Cloud Architect', 'GCP Engineer', 'Kubernetes Engineer', 'Infrastructure Engineer', 'Build and Release Engineer', 'Release Manager', 'Linux Administrator',
+  'Systems Administrator', 'Windows Administrator', 'Network Engineer', 'Senior Network Engineer', 'Network Administrator', 'Network Architect', 'VMware Engineer', 'Storage Engineer',
+  'Database Administrator', 'Oracle DBA', 'SQL Server DBA', 'IT Support Specialist', 'Help Desk Technician', 'Desktop Support Technician', 'Technical Support Engineer', 'IT Manager',
+  'IT Director', 'IT Project Manager', 'IT Analyst', 'IT Auditor',
+  // Data & AI
+  'Data Engineer', 'Senior Data Engineer', 'Big Data Engineer', 'Data Architect', 'Data Analyst', 'Senior Data Analyst', 'Business Intelligence Analyst', 'BI Developer',
+  'Tableau Developer', 'Reporting Analyst', 'Analytics Engineer', 'Data Scientist', 'Senior Data Scientist', 'Machine Learning Engineer', 'AI Engineer', 'Generative AI Engineer',
+  'LLM Engineer', 'MLOps Engineer', 'NLP Engineer', 'Computer Vision Engineer', 'Research Scientist', 'Applied Scientist', 'Quantitative Analyst', 'Quantitative Developer',
+  'Statistician', 'Data Governance Analyst', 'Data Quality Analyst', 'Master Data Analyst', 'Snowflake Developer', 'Databricks Engineer', 'Hadoop Developer', 'Spark Developer',
+  // Security
+  'Security Engineer', 'Cybersecurity Analyst', 'Information Security Analyst', 'SOC Analyst', 'Security Operations Analyst', 'Penetration Tester', 'Application Security Engineer', 'Cloud Security Engineer',
+  'Network Security Engineer', 'Security Architect', 'IAM Engineer', 'Identity and Access Management Analyst', 'GRC Analyst', 'Cybersecurity Risk Analyst', 'Vulnerability Management Analyst', 'Incident Response Analyst',
+  'Threat Intelligence Analyst', 'CISO',
+  // Quality
+  'QA Engineer', 'QA Analyst', 'Software Tester', 'Manual Tester', 'QA Automation Engineer', 'Test Automation Engineer', 'Selenium Tester', 'Performance Test Engineer',
+  'QA Lead', 'QA Manager', 'Quality Engineer', 'Quality Assurance Specialist', 'Quality Control Inspector',
+  // Product, Project & Design
+  'Product Manager', 'Senior Product Manager', 'Technical Product Manager', 'Product Owner', 'Associate Product Manager', 'Director of Product', 'Project Manager', 'Senior Project Manager',
+  'Technical Project Manager', 'Program Manager', 'Technical Program Manager', 'PMO Analyst', 'Scrum Master', 'Agile Coach', 'Delivery Manager', 'Business Analyst',
+  'Senior Business Analyst', 'Business Systems Analyst', 'Systems Analyst', 'Functional Analyst', 'Requirements Analyst', 'Process Analyst', 'Process Improvement Analyst', 'UX Designer',
+  'UI Designer', 'UI/UX Designer', 'Product Designer', 'UX Researcher', 'Graphic Designer', 'Visual Designer', 'Web Designer', 'Motion Designer',
+  'Interaction Designer', 'Technical Writer', 'Content Designer',
+  // Financial Crime & Compliance
+  'AML Analyst', 'Senior AML Analyst', 'AML Investigator', 'AML Specialist', 'AML Compliance Officer', 'AML Manager', 'AML & KYC Analyst', 'KYC Analyst',
+  'Senior KYC Analyst', 'KYC Specialist', 'CDD Analyst', 'EDD Analyst', 'Client Onboarding Analyst', 'Customer Due Diligence Analyst', 'BSA Analyst', 'BSA/AML Analyst',
+  'BSA Officer', 'Financial Crimes Analyst', 'Financial Crime Compliance', 'Financial Crimes Investigator', 'Transaction Monitoring Analyst', 'Sanctions Analyst', 'OFAC Analyst', 'Sanctions Screening Analyst',
+  'Fraud Analyst', 'Fraud Investigator', 'Fraud Specialist', 'Fraud Prevention Analyst', 'Anti-Fraud Analyst', 'Compliance Analyst', 'Senior Compliance Analyst', 'Compliance Officer',
+  'Compliance Specialist', 'Compliance Manager', 'Regulatory Compliance Analyst', 'Regulatory Reporting Analyst', 'Compliance Testing Analyst', 'Quality Assurance Analyst AML', 'Chief Compliance Officer', 'SAR Analyst',
+  'Investigations Analyst', 'Due Diligence Analyst', 'Third Party Risk Analyst', 'Vendor Risk Analyst',
+  // Finance & Banking
+  'Financial Analyst', 'Senior Financial Analyst', 'FP&A Analyst', 'FP&A Manager', 'Finance Manager', 'Controller', 'Assistant Controller', 'Accountant',
+  'Senior Accountant', 'Staff Accountant', 'Cost Accountant', 'Tax Accountant', 'Tax Analyst', 'Auditor', 'Internal Auditor', 'External Auditor',
+  'Accounts Payable Specialist', 'Accounts Receivable Specialist', 'Payroll Specialist', 'Bookkeeper', 'Billing Specialist', 'Treasury Analyst', 'Investment Analyst', 'Investment Banking Analyst',
+  'Equity Research Analyst', 'Portfolio Manager', 'Wealth Management Associate', 'Financial Advisor', 'Credit Analyst', 'Credit Risk Analyst', 'Loan Officer', 'Mortgage Underwriter',
+  'Underwriter', 'Loan Processor', 'Risk Analyst', 'Market Risk Analyst', 'Operational Risk Analyst', 'Enterprise Risk Analyst', 'Model Risk Analyst', 'Model Validation Analyst',
+  'Actuarial Analyst', 'Actuary', 'Insurance Claims Adjuster', 'Claims Analyst', 'Bank Teller', 'Personal Banker', 'Relationship Manager', 'Branch Manager',
+  'Operations Analyst', 'Banking Operations Analyst', 'Trade Support Analyst', 'Settlements Analyst', 'Reconciliation Analyst', 'Payments Analyst',
+  // Sales & Marketing
+  'Account Executive', 'Senior Account Executive', 'Account Manager', 'Key Account Manager', 'Sales Representative', 'Inside Sales Representative', 'Sales Development Representative', 'Business Development Representative',
+  'Business Development Manager', 'Sales Manager', 'Sales Engineer', 'Solutions Engineer', 'Pre-Sales Consultant', 'Customer Success Manager', 'Customer Success Specialist', 'Marketing Manager',
+  'Digital Marketing Manager', 'Digital Marketing Specialist', 'Marketing Coordinator', 'Marketing Analyst', 'Product Marketing Manager', 'Growth Marketing Manager', 'SEO Specialist', 'SEM Specialist',
+  'PPC Specialist', 'Social Media Manager', 'Content Marketing Manager', 'Content Writer', 'Copywriter', 'Brand Manager', 'Email Marketing Specialist', 'Marketing Operations Manager',
+  'Communications Specialist', 'Public Relations Specialist', 'Event Coordinator',
+  // Operations & Supply Chain
+  'Operations Manager', 'Operations Coordinator', 'Business Operations Analyst', 'Supply Chain Analyst', 'Supply Chain Manager', 'Logistics Coordinator', 'Logistics Manager', 'Procurement Specialist',
+  'Purchasing Agent', 'Buyer', 'Inventory Analyst', 'Inventory Manager', 'Warehouse Manager', 'Demand Planner', 'Production Planner', 'Materials Planner',
+  'Import/Export Coordinator', 'Fleet Manager', 'Facilities Manager', 'Office Manager', 'Administrative Assistant', 'Executive Assistant', 'Receptionist', 'Data Entry Clerk',
+  'Virtual Assistant',
+  // HR & Recruiting
+  'Recruiter', 'Technical Recruiter', 'IT Recruiter', 'Senior Recruiter', 'Talent Acquisition Specialist', 'Talent Acquisition Manager', 'Sourcer', 'HR Generalist',
+  'HR Coordinator', 'HR Specialist', 'HR Manager', 'HR Business Partner', 'HR Assistant', 'Benefits Specialist', 'Compensation Analyst', 'HRIS Analyst',
+  'Learning and Development Specialist', 'Training Coordinator', 'Employee Relations Specialist',
+  // Customer Service
+  'Customer Service Representative', 'Customer Support Specialist', 'Call Center Representative', 'Client Services Associate', 'Customer Experience Specialist', 'Technical Support Specialist', 'Support Engineer', 'Service Desk Analyst',
+  // Engineering
+  'Mechanical Engineer', 'Electrical Engineer', 'Civil Engineer', 'Structural Engineer', 'Chemical Engineer', 'Industrial Engineer', 'Manufacturing Engineer', 'Process Engineer',
+  'Project Engineer', 'Design Engineer', 'Hardware Engineer', 'Electronics Engineer', 'Controls Engineer', 'Automation Engineer', 'PLC Engineer', 'Aerospace Engineer',
+  'Biomedical Engineer', 'Environmental Engineer', 'Petroleum Engineer', 'Mining Engineer', 'HVAC Engineer', 'Field Engineer', 'Test Engineer', 'Validation Engineer',
+  'Reliability Engineer', 'Maintenance Engineer', 'CAD Designer', 'Drafter', 'Estimator', 'Construction Manager', 'Site Engineer',
+  // Healthcare & Life Sciences
+  'Registered Nurse', 'Licensed Practical Nurse', 'Nurse Practitioner', 'Medical Assistant', 'Physician Assistant', 'Pharmacist', 'Pharmacy Technician', 'Physical Therapist',
+  'Occupational Therapist', 'Respiratory Therapist', 'Radiologic Technologist', 'Medical Coder', 'Medical Biller', 'Medical Billing Specialist', 'Healthcare Administrator', 'Health Information Technician',
+  'Clinical Research Associate', 'Clinical Research Coordinator', 'Clinical Data Manager', 'Clinical Data Analyst', 'Healthcare Data Analyst', 'Epic Analyst', 'Regulatory Affairs Specialist', 'Pharmacovigilance Specialist',
+  'Drug Safety Associate', 'Biostatistician', 'Laboratory Technician', 'Lab Analyst', 'Research Associate', 'Scientist', 'Microbiologist', 'Chemist',
+  'Biologist',
+  // Legal
+  'Paralegal', 'Legal Assistant', 'Legal Analyst', 'Contract Manager', 'Contracts Administrator', 'Corporate Counsel', 'Attorney', 'Compliance Counsel',
+  'Legal Operations Specialist', 'Privacy Analyst',
+  // Education & Other
+  'Teacher', 'Instructional Designer', 'Tutor', 'Academic Advisor', 'Research Assistant', 'Consultant', 'Management Consultant', 'Strategy Analyst',
+  'Policy Analyst', 'Economist', 'Real Estate Agent', 'Property Manager', 'Hospitality Manager', 'Restaurant Manager', 'Retail Store Manager', 'Sales Associate',
+  'Driver', 'Delivery Driver', 'Truck Driver', 'Electrician', 'Plumber', 'Mechanic', 'Technician', 'Security Guard',
 ];
 
 function TitleInput({ value, onChange, options, autoFocus }) {
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
   const q = value.trim().toLowerCase();
-  const shown = options.filter((o) => !q || o.toLowerCase().includes(q)).filter((o) => o.toLowerCase() !== q).slice(0, 8);
+  const shown = options.filter((o) => !q || o.toLowerCase().includes(q)).filter((o) => o.toLowerCase() !== q).slice(0, 200);
   const pick = (o) => { onChange(o); setOpen(false); };
   return (
     <div className="relative flex-1">
@@ -834,7 +1000,7 @@ function TitleInput({ value, onChange, options, autoFocus }) {
       {open && shown.length > 0 && (
         <ul role="listbox" className="absolute z-10 left-0 right-0 mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1">
           {shown.map((o, i) => (
-            <li key={o} role="option" aria-selected={i === hi} onMouseDown={(e) => { e.preventDefault(); pick(o); }} onMouseEnter={() => setHi(i)}
+            <li key={o} role="option" aria-selected={i === hi} ref={i === hi ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseDown={(e) => { e.preventDefault(); pick(o); }} onMouseEnter={() => setHi(i)}
               className={`px-3 py-2 text-[14px] cursor-pointer ${i === hi ? 'bg-brand-800/[0.07] dark:bg-purple-400/15 text-brand-800 dark:text-purple-200' : 'text-slate-700 dark:text-slate-200'}`}>{o}</li>
           ))}
         </ul>

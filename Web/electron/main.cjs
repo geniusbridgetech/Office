@@ -334,9 +334,16 @@ const hardened = new Map(); // session → partition name
 function lockSession(partition) {
   const ses = session.fromPartition(partition);
   if (hardened.has(ses)) return ses;
-  const allowed = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock']);
-  ses.setPermissionRequestHandler((webContents, permission, callback) => callback(allowed.has(permission)));
-  ses.setPermissionCheckHandler((webContents, permission) => allowed.has(permission));
+  // storage-access: a box inside a page (Google reCAPTCHA, "Are you human") uses its own cookies, as Chrome lets it.
+  // Refused, the check can never remember the person passed it and keeps failing (job sites: Greenhouse, Rippling …).
+  const allowed = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock', 'storage-access', 'top-level-storage-access']);
+  // Dev only (GBT_TAB_LOG): which permissions a site asked for and was refused, to find why a site fails here
+  const permLog = (kind, permission, origin) => {
+    if (!process.env.GBT_TAB_LOG || allowed.has(permission)) return;
+    try { fs.appendFileSync(process.env.GBT_TAB_LOG, `${new Date().toISOString().slice(11, 19)} PERM ${kind} ${permission} ${String(origin || '').slice(0, 120)}\n`); } catch { /* ignore */ }
+  };
+  ses.setPermissionRequestHandler((webContents, permission, callback, details) => { permLog('ask', permission, details?.requestingUrl); callback(allowed.has(permission)); });
+  ses.setPermissionCheckHandler((webContents, permission, origin) => { permLog('check', permission, origin); return allowed.has(permission); });
   hardened.set(ses, partition);
   // Look like plain Chrome to websites. With "Electron/…" or the app's own name in the browser name, Teams shows a
   // blank page and Google, Microsoft and others refuse to sign in ("this browser may not be secure").
@@ -681,6 +688,191 @@ ipcMain.handle('candidate-chrome-open', async (e, key, name, link) => {
     await shell.openExternal(url);
     return { ok: true, chrome: false };
   }
+});
+// Auto Apply: the candidates' Chrome profiles made here (one Chrome folder each), with the name Chrome shows
+const candidateChromeRoot = () => path.join(app.getPath('userData'), 'candidate-chrome');
+const chromeProfileName = (key) => {
+  try { const s = JSON.parse(fs.readFileSync(path.join(candidateChromeRoot(), key, 'Local State'), 'utf8')); return String(s?.profile?.info_cache?.Default?.name || ''); } catch { return ''; }
+};
+const listCandidateChrome = () => {
+  let keys = [];
+  try { keys = fs.readdirSync(candidateChromeRoot()).filter((k) => /^[a-z0-9]{1,24}$/.test(k)); } catch { /* none yet */ }
+  return keys.map((key) => ({ key, name: chromeProfileName(key) || key }));
+};
+ipcMain.handle('candidate-chrome-list', (e) => (isAppContents(e.sender) ? { chrome: !!chromePath(), list: listCandidateChrome() } : { chrome: false, list: [] }));
+// Is a Google account signed in in a candidate's Chrome profile? Google's sign-in cookies (names only, values are never
+// read) tell it; the account's email comes from Chrome's own profile files when Chrome knows it.
+ipcMain.handle('candidate-chrome-status', (e, key) => {
+  if (!isAppContents(e.sender)) return null;
+  const id = String(key || '');
+  if (!/^[a-z0-9]{1,24}$/.test(id)) return null;
+  return chromeState(id);
+});
+function chromeState(id) {
+  const dir = path.join(candidateChromeRoot(), id, 'Default');
+  let signedIn = false;
+  let email = '';
+  const db = [path.join(dir, 'Network', 'Cookies'), path.join(dir, 'Cookies')].find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } });
+  if (db) {
+    // a copy is read, so Chrome's own file (open while Chrome runs) is never touched
+    const tmp = path.join(app.getPath('temp'), `gbt-cc-${id}-${Date.now()}.db`);
+    try {
+      fs.copyFileSync(db, tmp);
+      const { DatabaseSync } = require('node:sqlite');
+      const d = new DatabaseSync(tmp, { readOnly: true });
+      const row = d.prepare("SELECT COUNT(*) AS n FROM cookies WHERE (host_key = '.google.com' OR host_key LIKE '%.google.%') AND name IN ('SID', '__Secure-1PSID', '__Secure-3PSID', 'SAPISID')").get();
+      d.close();
+      signedIn = Number(row?.n || 0) > 0;
+    } catch { /* unreadable: counted as not signed in */ }
+    try { fs.unlinkSync(tmp); } catch { /* already gone */ }
+  }
+  try {
+    const pref = JSON.parse(fs.readFileSync(path.join(dir, 'Preferences'), 'utf8'));
+    email = String((pref.account_info || []).find((a) => a && a.email)?.email || '');
+  } catch { /* no Chrome files yet */ }
+  if (!email) {
+    try { email = String(JSON.parse(fs.readFileSync(path.join(candidateChromeRoot(), id, 'Local State'), 'utf8'))?.profile?.info_cache?.Default?.user_name || ''); } catch { /* none */ }
+  }
+  return { signedIn: signedIn || !!email, email };
+}
+// a Chrome profile for a candidate: the one already named after them, or a new one (made now, Chrome opens it later)
+ipcMain.handle('candidate-chrome-create', (e, name) => {
+  if (!isAppContents(e.sender)) return null;
+  const label = String(name || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) || 'Candidate';
+  const same = listCandidateChrome().find((p) => p.name.trim().toLowerCase() === label.toLowerCase());
+  if (same) return { ...same, created: false };
+  const key = `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const dir = path.join(candidateChromeRoot(), key);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Local State'), JSON.stringify({ profile: { info_cache: { Default: { name: label, is_using_default_name: false } } } }));
+    return { key, name: label, created: true };
+  } catch { return null; }
+});
+// "Open in Chrome" from the GBT Browser: the page opens in real Google Chrome (sites whose bot check turns away a
+// browser inside an app pass there), in a Chrome profile of its own for this Browser profile: same name and colour,
+// and the first time the Browser's bookmarks too. Google does not let a sign-in move from one browser to another, so
+// the first time Google's sign-in opens in a second tab with the Browser profile's Gmail address already filled in; Chrome keeps
+// the sign-in after that.
+const GOOGLE_ACCOUNTS = 'https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard';
+async function browserGoogleEmail(partition) {
+  try {
+    const r = await session.fromPartition(partition).fetch(GOOGLE_ACCOUNTS, { method: 'POST' });
+    if (!r.ok) return '';
+    // ["gaia.l.a.r", [["gaia.l.a", 1, "Name", "someone@gmail.com", …], …]]: the first signed-in account
+    const m = /"([^"\s@]{1,64}@[^"\s@]{1,190}\.[a-z]{2,24})"/i.exec(await r.text());
+    return m ? m[1] : '';
+  } catch { return ''; }
+}
+const chromeColor = (hex) => (/^#[0-9a-f]{6}$/i.test(String(hex || '')) ? (0xff000000 | parseInt(hex.slice(1), 16)) | 0 : null);
+function seedChromeProfile(dir, label, color, bookmarks) {
+  const def = path.join(dir, 'Default');
+  fs.mkdirSync(def, { recursive: true });
+  const state = path.join(dir, 'Local State');
+  if (!fs.existsSync(state)) fs.writeFileSync(state, JSON.stringify({ profile: { info_cache: { Default: { name: label, is_using_default_name: false } } } }));
+  const pref = path.join(def, 'Preferences');
+  const c = chromeColor(color);
+  if (!fs.existsSync(pref) && c !== null) fs.writeFileSync(pref, JSON.stringify({ browser: { theme: { user_color: c, color_variant: 1 } } }));
+  // bookmarks only into a new profile: never over the ones made in Chrome since
+  const bm = path.join(def, 'Bookmarks');
+  const list = (Array.isArray(bookmarks) ? bookmarks : []).filter((b) => b && /^https?:\/\//i.test(String(b.url || ''))).slice(0, 300);
+  if (!fs.existsSync(bm) && list.length) {
+    const now = String((Date.now() + 11644473600000) * 1000); // Chrome counts microseconds from 1601
+    let n = 4;
+    const node = (b) => ({ id: String(n++), guid: require('crypto').randomUUID(), type: 'url', date_added: now, name: String(b.title || b.url).slice(0, 120), url: String(b.url) });
+    const folder = (id, name, children) => ({ id, guid: require('crypto').randomUUID(), type: 'folder', name, date_added: now, date_modified: now, children });
+    fs.writeFileSync(bm, JSON.stringify({ version: 1, roots: { bookmark_bar: folder('1', 'Bookmarks bar', list.map(node)), other: folder('2', 'Other bookmarks', []), synced: folder('3', 'Mobile bookmarks', []) } }));
+  }
+}
+ipcMain.handle('work-chrome-open', async (e, key, name, color, link, partition, bookmarks) => {
+  if (!isAppContents(e.sender)) return { ok: false };
+  const id = String(key || '');
+  if (!/^[a-z0-9]{1,24}$/.test(id)) return { ok: false };
+  let url;
+  try { const u = new URL(String(link)); if (!/^https?:$/.test(u.protocol)) return { ok: false }; url = u.href; } catch { return { ok: false }; }
+  const exe = chromePath();
+  if (!exe) { await shell.openExternal(url); return { ok: true, chrome: false }; }
+  const dir = path.join(candidateChromeRoot(), id);
+  const label = String(name || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) || 'Main';
+  const open = [url];
+  let email = '';
+  try {
+    seedChromeProfile(dir, label, color, bookmarks);
+    // not signed in to Google in this Chrome profile yet: Google's sign-in too, with the Browser's Gmail filled in
+    const part = String(partition || '');
+    if (!chromeState(id).signedIn && /^persist:gbt-work-browser(-p[a-z0-9]{1,24})?$/.test(part)) {
+      email = await browserGoogleEmail(part);
+      // Google only goes back to its own pages after signing in, so the sign-in opens as a second tab next to the page
+      if (email) open.push(`https://accounts.google.com/ServiceLogin?Email=${encodeURIComponent(email)}&continue=${encodeURIComponent('https://www.google.com/')}`);
+    }
+    const child = require('child_process').spawn(exe, [`--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', ...open], { detached: true, stdio: 'ignore' });
+    child.on('error', () => { });
+    child.unref();
+    return { ok: true, chrome: true, signIn: !!email, email };
+  } catch {
+    await shell.openExternal(url);
+    return { ok: true, chrome: false };
+  }
+});
+// Live capture: a picture of this computer's main screen, sent to Live capture only while the app is open
+// (nothing runs once the app is closed). The Mac asks once for Screen Recording permission.
+ipcMain.handle('screen-capture-frame', async (e, width, quality) => {
+  if (!isAppContents(e.sender) || BrowserWindow.fromWebContents(e.sender) !== mainWindow) return { error: 'bad' };
+  const { desktopCapturer, screen: displays } = require('electron');
+  const w = Math.min(1600, Math.max(320, parseInt(width, 10) || 640));
+  const q = Math.min(85, Math.max(30, parseInt(quality, 10) || 55));
+  try {
+    const primary = displays.getPrimaryDisplay();
+    const ratio = primary.size.height / primary.size.width || 0.625;
+    const list = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: Math.round(w * ratio) }, fetchWindowIcons: false });
+    const src = list.find((x) => String(x.display_id) === String(primary.id)) || list[0];
+    if (!src || src.thumbnail.isEmpty()) return { error: 'permission' };
+    return { image: src.thumbnail.toJPEG(q).toString('base64') };
+  } catch (err) {
+    return { error: /get sources/i.test(String(err)) ? 'permission' : 'failed' };
+  }
+});
+// Save a page as a PDF file (Resume → Download PDF). The main window does not open pop-ups, so the page is drawn in a
+// hidden window with scripts off, turned into an A4 PDF and saved where the person chooses.
+ipcMain.handle('save-html-pdf', async (e, html, fileName) => {
+  if (!isAppContents(e.sender) || typeof html !== 'string' || html.length > 5 * 1024 * 1024) return { error: 'bad' };
+  const name = `${String(fileName || 'document').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'document'}.pdf`;
+  const win = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html, 'utf8').toString('base64')}`);
+    const pdf = await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'none' } });
+    const owner = BrowserWindow.fromWebContents(e.sender) || undefined;
+    const r = await dialog.showSaveDialog(owner, { defaultPath: path.join(app.getPath('downloads'), name), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    await require('fs').promises.writeFile(r.filePath, pdf);
+    return { ok: true, path: r.filePath };
+  } catch (err) {
+    return { error: String(err?.message || err) };
+  } finally {
+    if (!win.isDestroyed()) win.destroy();
+  }
+});
+// Screen Recording permission: 'granted' | 'denied' | 'not-determined' (Mac); other systems need none
+ipcMain.handle('screen-capture-status', (e) => {
+  if (!isAppContents(e.sender)) return 'denied';
+  if (process.platform !== 'darwin') return 'granted';
+  try { return require('electron').systemPreferences.getMediaAccessStatus('screen'); } catch { return 'granted'; }
+});
+// asks once: a first capture makes the Mac show its own "allow screen recording" question
+ipcMain.handle('screen-capture-ask', async (e) => {
+  if (!isAppContents(e.sender)) return false;
+  try { await require('electron').desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 16, height: 16 } }); } catch { /* not allowed yet */ }
+  return true;
+});
+// the Mac applies a new Screen Recording permission only after the app opens again
+ipcMain.on('app-restart', (e) => {
+  if (!isAppContents(e.sender)) return;
+  allowClose = true;
+  app.relaunch();
+  app.exit(0);
+});
+ipcMain.on('screen-capture-permission', (e) => {
+  if (isAppContents(e.sender) && process.platform === 'darwin') shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
 });
 ipcMain.handle('work-browser-open-window', (e, id, newWindow) => {
   if (!isAppContents(e.sender)) return false;

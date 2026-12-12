@@ -1,8 +1,11 @@
 import Avatar from './Avatar';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Smile, Send, Mic, X, Trash2, Pencil, Reply as ReplyIcon, FileText, Lock, Image as ImageIcon, Camera, MapPin, Radio, Plus, Bold, Italic, Strikethrough, Link2, List, ListOrdered, Code, SquareCode, AtSign } from 'lucide-react';
+import { Type, Clapperboard, Smile, Send, Mic, X, Trash2, Pencil, Reply as ReplyIcon, FileText, Lock, Image as ImageIcon, Camera, MapPin, Radio, Plus, Bold, Italic, Strikethrough, Link2, List, ListOrdered, Code, SquareCode, AtSign } from 'lucide-react';
 import LocationDialog from './LocationDialog';
-import { EMOJI_SET, ALLOWED_EXT, MAX_FILE_BYTES, MAX_FILES_AT_ONCE, IMAGE_EXT, previewText } from './format';
+import EmojiPicker from './EmojiPicker';
+import GifPicker from './GifPicker';
+import VideoClip from './VideoClip';
+import { ALLOWED_EXT, MAX_FILE_BYTES, MAX_FILES_AT_ONCE, IMAGE_EXT, previewText } from './format';
 import askText from '../../../Utils/askText';
 import { getPrefs, usePrefs } from '../../../Utils/Prefs/prefs';
 import { isPhoneApp } from '../../../Utils/platform';
@@ -61,6 +64,11 @@ export default function Composer({
   const camRef = useRef(null);
   const [text, setText] = useState('');
   const [showEmoji, setShowEmoji] = useState(false);
+  const [showGif, setShowGif] = useState(false);
+  const [clipOpen, setClipOpen] = useState(false);
+  // Aa: the formatting bar shows or hides (remembered on this device)
+  const [showFmt, setShowFmt] = useState(() => { try { return localStorage.getItem('chatFormatBar') !== 'off'; } catch { return true; } });
+  const toggleFmt = () => setShowFmt((v) => { try { localStorage.setItem('chatFormatBar', v ? 'off' : 'on'); } catch { /* ignore */ } return !v; });
   const [recording, setRecording] = useState(null); // { recorder, chunks, started, secs }
   const [secs, setSecs] = useState(0);
   const inputRef = useRef(null);
@@ -430,8 +438,8 @@ export default function Composer({
           </div>
         )}
 
-        {/* Formatting bar */}
-        {!recording && (
+        {/* Formatting bar (Aa shows or hides it) */}
+        {!recording && showFmt && (
           <div className="hidden sm:flex items-center gap-0.5 px-1.5 pt-1.5" role="toolbar" aria-label="Formatting">
             {fmtButtons.map((b, i) => (b === 'sep'
               ? <span key={`s${i}`} className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" aria-hidden="true" />
@@ -520,16 +528,30 @@ export default function Composer({
                   )}
                 </div>
               )}
-              <button type="button" onClick={() => setShowEmoji((v) => !v)} aria-label="Emoji" aria-pressed={showEmoji} title="Emoji" className={`${tool} ml-1 ${showEmoji ? 'text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-700' : ''}`}>
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={toggleFmt} aria-label={showFmt ? 'Hide formatting' : 'Show formatting'} aria-pressed={showFmt} title={showFmt ? 'Hide formatting' : 'Show formatting'}
+                className={`${tool} ml-1 hidden sm:flex ${showFmt ? 'text-slate-900 dark:text-white underline underline-offset-4' : ''}`}>
+                <Type size={17} />
+              </button>
+              <button type="button" data-emoji-button onClick={() => { setShowGif(false); setShowEmoji((v) => !v); }} aria-label="Emoji" aria-pressed={showEmoji} title="Emoji" className={`${tool} ml-1 ${showEmoji ? 'text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-700' : ''}`}>
                 <Smile size={17} />
               </button>
               <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={mentionButton} aria-label="Mention someone" title="Mention someone" className={tool}>
                 <AtSign size={17} />
               </button>
               {!editing && (
-                <button type="button" onClick={startRecording} aria-label="Record voice message" title="Record a voice message" className={tool}>
-                  <Mic size={17} />
-                </button>
+                <>
+                  <button type="button" data-gif-button onClick={() => { setShowEmoji(false); setShowGif((v) => !v); }} aria-label="GIF" aria-pressed={showGif} title="Send a GIF"
+                    className={`${tool} w-auto px-1 text-[11px] font-black tracking-wide ${showGif ? 'text-slate-900 dark:text-white' : ''}`}>
+                    <span className="px-1 py-px rounded border-[1.5px] border-current leading-none">GIF</span>
+                  </button>
+                  <span className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" aria-hidden="true" />
+                  <button type="button" onClick={() => setClipOpen(true)} aria-label="Record video clip" title="Record a video clip" className={tool}>
+                    <Clapperboard size={17} />
+                  </button>
+                  <button type="button" onClick={startRecording} aria-label="Record voice message" title="Record a voice message" className={tool}>
+                    <Mic size={17} />
+                  </button>
+                </>
               )}
             </>
           )}
@@ -563,16 +585,10 @@ export default function Composer({
           </div>
         </div>
 
-        {showEmoji && (
-          <div className="absolute bottom-full mb-2 left-0 z-30 w-[340px] max-w-[calc(100vw-2rem)] p-2 grid grid-cols-9 gap-0.5 rounded-xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200 dark:border-slate-700 max-h-60 overflow-y-auto">
-            {EMOJI_SET.map((e) => (
-              <button key={e} type="button" className="h-9 rounded text-xl hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
-                onClick={() => { insert(e); }} aria-label={`Insert ${e}`}>
-                {e}
-              </button>
-            ))}
-          </div>
-        )}
+        {showEmoji && <EmojiPicker onPick={(e) => insert(e)} onClose={() => setShowEmoji(false)} />}
+        {/* a picked GIF goes into the box like any attachment: add a message to it if you like, then send */}
+        {showGif && <GifPicker onError={onError} onClose={() => setShowGif(false)} onPick={(file) => { pickFile([file]); requestAnimationFrame(() => inputRef.current?.focus()); }} />}
+        {clipOpen && <VideoClip onError={onError} onClose={() => setClipOpen(false)} onSend={(file) => onSend({ text: '', file })} />}
       </div>
       <p className="hidden sm:block mt-1 px-1 text-[11px] text-slate-500 text-right">{prefs.enterSends
         ? <><b>Enter</b> to send · <b>Shift + Enter</b> for a new line</>

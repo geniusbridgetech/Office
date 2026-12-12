@@ -59,6 +59,11 @@ function websiteAdminRoutes(fastify, options, done) {
     fastify.post("/siteDomainSet", admin, B.SiteDomainSet);
     fastify.post("/siteDomainCheck", { ...admin, ...limit(20, "5 minutes") }, B.SiteDomainCheck);
     fastify.post("/siteDomainRemove", admin, B.SiteDomainRemove);
+    // A website made somewhere else: its files, or its link (siteOwn.js)
+    fastify.post("/siteOwnUpload", { ...admin, ...limit(30, "10 minutes") }, B.SiteOwnUpload);
+    fastify.post("/siteOwnLink", admin, B.SiteOwnLink);
+    fastify.post("/siteOwnLive", admin, B.SiteOwnLive);
+    fastify.post("/siteOwnRemove", admin, B.SiteOwnRemove);
     done();
 }
 

@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import SocketContext from '../../context/SocketContext';
 import {
@@ -85,6 +86,7 @@ export default function MyCandidates() {
     <div className="w-full max-w-[1180px] mx-auto space-y-4 animate-in fade-in duration-150">
       {/* the purple card from Home: title, my counts and the search */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 sm:px-8 sm:py-7 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor />
         <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
         <span aria-hidden="true" className="pointer-events-none absolute -bottom-36 right-44 w-[200px] h-[200px] rounded-full bg-white/[0.08]" />
         <div className="relative flex items-center gap-3">

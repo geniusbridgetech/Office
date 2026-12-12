@@ -298,20 +298,22 @@ const parseLocation = (raw) => {
     return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), accuracy: Number.isFinite(Number(v.accuracy)) ? Math.round(Number(v.accuracy)) : null, label: v.label ? String(v.label).slice(0, 200) : "", minutes: v.minutes };
 };
 
-const previewFor = (type, text, attachmentName) => {
+const previewFor = (type, text, attachmentName, gif = false) => {
     // An encrypted message: the server cannot read it. A short one is kept whole (the apps open it for the chat list);
     // a caption is left out.
     if (E2E.isSealed(text)) {
         if (type === "text" || type === "broadcast" || !type) return text.length <= 2400 ? text : "Message";
         text = "";
     }
+    // a GIF says "GIF", not "Photo" (an encrypted chat's file name is locked: the app says it is a GIF)
+    if (type === "image" && /\.gif$/i.test(String(attachmentName || ""))) gif = true;
     if (E2E.isSealed(attachmentName)) attachmentName = ""; // a locked file name is not shown in the preview
     const caption = String(text || "").trim();
     if (type === "video") return caption ? `Video · ${caption.slice(0, 200)}` : "Video";
     if (type === "location") return "Location";
     if (type === "live_location") return "Live location";
     if (type === "call") { try { const c = JSON.parse(text); return c.status === "missed" ? `Missed ${c.kind === "video" ? "video" : "voice"} call` : `${c.kind === "video" ? "Video" : "Voice"} call`; } catch (e) { return "Call"; } }
-    if (type === "image") return caption ? `Photo · ${caption.slice(0, 200)}` : "Photo";
+    if (type === "image") { const kind = gif ? "GIF" : "Photo"; return caption ? `${kind} · ${caption.slice(0, 200)}` : kind; }
     if (type === "audio") return "Voice message";
     if (type === "file") return `${attachmentName ? `File: ${attachmentName}` : "File"}${caption ? ` · ${caption.slice(0, 200)}` : ""}`;
     return String(text || "").slice(0, 500);
@@ -621,7 +623,7 @@ const SendChatMessage = async (req, reply) => {
             if (q?.length) replyId = q[0].id;
         }
 
-        const preview = previewFor(type, text, attachment_name);
+        const preview = previewFor(type, text, attachment_name, !!(req.body?.data || req.body || {}).is_gif || /\.gif(\?|$)/i.test(String(attachment_url || "")));
         const insertRes = await excuteQuery(`
             INSERT INTO chat_messages (
                 conversation_id, sender_id, sender_username, sender_name, sender_type,
@@ -1232,11 +1234,11 @@ const DeleteChatMessage = async (req, reply) => {
         ).catch(() => [{}]);
         if (!newer.length) {
             const prev = await excuteQuery(
-                "SELECT message, message_type, attachment_name, sender_name, date_created FROM chat_messages WHERE conversation_id = ? AND is_deleted = 0 ORDER BY id DESC LIMIT 1",
+                "SELECT message, message_type, attachment_url, attachment_name, sender_name, date_created FROM chat_messages WHERE conversation_id = ? AND is_deleted = 0 ORDER BY id DESC LIMIT 1",
                 [msg.conversation_id]
             ).catch(() => []);
             const p = prev[0];
-            preview.last_message = p ? previewFor(p.message_type, p.message, p.attachment_name) : "";
+            preview.last_message = p ? previewFor(p.message_type, p.message, p.attachment_name, /\.gif(\?|$)/i.test(String(p.attachment_url || ""))) : "";
             preview.last_message_sender = p ? p.sender_name : null;
             preview.last_message_time = p ? p.date_created : null;
             await excuteQuery(

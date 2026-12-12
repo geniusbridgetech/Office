@@ -85,7 +85,7 @@ const issueSession = async (req, reply, ws, user, extra = {}) => {
     // One session per device (Profile menu → Devices); the token names it, so each device can be signed out alone
     const sid = await Sessions.create(req, user.id);
     const token = deviceToken(user, ws, sid);
-    return finalizeLogin(req, reply, token, user, { workspace: { id: ws.id, name: ws.name, kind: ws.kind }, ...extra }, { deviceToken: true });
+    return finalizeLogin(req, reply, token, user, { workspace: { id: ws.id, name: ws.name, kind: ws.kind, categories: ws.categories || [] }, ...extra }, { deviceToken: true });
 };
 
 /** A sign-in token for one device (session). */

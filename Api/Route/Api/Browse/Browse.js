@@ -204,7 +204,7 @@ const GetBrowsingReport = async (req, reply) => {
                 total_seconds: sites.reduce((n, s) => n + s.seconds, 0), sites, visits: await visitsOf(userId, day) });
         }
 
-        const staff = await excuteQuery(`SELECT id, name, username, team, department, type FROM user WHERE status = 1 AND ${seenSql(req.userdata)} ORDER BY name`);
+        const staff = await excuteQuery(`SELECT id, name, username, team, department, type, sub_admin FROM user WHERE status = 1 AND ${captureSql(me)} ORDER BY name`);
         // Live now: the page each person had open in the last minute and a half (today only)
         const liveRows = day === serverToday()
             ? await excuteQuery(`SELECT user_id, host, url, title, updated_at, TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS ago FROM browse_live WHERE TIMESTAMPDIFF(SECOND, updated_at, NOW()) <= ${LIVE_SECONDS}`).catch(() => [])
@@ -259,7 +259,10 @@ const wallSent = new Map(); // "ws:userId" → when the wall last got this perso
 const lastShot = new Map(); // "ws:userId" → { at, hash } of the last saved picture
 const cleaned = new Map();  // ws → day the old pictures were last cleaned
 const wsKey = () => String(parseInt(tenant.current()?.id, 10) || 1);
-const canWatch = (u) => [ROLES.ADMIN, ROLES.MANAGER].includes(Number(u?.type));
+// Capture: only Admins watch (the main Admin and Sub Admins). They see HR, Managers, staff and the Sub Admins
+// (a Sub Admin not themselves); nobody sees the main Admin.
+const canWatch = (u) => Number(u?.type) === ROLES.ADMIN;
+const captureSql = (u) => `(type IN (${[ROLES.SUPER, ROLES.MANAGER, ROLES.USER, ROLES.CALLING].join(",")}) OR (type = ${ROLES.ADMIN} AND COALESCE(sub_admin, 0) = 1 AND id <> ${parseInt(u?.id, 10) || 0}))`;
 const isWatched = () => Date.now() - (watchers.get(wsKey()) || 0) < WATCH_TTL;
 /** How fast this person's app should send: "focus" (open large), "wall", or "off" (only the replay pictures). */
 const modeFor = (uid) => (Date.now() - (focused.get(`${wsKey()}:${uid}`) || 0) < WATCH_TTL && roomSize(focusRoom(uid)) > 0 ? "focus" : isWatched() ? "wall" : "off");
@@ -366,7 +369,7 @@ const GetLiveScreens = async (req, reply) => {
     try {
         await ensureTables();
         const me = req.userdata;
-        if (!canWatch(me)) return fail(reply, "Only Admin and Managers can watch live screens", 403);
+        if (!canWatch(me)) return fail(reply, "Only Admin and Sub Admins can watch Capture", 403);
         watchers.set(wsKey(), Date.now());
         const types = seenTypes(me);
         const staff = await excuteQuery(`SELECT id, name, username, team, department, type FROM user WHERE status = 1 AND ${seenSql(req.userdata)} ORDER BY name`);
@@ -394,7 +397,7 @@ const GetLiveScreens = async (req, reply) => {
 /** Is this person someone `me` may watch? */
 const mayWatch = async (me, uid) => {
     if (!canWatch(me) || !uid) return false;
-    const [u] = await excuteQuery(`SELECT id FROM user WHERE id = ? AND ${seenSql(me)}`, [uid]);
+    const [u] = await excuteQuery(`SELECT id FROM user WHERE id = ? AND ${captureSql(me)}`, [uid]);
     return !!u;
 };
 

@@ -26,6 +26,8 @@ function chatRoutes(fastify, options, done) {
     // Users & Attachments & Participants
     fastify.post("/getChatUsers", ChatController.GetChatUsers);
     fastify.post("/uploadChatAttachment", ChatController.UploadChatAttachment);
+    // GIF search (GIPHY, through the server so the key stays here)
+    fastify.post("/searchGifs", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, require("./Gifs").SearchGifs);
     fastify.post("/updateGroupParticipants", ChatController.UpdateGroupParticipants);
 
     // End-to-end encryption: public keys and the chats' keys (locked for each member)

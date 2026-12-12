@@ -28,6 +28,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
     status: 1,
     team: '',
     google_email: '',
+    dob: '',
     cloud_voice: false,
     calling_number: '',
   });
@@ -84,6 +85,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
       type: parseInt(formData.userType),
       team: String(formData.userType) === '4' ? (formData.team || null) : null,
       google_email: formData.google_email.trim() || undefined,
+      dob: formData.dob || undefined,
       // Only an Admin gives the company phone, and never to a candidate (Users.js switches it on after the account exists)
       // A Calling user has the phone through their own number, not through this switch
       cloud_voice: effectiveUserType === 1 && !['5', '6'].includes(String(formData.userType)) && !!formData.cloud_voice,
@@ -109,6 +111,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
           status: 1,
           team: '',
           google_email: '',
+          dob: '',
           cloud_voice: false,
           calling_number: '',
         });
@@ -275,6 +278,20 @@ export default function AddUserModal({ isOpen, onClose, onAddUser, currentUserTy
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none"
               />
               <p className="mt-1 text-[11px] text-slate-500">Lets them use “Continue with Google” with this Gmail or Google account.</p>
+            </div>
+            <div>
+              <label htmlFor="add-dob" className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Date of birth <span className="font-normal text-slate-500">(optional)</span>
+              </label>
+              <input
+                id="add-dob"
+                type="date"
+                min="1920-01-01"
+                max={new Date().toISOString().slice(0, 10)}
+                value={formData.dob || ''}
+                onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500 outline-none"
+              />
             </div>
             {String(formData.userType) === '6' && (
               <CallingNumberField value={formData.calling_number} onChange={(v) => setFormData((f) => ({ ...f, calling_number: v }))} id="add-calling-number" />

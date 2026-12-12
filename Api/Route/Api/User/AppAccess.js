@@ -32,6 +32,8 @@ const GetMyAppAccess = async (req, reply) => {
             cloud_voice: calling ? !!u?.calling_number : Number(u?.cloud_voice) === 1 && Number(u?.type) !== 5,
             calling_number: calling ? (u?.calling_number || null) : null,
             payroll,
+            // what this workspace is for (empty: everything); the app shows only the matching screens
+            workspace_categories: req.workspace?.categories || [],
             // is this server linked to a Cloud Voice server at all? (the app hides Phone and the Voice switch when not)
             cloud_voice_ready: !!process.env.CLOUD_VOICE_URL && String(process.env.CLOUD_VOICE_KEY || "").length >= 32 } });
     } catch (e) {

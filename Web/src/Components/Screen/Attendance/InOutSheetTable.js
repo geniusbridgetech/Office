@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useEffect, useState } from 'react';
 import { api } from '../Office/officeCommon';
 import { useServerNow, hhmmOf } from './serverClock';
@@ -105,6 +106,7 @@ function DayDetail({ r, personal, status, onClose, onEdit, onPhoto }) {
       <div role="dialog" aria-modal="true" aria-label={`Details for ${dateText}`}
         className="w-full max-h-[92vh] flex flex-col rounded-t-3xl overflow-hidden bg-slate-50 dark:bg-[#15131c] shadow-2xl">
         <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-4 pt-4 pb-4">
+<FestivalCardDecor bigIcon="right-3 -bottom-4" iconSize={86} />
           <span className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/10" aria-hidden="true" />
           <div className="relative flex items-start gap-2">
             <div className="flex-1 min-w-0">

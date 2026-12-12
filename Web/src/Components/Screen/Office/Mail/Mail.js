@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../../Utils/Festival/Festival';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -1287,7 +1288,8 @@ function AddressDialog({ current, onPick, onClose, toast }) {
       <div role="dialog" aria-modal="true" aria-label="Mail addresses"
         className="w-full sm:max-w-2xl h-full sm:h-[min(760px,92vh)] flex flex-col bg-[#f6f5fa] dark:bg-[#16151c] sm:rounded-3xl shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="shrink-0 px-5 pt-5 pb-4 bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white">
+        <div className="relative overflow-hidden shrink-0 px-5 pt-5 pb-4 bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white">
+<FestivalCardDecor bigIcon="right-3 -bottom-4" iconSize={86} />
           <div className="flex items-center gap-3">
             {view !== 'list'
               ? <button type="button" onClick={backToList} aria-label="Back" className="w-11 h-11 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"><ArrowLeft size={20} /></button>

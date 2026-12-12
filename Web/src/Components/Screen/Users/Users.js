@@ -1,6 +1,7 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
-import PageHero, { heroMainBtn, heroIconBtn } from '../../Utils/PageHero';
-import { Users as UsersIcon, UserPlus, Search, RefreshCw, Loader2, GraduationCap, UserCheck, Briefcase, ShieldCheck, Crown, X, TrendingUp, PhoneCall, Laptop, Headset, Share2 } from 'lucide-react';
+import PageHero, { heroMainBtn, heroIconBtn, heroQuietBtn } from '../../Utils/PageHero';
+import { Users as UsersIcon, UserPlus, Search, RefreshCw, Loader2, GraduationCap, UserCheck, Briefcase, ShieldCheck, Crown, X, TrendingUp, PhoneCall, Laptop, Headset, Share2, Send, History } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Backend from '../../Backend/Backend';
 import AddUserModal from './AddUserModal';
@@ -14,6 +15,7 @@ import CandidateAssignModal from './CandidateAssignModal';
 import ClosePasswordButton from '../../Utils/AppCloseGuard/ClosePasswordButton';
 import { ROLES, manageableTypes, roleLabel, getCurrentUserType, isManagementType, isSalesUser } from '../../Utils/roles';
 import SalesCandidates from './SalesCandidates';
+import SendMessageModal from './SendMessageModal';
 
 /** The Sales team sees only the candidate list (name and LinkedIn); everyone else gets the full Users screen. */
 export default function Users(props) {
@@ -72,6 +74,9 @@ function FullUsers({ initialRoleFilter }) {
   const [linkedAccountsUser, setLinkedAccountsUser] = useState(null);
   const [assignCandidate, setAssignCandidate] = useState(null); // candidate login to assign staff to
   const [isLoading, setIsLoading] = useState(false);
+  // Send message: rows ticked in the list, and the message window (people, the words for who they are, which tab opens)
+  const [selected, setSelected] = useState(() => new Set());
+  const [messageTo, setMessageTo] = useState(null);
 
   // Pure Server-Loaded Users Dataset (Zero Static/Mock Data)
   const [usersList, setUsersList] = useState([]);
@@ -205,14 +210,14 @@ function FullUsers({ initialRoleFilter }) {
 
   // Toggle User Active / Disabled Status on Server and auto-reload
   const handleToggleStatus = async (id, currentStatus) => {
-    const nextStatus = currentStatus === 1 ? 0 : 1;
+    const nextStatus = Number(currentStatus) === 1 ? 0 : 1;
     // Optimistic UI update
     setUsersList(prev => prev.map(u => u.id === id ? { ...u, status: nextStatus } : u));
     try {
       const backend = await new Backend().init();
       const res = await backend.toggleUserStatus({ id, status: nextStatus });
       if (res && res.error === 'False') {
-        toast.info(`Account status updated to ${nextStatus === 1 ? 'ACTIVE' : 'DISABLED'}`);
+        toast.success(`${usersList.find((u) => u.id === id)?.name || 'The account'} is ${nextStatus === 1 ? 'active again' : 'deactivated'}`);
         const freshRes = await backend.getUsers();
         if (freshRes && freshRes.error === 'False' && Array.isArray(freshRes.data)) {
           setUsersList(freshRes.data);
@@ -315,6 +320,25 @@ function FullUsers({ initialRoleFilter }) {
   }, []);
   const [shown, setShown] = useState(30);
   useEffect(() => { setShown(30); }, [roleFilter, searchQuery, statusFilter]);
+  useEffect(() => { setSelected(new Set()); }, [roleFilter]);
+
+  // Send message (roles that manage users; the server checks each person again)
+  const canMessage = canEditUsers;
+  const pick = (u) => ({ id: u.id, name: u.name || u.username, username: u.username });
+  const selectedInView = filteredUsers.filter((u) => selected.has(u.id));
+  const toggleSelect = (u) => setSelected((s) => { const n = new Set(s); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; });
+  const allTicked = filteredUsers.length > 0 && selectedInView.length === filteredUsers.length;
+  const toggleAll = () => setSelected(allTicked ? new Set() : new Set(filteredUsers.map((u) => u.id)));
+  const messageOne = (u) => setMessageTo({ people: [pick(u)], audience: u.name || u.username });
+  const messageSelected = () => setMessageTo({ people: selectedInView.map(pick), audience: selectedInView.length === 1 ? (selectedInView[0].name || selectedInView[0].username) : `${selectedInView.length} selected ${group.label.toLowerCase()}` });
+  // the whole tab: the active people in it (and the search, when there is one)
+  const tabPeople = filteredUsers.filter((u) => parseInt(u.status, 10) === 1);
+  const messageTab = () => {
+    if (!tabPeople.length) { toast.info(`No active ${group.label.toLowerCase()} to message`); return; }
+    setMessageTo({ people: tabPeople.map(pick), audience: searchQuery.trim() ? `${tabPeople.length} ${group.label.toLowerCase()} matching “${searchQuery.trim()}”` : `all ${tabPeople.length} active ${group.label.toLowerCase()}` });
+  };
+  const openMessages = () => (selectedInView.length ? messageSelected() : messageTab());
+  const messageLabel = selectedInView.length ? `Message ${selectedInView.length} selected` : `Message all ${group.label.toLowerCase()}`;
 
   return (
     <div className="flex flex-col gap-4 animate-in fade-in duration-200">
@@ -323,6 +347,7 @@ function FullUsers({ initialRoleFilter }) {
       {phone && (
         <>
           <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor />
             <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
             <div className="relative flex items-center gap-3">
               <span className="w-12 h-12 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><UsersIcon size={24} aria-hidden="true" /></span>
@@ -373,6 +398,13 @@ function FullUsers({ initialRoleFilter }) {
             </select>
             <ClosePasswordButton />
           </div>
+          {canMessage && (
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={messageTab} className="flex-1 min-w-0 h-11 rounded-xl bg-brand-800 text-white text-[15px] font-black inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"><Send size={17} /> Message all {group.label.toLowerCase()}</button>
+              <button type="button" onClick={() => setMessageTo({ people: [], startTab: 'HISTORY' })} aria-label="Sent and scheduled messages"
+                className="w-11 h-11 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#1e1c26] text-brand-800 dark:text-white flex items-center justify-center shrink-0 cursor-pointer"><History size={18} /></button>
+            </div>
+          )}
 
           <div className="space-y-3">
             {isLoading && usersList.length === 0 ? (
@@ -386,7 +418,7 @@ function FullUsers({ initialRoleFilter }) {
             ) : (
               <>
                 {filteredUsers.slice(0, shown).map((user) => (
-                  <UserRow card key={user.id} user={user}
+                  <UserRow card key={user.id} user={user} onMessage={canMessage ? messageOne : undefined}
                     canEdit={canEditUsers && editableTypes.includes(parseInt(user.type, 10))}
                     showRole={false} showShift={!isCandidateTab}
                     onAgreementsChanged={loadUsersFromApi} onToggleStatus={handleToggleStatus} onEdit={handleOpenEdit} onVerify={handleOpenVerify}
@@ -416,6 +448,12 @@ function FullUsers({ initialRoleFilter }) {
               <button onClick={loadUsersFromApi} disabled={isLoading} title="Refresh" aria-label="Refresh" className={heroIconBtn}>
                 <RefreshCw size={17} className={isLoading ? 'animate-spin' : ''} />
               </button>
+              {canMessage && (
+                <>
+                  <button onClick={() => setMessageTo({ people: [], startTab: 'HISTORY' })} title="Sent and scheduled messages" aria-label="Sent and scheduled messages" className={heroIconBtn}><History size={17} /></button>
+                  <button onClick={openMessages} className={heroQuietBtn}><Send size={16} /> {messageLabel}</button>
+                </>
+              )}
               {canCreateUsers && <button onClick={() => setIsAddModalOpen(true)} className={heroMainBtn}><UserPlus size={17} /> New user</button>}
             </>
           )}>
@@ -461,12 +499,27 @@ function FullUsers({ initialRoleFilter }) {
         </div>
       </div>
 
+      {/* ─── Ticked rows: send them a message ─── */}
+      {canMessage && selectedInView.length > 0 && (
+        <div className="hidden md:flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-brand-200 dark:border-white/10 bg-brand-50 dark:bg-white/5">
+          <span className="text-[14px] font-black text-brand-800 dark:text-white">{selectedInView.length} selected</span>
+          <button type="button" onClick={() => setSelected(new Set())} className="text-[13px] font-bold text-slate-600 dark:text-slate-300 hover:underline cursor-pointer">Clear</button>
+          <button type="button" onClick={messageSelected} className="ml-auto h-9 px-4 rounded-xl bg-brand-800 text-white text-[13.5px] font-black inline-flex items-center gap-2 whitespace-nowrap cursor-pointer hover:bg-brand-900"><Send size={15} /> Send message</button>
+        </div>
+      )}
+
       {/* ─── Users Table (Live Database Data) ───────────────────────── */}
       <div className="bg-white dark:bg-[#1e1c26] rounded-2xl border border-slate-200/80 dark:border-slate-700/70 shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-hidden hidden md:block">
         <div ref={tableBox} className="overflow-x-auto md:overflow-y-auto overscroll-contain" style={boxH ? { maxHeight: boxH } : undefined}>
           <table className="mobile-cards w-full text-left text-xs">
             <thead className="md:sticky md:top-0 md:z-10 bg-slate-50 dark:bg-slate-800">
               <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50 text-slate-400 uppercase font-semibold text-[10px]">
+                {canMessage && (
+                  <th className="py-2 pl-3 pr-0 w-8">
+                    <input type="checkbox" checked={allTicked} onChange={toggleAll} disabled={!filteredUsers.length} aria-label={`Select all ${group.label.toLowerCase()} shown`}
+                      className="w-4 h-4 rounded accent-brand-800 cursor-pointer align-middle" />
+                  </th>
+                )}
                 <th className="py-2 px-3">{isCandidateTab ? 'Candidate' : 'Name'}</th>
                 <th className="py-2 px-3">Contact</th>
                 <th className="py-2 px-3">{isCandidateTab ? 'Assigned to' : 'Department'}</th>
@@ -479,7 +532,7 @@ function FullUsers({ initialRoleFilter }) {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-[11px]">
               {isLoading && usersList.length === 0 ? (
                 <tr>
-                  <td colSpan={isCandidateTab ? 6 : 7} className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan={(isCandidateTab ? 6 : 7) + (canMessage ? 1 : 0)} className="py-12 text-center text-slate-400 font-medium">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Loader2 size={24} className="animate-spin text-purple-600" />
                       <span>Loading user records from database...</span>
@@ -488,7 +541,7 @@ function FullUsers({ initialRoleFilter }) {
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={isCandidateTab ? 6 : 7} className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan={(isCandidateTab ? 6 : 7) + (canMessage ? 1 : 0)} className="py-12 text-center text-slate-400 font-medium">
                     <div className="flex flex-col items-center justify-center gap-1.5">
                       <UsersIcon size={24} className="text-slate-300 dark:text-slate-600" />
                       <p>No {group.label.toLowerCase()} {searchQuery || statusFilter === 'OFF' ? 'match your search' : 'yet'}.</p>
@@ -509,6 +562,9 @@ function FullUsers({ initialRoleFilter }) {
                     canEdit={canEditUsers && editableTypes.includes(parseInt(user.type, 10))}
                     showRole={false}
                     showShift={!isCandidateTab}
+                    onMessage={canMessage ? messageOne : undefined}
+                    selected={selected.has(user.id)}
+                    onSelect={canMessage ? toggleSelect : undefined}
                     onAgreementsChanged={loadUsersFromApi}
                     onToggleStatus={handleToggleStatus}
                     onEdit={handleOpenEdit}
@@ -528,6 +584,10 @@ function FullUsers({ initialRoleFilter }) {
           </table>
         </div>
       </div>
+
+      {messageTo && (
+        <SendMessageModal people={messageTo.people} audience={messageTo.audience} startTab={messageTo.startTab || 'NEW'} onClose={() => setMessageTo(null)} />
+      )}
 
       {/* ─── Assign pipeline candidates to a staff member ───────────── */}
       {assignCandidate && (

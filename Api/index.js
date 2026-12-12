@@ -37,8 +37,18 @@ fastify.register(require("@fastify/static"), {
     root: path.join(__dirname, "public"),
     prefix: "/public/",
     setHeaders: (res, filePath) => {
-        if (!/[\\/]chat_uploads[\\/]/.test(filePath)) return;
         const set = (k, v) => (typeof res.setHeader === "function" ? res.setHeader(k, v) : res.header(k, v)); // this version passes the reply
+        // A workspace's own website (Website → Design → Your own website): its pages run sandboxed, as a page of no
+        // site at all, so their scripts can never read or act on anything of this API. Open to any page, so the
+        // sandboxed page can still load its own scripts and fonts.
+        if (/[\\/]own_sites[\\/]/.test(filePath)) {
+            set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-top-navigation-by-user-activation");
+            set("Access-Control-Allow-Origin", "*");
+            set("X-Content-Type-Options", "nosniff");
+            set("Cache-Control", "no-cache");
+            return;
+        }
+        if (!/[\\/]chat_uploads[\\/]/.test(filePath)) return;
         set("X-Content-Type-Options", "nosniff");
         if (!INLINE_CHAT_EXT.test(filePath)) {
             set("Content-Type", "application/octet-stream");
@@ -72,6 +82,7 @@ fastify.register(require("./Route/Login/Route"));
 fastify.register(require("./Route/Website/Route")); // public website (geniusbridgetech.com)
 fastify.register(require("./Route/Api/Parents/Route").public); // parent consent links (no login)
 fastify.register(require("./Route/Api/IdCards/Route").public); // the page an ID card's QR code opens (no login)
+fastify.register(require("./Route/Api/User/LiveOfficeRoute")); // the live 3D office on the company website (no login)
 fastify.register(require("./Route/Api/Agreements/Route").public); // candidate agreement signing links (no login)
 // mail read receipts: the invisible image in mail sent outside (no login)
 fastify.get("/m/o/:token", { config: { rateLimit: { max: 120, timeWindow: "1 minute", keyGenerator: (req) => req.ip } } }, (req, reply) => require("./Route/Api/Office/Mail").TrackOpen(req, reply));

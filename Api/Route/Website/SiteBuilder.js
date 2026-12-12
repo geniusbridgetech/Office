@@ -24,6 +24,7 @@ const templates = require("./siteTemplates");
 const library = require("./siteLibrary");
 const host = require("./siteHost");
 const domains = require("./siteDomains");
+const own = require("./siteOwn");
 
 const ok = (reply, message, data = {}) => reply.send({ error: "False", message, data });
 const fail = (reply, message, code = 200) => reply.code(code).send({ error: "True", message });
@@ -97,6 +98,8 @@ const SiteBuilderInit = async (req, reply) => {
         address: addressOf(ws, slug),
         // The workspace's own domain, if it uses one (siteDomains.js)
         own_domain: domains.view(await domains.rowOf(ws.id)),
+        // A website made somewhere else, shown instead of the design (siteOwn.js)
+        own: await own.ensure().then(own.rowOf).then(own.view),
     });
 };
 
@@ -188,6 +191,7 @@ const SiteBuilderPublish = async (req, reply) => {
     const ins = await excuteQuery("INSERT INTO site_versions (site, note, made_by) VALUES (?, ?, ?)",
         [JSON.stringify(site), String(body(req).note || "").replace(/[\u0000-\u001F]/g, " ").trim().slice(0, 200), who(req)]);
     await excuteQuery("UPDATE site_builder SET live_version = ? WHERE id = 1", [ins.insertId]);
+    await own.switchOff(); // a design made live is what visitors see, not the website made elsewhere
     // Keep the newest versions only (never the live one, which is the newest here)
     const old = await excuteQuery("SELECT id FROM site_versions ORDER BY id DESC LIMIT 1 OFFSET ?", [KEEP_VERSIONS]);
     if (old?.[0]) await excuteQuery("DELETE FROM site_versions WHERE id <= ?", [old[0].id]);
@@ -211,6 +215,7 @@ const SiteBuilderRestore = async (req, reply) => {
         return ok(reply, "That version is now your draft. Nothing on the live website changed.", { site });
     }
     await excuteQuery("UPDATE site_builder SET live_version = ? WHERE id = 1", [id]);
+    await own.switchOff();
     liveCache.delete(tenant.current().id);
     return ok(reply, "The website is back on that version.", { live_version: id, versions: await versionList(id), was: r.live_version || 0 });
 };
@@ -221,6 +226,7 @@ const SiteBuilderUnpublish = async (req, reply) => {
     await host.defaultWorkspace();
     await row(req);
     await excuteQuery("UPDATE site_builder SET live_version = NULL WHERE id = 1");
+    await own.switchOff();
     liveCache.delete(tenant.current().id);
     return ok(reply, host.isDefault() ? "The website is showing its built-in design again." : "Your website is offline. Visitors see a short \"coming soon\" page.", { live_version: 0, versions: await versionList(0) });
 };
@@ -233,6 +239,9 @@ const SitePublished = async (req, reply) => {
     // main: the workspace at the main address, which shows the built-in design until something is made live.
     // Any other workspace with nothing live shows a short "coming soon" page with its name.
     const about = { main: host.isDefault(), name: String(tenant.current().name || "") };
+    // The workspace shows a website it made somewhere else (siteOwn.js)
+    const mine = await own.shown();
+    if (mine) return ok(reply, "Website", { version: 0, site: null, own: mine, ...about });
     if (live.version && Number(body(req).have) === live.version) return ok(reply, "Website", { version: live.version, same: true, ...about });
     return ok(reply, "Website", { ...live, ...about });
 };
@@ -250,4 +259,4 @@ const SitePreview = async (req, reply) => {
     return ok(reply, "Preview", { site: cleanSite(parse(r.draft)), main: host.isDefault(ws), name: String(ws.name || "") });
 };
 
-module.exports = { SiteBuilderInit, SiteBuilderTemplate, SiteBuilderSave, SiteBuilderPublish, SiteBuilderRestore, SiteBuilderUnpublish, SiteBuilderAddress, SiteDomainSet, SiteDomainCheck, SiteDomainRemove, SitePublished, SitePreview, liveSite };
+module.exports = { SiteOwnUpload: own.SiteOwnUpload, SiteOwnLink: own.SiteOwnLink, SiteOwnLive: own.SiteOwnLive, SiteOwnRemove: own.SiteOwnRemove, SiteBuilderInit, SiteBuilderTemplate, SiteBuilderSave, SiteBuilderPublish, SiteBuilderRestore, SiteBuilderUnpublish, SiteBuilderAddress, SiteDomainSet, SiteDomainCheck, SiteDomainRemove, SitePublished, SitePreview, liveSite };

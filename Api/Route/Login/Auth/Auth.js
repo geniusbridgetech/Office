@@ -234,8 +234,10 @@ const CreateWorkspace = async (req, reply) => {
     try {
         const admin = await signedInAdmin(req);
         if (!admin) return fail(reply, ADMIN_ONLY, { code: "admin_only" });
-        const { kind = "business", name, email, password, workspace_name } = body(req);
+        const { kind = "business", name, email, password, workspace_name, categories } = body(req);
         if (!["personal", "business"].includes(kind)) return fail(reply, "Choose Personal or Business");
+        const cats = workspaces.cleanCategories(categories);
+        if (kind === "business" && !cats.length) return fail(reply, "Choose what the workspace is for");
         const person = String(name || "").trim().slice(0, 100);
         const mail = String(email || "").trim().toLowerCase();
         const wsName = kind === "personal" ? `${person}'s space` : String(workspace_name || "").trim().slice(0, 80);
@@ -245,10 +247,11 @@ const CreateWorkspace = async (req, reply) => {
         const pw = String(password || "");
         if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return fail(reply, "Use at least 8 characters with letters and numbers");
         if (pw.length > 200) return fail(reply, "That password is too long");
-        const { workspace } = await workspaces.create({ kind, name: wsName, owner: { name: person, email: mail, passwordHash: await hashPassword(pw) } });
+        const { workspace } = await workspaces.create({ kind, name: wsName, categories: kind === "business" ? cats : [], owner: { name: person, email: mail, passwordHash: await hashPassword(pw) },
+            creator: admin.workspace ? { workspace: admin.workspace, user_id: admin.id } : null });
         console.log(`[Auth] workspace ${workspace.id} "${workspace.name}" created by Admin ${admin.username} (workspace ${admin.workspace?.id})`);
         // the Admin stays where they are; the new workspace's owner signs in with the email and password given
-        return reply.send({ error: "False", message: "Workspace created", data: { workspace: { id: workspace.id, name: workspace.name, kind: workspace.kind }, owner_email: mail } });
+        return reply.send({ error: "False", message: "Workspace created", data: { workspace: { id: workspace.id, name: workspace.name, kind: workspace.kind, categories: workspace.categories }, owner_email: mail } });
     } catch (e) {
         console.error("[Auth] CreateWorkspace", e);
         return fail(reply, e.code === "ER_DBACCESS_DENIED_ERROR" || e.code === "ER_SPECIFIC_ACCESS_DENIED_ERROR"

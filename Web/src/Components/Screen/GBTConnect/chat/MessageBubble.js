@@ -1,9 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Users as UsersIcon, X as XIcon } from 'lucide-react';
 import {
   Check, CheckCheck, ChevronDown, Reply, Copy, Forward, Star, Pin, Pencil, Info, Trash2, Ban, FileText, Download, SmilePlus,
   MapPin, Radio, Phone, PhoneMissed, Video as VideoIcon, Eye, ExternalLink, MoreVertical, MessageSquareText,
 } from 'lucide-react';
 import Avatar from './Avatar';
+import { greetingShower, festivalShower } from '../../../Utils/Festival/Festival';
 import RichText from './RichText';
 import { useCalls } from '../../../Calls/CallProvider';
 import LocationMap from './LocationMap';
@@ -23,7 +26,58 @@ function Ticks({ status }) {
 }
 
 
+/** "You, Rahul and Priya" for one reaction's people (your own name becomes "You", first). */
+const whoText = (r, me) => {
+  const names = (r.users || []).map((n, i) => (Number((r.user_ids || [])[i]) === Number(me) ? 'You' : n));
+  names.sort((a, b) => (a === 'You' ? -1 : b === 'You' ? 1 : 0));
+  if (names.length <= 1) return names[0] || '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+};
+
+/** Who reacted to a message: every person with the emoji they chose, with a tab per emoji. */
+function ReactionList({ reactions, currentUserId, onClose }) {
+  const [tab, setTab] = useState('all');
+  useEffect(() => {
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [onClose]);
+  const total = reactions.reduce((n, r) => n + (r.count || 0), 0);
+  const people = reactions
+    .filter((r) => tab === 'all' || r.emoji === tab)
+    .flatMap((r) => (r.users || []).map((name, i) => ({ name, id: (r.user_ids || [])[i], emoji: r.emoji })));
+  const tabCls = (on) => `px-2.5 h-8 rounded-full text-sm font-bold cursor-pointer whitespace-nowrap ${on
+    ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'}`;
+  return createPortal(
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/40" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label="Reactions" className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+        <div className="flex items-center justify-between px-4 h-12 border-b border-slate-200 dark:border-slate-700">
+          <h2 className="text-[15px] font-black text-slate-900 dark:text-white">Reactions · {total}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"><XIcon size={16} /></button>
+        </div>
+        <div className="flex gap-1.5 px-4 py-2.5 overflow-x-auto">
+          <button type="button" className={tabCls(tab === 'all')} onClick={() => setTab('all')}>All {total}</button>
+          {reactions.map((r) => <button key={r.emoji} type="button" className={tabCls(tab === r.emoji)} onClick={() => setTab(r.emoji)}>{r.emoji} {r.count}</button>)}
+        </div>
+        <ul className="max-h-[50vh] overflow-y-auto px-2 pb-2">
+          {people.map((p, i) => (
+            <li key={`${p.id}-${p.emoji}-${i}`} className="flex items-center gap-2.5 px-2 h-11 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800">
+              <Avatar name={p.name} userId={p.id} size="sm" />
+              <span className="flex-1 min-w-0 truncate text-sm font-bold text-slate-900 dark:text-white">{p.name}{Number(p.id) === Number(currentUserId) ? ' (you)' : ''}</span>
+              <span className="text-lg">{p.emoji}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /** One message row (bubble + reactions + actions menu). */
+// chats already opened (when) and messages that already set off a shower, so history never rains again
+const SHOWER = { opened: {}, done: new Set() };
+
 export default function MessageBubble({
   message: m, mine, showName, status, isGroupLike, isPinned, isStarred, highlighted, currentUserId,
   canEdit, canSeeDeleted, canDeleteForAll, canPin, onReply, onReact, onCopy, onForward, onStar, onPin, onEdit, onInfo, onDelete, onJump, onOpenImage,
@@ -36,9 +90,25 @@ export default function MessageBubble({
   // themselves, videos and documents when asked for (they can be large).
   const att = useAttachment(m, m.message_type === 'image' || m.message_type === 'audio');
   const [picker, setPicker] = useState(false);
+  const [who, setWho] = useState(false);   // the list of who reacted is open
   const [placement, setPlacement] = useState({ pickerDown: false, menuStyle: {} });
   const ref = useRef(null);
   const bubbleRef = useRef(null);
+
+  // "Merry Christmas", "Happy Diwali", "Happy birthday"… arriving while the chat is open: a shower of pictures
+  useEffect(() => {
+    if (m.message_type && m.message_type !== 'text') return;
+    const look = greetingShower(m.message);
+    if (!look) return;
+    const conv = String(conversation?.id ?? m.conversation_id ?? '');
+    const now = Date.now();
+    if (!SHOWER.opened[conv]) SHOWER.opened[conv] = now;
+    // messages drawn when the chat opens are history: only ones that arrive afterwards (or that I send) celebrate
+    const key = `${conv}:${String(m.message).slice(0, 80)}:${m.sender_id ?? ''}:${Math.floor(now / 60000)}`;   // the same greeting while it gets its real id
+    if (now - SHOWER.opened[conv] < 2500 || SHOWER.done.has(m.id) || SHOWER.done.has(key)) return;
+    SHOWER.done.add(m.id); SHOWER.done.add(key);
+    festivalShower(look);
+  }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Menus are positioned against the window (fixed) wherever they fit, so they are never clipped
   const MENU_W = 192;
@@ -166,7 +236,7 @@ export default function MessageBubble({
       {/* Avatar on the first message of a run; the time on hover for the rest */}
       <div className="msg-gutter w-9 shrink-0 flex justify-center">
         {showName
-          ? <span className="mt-0.5"><Avatar name={m.sender_name || (mine ? 'You' : '?')} size="sm" square /></span>
+          ? <span className="mt-0.5"><Avatar name={m.sender_name || (mine ? 'You' : '?')} userId={m.sender_id} size="sm" square /></span>
           : <span className="pt-1 text-[11px] text-slate-500 opacity-0 group-hover:opacity-100 select-none" title={fullTime}>{timeOf(m.date_created)}</span>}
       </div>
 
@@ -189,7 +259,7 @@ export default function MessageBubble({
               </span>
               <span className="block text-slate-600 dark:text-slate-300 truncate">
                 {m.reply_to.is_deleted && !m.reply_to.message && !m.reply_to.attachment_name ? 'Deleted message'
-                  : m.reply_to.message_type === 'image' ? 'Photo'
+                  : m.reply_to.message_type === 'image' ? (/\.gif$/i.test(m.reply_to.attachment_name || '') ? 'GIF' : 'Photo')
                     : m.reply_to.message_type === 'audio' ? 'Voice message'
                       : m.reply_to.message_type === 'file' ? (m.reply_to.attachment_name || 'File')
                         : m.reply_to.message}
@@ -316,14 +386,26 @@ export default function MessageBubble({
         {(m.reactions || []).length > 0 && (
           <div className="flex flex-wrap gap-1 mt-1">
             {m.reactions.map((r) => (
-              <button key={r.emoji} type="button" onClick={() => onReact?.(m, r.emoji)} title={(r.users || []).join(', ')}
-                className={`flex items-center gap-1 px-2 h-6 rounded-full text-xs border cursor-pointer ${r.emoji === myReaction
-                  ? 'bg-sky-50 border-sky-500 text-sky-800 dark:bg-sky-950 dark:border-sky-500 dark:text-sky-200'
-                  : 'bg-slate-100 border-transparent hover:border-slate-400 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}`}>
-                <span>{r.emoji}</span>
-                <span className="tabular-nums font-bold">{r.count}</span>
-              </button>
+              <span key={r.emoji} className="relative group/react inline-flex">
+                <button type="button" onClick={() => onReact?.(m, r.emoji)} onContextMenu={(e) => { e.preventDefault(); setWho(true); }}
+                  aria-label={`${r.emoji} ${r.count}: ${(r.users || []).join(', ')}`}
+                  className={`flex items-center gap-1 px-2 h-6 rounded-full text-xs border cursor-pointer ${r.emoji === myReaction
+                    ? 'bg-sky-50 border-sky-500 text-sky-800 dark:bg-sky-950 dark:border-sky-500 dark:text-sky-200'
+                    : 'bg-slate-100 border-transparent hover:border-slate-400 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}`}>
+                  <span>{r.emoji}</span>
+                  <span className="tabular-nums font-bold">{r.count}</span>
+                </button>
+                {/* who reacted with this one, shown at once on hover (the names were only in a slow browser tooltip) */}
+                <span role="tooltip" className="pointer-events-none absolute left-0 bottom-full mb-1.5 z-30 hidden group-hover/react:block w-max max-w-[240px] rounded-lg px-2.5 py-1.5 text-xs leading-snug bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-lg">
+                  <span className="text-base mr-1">{r.emoji}</span>
+                  <span className="font-bold">{whoText(r, currentUserId)}</span>
+                </span>
+              </span>
             ))}
+            <button type="button" onClick={() => setWho(true)} title="See who reacted" aria-label="See who reacted"
+              className="flex items-center px-2 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer">
+              <UsersIcon size={14} />
+            </button>
             {!deleted && (
               <button type="button" onClick={openPicker} aria-label="Add reaction"
                 className="flex items-center px-2 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-800 cursor-pointer">
@@ -332,6 +414,7 @@ export default function MessageBubble({
             )}
           </div>
         )}
+        {who && <ReactionList reactions={m.reactions || []} currentUserId={currentUserId} onClose={() => setWho(false)} />}
       </div>
 
       {/* Hover toolbar */}

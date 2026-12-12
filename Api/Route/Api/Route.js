@@ -48,9 +48,12 @@ function itemRoutes(fastify, options, done) {
     fastify.register(require("./Security/Route"));
     fastify.register(require("./IdCards/Route"));
     fastify.register(require("./Social/Route"));
+    fastify.register(require("./SalesCrew/Route"));
     fastify.register(require("./Tickets/Route"));
     fastify.register(require("./Bgc/Route"));
     fastify.register(require("./Board/Route"));
+    fastify.register(require("./Business/Route")); // Hotel, Restaurant and ERP (workspaces created for them)
+    fastify.register(require("./Workspace/Route")); // the workspace menu: your workspaces, and switching between them
     fastify.register(require("./Remote/Route"));
 
     // The bell in the top bar: everyone's saved alerts

@@ -3,8 +3,6 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Terms, Privacy } from '../Screen/Legal/Legal';
 import Download from '../Screen/Download/Download';
 import AuthLayout from '../Layout/AuthLayout';
-import PowerHourPopup from '../Utils/PowerHour/PowerHourPopup';
-import ReminderAlert from '../Utils/Reminder/ReminderAlert';
 import Home from '../Screen/Home/Home';
 import Sales from '../Screen/Sales/Sales';
 import Users from '../Screen/Users/Users';
@@ -12,6 +10,9 @@ import Shifts from '../Screen/Shifts/Shifts';
 import Marketing from '../Screen/Marketing/Marketing';
 import Resumes from '../Screen/Resumes/Resumes';
 import AutoApply from '../Screen/AutoApply/AutoApply';
+import ResumeMaker from '../Screen/ResumeMaker/ResumeMaker';
+import Capture from '../Screen/Capture/Capture';
+import ScreenShare from '../Utils/ScreenShare/ScreenShare';
 import BGC from '../Screen/BGC/BGC';
 import Placement from '../Screen/Placement/Placement';
 import { getCurrentUserType, isManagementType } from '../Utils/roles';
@@ -41,13 +42,13 @@ import CamerasPage from '../Screen/Cameras/Cameras';
 import SecurityPage from '../Screen/Security/Security';
 import IdCards from '../Screen/IdCards/IdCards';
 import IdVerify from '../Screen/IdCards/IdVerify';
+import LiveOffice from '../Screen/Workspace3D/LiveOffice';
 import LinkedInLeads from '../Screen/Leads/LinkedInLeads';
 import LinkedInBot from '../Screen/Leads/LinkedInBot';
+import SalesCrew from '../Screen/SalesCrew/SalesCrew';
 import ParentConsent from '../Screen/Parents/ParentConsent';
 import AgreementSign from '../Screen/Agreements/AgreementSign';
 import MyCandidates from '../Screen/Recruiter/MyCandidates';
-import KeptBrowser from '../Screen/Browser/KeptBrowser';
-import ProfileWindow from '../Screen/Browser/ProfileWindow';
 import Hiring from '../Screen/Hiring/Hiring';
 import HrDesk from '../Screen/Hr/HrDesk';
 import Voice from '../Screen/Voice/Voice';
@@ -58,10 +59,10 @@ import MyTasks from '../Screen/Interviews/MyTasks';
 import Billing from '../Screen/Billing/Billing';
 import Calling from '../Screen/Calling/Calling';
 import Expenses from '../Screen/Expenses/Expenses';
+import Hotel from '../Screen/Business/Hotel';
+import Restaurant, { RestaurantHome } from '../Screen/Business/Restaurant';
+import Erp from '../Screen/Business/Erp';
 import Payroll from '../Screen/Payroll/Payroll';
-import LiveScreens from '../Screen/Browser/LiveScreens';
-import BrowsingReport from '../Screen/Browser/BrowsingReport';
-import BrowserHistory from '../Screen/Browser/BrowserHistory';
 import CallProvider from '../Calls/CallProvider';
 import RemoteProvider from '../Remote/RemoteProvider';
 import GBTDesk from '../Screen/Remote/GBTDesk';
@@ -76,6 +77,7 @@ import { GuestShell } from '../Screen/Meet/GuestMeet';
 import DesktopSignIn from '../Screen/Login/DesktopSignIn';
 import { isPersonal } from '../Utils/workspace';
 import { appMode, appAvailable, pathAllowed, suiteUrl, hrPayrollAllowed } from '../Utils/appMode';
+import { hasCategory } from '../Utils/workspaceCategories';
 
 /** Shown at a one-app address (mail., meet., …) when this kind of account doesn't have that app. */
 function AppUnavailable({ app }) {
@@ -93,6 +95,7 @@ function AppUnavailable({ app }) {
 
 export default function Auth() {
   const userType = getCurrentUserType();
+  const restaurantHome = [1, 2, 3, 4].includes(userType) && hasCategory('restaurant');
   const mgmt = isManagementType(userType);
   // Cloud Voice can be switched on or off for me while I am signed in (AuthLayout announces it)
   const [cloudVoice, setCloudVoice] = useState(hasCloudVoice());
@@ -111,14 +114,12 @@ export default function Auth() {
   if (pathname.startsWith('/Consent/')) return <ParentConsent />;
   // An ID card's QR code, scanned on a device where someone is signed in: the same page
   if (pathname.startsWith('/ID/')) return <IdVerify />;
+  // The live 3D office for the company website: the public, view-only page even when someone is signed in
+  if (pathname === '/LiveOffice') return <LiveOffice />;
   // A candidate's agreement link, the same way
   if (pathname.startsWith('/Agreement/')) return <AgreementSign />;
   // The desktop app opens this page in the browser, where someone may already be signed in
   if (pathname === '/DesktopSignIn') return <DesktopSignIn />;
-  // Desktop app: a browser profile's own window (only the browser, like a Chrome window of that profile)
-  const profileWin = /^\/BrowserWindow\/([a-z0-9]{1,24})(?:\/(\d{1,4}))?$/.exec(pathname);
-  // the profile window has no app frame, but Power hours and reminders still pop up in it
-  if (profileWin) return <><ProfileWindow id={profileWin[1]} n={Number(profileWin[2] || 1)} /><PowerHourPopup /><ReminderAlert /></>;
 
   // Meeting guests (no account): only their meeting
   if (userType === 9) return <GuestShell />;
@@ -197,8 +198,9 @@ export default function Auth() {
       {/* Remote connect and PC activity: this PC can be seen/controlled by an Admin, and reports its activity */}
       <RemoteProvider>
       <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/Home" element={<Home />} />
+        {/* a restaurant workspace opens on its own clean dashboard */}
+        <Route path="/" element={restaurantHome ? <RestaurantHome /> : <Home />} />
+        <Route path="/Home" element={restaurantHome ? <RestaurantHome /> : <Home />} />
         <Route path="/Profile" element={<Profile />} />
         <Route path="/Pipeline" element={<Navigate to="/Home" replace />} />
         <Route path="/Attendance" element={<Attendance />} />
@@ -226,19 +228,24 @@ export default function Auth() {
         {[1, 2, 3, 4].includes(userType) && <Route path="/HR" element={<HrDesk />} />}
         {[1, 2, 3, 4].includes(userType) && <Route path="/HR/:view" element={<HrDesk />} />}
         <Route path="/LinkedInLeads" element={<LinkedInLeads />} />
+        <Route path="/SalesCrew" element={<SalesCrew />} />
         <Route path="/LinkedInBot" element={getCurrentUserType() === 4 && String(JSON.parse(localStorage.getItem('userdata') || '{}')?.team || '').toUpperCase() === 'SALES' ? <LinkedInBot /> : <Navigate to="/" replace />} />
         <Route path="/CandidateUpdates" element={<CandidateUpdates />} />
-        {/* the browser itself is KeptBrowser below: it stays open while other screens are used */}
-        <Route path="/Browser" element={null} />
-        <Route path="/BrowsingReport" element={<BrowsingReport />} />
-        <Route path="/BrowserHistory" element={<BrowserHistory />} />
-        <Route path="/Dashboard" element={<Dashboard />} />
+        {/* the work browser, its report and live screens were taken out (Dec 2026): old links go home */}
+        {['/Browser', '/BrowsingReport', '/BrowserHistory'].map((p) => <Route key={p} path={p} element={<Navigate to="/" replace />} />)}
+        {/* Capture: everyone's screen, live, while their desktop app is open (Admin and Sub Admins only) */}
+        <Route path="/Capture" element={userType === 1 ? <Capture /> : <Navigate to="/" replace />} />
+        <Route path="/LiveScreens" element={<Navigate to="/Capture" replace />} />
+        <Route path="/Dashboard" element={restaurantHome ? <RestaurantHome /> : <Dashboard />} />
         <Route path="/Billing" element={userType === 1 ? <Billing /> : <Navigate to="/" replace />} />
         <Route path="/Expenses" element={userType === 1 ? <Expenses /> : <Navigate to="/" replace />} />
+        {/* made for what the workspace is for: only there (appMode adds the path when the workspace chose it) */}
+        {[1, 2, 3, 4].includes(userType) && hasCategory('hotel') && <Route path="/Hotel" element={<Hotel />} />}
+        {[1, 2, 3, 4].includes(userType) && hasCategory('restaurant') && <Route path="/Restaurant" element={<Restaurant />} />}
+        {[1, 2, 3, 4].includes(userType) && hasCategory('erp') && <Route path="/ERP" element={<Erp />} />}
         <Route path="/Payroll" element={userType === 1 || (userType === 2 && hrPayrollAllowed()) ? <Payroll /> : <Navigate to="/" replace />} />
         <Route path="/Calling" element={userType === 1 ? <Calling /> : <Navigate to="/" replace />} />
         <Route path="/Phone" element={cloudVoice || (getCurrentUserType() === 1 && cloudVoiceReady()) ? <Phone /> : <Navigate to="/" replace />} />
-        <Route path="/LiveScreens" element={[1, 3].includes(userType) ? <LiveScreens /> : <Navigate to="/" replace />} />
         <Route path="/GBTDesk" element={[1, 2, 3, 4].includes(userType) ? <GBTDesk /> : <Navigate to="/" replace />} />
         <Route path="/OfficePCs" element={<Navigate to="/GBTDesk" replace />} />
         <Route path="/Workspace3D" element={[1, 2, 3, 4].includes(userType) ? <Workspace3D /> : <Navigate to="/" replace />} />
@@ -258,6 +265,7 @@ export default function Auth() {
         <Route path="/Resumes" element={<Resumes />} />
         <Route path="/Resume" element={<Navigate to="/Resumes" replace />} />
         <Route path="/AutoApply" element={<AutoApply />} />
+        <Route path="/ResumeMaker" element={<ResumeMaker />} />
         {/* Marketing: Admin, HR and Managers only — staff (type 4) are sent to the dashboard */}
         <Route path="/Marketing" element={mgmt ? <Marketing /> : <Navigate to="/" replace />} />
         <Route path="/Applications" element={<Applications />} />
@@ -276,7 +284,8 @@ export default function Auth() {
         {userType === 1 && <Route path="/SystemLogs" element={<SystemLogs />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <KeptBrowser />
+      {/* live capture of this computer's screen while the app is open (desktop app, staff) */}
+      <ScreenShare />
       </RemoteProvider>
       </VoiceProvider>
       </CallProvider>

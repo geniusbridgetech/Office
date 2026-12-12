@@ -83,6 +83,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Work browser profiles: delete a removed profile's cookies and storage
   clearWorkBrowserProfile: (partition) => ipcRenderer.invoke('work-browser-clear-profile', String(partition || '')),
   // Auto Apply: open a candidate's own Google Chrome profile at Google sign-in, or at a website from its list (key: [a-z0-9], name: the candidate)
+  // the candidates' Chrome profiles: { chrome: installed?, list: [{ key, name }] }; create(name) gives the one named after them, or a new one
+  listCandidateChrome: () => ipcRenderer.invoke('candidate-chrome-list'),
+  // { signedIn, email }: is a Google account signed in in that Chrome profile
+  candidateChromeStatus: (key) => ipcRenderer.invoke('candidate-chrome-status', String(key || '')),
+  createCandidateChrome: (name) => ipcRenderer.invoke('candidate-chrome-create', String(name || '')),
+  captureScreen: (width, quality) => ipcRenderer.invoke('screen-capture-frame', Number(width) || 640, Number(quality) || 55),
+  saveHtmlPdf: (html, fileName) => ipcRenderer.invoke('save-html-pdf', String(html || ''), String(fileName || '')),
+  screenCaptureStatus: () => ipcRenderer.invoke('screen-capture-status'),
+  askScreenCapture: () => ipcRenderer.invoke('screen-capture-ask'),
+  restartApp: () => ipcRenderer.send('app-restart'),
+  openScreenRecordingSettings: () => ipcRenderer.send('screen-capture-permission'),
+  openWorkChrome: (key, name, color, url, partition, bookmarks) => ipcRenderer.invoke('work-chrome-open', String(key || ''), String(name || ''), String(color || ''), String(url || ''), String(partition || ''), Array.isArray(bookmarks) ? bookmarks.slice(0, 300).map((b) => ({ url: String(b?.url || ''), title: String(b?.title || '') })) : []),
   openCandidateChrome: (key, name, url) => ipcRenderer.invoke('candidate-chrome-open', String(key || ''), String(name || ''), url ? String(url) : ''),
   // Each profile in a browser window of its own (like Chrome); "main" brings the app's window to its Browser
   openWorkBrowserWindow: (id, newWindow) => ipcRenderer.invoke('work-browser-open-window', String(id || ''), !!newWindow),

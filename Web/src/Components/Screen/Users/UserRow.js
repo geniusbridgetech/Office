@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Smartphone, Phone, PhoneCall, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck, FileSignature, FileText, ClipboardList, CalendarClock, ListTodo, History, MoreVertical } from 'lucide-react';
+import { Smartphone, Phone, PhoneCall, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck, FileSignature, FileText, ClipboardList, CalendarClock, ListTodo, History, MoreVertical, Send, UserX, Loader2 } from 'lucide-react';
 import UserHistoryModal from './UserHistoryModal';
 import { useToast } from '../../context/ToastContext';
 import { teamLabel, getCurrentUserType, isManagementType, getCurrentUserTeam } from '../../Utils/roles';
@@ -79,7 +79,50 @@ function RowActionsMenu({ items }) {
   );
 }
 
-export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true, showRole = true, showShift = true, onAgreementsChanged, card = false }) {
+/** "Deactivate Test Candidate?" / "Activate …?" — asked before the Active badge switches an account. */
+function StatusConfirm({ user, onCancel, onConfirm }) {
+  const [busy, setBusy] = useState(false);
+  const active = Number(user.status) === 1;
+  const who = user.name || user.username;
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && !busy) onCancel(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onCancel]);
+  const go = async () => { setBusy(true); try { await onConfirm(); } finally { setBusy(false); } };
+  return createPortal(
+    <div className="pop fixed inset-0 z-[980] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[2px]" onMouseDown={() => !busy && onCancel()}>
+      <div role="alertdialog" aria-modal="true" aria-label={`${active ? 'Deactivate' : 'Activate'} ${who}?`} onMouseDown={(e) => e.stopPropagation()}
+        className="pop-panel w-full max-w-[400px] bg-white dark:bg-[#1e1c26] rounded-2xl shadow-2xl overflow-hidden text-left">
+        <div className="px-5 pt-5 pb-4 flex items-start gap-3">
+          <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${active ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300'}`}>
+            {active ? <UserX size={21} /> : <UserCheck size={21} />}
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-[17px] font-black text-slate-900 dark:text-white leading-tight">{active ? 'Deactivate' : 'Activate'} {who}?</h2>
+            <p className="mt-1 text-[13.5px] text-slate-600 dark:text-slate-300">
+              {active ? `@${user.username} won't be able to sign in until the account is activated again.` : `@${user.username} will be able to sign in again.`}
+            </p>
+          </div>
+        </div>
+        <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
+          <button type="button" onClick={onCancel} disabled={busy} className="h-10 px-4 rounded-xl text-[14px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer disabled:opacity-60">Cancel</button>
+          <button type="button" onClick={go} disabled={busy} autoFocus
+            className={`h-10 px-5 rounded-xl text-white text-[14px] font-black inline-flex items-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60 ${active ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
+            {busy && <Loader2 size={15} className="animate-spin" />}{active ? 'Deactivate' : 'Activate'}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true, showRole = true, showShift = true, onAgreementsChanged, card = false, onMessage, selected = false, onSelect }) {
+  const [confirmStatus, setConfirmStatus] = useState(false); // the Active badge asks first
+  const statusDialog = confirmStatus && (
+    <StatusConfirm user={user} onCancel={() => setConfirmStatus(false)} onConfirm={async () => { await onToggleStatus(user.id, Number(user.status)); setConfirmStatus(false); }} />
+  );
   // Admin: Chat in the phone app for this person (off unless allowed)
   const [phoneChat, setPhoneChat] = useState(Number(user.phone_chat) === 1);
   const [phoneChatBusy, setPhoneChatBusy] = useState(false);
@@ -178,8 +221,8 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
             <p className="text-[13.5px] text-slate-500 truncate">@{user.username}{dept ? ` · ${dept}` : ''}</p>
           </div>
           {canEdit
-            ? <button type="button" onClick={() => onToggleStatus(user.id, user.status)} className={`${statusPill} cursor-pointer`} aria-label={`${active ? 'Active' : 'Disabled'}: tap to change`}>{active ? 'Active' : 'Disabled'}</button>
-            : <span className={statusPill}>{active ? 'Active' : 'Disabled'}</span>}
+            ? <button type="button" onClick={() => setConfirmStatus(true)} className={`${statusPill} cursor-pointer active:opacity-80`} aria-label={`${active ? 'Deactivate' : 'Activate'} ${who}`}>{active ? 'Active' : 'Deactivated'}</button>
+            : <span className={statusPill}>{active ? 'Active' : 'Deactivated'}</span>}
         </div>
 
         {/* contact */}
@@ -268,6 +311,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
                 }}><PhoneCall size={15} /> Voice {cloudVoice ? 'on' : 'off'}</button>
             )}
             <button type="button" onClick={() => onOpenLinkedAccounts && onOpenLinkedAccounts(user)} className={`${chip} ${plain}`}><Share2 size={15} /> Accounts{linkedAccounts.length ? ` (${linkedAccounts.length})` : ''}</button>
+            {onMessage && <button type="button" onClick={() => onMessage(user)} className={`${chip} ${plain}`}><Send size={15} /> Message</button>}
             <button type="button" onClick={() => setHistoryOpen(true)} className={`${chip} ${plain}`}><History size={15} /> History</button>
             {!isCand && (
               <>
@@ -290,6 +334,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
         {ivOpen && <InterviewsModal candidate={{ id: user.id, name: who }} onClose={() => setIvOpen(false)} />}
         {taskOpen && <TasksModal candidate={{ id: user.id, name: who }} onClose={() => setTaskOpen(false)} />}
         {historyOpen && <UserHistoryModal user={user} onClose={closeHistory} />}
+        {statusDialog}
       </article>
     );
   }
@@ -322,6 +367,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
     { key: 'accounts', label: `Linked accounts${linkedAccounts.length ? ` (${linkedAccounts.length})` : ''}`, Icon: Share2, show: true, onClick: () => onOpenLinkedAccounts && onOpenLinkedAccounts(user) },
     { key: 'chat', label: `Phone chat ${phoneChat ? 'on' : 'off'}`, Icon: Smartphone, show: [2, 3, 4].includes(t) && me === 1, disabled: phoneChatBusy, tone: phoneChat ? 'text-emerald-700 dark:text-emerald-300' : undefined, onClick: togglePhoneChat },
     { key: 'voice', label: `Cloud voice ${cloudVoice ? 'on' : 'off'}`, Icon: PhoneCall, show: [1, 2, 3, 4].includes(t) && me === 1 && cloudVoiceReady(), disabled: cloudVoiceBusy, tone: cloudVoice ? 'text-emerald-700 dark:text-emerald-300' : undefined, onClick: toggleCloudVoice },
+    { key: 'message', label: 'Send message', Icon: Send, show: !!onMessage, onClick: () => onMessage(user) },
     { key: 'history', label: 'History', Icon: History, show: true, onClick: () => setHistoryOpen(true) },
     { key: 'salary', label: 'Salary & attendance', Icon: IndianRupee, show: !isCand, onClick: () => onOpenSalary && onOpenSalary(user) },
     { key: 'kyc', label: isVerified ? 'KYC verified' : 'Verify KYC', Icon: isVerified ? ShieldCheck : ShieldAlert, show: !isCand, tone: isVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300', onClick: () => onVerify && onVerify(user) },
@@ -329,7 +375,13 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
   ];
 
   return (
-    <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+    <tr className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${selected ? 'bg-brand-50/70 dark:bg-white/[0.04]' : ''}`}>
+      {onSelect && (
+        <td className="py-1.5 pl-3 pr-0 w-8">
+          <input type="checkbox" checked={selected} onChange={() => onSelect(user)} aria-label={`Select ${user.name || user.username}`}
+            className="w-4 h-4 rounded accent-brand-800 cursor-pointer align-middle" />
+        </td>
+      )}
       {/* User Info */}
       <td className="py-1.5 px-3">
         <div className="flex items-center gap-2.5">
@@ -425,13 +477,16 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
       <td className="py-1.5 px-3">
         {canEdit ? (
           <button
-            onClick={() => onToggleStatus(user.id, user.status)}
-            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${user.status === 1
-              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-              : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+            type="button"
+            onClick={() => setConfirmStatus(true)}
+            aria-label={`${Number(user.status) === 1 ? 'Deactivate' : 'Activate'} ${user.name || user.username}`}
+            title={Number(user.status) === 1 ? 'Click to deactivate' : 'Click to activate'}
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${Number(user.status) === 1
+              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25 hover:border-emerald-500/60'
+              : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-300 dark:hover:bg-slate-700'
               }`}
           >
-            {user.status === 1 ? 'Active' : 'Disabled'}
+            {Number(user.status) === 1 ? 'Active' : 'Deactivated'}
           </button>
         ) : (
           <span
@@ -440,9 +495,10 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
               : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700'
               }`}
           >
-            {user.status === 1 ? 'Active' : 'Disabled'}
+            {Number(user.status) === 1 ? 'Active' : 'Deactivated'}
           </span>
         )}
+        {statusDialog}
       </td>
 
       {/* Direct Contact Actions */}

@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import Studio from './Studio';
 import { DesignPicker, applyLook } from './designs';
 import { TemplateLibrary, CustomRequest } from './Library';
+import OwnSite from './OwnSite';
 
 /**
  * Website → Design (Admin only). Where the company's public website is designed and put live.
@@ -206,6 +207,9 @@ export default function Design() {
   }
 
   const live = boot.versions.find((v) => v.live);
+  const own = boot.own || {};
+  // Making a design live, or taking the website offline, stops showing the website made elsewhere (the server does the same)
+  const ownOff = (b) => ({ ...b, own: b.own?.live ? { ...b.own, live: false } : b.own });
   const previewUrl = `${boot.site_url}/?preview=${encodeURIComponent(boot.preview_key)}&t=${previewStamp}`;
   const addr = boot.address || {};
   const liveUrl = addr.url || addr.main_url || '';
@@ -216,7 +220,7 @@ export default function Design() {
     setBusy('');
     if (r?.error !== 'False') { toast.error(r?.message || 'Could not do that'); return; }
     toast.success(r.message);
-    setBoot((b) => (mode === 'draft' ? { ...b, site: r.data.site, updated: new Date().toISOString() } : { ...b, live_version: r.data.live_version, versions: r.data.versions }));
+    setBoot((b) => (mode === 'draft' ? { ...b, site: r.data.site, updated: new Date().toISOString() } : ownOff({ ...b, live_version: r.data.live_version, versions: r.data.versions })));
     setAsk(null);
   };
   const switchOff = async () => {
@@ -225,7 +229,7 @@ export default function Design() {
     setBusy('');
     if (r?.error !== 'False') { toast.error(r?.message || 'Could not do that'); return; }
     toast.success(r.message);
-    setBoot((b) => ({ ...b, live_version: 0, versions: r.data.versions }));
+    setBoot((b) => ownOff({ ...b, live_version: 0, versions: r.data.versions }));
     setAsk(null);
   };
   const pickDesign = async (t, mode) => {
@@ -244,6 +248,7 @@ export default function Design() {
     <div className="mt-4 space-y-4">
       <Address address={addr} onSaved={(address) => setBoot((b) => ({ ...b, address }))} />
       <OwnDomain own={boot.own_domain} onChange={(own_domain) => setBoot((b) => ({ ...b, own_domain }))} />
+      <OwnSite own={own} address={addr} onChange={(o) => setBoot((b) => ({ ...b, own: o }))} />
 
       <section className={cx(card, 'p-4 sm:p-5')}>
         <div className="flex flex-wrap items-start gap-4">
@@ -251,7 +256,7 @@ export default function Design() {
             <h2 className="text-[19px] font-black text-slate-900 dark:text-white">Your website design</h2>
             <dl className="mt-2 space-y-1.5 text-[14px]">
               <div className="flex flex-wrap gap-x-2"><dt className="font-bold text-slate-700 dark:text-slate-200">On the website now:</dt>
-                <dd className="text-slate-700 dark:text-slate-300">{live ? <>the design made live on {when(live.date_created)}{live.made_by ? ` by ${live.made_by}` : ''}{live.note ? ` ("${live.note}")` : ''}</> : addr.main ? 'the built-in design (nothing has been made live from here yet)' : 'a short "coming soon" page with your name (nothing has been made live yet)'}</dd></div>
+                <dd className="text-slate-700 dark:text-slate-300">{own.live ? <>your own website ({own.kind === 'link' ? 'the link' : 'the uploaded files'}). Make a design live to show it instead.</> : live ? <>the design made live on {when(live.date_created)}{live.made_by ? ` by ${live.made_by}` : ''}{live.note ? ` ("${live.note}")` : ''}</> : addr.main ? 'the built-in design (nothing has been made live from here yet)' : 'a short "coming soon" page with your name (nothing has been made live yet)'}</dd></div>
               <div className="flex flex-wrap gap-x-2"><dt className="font-bold text-slate-700 dark:text-slate-200">Your draft:</dt>
                 <dd className="text-slate-700 dark:text-slate-300">last changed {when(boot.updated)}{boot.updated_by ? ` by ${boot.updated_by}` : ''}. Visitors never see the draft.</dd></div>
             </dl>
@@ -311,7 +316,7 @@ export default function Design() {
       )}
 
       {open && <Studio boot={boot} onClose={(site) => { setBoot((b) => ({ ...b, site, updated: new Date().toISOString() })); setOpen(false); }}
-        onLive={(d) => setBoot((b) => ({ ...b, live_version: d.live_version, versions: d.versions }))} />}
+        onLive={(d) => setBoot((b) => ownOff({ ...b, live_version: d.live_version, versions: d.versions }))} />}
     </div>
   );
 }

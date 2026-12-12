@@ -181,29 +181,52 @@ const liAuthor = (c) => {
     if (/^urn:li:(organization|person):/.test(a)) return a;
     return /^\d+$/.test(a) ? `urn:li:organization:${a}` : `urn:li:person:${a}`;
 };
+// No page number: post as the person the token belongs to (their id comes from LinkedIn's sign-in details)
+const liMe = async (c) => {
+    const a = String(c.author || "").trim();
+    // only a page number (digits) or a full urn:li:… counts; a name typed there means "post as yourself"
+    if (/^\d+$/.test(a) || /^urn:li:(organization|person):\S+$/.test(a)) return c;
+    c = { ...c, author: "" };
+    const r = await io.http("GET", "https://api.linkedin.com/v2/userinfo", { headers: { Authorization: `Bearer ${c.token}` } });
+    need(r.sub, "LinkedIn: this token cannot read your profile. Make it with the openid and profile scopes too, or enter your company page number.");
+    return { ...c, author: `urn:li:person:${r.sub}`, _name: r.name };
+};
+// LinkedIn often refuses with an empty 403: say which step and the usual reason
+const liStep = async (step, fn, c) => {
+    const who = c ? (liAuthor(c).startsWith("urn:li:organization:") ? ` (posting as company page ${liAuthor(c).split(":").pop()}: that needs w_organization_social; clear the page number to post as yourself)` : " (posting as your own profile)") : "";
+    step += who;
+    try { return await fn(); }
+    catch (e) {
+        const m = String(e?.message || e);
+        if (/\b403\b|ACCESS_DENIED|permission/i.test(m)) throw new Error(`LinkedIn refused ${step}. Make a new token with w_member_social ticked (the app needs the product "Share on LinkedIn"), then reconnect. To post as the company page the token needs w_organization_social instead. LinkedIn said: ${m.slice(0, 300)}`);
+        if (/\b401\b|expired|invalid.?token/i.test(m)) throw new Error(`LinkedIn: the token has expired or is wrong (${step}). Make a new one and reconnect.`);
+        throw new Error(`LinkedIn (${step}): ${m}`);
+    }
+};
 const liUpload = async (c, m) => {
     const kind = m.kind === "video" ? "videos" : "images";
     need(m.kind === "image", "LinkedIn: only photos can be attached from here for now. Post the video's link instead.");
-    const init = await io.http("POST", `https://api.linkedin.com/rest/${kind}?action=initializeUpload`, { headers: liHead(c), json: { initializeUploadRequest: { owner: liAuthor(c) } } });
-    await io.http("PUT", init.value.uploadUrl, { headers: { Authorization: `Bearer ${c.token}` }, body: fs.readFileSync(m.path) });
+    const init = await liStep("the photo upload", () => io.http("POST", `https://api.linkedin.com/rest/${kind}?action=initializeUpload`, { headers: liHead(c), json: { initializeUploadRequest: { owner: liAuthor(c) } } }), c);
+    await liStep("the photo file", () => io.http("PUT", init.value.uploadUrl, { headers: { Authorization: `Bearer ${c.token}` }, body: fs.readFileSync(m.path) }));
     return init.value.image;
 };
 const linkedin = {
     id: "linkedin", name: "LinkedIn", icon: "linkedin", limit: 3000, media: "optional",
     about: "Posts to your LinkedIn company page (or your own profile).",
-    steps: ["Create an app at linkedin.com/developers and link it to your company page.", "Ask for the product \"Community Management API\" (for a page) or \"Share on LinkedIn\" (for your own profile).", "Make an access token with w_organization_social (page) or w_member_social (profile). The author is your page's number from its address, or your person id."],
-    fields: [{ key: "author", label: "Company page number (or person id)" }, { key: "token", label: "Access token", secret: true }],
-    check: async (c) => {
+    steps: ["Create an app at linkedin.com/developers and link it to your company page.", "Add the products \"Share on LinkedIn\" and \"Sign In with LinkedIn using OpenID Connect\" (your own profile), or \"Community Management API\" (the company page; LinkedIn approves it).", "Make a token in the OAuth token generator with openid, profile and w_member_social (profile) or w_organization_social (page). Tokens last 60 days."],
+    fields: [{ key: "author", label: "Company page number (empty: post as yourself)", optional: true }, { key: "token", label: "Access token", secret: true }],
+    check: async (c0) => {
+        const c = await liMe(c0);
         const author = liAuthor(c);
         if (author.startsWith("urn:li:organization:")) {
             const id = author.split(":").pop();
             const r = await io.http("GET", `https://api.linkedin.com/rest/organizations/${id}`, { headers: liHead(c) });
             return { name: r.localizedName || "LinkedIn page", handle: r.vanityName ? `linkedin.com/company/${r.vanityName}` : "", followers: null };
         }
-        const r = await io.http("GET", "https://api.linkedin.com/v2/userinfo", { headers: { Authorization: `Bearer ${c.token}` } });
-        return { name: r.name || "LinkedIn profile", handle: "", followers: null };
+        return { name: c._name || "LinkedIn profile", handle: "", followers: null };
     },
-    publish: async (c, p) => {
+    publish: async (c0, p) => {
+        const c = await liMe(c0);
         const post = {
             author: liAuthor(c), commentary: p.text, visibility: "PUBLIC", lifecycleState: "PUBLISHED", isReshareDisabledByAuthor: false,
             distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
@@ -213,7 +236,7 @@ const linkedin = {
         else if (im.length > 1) { const ids = []; for (const m of im.slice(0, 9)) ids.push({ id: await liUpload(c, m) }); post.content = { multiImage: { images: ids } }; }
         else if (videos(p).length) need(false, "LinkedIn: only photos can be attached from here for now. Post the video's link instead.");
         else if (p.link) post.content = { article: { source: p.link, title: p.text.split("\n")[0].slice(0, 200) || p.link } };
-        const r = await io.http("POST", "https://api.linkedin.com/rest/posts", { headers: liHead(c), json: post });
+        const r = await liStep("the post", () => io.http("POST", "https://api.linkedin.com/rest/posts", { headers: liHead(c), json: post }), c);
         const id = r.__headers?.get?.("x-restli-id") || r.id || "";
         return { id: String(id), url: id ? `https://www.linkedin.com/feed/update/${id}` : "" };
     },
@@ -372,8 +395,8 @@ const youtube = {
 
 const soon = (id, name, about) => ({ id, name, icon: id, soon: true, about, fields: [], steps: [], limit: 0, media: "optional" });
 
-const LIST = [whatsapp, instagram, facebook, linkedin, youtube, telegram, x, pinterest,
-    soon("google", "Google Business", "Updates on your Google Business Profile. Coming later.")];
+// Instagram and LinkedIn are offered. The other connectors stay in this file, unused, in case one is wanted again.
+const LIST = [instagram, linkedin];
 const byId = Object.fromEntries(LIST.map((p) => [p.id, p]));
 
 /** What Office shows: no functions. */

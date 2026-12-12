@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../../Utils/Festival/Festival';
 import React from 'react';
 import { Search, SquarePen, Users, Megaphone, Check, CheckCheck, BellOff, BellRing, MessagesSquare } from 'lucide-react';
 import Avatar from './Avatar';
@@ -25,6 +26,7 @@ export default function ChatList({
       {/* phones: the same purple card as Home, with search inside it */}
       <div className="sm:hidden shrink-0 px-3 pt-3">
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-4 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor bigIcon="right-3 -bottom-4" iconSize={86} />
           <span aria-hidden="true" className="pointer-events-none absolute -top-12 -right-10 w-40 h-40 rounded-full bg-white/10" />
           <div className="relative flex items-center gap-2">
             <div className="flex-1 min-w-0">

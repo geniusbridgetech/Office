@@ -363,6 +363,8 @@ const rowOut = (r, full) => ({
     ...(full ? { details: parseDetails(r) } : {}),
 });
 
+const dupMsg = (r) => `${r.person_name || "This candidate"}'s CV is already uploaded${r.uploaded_by_name ? ` by ${r.uploaded_by_name}` : ""}. Remove the old one first to upload a new CV.`;
+
 const UploadCv = async (req, reply) => {
     const u = me(req);
     if (!mayUse(u)) return fail(reply, "Not allowed");
@@ -381,6 +383,12 @@ const UploadCv = async (req, reply) => {
         try { text = cleanText(kind === "pdf" ? await pdfText(buf) : kind === "docx" ? docxText(buf) : buf.toString("utf8")); }
         catch (e) { return fail(reply, e.message || "Could not read this file"); }
 
+        // the same CV again (same text) is refused before any reading is paid for
+        if (text.length >= 40) {
+            const [same] = await excuteQuery("SELECT id, person_name, uploaded_by_name FROM autoapply_cvs WHERE file_bytes = ? AND cv_text = ? LIMIT 1", [buf.length, text.slice(0, 200000)]);
+            if (same) return fail(reply, dupMsg(same));
+        }
+
         const key = await aiKey();
         let details, method = "basic", note = "";
         if (key) {
@@ -390,6 +398,16 @@ const UploadCv = async (req, reply) => {
         if (!details) {
             if (text.length < 40) return fail(reply, "No text found in this file. It may be a scanned image: upload a PDF with real text, or set an AI key.");
             details = basicRead(text);
+        }
+
+        // the same candidate again (same email, or same name when there is no email)
+        const email = String(details.email || "").trim().toLowerCase();
+        const person = String(details.name || "").trim().toLowerCase();
+        if (email || person) {
+            const [same] = await excuteQuery(
+                `SELECT id, person_name, uploaded_by_name FROM autoapply_cvs
+                 WHERE ${email ? "JSON_VALID(details) AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(details, '$.email'))) = ?" : "LOWER(TRIM(person_name)) = ?"} LIMIT 1`, [email || person]);
+            if (same) return fail(reply, dupMsg(same));
         }
 
         if (!fs.existsSync(DIR)) fs.mkdirSync(DIR, { recursive: true });

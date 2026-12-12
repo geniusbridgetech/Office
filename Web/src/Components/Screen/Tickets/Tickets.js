@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   LifeBuoy, Plus, Search, RefreshCw, Loader2, X, Send, ArrowRightLeft, CheckCircle2, RotateCcw, Lock, UserCheck, MessageSquare, ArrowLeft, Hourglass, Laptop, Headset,
@@ -271,6 +272,7 @@ export default function Tickets() {
   return (
     <div className="w-full max-w-[1280px] mx-auto space-y-4">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 sm:px-8 py-6 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor />
         <span aria-hidden="true" className="pointer-events-none absolute -top-28 -right-14 w-[260px] h-[260px] rounded-full bg-white/[0.08]" />
         <div className="relative flex items-center gap-4">
           <span className="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center shrink-0"><LifeBuoy size={26} aria-hidden="true" /></span>

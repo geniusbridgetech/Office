@@ -129,6 +129,9 @@ const CallSomeone = async (req, reply) => {
             const call = { id: r.insertId, from_id: me.id, from_name: nameOf(me), to_id: id, to_name: nameOf(to), message, at: new Date().toISOString() };
             made.push(call);
             if (global.io) global.io.to(`user_id_${id}`).emit("office_call", call);
+            // the 3D Workspace shows the call over that person's desk for everyone watching; only a ready message
+            // travels to everyone (a message typed by hand stays between the two people)
+            if (global.io) global.io.emit("office_call_live", { id: call.id, from_id: me.id, from_name: call.from_name, to_id: id, to_name: call.to_name, message: CALL_MESSAGES.includes(message) ? message : "" });
         }
         // also kept in the bell, for people who were away from the screen
         await notify(ids, { title: `${nameOf(me)} is calling you`, message, link: "/HR/call", kind: "office_call", sender: nameOf(me), type: "warning" });
@@ -148,6 +151,7 @@ const AnswerCall = async (req, reply) => {
         if (call.answer) return ok(reply, {}, "Already answered");
         await excuteQuery("UPDATE office_calls SET answer = ?, answered_at = NOW() WHERE id = ?", [answer, call.id]);
         if (global.io) global.io.to(`user_id_${call.from_id}`).emit("office_call_answer", { id: call.id, to_name: nameOf(me), answer, answer_text: ANSWERS[answer] });
+        if (global.io) global.io.emit("office_call_answer_live", { id: call.id, from_id: call.from_id, to_id: me.id, to_name: nameOf(me), answer_text: ANSWERS[answer] });
         await notify(call.from_id, { title: `${nameOf(me)}: ${ANSWERS[answer]}`, message: `Answer to “${call.message}”`, link: "/HR/call", kind: "office_call", sender: nameOf(me) });
         return ok(reply, {}, "Answer sent");
     } catch (e) { return oops(reply, e, "AnswerCall"); }

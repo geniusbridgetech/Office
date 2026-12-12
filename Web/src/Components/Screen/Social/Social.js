@@ -861,7 +861,7 @@ function Accounts({ boot, onAccounts, onLists, onTeam }) {
         </ul>
       </section>
       {boot.can.give && <TeamAccess boot={boot} onTeam={onTeam} />}
-      <Lists boot={boot} onLists={onLists} />
+      {boot.platforms.some((p) => p.needsList) && <Lists boot={boot} onLists={onLists} />}
       {open && <Connect platform={open.platform} account={open.account} onClose={() => setOpen(null)} onSaved={(a) => { onAccounts(a); setOpen(null); }} />}
       {ask && (
         <Modal title={`Disconnect ${ask.label}?`} onClose={() => setAsk(null)} footer={<><Btn onClick={() => setAsk(null)}>Cancel</Btn><Btn danger disabled={!!busy} onClick={() => act('socialAccountRemove', ask)}>Disconnect</Btn></>}>

@@ -1,7 +1,7 @@
 {
   "name": "web",
   "private": true,
-  "version": "1.2.16",
+  "version": "1.2.19",
   "homepage": "https://geniusbridgetech.com",
   "type": "module",
   "main": "electron/main.cjs",
@@ -40,7 +40,7 @@
     ],
     "npmRebuild": false,
     "mac": {
-      "identity": "-",
+      "identity": null,
       "hardenedRuntime": false,
       "icon": "public/icon.icns",
       "target": [
@@ -116,7 +116,8 @@
     },
     "portable": {
       "artifactName": "GBT-Office-Portable-${version}.${ext}"
-    }
+    },
+    "afterPack": "electron/afterPackSign.cjs"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^8.0.0",
@@ -129,6 +130,7 @@
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/push-notifications": "8.1.3",
     "@capacitor/status-bar": "^8.0.3",
+    "@huggingface/transformers": "^4.3.2",
     "@nut-tree-fork/nut-js": "^4.2.6",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
@@ -143,6 +145,7 @@
     "electron-log": "^5.4.4",
     "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
+    "fflate": "^0.8.4",
     "framer-motion": "^13.2.0",
     "lucide-react": "^1.41.0",
     "mammoth": "^1.8.0",

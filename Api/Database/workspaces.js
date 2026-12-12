@@ -46,6 +46,18 @@ const ensure = () => {
             // Emails typed into a form are not proven; Google / Apple only link to verified ones
             await mainQuery("ALTER TABLE workspace_accounts ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0").catch(() => { });
             await mainQuery("UPDATE workspace_accounts SET email_verified = 1 WHERE email_verified = 0 AND (google_sub IS NOT NULL OR apple_sub IS NOT NULL)");
+            // What the workspace is for (Hotel, Restaurant, CRM…): a comma list of category ids; NULL = everything (older workspaces)
+            await mainQuery("ALTER TABLE workspaces ADD COLUMN categories VARCHAR(255) NULL").catch(() => { });
+            // Accounts of one person in two workspaces (an Admin and the workspaces they created): switch with one click
+            await mainQuery(`
+                CREATE TABLE IF NOT EXISTS workspace_links (
+                    from_ws INT NOT NULL,
+                    from_user INT NOT NULL,
+                    to_ws INT NOT NULL,
+                    to_user INT NOT NULL,
+                    date_created DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (from_ws, from_user, to_ws)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
             // Mail scheduled in any workspace (so the scheduler doesn't have to visit every database)
             await mainQuery(`
                 CREATE TABLE IF NOT EXISTS workspace_mail_due (
@@ -59,7 +71,11 @@ const ensure = () => {
 };
 
 const cache = new Map();
-const toWs = (r) => ({ id: Number(r.id), kind: r.kind, name: r.name, db: Number(r.id) === tenant.MAIN_ID ? MAIN_DB : r.db_name, status: Number(r.status) });
+/** The categories a workspace can be for; each one turns on its own screens in the app. */
+const CATEGORIES = ["hotel", "restaurant", "crm", "erp", "hr", "hiring", "billing", "chat"];
+const cleanCategories = (list) => [...new Set((Array.isArray(list) ? list : String(list || "").split(",")).map((c) => String(c).trim().toLowerCase()).filter((c) => CATEGORIES.includes(c)))];
+const toWs = (r) => ({ id: Number(r.id), kind: r.kind, name: r.name, db: Number(r.id) === tenant.MAIN_ID ? MAIN_DB : r.db_name, status: Number(r.status),
+    categories: r.categories ? cleanCategories(r.categories) : [] });
 
 /** Workspace by id (cached), or null. */
 const byId = async (id) => {
@@ -161,9 +177,10 @@ const workspaceOfUsername = async (username) => {
  * Creates a workspace with its own database (same tables as GBT's, no data) and its first user (an Admin).
  * Returns { workspace, user }.
  */
-const create = async ({ kind, name, owner }) => {
+const create = async ({ kind, name, owner, categories, creator }) => {
     await ensure();
-    const r = await mainQuery("INSERT INTO workspaces (kind, name, owner_email) VALUES (?, ?, ?)", [kind, String(name).slice(0, 120), owner.email || null]);
+    const cats = cleanCategories(categories);
+    const r = await mainQuery("INSERT INTO workspaces (kind, name, owner_email, categories) VALUES (?, ?, ?, ?)", [kind, String(name).slice(0, 120), owner.email || null, cats.length ? cats.join(",") : null]);
     const id = r.insertId;
     const db = `${MAIN_DB}_w${id}`;
     try {
@@ -188,10 +205,50 @@ const create = async ({ kind, name, owner }) => {
     ));
     const user = { id: ins.insertId, username, name: owner.name || username, email: owner.email || "" };
     await register(ws, user, owner.link || {});
+    await addCreator(ws, user, creator).catch((e) => console.error("[workspaces] creator account:", e.message));
     return { workspace: ws, user };
+};
+
+/** Links two accounts of the same person (both ways). */
+const link = async (a, b) => {
+    await ensure();
+    const sql = "INSERT IGNORE INTO workspace_links (from_ws, from_user, to_ws, to_user) VALUES (?, ?, ?, ?)";
+    await mainQuery(sql, [a.ws, a.user, b.ws, b.user]);
+    await mainQuery(sql, [b.ws, b.user, a.ws, a.user]);
+};
+/** The other workspaces this account can switch to: [{ workspace, user_id }] (active workspaces only). */
+const linked = async (wsId, userId) => {
+    await ensure();
+    const rows = await mainQuery("SELECT to_ws, to_user FROM workspace_links WHERE from_ws = ? AND from_user = ? ORDER BY date_created", [wsId, userId]);
+    const out = [];
+    for (const r of rows) {
+        const ws = await byId(r.to_ws);
+        if (ws && ws.status === 1) out.push({ workspace: ws, user_id: Number(r.to_user) });
+    }
+    return out;
+};
+
+/**
+ * The Admin who creates a workspace also gets an Admin account in it (same name, email and password), linked to
+ * theirs, so the new workspace shows in their workspace menu. When they are the owner too, only the link is made.
+ */
+const addCreator = async (ws, owner, creator) => {
+    if (!creator?.workspace || !creator.user_id) return;
+    const [c] = await tenant.run(creator.workspace, () => excuteQuery("SELECT id, name, email, password, mobile FROM user WHERE id = ?", [creator.user_id]));
+    if (!c) return;
+    let toUser = owner.id;
+    if (String(c.email || "").toLowerCase() !== String(owner.email || "").toLowerCase()) {
+        const username = await makeUsername(c.email || c.name);
+        const ins = await tenant.run(ws, () => excuteQuery(
+            "INSERT INTO user (name, username, password, email, mobile, type, status, department, date_created) VALUES (?, ?, ?, ?, ?, 1, 1, 'Management', NOW())",
+            [String(c.name || username).slice(0, 100), username, c.password || "", c.email || "", c.mobile || ""]));
+        toUser = ins.insertId;
+        await register(ws, { id: toUser, username, name: c.name || username, email: c.email || "" });
+    }
+    await link({ ws: creator.workspace.id, user: Number(c.id) }, { ws: ws.id, user: toUser });
 };
 
 /** Every active workspace (for background jobs). */
 const all = async () => { await ensure(); return (await mainQuery("SELECT * FROM workspaces WHERE status = 1")).map(toWs); };
 
-module.exports = { ensure, byId, findAccounts, findBySocial, register, unregister, usernameFree, makeUsername, workspaceOfUsername, create, all };
+module.exports = { CATEGORIES, cleanCategories, link, linked, addCreator, ensure, byId, findAccounts, findBySocial, register, unregister, usernameFree, makeUsername, workspaceOfUsername, create, all };

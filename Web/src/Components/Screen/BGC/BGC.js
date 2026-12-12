@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, ShieldCheck, Search, Hourglass, Loader2, CheckCircle2, XCircle, Circle, MinusCircle, ChevronRight, CalendarDays, Building2, Eye, EyeOff, Lock, Unlock, KeyRound } from 'lucide-react';
 import Backend from '../../Backend/Backend';
@@ -42,7 +43,8 @@ export default function BGC() {
   const current = showCandidates ? tab : 'staff';
   return (
     <div className="w-full min-w-0 space-y-4 p-4 sm:p-6 max-w-[1400px] mx-auto">
-      <div className="rounded-3xl px-5 sm:px-7 py-6 text-white bg-gradient-to-br from-brand-800 via-[#4a2270] to-brand-plum shadow-[0_6px_24px_rgba(60,38,126,0.25)]">
+      <div className="relative overflow-hidden rounded-3xl px-5 sm:px-7 py-6 text-white bg-gradient-to-br from-brand-800 via-[#4a2270] to-brand-plum shadow-[0_6px_24px_rgba(60,38,126,0.25)]">
+<FestivalCardDecor />
         <div className="flex items-center gap-4">
           <span className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0"><ShieldCheck size={24} aria-hidden="true" /></span>
           <div className="min-w-0">

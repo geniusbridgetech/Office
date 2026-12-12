@@ -3,14 +3,28 @@ import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { CountUp } from '../../Utils/Motion/Motion';
 import { useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Clock, ClipboardCheck, Globe, CalendarDays, Users, Send, PhoneCall, CalendarCheck, TrendingUp, DollarSign,
-  Hourglass, BriefcaseBusiness, UserCheck, UserX, Plane, MonitorPlay, ShieldCheck, ChevronRight, Loader2, RefreshCw, PartyPopper, GraduationCap, Play, CircleDot, MessagesSquare, Mail,
+  LayoutDashboard, Clock, ClipboardCheck, CalendarDays, Users, Send, PhoneCall, CalendarCheck, TrendingUp, DollarSign,
+  Hourglass, BriefcaseBusiness, UserCheck, UserX, Plane, ShieldCheck, ChevronRight, Loader2, RefreshCw, PartyPopper, GraduationCap, Play, CircleDot, MessagesSquare, Mail,
 } from 'lucide-react';
 import { api, cx } from '../Office/officeCommon';
 import MobileDashboard from './MobileDashboard';
 import { useTargets, TargetsCard, TargetsLayers } from './SalesTargets';
 import HiringNeeds from '../Hiring/HiringNeeds';
+import { FestivalCardDecor, FestivalLine, FestivalSurprise } from '../../Utils/Festival/Festival';
 import MyReminders from '../Home/MyReminders';
+import WorkspaceApps from '../Business/WorkspaceApps';
+import { workspaceCategories } from '../../Utils/workspaceCategories';
+import { pathAllowed } from '../../Utils/appMode';
+
+// A workspace made for some categories (Hotel, CRM…) shows only their parts here; other workspaces show everything
+const fits = (path) => !workspaceCategories().length || pathAllowed(path);
+const fitWorkspace = (data) => ({
+  ...data,
+  sales: fits('/Sales') ? data.sales : null,
+  hiring: fits('/Hiring') ? data.hiring : null,
+  recruiter: fits('/MyCandidates') ? data.recruiter : null,
+  team: fits('/Attendance') ? data.team : null,
+});
 
 /**
  * Dashboard: what matters to the person signed in.
@@ -114,7 +128,7 @@ export default function Dashboard() {
   const targets = useTargets(!!d?.sales);
   const load = useCallback(async () => {
     const r = await api('getMyDashboard', {});
-    if (r?.error === 'False') { setD(r.data); setErr(''); } else setErr(r?.message || 'Could not load the dashboard');
+    if (r?.error === 'False') { setD(fitWorkspace(r.data)); setErr(''); } else setErr(r?.message || 'Could not load the dashboard');
   }, []);
   const socket = useContext(SocketContext);
   useEffect(() => {
@@ -141,7 +155,7 @@ export default function Dashboard() {
 
   const rm = d.kind === 'RECRUITER' && d.recruiter ? d.recruiter.month : null;
   const rmMax = rm ? Math.max(rm.applications || 0, rm.screenings || 0, rm.interviews || 0) : 0;
-  const monthCard = d.kind === 'ADMIN' ? null : (
+  const monthCard = d.kind === 'ADMIN' || !fits('/Attendance') ? null : (
     <ListCard title="This month" note={d.month_label} action="Attendance" onAction={() => nav('/Attendance')}>
       <div className={cx(rowCls, 'flex-wrap')}>
         <b className="flex-1 text-[14px] text-slate-900 dark:text-white whitespace-nowrap">Days present</b>
@@ -153,7 +167,7 @@ export default function Dashboard() {
       {rm && <><Bar label="Applications" value={rm.applications || 0} max={rmMax} /><Bar label="Screenings" value={rm.screenings || 0} max={rmMax} /><Bar label="Interviews" value={rm.interviews || 0} max={rmMax} /></>}
     </ListCard>
   );
-  const holidayCard = (
+  const holidayCard = !fits('/Calendar') ? null : (
     <ListCard title="Next holidays" action="Calendar" onAction={() => nav('/Calendar')}>
       {!(me.holidays || []).length ? <p className={cx(rowCls, 'text-[14px] text-slate-500')}>No holidays coming up.</p>
         : me.holidays.map((h) => (
@@ -173,27 +187,34 @@ export default function Dashboard() {
     {/* phones: a layout made for one column (MobileDashboard.js); tablets and computers: the grid below */}
     {/* what I asked GBT Bot to remind me of: first of all, on phones and computers */}
     <MyReminders className="shrink-0 w-auto md:w-full max-w-[1180px] mx-3 md:mx-auto mt-3 md:mt-0 mb-4" />
+    {/* a workspace made for Hotel, Restaurant, CRM…: its screens first */}
+    <WorkspaceApps className="w-auto md:w-full max-w-[1180px] mx-3 md:mx-auto mb-4" />
     <div className="md:hidden"><MobileDashboard d={d} nav={nav} load={load} targets={targets} /></div>
     <TargetsLayers s={targets} />
     <div className="hidden md:block w-full max-w-[1180px] mx-auto space-y-4">
       {/* HR, Managers and Admin: the positions to fill, at the very top (urgent within 5 days in red) */}
-      {['HR', 'MANAGER', 'ADMIN'].includes(d.kind) && <HiringNeeds alert />}
+      {['HR', 'MANAGER', 'ADMIN'].includes(d.kind) && fits('/Hiring') && <HiringNeeds alert />}
       {/* a sales person sees their target first, before everything else */}
-      {!mgmt && <TargetsCard s={targets} />}
+      {!mgmt && fits('/Sales') && <TargetsCard s={targets} />}
       {/* hello: the purple card from the phone Home screen, with my day and my report inside */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-8 py-7 shadow-lg shadow-brand-800/20">
         <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
         <span aria-hidden="true" className="pointer-events-none absolute -bottom-36 right-44 w-[200px] h-[200px] rounded-full bg-white/[0.08]" />
+        <FestivalCardDecor />
         <div className="relative flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[13px] font-bold uppercase tracking-wide text-white/70">{niceDay(d.today)} · {ROLE[d.kind]}</p>
             <h1 className="mt-1 text-[30px] leading-tight font-black truncate">{hello()}, {String(d.name || '').split(' ')[0] || 'there'}</h1>
+            <FestivalLine className="mt-2" />
           </div>
-          <button type="button" onClick={load} aria-label="Refresh" title="Refresh" className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"><RefreshCw size={17} /></button>
+          <div className="flex items-center gap-2 shrink-0">
+            <FestivalSurprise />
+            <button type="button" onClick={load} aria-label="Refresh" title="Refresh" className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer"><RefreshCw size={17} /></button>
+          </div>
         </div>
         {d.kind !== 'ADMIN' && (
           <div className="relative mt-5 grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-3.5">
-            <div className="rounded-2xl bg-white/10 px-[18px] py-4 flex items-center gap-4 min-w-0">
+            {fits('/Attendance') && <div className="rounded-2xl bg-white/10 px-[18px] py-4 flex items-center gap-4 min-w-0">
               <span className="w-12 h-12 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><Clock size={22} /></span>
               <div className="flex-1 min-w-0">
                 <p className="flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-white/70"><span className={cx('w-2 h-2 rounded-full', !day.started ? 'bg-amber-400' : day.ended ? 'bg-slate-300' : 'bg-emerald-400')} />My day</p>
@@ -203,7 +224,7 @@ export default function Dashboard() {
               <button type="button" onClick={() => nav('/Attendance')} className="h-11 px-5 rounded-xl bg-white text-brand-800 text-[15px] font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 hover:bg-white/90 cursor-pointer">
                 {!day.started ? <Play size={17} /> : <CircleDot size={17} />} {!day.started ? 'Start my day' : day.ended ? 'See my day' : 'Breaks & end of day'}
               </button>
-            </div>
+            </div>}
             <div className="rounded-2xl bg-white/10 px-[18px] py-4 flex items-center gap-4 min-w-0">
               <span className="w-12 h-12 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><ClipboardCheck size={22} /></span>
               <div className="flex-1 min-w-0">
@@ -216,7 +237,7 @@ export default function Dashboard() {
           </div>
         )}
         <div className="relative mt-[18px] flex flex-wrap gap-2.5">
-          {[['Attendance', '/Attendance', UserCheck], ...(d.kind === 'RECRUITER' ? [['My candidates', '/MyCandidates', GraduationCap]] : []), ['Chat', '/GBTConnect', MessagesSquare], ['Mail', '/Mail', Mail], ['Calendar', '/Calendar', CalendarDays]].map(([t, to, Icon]) => (
+          {[['Attendance', '/Attendance', UserCheck], ...(d.kind === 'RECRUITER' ? [['My candidates', '/MyCandidates', GraduationCap]] : []), ['Chat', '/GBTConnect', MessagesSquare], ['Mail', '/Mail', Mail], ['Calendar', '/Calendar', CalendarDays]].filter(([, to]) => fits(to)).map(([t, to, Icon]) => (
             <button key={to} type="button" onClick={() => nav(to)} className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-[14px] font-bold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"><Icon size={16} /> {t}</button>
           ))}
         </div>
@@ -288,7 +309,6 @@ export default function Dashboard() {
             </>
           );
         })()}
-        <Stat dot="amber" label="Browser time" value={dur(me.browser?.seconds)} sub={plural(me.browser?.sites || 0, 'website')} onClick={() => nav('/Browser')} />
       </div>
 
       {/* recruiter: my candidates beside my month and the holidays */}
@@ -318,12 +338,11 @@ export default function Dashboard() {
       {mgmt && d.team && (
         <>
           <h2 className="pt-1 text-[16px] font-black text-slate-900 dark:text-white">Team today</h2>
-          <Grid cols="lg:grid-cols-5">
+          <Grid cols="lg:grid-cols-4">
             <Tile icon={UserCheck} tone="green" label="Started work" value={`${d.team.started} / ${d.team.total}`} onClick={() => nav('/Attendance')} />
             <Tile icon={Clock} tone="amber" label="Late" value={d.team.late} />
             <Tile icon={Plane} tone="sky" label="On leave" value={d.team.on_leave} onClick={() => nav('/Calendar')} />
             <Tile icon={ClipboardCheck} tone="purple" label="Reports in" value={`${d.team.reports} / ${d.team.total}`} onClick={() => nav('/Reports')} />
-            <Tile icon={MonitorPlay} tone="rose" label="Live in browser" value={d.team.live} onClick={() => nav('/LiveScreens')} />
           </Grid>
           <div className="grid lg:grid-cols-3 gap-3">
             <Panel title={`Not started yet (${(d.team.not_started || []).length})`} icon={UserX}>{(d.team.not_started || []).length ? <People list={d.team.not_started || []} /> : <Empty>Everyone has started.</Empty>}</Panel>

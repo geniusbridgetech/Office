@@ -1306,7 +1306,33 @@ const TrackOpen = async (req, reply) => {
     return reply.header("content-type", "image/gif").header("cache-control", "no-store, no-cache, must-revalidate, max-age=0").header("pragma", "no-cache").send(PIXEL);
 };
 
+/**
+ * Sends one mail from a GBT user, from code (Users → Send message). A GBT address lands in that person's
+ * GBT inbox; any other address goes out by SMTP (when it is set up). Returns { ok, error }.
+ */
+const sendFromUser = async (user, { to, subject, html }) => {
+    await ensureTables(); startScheduler();
+    const mine = await controlOf(user.id);
+    if (blocks(mine, "no_send")) return { ok: false, error: `Sending from ${addressOf(user.username)} is suspended` };
+    try {
+        const row = await upsertOutgoing(user, { to, subject, html: cleanMailHtml(html) }, "sending");
+        return await deliver(row.id);
+    } catch (e) {
+        if (e.user) return { ok: false, error: e.message };
+        throw e;
+    }
+};
+/** Which of these addresses reach a GBT inbox (true) and which would go out by SMTP (false). */
+const isGbtInbox = async (addresses) => {
+    const list = addresses.map((a) => String(a || "").trim().toLowerCase()).filter((a) => EMAIL_RE.test(a));
+    const found = await usersByAddress(list);
+    const elsewhere = await otherWorkspaces(list.filter((a) => isInternal(a) && !found.has(a)));
+    const elsewhereSet = new Set([...elsewhere.values()].flatMap((x) => x.addresses));
+    return new Map(list.map((a) => [a, found.has(a) || elsewhereSet.has(a)]));
+};
+
 module.exports = {
+    sendFromUser, isGbtInbox, canSendOutside: transport.canSend,
     MailReadPing, TrackOpen,
     ensureTables, receiveExternal, routeIncoming, parseSearch, parseList,
     GetMailbox, GetMailThread, SendMail, SaveMailDraft, GetMailDraft, DeleteMailDraft, UpdateMailThreads, GetMailCounts,

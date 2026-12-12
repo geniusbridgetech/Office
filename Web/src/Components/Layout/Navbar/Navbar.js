@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { forgetPhonePush } from '../../Utils/PhonePush';
 import { tellServerSignOut } from '../../Backend/Backend';
 import WorkspaceMenu from './WorkspaceMenu';
@@ -39,6 +40,7 @@ import {
   Hash,
   Plus,
   SquarePen,
+  LayoutGrid,
   ArrowLeft,
   ArrowRight,
   Mail as MailIcon,
@@ -54,10 +56,9 @@ import {
   UserPlus as LinkedInIcon,
   UserRoundCheck,
   Globe,
-  History,
   MonitorPlay,
   MonitorSmartphone,
-  Boxes,
+  Boxes, BedDouble, Utensils,
   CalendarClock,
   ListTodo,
   Receipt,
@@ -72,11 +73,13 @@ import {
   Share2,
   Mic,
   PhoneCall,
-  LifeBuoy, Presentation, WandSparkles,
+  LifeBuoy, Presentation, WandSparkles, FileUser,
 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
+import { useUserPhotoSync, useUserPhoto } from '../../Utils/userPhotos';
 import { api as officeApi } from '../../Screen/Office/officeCommon';
 import { isPersonal, workspaceName } from '../../Utils/workspace';
+import { hasCategory, categoryHides } from '../../Utils/workspaceCategories';
 import { useChatNav } from '../../context/ChatNavContext';
 import { convTitle } from '../../Screen/GBTConnect/chat/ChatList';
 import { listTime, initials as chatInitials, avatarColor } from '../../Screen/GBTConnect/chat/format';
@@ -92,6 +95,7 @@ import Preferences from './Preferences';
 import NotificationBell from './NotificationBell';
 import { BotButton, BotFace, openBot, botAllowed } from '../../Screen/Agents/GBTBot';
 import SetReminderButton from '../../Utils/Reminder/SetReminder';
+import { FestivalPill, FestivalHat, FestivalScene } from '../../Utils/Festival/Festival';
 import { usePrefs, getPrefs, isHiddenPerson, shownStatus } from '../../Utils/Prefs/prefs';
 import { useCalls } from '../../Calls/CallProvider';
 
@@ -172,12 +176,7 @@ function useWorkspace() {
         { label: 'Sheets', path: '/Sheets', icon: SheetIcon, title: 'Spreadsheets (opens and saves Excel files)', show: true },
         { label: 'Attendance', path: '/Attendance', icon: UserCheck, show: true },
         { label: 'Calendar', path: '/Calendar', icon: CalendarDays, title: 'Holidays, leave and days worked', show: true },
-        { label: 'Browser', path: '/Browser', icon: Globe, title: 'Work browser (in the desktop app): open websites without leaving GBT Office', show: true,
-          // Admin and Managers: the browsing report and the live screens open from here
-          children: (type === 1 || type === 3) ? [
-            { label: 'Browsing report', path: '/BrowsingReport', icon: History, title: 'Websites each person opened in the work browser, and who is working right now' },
-            { label: 'Live screens', path: '/LiveScreens', icon: MonitorPlay, title: 'A live mini screen of each person’s work browser' },
-          ] : null },
+        { label: 'Capture', path: '/Capture', icon: MonitorPlay, title: 'Everyone’s screen, live, while they have the desktop app open', show: type === 1 },
         { label: 'GBTDesk', path: '/GBTDesk', icon: MonitorSmartphone, title: 'Remote connect to any office PC by its ID, like AnyDesk', show: [1, 2, 3, 4].includes(type) },
         { label: '3D Workspace', path: '/Workspace3D', icon: Boxes, title: 'A 3D office of your team: see who is active, click a person to chat, connect or view activity', show: [1, 2, 3, 4].includes(type) },
         { label: 'Work reports', path: '/Reports', icon: ClipboardList, title: 'Daily work report: submit yours, or read your team’s', show: true },
@@ -199,9 +198,11 @@ function useWorkspace() {
         { label: 'Social', path: '/Social', icon: Share2, title: 'Connect your social accounts and post to all of them from one place', show: mgmt || recruiting || team === 'SOCIAL' },
         { label: 'Sales', path: '/Sales', icon: TrendingUp, show: inTeam('SALES') },
         { label: 'LinkedIn leads', path: '/LinkedInLeads', icon: LinkedInIcon, title: 'Connection requests from the GBT Sales Helper, and who joined', show: inTeam('SALES') },
+        { label: 'AI Sales Crew', path: '/SalesCrew', icon: Bot, title: 'AI agents find businesses, check them, score them and write a first email for you to approve', show: inTeam('SALES') },
         { label: 'LinkedIn Bot', path: '/LinkedInBot', icon: Bot, title: 'Automated LinkedIn outreach, 10 approach messages & live seat tracker', show: isSalesUser() },
         { label: 'Resumes', path: '/Resumes', icon: FileText, show: mgmt || recruiting },
         { label: 'Auto Apply', path: '/AutoApply', icon: WandSparkles, title: 'Apply to jobs for candidates automatically', show: mgmt || recruiting },
+        { label: 'Resume', path: '/ResumeMaker', icon: FileUser, title: 'Make, improve and fit a resume to a job', show: mgmt || recruiting },
         // Staff (type 4) do not see Marketing
         { label: 'Marketing', path: '/Marketing', icon: Megaphone, show: mgmt },
         { label: 'Applications', path: '/Applications', icon: Send, title: 'Job applications and the Apply Assistant', show: mgmt || recruiting },
@@ -213,6 +214,9 @@ function useWorkspace() {
       title: 'Admin',
       items: [
         { label: 'Users', path: '/Users', icon: Users, show: manageableTypes(type).length > 0 },
+        { label: 'Hotel', path: '/Hotel', icon: BedDouble, title: 'Rooms, bookings and check-in', show: hasCategory('hotel') },
+        { label: 'Restaurant', path: '/Restaurant', icon: Utensils, title: 'Tables, orders and the kitchen', show: hasCategory('restaurant') },
+        { label: 'ERP', path: '/ERP', icon: Boxes, title: 'Stock, purchase orders and vendors', show: hasCategory('erp') },
         { label: 'Billing', path: '/Billing', icon: Receipt, title: 'Tax invoices (Admin only)', show: type === 1 },
         { label: 'Expenses', path: '/Expenses', icon: Wallet, title: 'Company expenses (Admin only)', show: type === 1 },
         { label: 'Payroll', path: '/Payroll', icon: Banknote, title: 'Pay slips from working days', show: type === 1 || (type === 2 && hrPayrollAllowed()) },
@@ -223,7 +227,7 @@ function useWorkspace() {
         { label: 'System logs', path: '/Logs', icon: FileCode2, show: type === 1 },
       ],
     },
-  ]).map((s) => ({ ...s, items: s.items.filter((i) => i.show && itemAllowed(i.path)).map((i) => (i.children ? { ...i, children: i.children.filter((c) => itemAllowed(c.path)) } : i)) })).filter((s) => s.items.length), [type, team, personal, candidate, cloudVoice]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]).map((s) => ({ ...s, items: s.items.filter((i) => i.show && itemAllowed(i.path)).map((i) => (i.children ? { ...i, children: i.children.filter((c) => itemAllowed(c.path)) } : i)) })).filter((s) => s.items.length && !categoryHides().sections.has(s.title)), [type, team, personal, candidate, cloudVoice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderAvatar = (cls, rounded = 'rounded-md') => (avatar
     ? <img src={avatar} alt="" className={`${cls} ${rounded} object-cover shrink-0`} />
@@ -343,14 +347,18 @@ function useRailMode() {
   if (appMode()?.id === 'sales' && pathname.startsWith('/Dashboard')) return 'dashboard';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Board')) return 'board';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Billing')) return 'billing';
+  if (appMode() && pathname.startsWith('/Hotel')) return 'hotel';
+  if (appMode() && pathname.startsWith('/Restaurant')) return 'restaurant';
+  if (appMode() && pathname.startsWith('/ERP')) return 'erp';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Calling')) return 'calling';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Phone')) return 'phone';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Expenses')) return 'expenses';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Payroll')) return 'payroll';
   if (appMode()?.id === 'sales' && pathname.startsWith('/Cameras')) return 'cameras';
   if (appMode()?.id === 'sales' && pathname.startsWith('/AutoApply')) return 'autoapply';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/ResumeMaker')) return 'resume';
   if (appMode()?.id === 'sales' && (pathname.startsWith('/Attendance') || pathname.startsWith('/Calendar'))) return 'attendance';
-  if (appMode()?.id === 'sales' && (pathname.startsWith('/Browser') || pathname.startsWith('/BrowsingReport') || pathname.startsWith('/LiveScreens') || pathname.startsWith('/GBTDesk'))) return 'browser';
+  if (appMode()?.id === 'sales' && pathname.startsWith('/Capture')) return 'capture';
   if (pathname.startsWith('/MyTasks')) return 'tasks';
   if (pathname.startsWith('/MyInterviews')) return 'interviews';
   if (pathname.startsWith('/MyReport')) return 'report';
@@ -389,10 +397,13 @@ const Badge = ({ n, className = '' }) => (n > 0
   : null);
 
 /** Small square avatar with an online dot, for direct messages in the sidebar. */
-function DmAvatar({ name, online, size = 'w-6 h-6 text-[10px]', ring = 'ring-aub-side dark:ring-aub-darkSide' }) {
+function DmAvatar({ name, userId, online, size = 'w-6 h-6 text-[10px]', ring = 'ring-aub-side dark:ring-aub-darkSide' }) {
+  const photo = useUserPhoto(userId, name);   // their profile photo, when they have uploaded one
   return (
     <span className="relative inline-flex shrink-0">
-      <span className={`${size} rounded-lg flex items-center justify-center font-bold select-none ${avatarColor(name)}`} aria-hidden="true">{chatInitials(name)}</span>
+      {photo
+        ? <img src={photo} alt="" className={`${size} rounded-lg object-cover select-none`} draggable={false} />
+        : <span className={`${size} rounded-lg flex items-center justify-center font-bold select-none ${avatarColor(name)}`} aria-hidden="true">{chatInitials(name)}</span>}
       <span className={`absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full ring-2 ${ring} ${online ? 'bg-ok-500' : 'bg-transparent border-[1.5px] border-white/60'}`}
         aria-label={online ? 'online' : 'away'} />
     </span>
@@ -418,6 +429,7 @@ export function Rail({ onProfile }) {
   const calls = useCalls();
   const railStatus = shownStatus(prefs, !!calls?.call);
   const mailUnread = useMailUnread();
+  const dmHover = useHoverCard();
   // Redraw when an Admin turns GBT Cloud Voice on or off for this person
   const [, setVoiceTick] = useState(0);
   useEffect(() => { const on = () => setVoiceTick((n) => n + 1); window.addEventListener('cloud_voice_changed', on); return () => window.removeEventListener('cloud_voice_changed', on); }, []);
@@ -472,7 +484,7 @@ export function Rail({ onProfile }) {
   ];
   // A one-app address shows only that app on the rail
   const one = appMode();
-  const allRailItems = !one ? items : one.id === 'chat'
+  let allRailItems = !one ? items : one.id === 'chat'
     ? items.filter((it) => one.rail.includes(it.id)).map((it) => (it.id === 'home' ? { ...it, label: 'Chat', go: () => { saveMode('home'); navigate('/GBTConnect'); } } : it))
     : [// the team board comes first, then Home
       ...(one.id === 'sales' ? [{ id: 'board', label: 'Board', icon: Presentation, go: () => navigate('/Board') }] : []),
@@ -488,9 +500,15 @@ export function Rail({ onProfile }) {
     ...(one.id === 'sales' ? [{ id: 'chat', label: 'Chat', icon: MessageCircle, badge: chat?.unreadTotal || 0, go: () => { saveMode('home'); navigate('/GBTConnect'); } }] : []),
     // Phone: only for people an Admin gave GBT Cloud Voice to
     ...(one.id === 'sales' ? [{ id: 'attendance', label: 'Attendance', icon: UserCheck, go: () => navigate('/Attendance') }] : []),
+    // screens made for what the workspace is for (appMode lists them in rail only when the workspace chose them)
+    ...(one.id === 'sales' ? [
+      { id: 'hotel', label: 'Hotel', icon: BedDouble, go: () => navigate('/Hotel') },
+      { id: 'restaurant', label: 'Restaurant', icon: Utensils, go: () => navigate('/Restaurant') },
+      { id: 'erp', label: 'ERP', icon: Boxes, go: () => navigate('/ERP') },
+    ] : []),
     ...(one.id === 'sales' ? [{ id: 'hiring', label: 'Hiring', icon: BriefcaseBusiness, badge: hiringWaiting, go: () => navigate('/Hiring') }] : []),
     ...(one.id === 'sales' ? [{ id: 'reports', label: 'Reports', icon: ClipboardList, go: () => navigate('/Reports') }] : []),
-    ...(one.id === 'sales' ? [{ id: 'browser', label: 'Browser', icon: Globe, go: () => navigate('/Browser') }] : []),
+    ...(one.id === 'sales' && Number(getCurrentUserType()) === 1 ? [{ id: 'capture', label: 'Capture', icon: MonitorPlay, go: () => navigate('/Capture') }] : []),
     // Mail, Meet, Docs and Sheets for everyone
     ...(one.id === 'sales' ? [
       { id: 'mail', label: 'Mail', icon: MailIcon, badge: mailUnread, go: () => navigate('/Mail') },
@@ -505,9 +523,17 @@ export function Rail({ onProfile }) {
       ? [{ id: 'users', label: 'Users', icon: Users, go: () => navigate('/Users') }] : []),
     // Auto Apply: Admin, HR, Managers and recruiters (not IT, Support or Social Media)
     ...(one.id === 'sales' && (isManagementType(getCurrentUserType()) || (Number(getCurrentUserType()) === 4 && !isOfficeTeam(getCurrentUserTeam())))
-      ? [{ id: 'autoapply', label: 'Auto Apply', icon: WandSparkles, go: () => navigate('/AutoApply') }] : [])].filter(Boolean)
+      ? [{ id: 'autoapply', label: 'Auto Apply', icon: WandSparkles, go: () => navigate('/AutoApply') }, { id: 'resume', label: 'Resume', icon: FileUser, go: () => navigate('/ResumeMaker') }] : [])].filter(Boolean)
       // only what this person's version of the app has (HR: no Sales or Users)
-      .filter((it) => one.id !== 'sales' || one.rail.includes(it.id));
+      .filter((it) => one.id !== 'sales' || one.rail.includes(it.id))
+      // tabs the workspace's categories leave out (a restaurant has no Browser or Reports)
+      .filter((it) => !categoryHides().rail.has(it.id));
+  // the office app's rail order: these first, in this order, then the rest as they were
+  if (one?.id === 'sales') {
+    const FIRST = ['board', 'dashboard', 'hotel', 'restaurant', 'erp', 'chat', 'attendance', 'mail', 'reports', 'users', 'capture'];
+    const rank = (it) => { const i = FIRST.indexOf(it.id); return i < 0 ? FIRST.length : i; };
+    allRailItems = allRailItems.map((it, i) => [it, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([it]) => it);
+  }
   lastRailTabs = allRailItems.map(({ id, label }) => ({ id, label }));
   // Preferences → Navigation: tabs you turned off
   const railItems = allRailItems.filter((it) => RAIL_LOCKED.includes(it.id) || !prefs.hiddenRail.includes(it.id));
@@ -516,6 +542,8 @@ export function Rail({ onProfile }) {
   const big = true;
   const showLabels = big && !prefs.railIconsOnly;
   return (
+    <>
+    {dmHover.anchor && <DmHoverCard anchor={dmHover.anchor} onEnter={dmHover.keep} onLeave={dmHover.leave} onClose={dmHover.close} />}
     <nav className={`hidden lg:flex ${railWidth(big)} shrink-0 min-h-0 flex-col items-center pt-1 pb-2.5 gap-2 text-white transition-[width] duration-300 ease-out motion-reduce:transition-none`} aria-label="Main">
       <WorkspaceMenu home={one ? one.home : '/Home'} onHome={() => saveMode('home')} title={appName()}>
         <FestivalLogo className="w-full h-full" />
@@ -528,21 +556,20 @@ export function Rail({ onProfile }) {
           return (
             <li key={it.id} className="w-full flex justify-center">
               <button type="button" onClick={it.go} data-tour={`rail-${it.id}`} title={showLabels ? undefined : it.label} aria-label={it.label} aria-current={active ? 'page' : undefined}
-                className="group flex justify-center cursor-pointer w-full px-1">
-                <span className={`relative isolate flex flex-col items-center justify-center transition-all duration-300 ease-out motion-reduce:transition-none ${showLabels ? 'w-[64px] py-1.5 rounded-2xl' : big ? 'w-11 h-11 rounded-xl' : 'w-9 h-9 rounded-xl'} ${active ? '' : 'group-hover:bg-white/10'}`}>
-                  <NavPill show={active} id="rail-pill" className="rounded-[inherit] bg-white/[0.16]" />
-                  {active && <span className="absolute -left-[5px] top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-[#f4c145]" aria-hidden="true" />}
-                  <span className="relative flex">
-                    <Icon strokeWidth={active ? 2.3 : 1.9} aria-hidden="true"
-                      className={`${big ? 'w-[21px] h-[21px]' : 'w-[17px] h-[17px]'} transition-all duration-300 ease-out motion-reduce:transition-none ${active ? '' : 'group-hover:scale-110'}`} />
-                    {prefs.railIconsOnly && it.badge > 0
-                      ? <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#f4c145] ring-2 ring-aub-rail dark:ring-aub-darkRail" aria-hidden="true" />
-                      : <Badge n={it.badge} className="absolute -top-2 -right-3" />}
-                  </span>
-                  <span aria-hidden="true"
-                    className={`block max-w-full px-0.5 truncate text-[11px] leading-[13px] overflow-hidden transition-all duration-300 ease-out motion-reduce:transition-none ${showLabels ? 'max-h-4 mt-1 opacity-100' : 'max-h-0 mt-0 opacity-0'} ${active ? 'font-black' : 'font-bold text-white/70'}`}>
-                    {it.label}
-                  </span>
+                onMouseEnter={it.id === 'chat' ? (e) => dmHover.enter(e.currentTarget) : undefined} onMouseLeave={it.id === 'chat' ? dmHover.leave : undefined}
+                className="group flex flex-col items-center cursor-pointer w-full px-1 py-0.5 outline-none">
+                {/* the icon sits in its own rounded tile: lit when it is the page you are on, a soft glow on hover */}
+                <span className={`relative isolate flex items-center justify-center rounded-xl transition-[background-color,transform] duration-200 ease-out motion-reduce:transition-none group-active:scale-[0.92] group-focus-visible:ring-2 group-focus-visible:ring-white/70 ${big ? 'w-10 h-10' : 'w-9 h-9'} ${active ? '' : 'group-hover:bg-white/[0.12]'}`}>
+                  <NavPill show={active} id="rail-pill" className="rounded-[inherit] bg-white/[0.22] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_14px_rgba(0,0,0,0.18)]" />
+                  <Icon strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" fill={active ? 'currentColor' : 'none'} fillOpacity={active ? 0.18 : 0}
+                    className={`${big ? 'w-[21px] h-[21px]' : 'w-[18px] h-[18px]'} transition-transform duration-200 ease-out motion-reduce:transition-none ${active ? 'scale-105' : 'opacity-85 group-hover:opacity-100 group-hover:scale-110'}`} />
+                  {it.badge > 0 && (prefs.railIconsOnly
+                    ? <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#d8b4fe] ring-2 ring-aub-rail dark:ring-aub-darkRail animate-[railPop_.25s_ease-out]" aria-hidden="true" />
+                    : <span className="absolute -top-1.5 -right-2 min-w-[19px] h-[19px] px-1 rounded-full bg-[#c9a7f5] text-[#2a1257] text-[11px] font-black leading-[19px] text-center ring-2 ring-aub-rail dark:ring-aub-darkRail animate-[railPop_.25s_ease-out]">{it.badge > 99 ? '99+' : it.badge}</span>)}
+                </span>
+                <span aria-hidden="true"
+                  className={`block max-w-full px-0.5 truncate text-[11px] leading-[13px] overflow-hidden transition-all duration-300 ease-out motion-reduce:transition-none ${showLabels ? 'max-h-4 mt-1 opacity-100' : 'max-h-0 mt-0 opacity-0'} ${active ? 'font-black text-white' : 'font-semibold text-white/75 group-hover:text-white'}`}>
+                  {it.label}
                 </span>
               </button>
             </li>
@@ -565,9 +592,90 @@ export function Rail({ onProfile }) {
           {renderAvatar(big ? 'w-10 h-10 text-sm' : 'w-9 h-9 text-xs', big ? 'rounded-[14px]' : 'rounded-xl')}
           <span className={`absolute -right-1 -bottom-1 w-3.5 h-3.5 rounded-full border-[3px] border-aub-rail dark:border-aub-darkRail ${prefs.away ? 'bg-aub-rail dark:bg-aub-darkRail ring-[1.5px] ring-inset ring-white/80' : 'bg-ok-500'}`} aria-hidden="true" />
           {railStatus?.emoji && <span className="absolute -left-1.5 -top-1.5 text-[13px] leading-none" aria-hidden="true">{railStatus.emoji}</span>}
+          <FestivalHat />
         </button>
       </div>
     </nav>
+    </>
+  );
+}
+
+/** Open a card after a short hover, keep it while the mouse is on the button or the card, close soon after it leaves. */
+function useHoverCard() {
+  const [anchor, setAnchor] = useState(null);
+  const t = useRef(null);
+  const clear = () => { clearTimeout(t.current); t.current = null; };
+  useEffect(() => clear, []);
+  return {
+    anchor,
+    enter: (el) => { clear(); t.current = setTimeout(() => setAnchor(el.getBoundingClientRect()), anchor ? 0 : 320); },
+    keep: clear,
+    leave: () => { clear(); t.current = setTimeout(() => setAnchor(null), 200); },
+    close: () => { clear(); setAnchor(null); },
+  };
+}
+
+/** Hovering Chat on the rail: your direct messages, newest first, with "Unread messages" only if you like. */
+function DmHoverCard({ anchor, onEnter, onLeave, onClose }) {
+  const chat = useChatNav();
+  const navigate = useNavigate();
+  const [unreadOnly, setUnreadOnly] = useState(() => localStorage.getItem('railDmUnread') === '1');
+  const [shown, setShown] = useState(false);
+  useEffect(() => { const r = requestAnimationFrame(() => setShown(true)); return () => cancelAnimationFrame(r); }, []);
+  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  const list = (chat?.directs || [])
+    .filter((c) => !isHiddenPerson(c.other_user?.id) && (!unreadOnly || Number(c.unread_count) > 0))
+    .sort((a, b) => new Date(b.last_message_time || b.date_created) - new Date(a.last_message_time || a.date_created))
+    .slice(0, 12);
+  const top = Math.max(12, Math.min(anchor.top - 16, window.innerHeight - 520));
+  const toggle = () => setUnreadOnly((v) => { localStorage.setItem('railDmUnread', v ? '0' : '1'); return !v; });
+  return createPortal(
+    <div role="dialog" aria-label="Direct messages" onMouseEnter={onEnter} onMouseLeave={onLeave}
+      style={{ top, left: anchor.right + 10 }}
+      className={`fixed z-[950] w-[360px] max-h-[min(500px,calc(100vh-24px))] flex flex-col rounded-2xl overflow-hidden bg-white dark:bg-[#1f1d27] border border-slate-200 dark:border-white/10 shadow-[0_18px_50px_rgba(15,10,40,0.35)] origin-left transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${shown ? 'opacity-100 translate-x-0 scale-100' : 'opacity-0 -translate-x-1.5 scale-[0.98]'}`}>
+      <div className="flex items-center gap-3 px-4 h-14 border-b border-slate-200 dark:border-white/10 shrink-0">
+        <h2 className="flex-1 text-[16px] font-black text-slate-900 dark:text-white">Direct messages</h2>
+        <span className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">Unread messages</span>
+        <button type="button" role="switch" aria-checked={unreadOnly} aria-label="Show unread messages only" onClick={toggle}
+          className={`relative w-9 h-5 rounded-full transition-colors duration-200 cursor-pointer ${unreadOnly ? 'bg-brand-700' : 'bg-slate-300 dark:bg-white/20'}`}>
+          <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${unreadOnly ? 'translate-x-4' : ''}`} />
+        </button>
+      </div>
+      <ul className="flex-1 min-h-0 overflow-y-auto">
+        {list.length === 0 && (
+          <li className="px-4 py-8 text-center text-[13.5px] text-slate-500 dark:text-slate-400">
+            {unreadOnly ? 'You are all caught up.' : chat?.loaded ? 'No direct messages yet.' : 'Loading…'}
+          </li>
+        )}
+        {list.map((c) => {
+          const name = convTitle(c);
+          const unread = Number(c.unread_count) > 0;
+          return (
+            <li key={c.id} className="border-b border-slate-100 dark:border-white/[0.06] last:border-0">
+              <button type="button" onClick={() => { onClose(); chat.open(c.id); }}
+                className="w-full flex items-start gap-3 px-4 py-3 text-left cursor-pointer transition-colors duration-150 hover:bg-slate-50 dark:hover:bg-white/[0.05]">
+                <DmAvatar name={name} userId={c.other_user?.id} online={chat.presence[c.other_user?.id]} size="w-10 h-10 text-sm" ring="ring-white dark:ring-[#1f1d27]" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    <span className={`flex-1 truncate text-[15px] text-slate-900 dark:text-white ${unread ? 'font-black' : 'font-bold'}`}>{name}</span>
+                    <span className="shrink-0 text-[12px] text-slate-500 dark:text-slate-400">{listTime(c.last_message_time || c.date_created)}</span>
+                  </span>
+                  <span className="flex items-start gap-2">
+                    <span className={`flex-1 text-[13.5px] leading-snug line-clamp-2 break-words ${unread ? 'text-slate-800 dark:text-slate-100 font-semibold' : 'text-slate-500 dark:text-slate-400'}`}>{c.last_message || 'No messages yet'}</span>
+                    {unread && <span className="mt-0.5 min-w-[19px] h-[19px] px-1 rounded-full bg-brand-700 text-white text-[11px] font-black leading-[19px] text-center">{Number(c.unread_count) > 99 ? '99+' : c.unread_count}</span>}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" onClick={() => { onClose(); navigate('/GBTConnect'); }}
+        className="shrink-0 h-11 border-t border-slate-200 dark:border-white/10 text-[13.5px] font-bold text-brand-800 dark:text-violet-200 hover:bg-violet-50 dark:hover:bg-white/[0.05] cursor-pointer">
+        Open all messages
+      </button>
+    </div>,
+    document.body,
   );
 }
 
@@ -579,7 +687,7 @@ function SectionHeader({ title, open, onToggle, onAdd, addLabel }) {
       <button type="button" onClick={onToggle} aria-expanded={open}
         className={`flex-1 min-w-0 flex items-center gap-1.5 px-2 h-7 rounded-lg hover:text-white/80 cursor-pointer ${labelCls}`}>
         <span className="truncate">{title}</span>
-        <ChevronDown size={13} className={`shrink-0 transition-all ${open ? 'opacity-0 group-hover:opacity-100' : '-rotate-90'}`} aria-hidden="true" />
+        <ChevronDown size={13} className={`shrink-0 transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
       </button>
       {onAdd && (
         <button type="button" onClick={onAdd} aria-label={addLabel} title={addLabel}
@@ -597,11 +705,12 @@ const rowCls = (active, unread) => `relative isolate w-full flex items-center ga
 const asideCls = 'relative hidden lg:flex shrink-0 flex-col min-h-0 text-white/80 bg-white/[0.07] dark:bg-white/[0.04] border border-white/10 rounded-[20px] mb-1.5 mr-1.5 overflow-hidden';
 const chipCls = (active) => `w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${active ? 'bg-aub-side/10' : 'bg-white/10'}`;
 // Pages of the first group that are tools, not daily work
-const TOOL_PATHS = ['/Mail', '/Docs', '/Sheets', '/Browser', '/Agents', '/Playbooks', '/Voice'];
+const TOOL_PATHS = ['/Mail', '/Docs', '/Sheets', '/Agents', '/Playbooks', '/Voice'];
 
 /** Sidebar (large screens). Home: pages, channels and direct messages. DMs: every direct message with a preview. */
 export function Sidebar() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const mode = useRailMode();
   const chat = useChatNav();
   const { sections, name: myName, role: myRole, renderAvatar } = useWorkspace();
@@ -628,14 +737,22 @@ export function Sidebar() {
         <p className="text-[18px] font-black text-white leading-tight truncate">{title}</p>
         {sub && <p className="text-[12.5px] text-white/60 leading-tight truncate mt-0.5">{sub}</p>}
       </div>
-      {!isPersonal() && <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
+      {!isPersonal() && (hasCategory('restaurant') ? (
+        // a restaurant opens its tables instead of a new chat
+        <button type="button" onClick={() => { try { localStorage.setItem('rest.tab', 'tables'); } catch { /* storage blocked */ } window.dispatchEvent(new CustomEvent('gbt_rest_tab', { detail: 'tables' })); navigate('/Restaurant'); }}
+          title="The tables: free, running and bill printed" aria-label="Table view"
+          className="h-9 px-3 rounded-xl bg-white text-aub-side dark:text-brand-950 hover:bg-white/90 flex items-center gap-1.5 text-[13.5px] font-black whitespace-nowrap shrink-0 cursor-pointer">
+          <LayoutGrid size={15} aria-hidden="true" />Table View
+        </button>
+      ) : <button type="button" onClick={() => chat?.startNew('direct')} title="New message" aria-label="New message"
         className="h-9 px-3 rounded-xl bg-white text-aub-side dark:text-brand-950 hover:bg-white/90 flex items-center gap-1.5 text-[13.5px] font-black whitespace-nowrap shrink-0 cursor-pointer">
         <SquarePen size={15} aria-hidden="true" />New
-      </button>}
+      </button>)}
     </div>
   );
   const status = shownStatus(prefs, false);
-  const footer = (
+  const footer = (<>
+    <FestivalScene />
     <div className="mx-2.5 mb-2.5 p-2 rounded-2xl bg-white/[0.08] flex items-center gap-2.5 shrink-0">
       <button type="button" onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new Event('gbt_toggle_profile')); }} aria-haspopup="menu"
         title="Your profile and status" className="flex-1 min-w-0 flex items-center gap-2.5 text-left rounded-xl cursor-pointer">
@@ -653,7 +770,7 @@ export function Sidebar() {
         <Settings size={17} aria-hidden="true" />
       </button>
     </div>
-  );
+  </>);
 
   if (sidebarHidden) return null;
 
@@ -692,7 +809,7 @@ export function Sidebar() {
               <li key={c.id}>
                 <button type="button" onClick={() => chat.open(c.id)} aria-current={active ? 'true' : undefined}
                   className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-xl text-left cursor-pointer ${active ? 'bg-white text-aub-side dark:bg-brand-300 dark:text-brand-950' : 'hover:bg-white/[0.08]'}`}>
-                  <DmAvatar name={name} online={chat.presence[c.other_user?.id]} size="w-9 h-9 text-xs" ring={active ? 'ring-white dark:ring-brand-300' : 'ring-aub-side dark:ring-aub-darkSide'} />
+                  <DmAvatar name={name} userId={c.other_user?.id} online={chat.presence[c.other_user?.id]} size="w-9 h-9 text-xs" ring={active ? 'ring-white dark:ring-brand-300' : 'ring-aub-side dark:ring-aub-darkSide'} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
                       <span className={`flex-1 truncate text-[15px] ${unread || active ? 'font-black' : 'font-bold'} ${active ? '' : 'text-white'}`}>{name}</span>
@@ -784,17 +901,18 @@ export function Sidebar() {
         </button>
       </div>
       <nav className="flex-1 overflow-y-auto px-2.5 pb-3 sidebar-scroll">
+        {/* My work and Tools fold away with their arrow, like the sections below (remembered on this device) */}
         {workItems.length > 0 && (
-          <>
-            <p className={`px-2 pt-2.5 pb-1.5 ${labelCls}`}>My work</p>
-            <ul className="space-y-0.5">{workItems.map(pageItem)}</ul>
-          </>
+          <div className="pt-1">
+            <SectionHeader title="My work" open={isOpen('My work')} onToggle={() => toggle('My work')} />
+            {isOpen('My work') && <ul className="mt-0.5 space-y-0.5">{workItems.map(pageItem)}</ul>}
+          </div>
         )}
         {toolItems.length > 0 && (
-          <>
-            <p className={`px-2 pt-4 pb-1.5 ${labelCls}`}>Tools</p>
-            <ul className="space-y-0.5">{toolItems.map(pageItem)}</ul>
-          </>
+          <div className="mt-3">
+            <SectionHeader title="Tools" open={isOpen('Tools')} onToggle={() => toggle('Tools')} />
+            {isOpen('Tools') && <ul className="mt-0.5 space-y-0.5">{toolItems.map(pageItem)}</ul>}
+          </div>
         )}
         {restSections.map((s) => (
           <div key={s.title} className="mt-3">
@@ -820,7 +938,7 @@ export function Sidebar() {
                         <li key={c.id}>
                           <button type="button" onClick={() => chat.open(c.id)} className={rowCls(active, unread)} aria-current={active ? 'true' : undefined}>
                             {c.type === 'direct'
-                              ? <DmAvatar name={name} online={chat.presence[c.other_user?.id]} ring={active ? 'ring-white dark:ring-brand-300' : 'ring-aub-side dark:ring-aub-darkSide'} />
+                              ? <DmAvatar name={name} userId={c.other_user?.id} online={chat.presence[c.other_user?.id]} ring={active ? 'ring-white dark:ring-brand-300' : 'ring-aub-side dark:ring-aub-darkSide'} />
                               : <span className={chipCls(active)}><Icon size={14} aria-hidden="true" /></span>}
                             <span className="flex-1 truncate">{name}</span>
                             {unread && <Badge n={Number(c.unread_count)} />}
@@ -832,7 +950,7 @@ export function Sidebar() {
                 )}
               </div>
             )}
-            <div className={isCandidateUser() || hiddenSidebar.includes('Channels') ? 'hidden' : 'mt-3'}>
+            <div className={isCandidateUser() || hiddenSidebar.includes('Channels') || categoryHides().sections.has('Channels') ? 'hidden' : 'mt-3'}>
               <SectionHeader title="Channels" open={isOpen('Channels')} onToggle={() => toggle('Channels')}
                 onAdd={canCreateGroup ? () => chat.startNew('group') : undefined} addLabel="Create a channel" />
               {isOpen('Channels') && (
@@ -863,7 +981,7 @@ export function Sidebar() {
                 </ul>
               )}
             </div>
-            <div className={hiddenSidebar.includes('Direct messages') ? 'hidden' : 'mt-3'}>
+            <div className={hiddenSidebar.includes('Direct messages') || categoryHides().sections.has('Direct messages') ? 'hidden' : 'mt-3'}>
               <SectionHeader title="Direct messages" open={isOpen('Direct messages')} onToggle={() => toggle('Direct messages')}
                 onAdd={() => chat.startNew('direct')} addLabel="New direct message" />
               {isOpen('Direct messages') && (
@@ -887,10 +1005,12 @@ export function Sidebar() {
                     const unread = Number(c.unread_count) > 0;
                     return (
                       <li key={c.id}>
-                        <button type="button" onClick={() => chat.open(c.id)} className={rowCls(active, unread)} aria-current={active ? 'true' : undefined}>
-                          <NavPill show={active} />
-                          <DmAvatar name={name} online={chat.presence[c.other_user?.id]} ring={active ? 'ring-white dark:ring-brand-300' : 'ring-aub-side dark:ring-aub-darkSide'} />
-                          <span className="flex-1 truncate">{name}</span>
+                        {/* a slim row like Slack's: small photo with the presence dot on its corner, the name, a deep purple fill when open */}
+                        <button type="button" onClick={() => chat.open(c.id)} aria-current={active ? 'true' : undefined}
+                          className={`relative isolate w-full flex items-center gap-2.5 h-8 px-2.5 rounded-lg text-[14.5px] text-left cursor-pointer transition-colors duration-150 ${active ? 'text-white font-semibold' : unread ? 'text-white font-black hover:bg-white/[0.08]' : 'text-white/75 font-medium hover:bg-white/[0.08] hover:text-white'}`}>
+                          <NavPill show={active} id="dm-pill" className="rounded-[inherit] bg-[#7b3f8c] dark:bg-[#6b3a86] shadow-[0_2px_8px_rgba(0,0,0,0.18)]" />
+                          <DmAvatar name={name} userId={c.other_user?.id} online={chat.presence[c.other_user?.id]} size="w-[22px] h-[22px] text-[9px]" ring={active ? 'ring-[#7b3f8c] dark:ring-[#6b3a86]' : 'ring-aub-side dark:ring-aub-darkSide'} />
+                          <span className="flex-1 truncate">{name}{String(c.other_user?.id) === String(localStorage.getItem('id')) && <span className="ml-1.5 text-white/50 font-normal">you</span>}</span>
                           {unread && <Badge n={Number(c.unread_count)} />}
                         </button>
                       </li>
@@ -909,7 +1029,7 @@ export function Sidebar() {
         )}
 
         {/* Website designer (Admin only): design the public website and put it live */}
-        {getCurrentUserType() === 1 && !isPersonal() && (() => {
+        {getCurrentUserType() === 1 && !isPersonal() && !categoryHides().paths.has('/Website') && (() => {
           const active = pathname === '/Website' && window.location.hash.includes('view=design');
           return (
             <div className="mt-3">
@@ -988,6 +1108,7 @@ function QuickSwitcher({ items, onClose }) {
 }
 
 export default function Navbar() {
+  useUserPhotoSync(useContext(SocketContext));   // everyone's profile photos, kept fresh
   const navigate = useNavigate();
   const location = useLocation();
   const { setIsLoggedIn } = useAuth();
@@ -1087,7 +1208,7 @@ export default function Navbar() {
   };
 
   const isChatRoute = ['/gbtconnect', '/chat', '/connect'].some((p) => location.pathname.toLowerCase().startsWith(p));
-  const currentPageLabel = ({ '/': 'Dashboard', '/Profile': 'My profile', '/MyCandidates': 'My candidates', '/Calendar': 'Calendar', '/Browser': 'Browser', '/Hiring': 'Hiring', '/Sales': 'Sales', '/Billing': 'Billing', '/Expenses': 'Expenses', '/Payroll': 'Payroll', '/Calling': 'Calling', '/Phone': 'Phone' })[location.pathname]
+  const currentPageLabel = ({ '/': 'Dashboard', '/Profile': 'My profile', '/MyCandidates': 'My candidates', '/Calendar': 'Calendar', '/Hiring': 'Hiring', '/Sales': 'Sales', '/SalesCrew': 'AI Sales Crew', '/Billing': 'Billing', '/Expenses': 'Expenses', '/Payroll': 'Payroll', '/Calling': 'Calling', '/Phone': 'Phone' })[location.pathname]
     || allItems.find((i) => isActivePath(location.pathname, i.path))?.label || appName();
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 
@@ -1133,6 +1254,7 @@ export default function Navbar() {
           )}
         </div>
         <div className={`${railWidth(true).replace('w-', 'min-w-')} flex items-center justify-end gap-1.5 shrink-0 pr-1`}>
+          <FestivalPill className="hidden xl:flex mr-1" />
           <NotificationBell className="w-9 h-9 rounded-xl bg-white/[0.08]" size={18} />
           <button type="button" onClick={openHelp} data-tour="help"
             className="w-9 h-9 flex items-center justify-center rounded-xl bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white cursor-pointer" title="Help and tour" aria-label="Help and tour">

@@ -18,7 +18,10 @@ export default defineConfig({
     include: /src\/.*\.[tj]sx?$/,
     exclude: [],
   },
+  // the desktop app's offline speech engine runs in a worker that loads more code (ES module workers)
+  worker: { format: 'es' },
   optimizeDeps: {
+    exclude: ['@huggingface/transformers'],
     esbuildOptions: {
       loader: {
         '.js': 'jsx',

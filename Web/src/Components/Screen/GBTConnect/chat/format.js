@@ -35,6 +35,11 @@ export const dayLabel = (v) => {
   if (now - d < 6 * 86400000) return d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: deviceTimeZone() });
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: deviceTimeZone() });
 };
+/** A day as one number (20261211 for 11 Dec 2026), in the person's time zone: days compare with < and >. */
+export const dayNum = (v) => {
+  const d = toDate(v);
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+};
 export const dayKey = (v) => {
   const d = toDate(v);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -109,7 +114,7 @@ export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const previewText = (m) => {
   if (!m) return '';
   if (Number(m.is_deleted)) return 'This message was deleted';
-  if (m.message_type === 'image') return m.message || 'Photo';
+  if (m.message_type === 'image') return m.message || (/\.gif$/i.test(m.attachment_name || '') ? 'GIF' : 'Photo');
   if (m.message_type === 'audio') return 'Voice message';
   if (m.message_type === 'file') return m.attachment_name || 'File';
   if (m.message_type === 'video') return m.message || 'Video';

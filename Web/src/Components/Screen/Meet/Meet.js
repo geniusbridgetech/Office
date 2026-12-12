@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Video, VideoOff, Mic, MicOff, Keyboard, CalendarPlus, Copy, Plus, Users, ArrowRight } from 'lucide-react';
@@ -196,6 +197,7 @@ function Lobby({ code }) {
   return (
     <div className="w-full min-w-0 max-w-[1180px] mx-auto">
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-4 sm:p-7 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor />
         <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
         <div className="relative grid lg:grid-cols-5 gap-5 lg:gap-8 items-center">
           <div className="lg:col-span-3">

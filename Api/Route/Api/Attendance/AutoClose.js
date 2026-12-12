@@ -98,14 +98,20 @@ const closeDue = async (now = new Date()) => {
     return closed;
 };
 
+/** The day's close for one workspace: attendance first, then the team board's times (Board/DailyReset.js). */
+const closeAll = async () => {
+    await closeDue(null);
+    await require("../Board/DailyReset").resetDue().catch((e) => console.error("[BoardReset]", e.message));
+};
+
 /** Every workspace, one after another. Never throws. */
 const tick = async () => {
     try {
-        await tenant.run(tenant.main(), () => closeDue(null)).catch((e) => console.error("[AutoClose]", e.message));
+        await tenant.run(tenant.main(), closeAll).catch((e) => console.error("[AutoClose]", e.message));
         const list = await workspaces.all().catch(() => []);
         for (const ws of list) {
             if (Number(ws.id) === tenant.MAIN_ID || !ws.db) continue;
-            await tenant.run(ws, () => closeDue(null)).catch(() => { /* a workspace without attendance yet */ });
+            await tenant.run(ws, closeAll).catch(() => { /* a workspace without attendance yet */ });
         }
     } catch { /* the database may be restarting; next minute */ }
 };

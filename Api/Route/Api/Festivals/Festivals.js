@@ -130,7 +130,7 @@ const settings = async () => {
     const s = Object.fromEntries((rows || []).map((r) => [r.k, r.v]));
     return {
         enabled: s.enabled !== "0",
-        days_before: Math.min(30, Math.max(0, parseInt(s.days_before ?? "7", 10) || 0)),
+        days_before: Math.min(30, Math.max(0, parseInt(s.days_before ?? "15", 10) || 0)),   // 15 days before by default
         days_after: Math.min(30, Math.max(0, parseInt(s.days_after ?? "7", 10) || 0)),
         country: ["ALL", "IN", "US"].includes(s.country) ? s.country : "ALL",
     };

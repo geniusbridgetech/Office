@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -378,6 +379,7 @@ export default function AddSalesModal({ isOpen, onClose, onAddSale, onSaveEdit, 
 
         {/* Header */}
         <div className="relative overflow-hidden shrink-0 bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-4 sm:px-5 py-4 flex items-center gap-3">
+<FestivalCardDecor bigIcon="right-3 -bottom-4" iconSize={86} />
           <span aria-hidden="true" className="pointer-events-none absolute -top-24 -right-10 w-[220px] h-[220px] rounded-full bg-white/[0.08]" />
           <span className="relative w-11 h-11 rounded-xl bg-white/[0.14] flex items-center justify-center shrink-0"><TrendingUp size={22} aria-hidden="true" /></span>
           <div className="relative flex-1 min-w-0">

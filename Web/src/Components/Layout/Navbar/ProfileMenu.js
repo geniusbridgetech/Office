@@ -29,7 +29,7 @@ export function PrefsEffects() {
     applyFont(p.font);
   }, [p.underlineLinks, p.animations, p.compact, p.font]);
   const customKey = JSON.stringify(p.customTheme || {});
-  useEffect(() => { applyFrameTheme(p.frameTheme, p.customTheme); }, [p.frameTheme, customKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { applyFrameTheme(p.frameTheme, p.customTheme); }, [p.frameTheme, customKey, p.festivalLook]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "System": follow the computer's light / dark setting, now and whenever it changes
   // (setThemeName is a new function after each change, so both live in refs: the listener must not re-run then)

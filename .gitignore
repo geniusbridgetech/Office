@@ -39,6 +39,7 @@ Web/ios/DerivedData*/
 
 # Office file uploads (private)
 Api/public/office_uploads/
+Api/public/own_sites/
 
 # Release files to upload (installers, update files)
 release/

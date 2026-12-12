@@ -59,6 +59,15 @@ const ensureDocumentRecordsTableRaw = async () => {
         console.warn("user_document_records table creation notice:", e.message);
     }
 };
+/** A date of birth as YYYY-MM-DD: a real date from 1900 up to today, else null. */
+const cleanDob = (v) => {
+    const s = String(v || "").trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+    const d = new Date(`${s}T00:00:00Z`);
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) return null;
+    if (s < "1900-01-01" || d.getTime() > Date.now()) return null;
+    return s;
+};
 // Auto-add linked_accounts column if not present (checked once per server start)
 const ensureUserColumns = once(async () => {
     await excuteQuery("SELECT linked_accounts FROM user LIMIT 1").catch(async () => {
@@ -67,6 +76,8 @@ const ensureUserColumns = once(async () => {
     await excuteQuery("SELECT google_email FROM user LIMIT 1").catch(async () => {
         await excuteQuery("ALTER TABLE user ADD COLUMN google_email VARCHAR(320) NULL").catch(() => { });
     });
+    // Date of birth (optional, set on the Users page)
+    await excuteQuery("ALTER TABLE user ADD COLUMN IF NOT EXISTS dob DATE NULL").catch(() => { });
     await excuteQuery("SELECT team FROM user LIMIT 1").catch(async () => {
         await excuteQuery("ALTER TABLE user ADD COLUMN team VARCHAR(30) NULL").catch(() => { });
     });
@@ -92,7 +103,7 @@ const GetUsers = async (req, reply) => {
 
         let query = `
             SELECT 
-                u.id, u.username, u.name, u.mobile, u.email, u.google_email, u.address, 
+                u.id, u.username, u.name, u.mobile, u.email, u.google_email, DATE_FORMAT(u.dob, '%Y-%m-%d') AS dob, u.address, 
                 COALESCE(doc.pan_number, '') AS pan_number, 
                 COALESCE(doc.pan_image, '') AS pan_image, 
                 COALESCE(doc.aadhar_number, '') AS aadhar_number, 
@@ -391,6 +402,8 @@ const CreateUser = async (req, reply) => {
         // Optional Google account (Gmail or Google Workspace address) this person signs in with
         const gmail = String((req.body?.data || {}).google_email || "").trim().toLowerCase();
         if (gmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmail)) await excuteQuery("UPDATE user SET google_email = ? WHERE id = ?", [gmail, result.insertId]).catch(() => { });
+        const dob = cleanDob((req.body?.data || {}).dob);
+        if (dob) await excuteQuery("UPDATE user SET dob = ? WHERE id = ?", [dob, result.insertId]).catch(() => { });
         // A Candidate login is linked to their pipeline record (the one picked, or the one with the same email)
         let linkedPipeline = null;
         if (userType === 5) {
@@ -553,6 +566,14 @@ const EditUser = async (req, reply) => {
         if (team !== undefined && !isSelf) {
             updateFields.push("team = ?");
             params.push(cleanTeam(team, targetUser.type));
+        }
+
+        const dobEdit = (req.body?.data || req.body || {}).dob;
+        if (dobEdit !== undefined) {
+            const d = cleanDob(dobEdit);
+            if (dobEdit && !d) return reply.send({ error: "True", message: "The date of birth is not a valid date." });
+            updateFields.push("dob = ?");
+            params.push(d);
         }
 
         const gEdit = (req.body?.data || req.body || {}).google_email;

@@ -7,8 +7,9 @@ import SecurityReview from '../../Screen/Security/Security';
 import { SUSPICIOUS_TEXT } from '../../Utils/securityGuard';
 import { getCurrentUserType } from '../../Utils/roles';
 import {
-  usePrefs, setPrefs, FRAME_THEMES, THEME_GROUPS, CUSTOM_DEFAULT, customTheme, brandScale, whiteContrast, isHex, FONTS, deviceTimeZone, outsideWorkingHours, isPaused, untilText, resumeNotifications, clockText,
+  usePrefs, setPrefs, festivalNow, FRAME_THEMES, THEME_GROUPS, CUSTOM_DEFAULT, customTheme, brandScale, whiteContrast, isHex, FONTS, deviceTimeZone, outsideWorkingHours, isPaused, untilText, resumeNotifications, clockText,
 } from '../../Utils/Prefs/prefs';
+import { festivalUntil } from '../../Utils/festivals';
 import { isChatSoundOn, setChatSoundOn, RING_CHOICES, playSound } from '../../Sound/SoundManager';
 import { useTheme } from '../../context/ThemeContext';
 import { AudioVideo, Accounts, Privacy, Advanced, VipPeople } from './PreferencesMore';
@@ -397,6 +398,8 @@ function Appearance({ p }) {
       <Block>
         <H>Theme</H>
         <P>Colours for the left bar, the sidebar, buttons and links.</P>
+        <div className="mb-3"><Box checked={p.festivalLook !== false && p.xmasLook !== false} onChange={(v) => setPrefs({ festivalLook: v, xmasLook: v })} label="Festival look"
+          hint={(() => { const f = festivalNow({ ...p, festivalLook: true, xmasLook: true }); return (p.frameTheme && p.frameTheme !== 'house' && !FRAME_THEMES.some((t) => t.group === 'festival' && t.id === p.frameTheme)) ? 'You chose your own theme, so it stays during festivals. Pick “Workspace colours” to get festival colours again.' : f ? `${f.name} colours are on now, until ${festivalUntil(f)}. Turn this off, or pick any theme below, to see that instead.` : 'Diwali, Holi, Eid, Christmas and other festivals: their colours come on by themselves for the 15 days before each one, while you use the workspace colours.'; })()} /></div>
         <div className="flex gap-6 border-b border-slate-200 dark:border-slate-700 mb-4" role="tablist" aria-label="Theme">
           <button type="button" role="tab" aria-selected={tab === 'ready'} className={tabCls(tab === 'ready')} onClick={() => setTab('ready')}>Ready-made</button>
           <button type="button" role="tab" aria-selected={tab === 'custom'} className={tabCls(tab === 'custom')} onClick={() => setTab('custom')}>Make your own</button>

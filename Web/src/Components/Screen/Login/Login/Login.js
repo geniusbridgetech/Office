@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { saveWorkspaceCategories } from '../../../Utils/workspaceCategories';
 import { isInstalledApp } from '../../../Utils/platform';
 import { appMode, appName } from '../../../Utils/appMode';
 import { useNavigate } from 'react-router-dom';
@@ -150,6 +151,8 @@ export default function Login() {
       name: r.userdata?.name || r.username, workspaceId: ws.id, workspaceName: ws.name, accountKind: ws.kind || 'business',
     };
     Object.entries(storage).forEach(([k, v]) => localStorage.setItem(k, typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)));
+    // what this workspace is for (Hotel, CRM…): the app shows only those screens ([] = everything)
+    saveWorkspaceCategories(Array.isArray(ws.categories) ? ws.categories : []);
     localStorage.removeItem('rememberMe');
     localStorage.removeItem('savedUsername');
     // Remember this account on this device (no password, no token)

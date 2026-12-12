@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
+import { saveWorkspaceCategories } from '../Utils/workspaceCategories';
 import { getCurrentUserType } from '../Utils/roles';
 import { usePageEnter } from '../Utils/Motion/Motion';
 import SocketContext from '../context/SocketContext';
@@ -12,6 +13,7 @@ import UnsavedTray from '../Utils/UnsavedTray';
 import MobileTableLabels from '../Utils/MobileTableLabels';
 import HelpCenter from '../Utils/HelpTour/HelpTour';
 import { FestivalProvider, FestivalBanner } from '../Utils/Festival/Festival';
+import BirthdayWish from '../Utils/Birthday/BirthdayWish';
 import AppCloseGuard from '../Utils/AppCloseGuard/AppCloseGuard';
 import OfficeCallPopup from '../Utils/OfficeCall/OfficeCallPopup';
 import ReminderAlert from '../Utils/Reminder/ReminderAlert';
@@ -82,7 +84,12 @@ export default function AuthLayout({ children }) {
       try { old = localStorage.getItem('payrollAccess'); localStorage.setItem('payrollAccess', v); } catch { /* storage blocked */ }
       if (old !== v) setAccessTick((n) => n + 1);
     };
-    api('getMyAppAccess', {}).then((r) => { if (r?.error === 'False') { save(!!r.data?.cloud_voice, !!r.data?.cloud_voice_ready); savePayroll(!!r.data?.payroll); } }).catch(() => {});
+    api('getMyAppAccess', {}).then((r) => {
+      if (r?.error !== 'False') return;
+      save(!!r.data?.cloud_voice, !!r.data?.cloud_voice_ready); savePayroll(!!r.data?.payroll);
+      // what this workspace is for: redraw the menus when it changed (an older server sends nothing: keep what sign-in saved)
+      if (Array.isArray(r.data?.workspace_categories) && saveWorkspaceCategories(r.data.workspace_categories)) setAccessTick((n) => n + 1);
+    }).catch(() => {});
     if (!socket) return undefined;
     const on = (d) => {
       if (d?.cloud_voice !== undefined) save(!!d.cloud_voice);
@@ -112,15 +119,17 @@ export default function AuthLayout({ children }) {
       <ReminderDialogHost />
       {/* Power hours (Shifts): fills the screen when a quiet, fast-work time starts */}
       <PowerHourPopup />
+      {/* Birthdays: a full-screen wish from 5 days before a colleague's birthday, at a random time */}
+      <BirthdayWish />
       {/* iPhone app: register for chat push notifications */}
       <PhonePush />
-    <div className="flex flex-col h-full min-h-0 w-full overflow-hidden bg-white dark:bg-[#16151c] lg:bg-aub-rail lg:dark:bg-aub-darkRail text-slate-900 dark:text-slate-100">
+    <div className="flex flex-col h-full min-h-0 w-full overflow-hidden bg-white dark:bg-[#16151c] lg:bg-aub-rail lg:dark:bg-aub-darkRail aub-frame-gradient text-slate-900 dark:text-slate-100">
       <Navbar />
 
       <div className="flex-1 min-h-0 flex">
         <Rail onProfile={() => window.dispatchEvent(new Event('gbt_toggle_profile'))} />
         <Sidebar />
-        <main className={`flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#16151c] lg:mr-1.5 lg:mb-1.5 lg:rounded-xl lg:border lg:border-black/5 dark:lg:border-white/10 lg:shadow-sm ${isFullScreenApp ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
+        <main className={`aub-main flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#16151c] lg:mr-1.5 lg:mb-1.5 lg:rounded-xl lg:border lg:border-black/5 dark:lg:border-white/10 lg:shadow-sm ${isFullScreenApp ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
           {!isFullScreenApp && <FestivalBanner />}
           <div ref={pageRef} className={`flex-1 w-full flex flex-col min-h-0 ${isFullScreenApp ? 'h-full max-w-none' : 'gbt-motion max-w-7xl mx-auto p-3 sm:p-6 lg:p-8'}`}>
             {/* a crashing screen shows a card, never a white window */}

@@ -367,8 +367,10 @@ const TOOLS = [
         run: async (ctx, i) => { await callApi(ctx, "setTaskStatus", { id: i.task_id, status: i.status }); return { saved: true }; },
     },
     {
-        name: "call_someone", write: true,
-        description: "Call a colleague to come or to call back: a pop-up with a chime on their screen. Find the person with search_people first. message is short, e.g. 'Please come here'.",
+        // runs at once, with no Confirm step: "call Devang" should ring Devang straight away (a call is only a pop-up
+        // they answer, nothing is changed or sent outside the office)
+        name: "call_someone", label: "Called someone",
+        description: "Call a colleague to come or to call back: a pop-up with a chime on their screen. It is placed at once, with no confirm step, so use it only when the person clearly asks to call someone. Find the person with search_people first; if more than one person matches the name, ask which one and do not call. message is short, e.g. 'Please come here' (use the person's own words when they give a reason). Afterwards say in one short sentence who you are calling.",
         schema: S({ user_id: { type: "integer" }, message: { type: "string" } }, ["user_id"]),
         describe: async (ctx, i) => `Call ${await nameOf(ctx, i.user_id)}: “${String(i.message || "Please come here").slice(0, 200)}”.`,
         run: async (ctx, i) => { await callApi(ctx, "callSomeone", { user_ids: [i.user_id], message: i.message || "Please come here" }); return { called: true }; },
@@ -773,6 +775,17 @@ const GetBot = async (req, reply) => {
     }
 };
 
+/** The name in "call Devang" ("called Devang": how speech-to-text often writes it), "please ring Priti", "Devang ko call karo", "देवांग को कॉल करो"; else null. */
+const quickCallName = (text) => {
+    const t = String(text || "").trim().replace(/[.!?।]+$/, "").replace(/\s+/g, " ");
+    if (t.length > 60) return null;
+    const m = /^(?:please |pls |hey |ok )?(?:call|called|ring|phone)(?: up)? (.+?)(?: please| now| for me)?$/i.exec(t)
+        || /^(.+?) (?:ko|को) (?:call|phone|bulao|bula lo|bulana|कॉल|फोन|बुलाओ|बुला लो)(?: karo| kar do| lagao| करो| कर दो| लगाओ)?$/i.exec(t);
+    const name = m && m[1].trim();
+    if (!name || /^(me|him|her|them|back|the |a |my |client|mujhe|मुझे)/i.test(name)) return null;
+    return name.slice(0, 40);
+};
+
 /** Message the bot. It answers in the background; the page reads getBot until it is done. */
 const AskBot = async (req, reply) => {
     try {
@@ -793,6 +806,37 @@ const AskBot = async (req, reply) => {
             await addRow(ctx, "assistant", said, null, "OK");
             await touchThread(ctx.user.id, ctx.thread, text);
             return ok(reply, { id: u.insertId, reminder: { id: saved.insertId, ...quick }, reply: { role: "assistant", text: said, status: "OK" } });
+        }
+        // "call Devang" / "Devang ko bulao": rung at once, without the AI (instant, and works with any model)
+        const callName = quickCallName(text);
+        if (callName) {
+            if (busy.has(busyKey(ctx.user.id))) return fail(reply, "GBT Bot is still working on your last message.");
+            const list = ((await callApi(ctx, "getChatUsers").catch(() => [])) || []).filter((u) => Number(u.id) !== Number(ctx.user.id));
+            const q = callName.toLowerCase();
+            const low = (v) => String(v || "").toLowerCase().trim();
+            let hit = list.filter((u) => low(u.name) === q || low(u.username) === q);
+            if (!hit.length) hit = list.filter((u) => low(u.name).split(/\s+/)[0] === q || low(u.name).startsWith(`${q} `));
+            if (!hit.length) hit = list.filter((u) => low(u.name).includes(q));
+            if (hit.length) {
+                const hi = /^hi/i.test(ctx.lang || "");
+                let said;
+                if (hit.length === 1) {
+                    const to = hit[0];
+                    try {
+                        await callApi(ctx, "callSomeone", { user_ids: [to.id], message: "Please call me" });
+                        said = hi ? `${to.name} को कॉल कर रहा हूँ।` : `Calling ${to.name} now.`;
+                    } catch (e) { said = `Could not call ${to.name}: ${e.message || "try again"}`; }
+                } else {
+                    const names = hit.slice(0, 5).map((u) => u.name);
+                    said = hi ? `${names.join(", ")} में से किसे कॉल करूँ?` : `Which one shall I call: ${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}?`;
+                }
+                await settlePending(ctx, "Not done: the user sent a new message instead of confirming.");
+                const u = await addRow(ctx, "user", text, null);
+                await addRow(ctx, "assistant", said, null, "OK");
+                await touchThread(ctx.user.id, ctx.thread, text);
+                return ok(reply, { id: u.insertId, reply: { role: "assistant", text: said, status: "OK" } });
+            }
+            // no colleague by that name ("call the client"): the AI answers as usual
         }
         if (!ctx.agent) return fail(reply, ctx.reason);
         if (text.length > MAX_TEXT) return fail(reply, `That message is too long (${MAX_TEXT.toLocaleString()} characters at most).`);

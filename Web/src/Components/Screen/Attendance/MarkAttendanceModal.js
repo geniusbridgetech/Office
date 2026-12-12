@@ -1,3 +1,4 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import { companyYmd } from '../../Utils/companyTime';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -509,6 +510,7 @@ export default function MarkAttendanceModal({
         <div className="flex-1 overflow-y-auto overscroll-contain">
           {/* ─── Top: what is happening now, and the one button that matters ─── */}
           <div className="relative overflow-hidden bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-4 pb-5 sm:rounded-b-3xl rounded-b-3xl" style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 16px)' }}>
+<FestivalCardDecor bigIcon="right-3 -bottom-4" iconSize={86} />
             <div className="pointer-events-none absolute -top-16 -right-12 h-48 w-48 rounded-full bg-white/[0.06]" />
             <div className="relative flex items-center gap-3">
               <div className="min-w-0 flex-1">

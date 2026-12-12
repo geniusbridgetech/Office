@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { playPunch, playError } from '../../Sound/SoundManager';
+import { festivalPunch } from '../../Utils/Festival/Festival';
 import Backend from '../../Backend/Backend';
 import { useServerNow, hhmmOf, officeTimeZone, serverAttendanceDate } from './serverClock';
 import { getCurrentUserType } from '../../Utils/roles';
@@ -234,6 +235,7 @@ export default function QuickPunchWidget({ onOpenFullModal, onPunchSuccess, refr
         setCheckinFor(null);
         playPunch();
         toast.success(`${label} at ${fmt12(res.data?.time || nowHHMM)}`);
+        if (field === 'punch_in' || field === 'punch_out') festivalPunch(field === 'punch_out' ? 'out' : 'in');
         setConfirmEnd(false);
         await fetchToday();
         onPunchSuccess && onPunchSuccess(res.data?.record || null);

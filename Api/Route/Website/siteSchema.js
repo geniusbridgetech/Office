@@ -290,6 +290,14 @@ const SETTINGS = [
         ],
     },
     {
+        k: "season", label: "Happy Christmas theme", tab: "look", fields: [
+            pick("christmas", "Show it", [["auto", "From 1 December to 6 January"], ["on", "Always"], ["off", "Never"]], "auto"),
+            text("greeting", "Greeting at the top", { max: 80, d: "Happy Christmas and a joyful New Year" }),
+            bool("snow", "Falling snow", true),
+            bool("lights", "String of lights under the top bar", true),
+        ],
+    },
+    {
         k: "header", label: "Top bar", tab: "header", fields: [
             pick("style", "Look", [["glass", "See-through, turns solid on scroll"], ["solid", "Always solid"]]),
             list("links", "Menu links", NAV_LINK, { max: 12, noun: "link", title: "label" }),

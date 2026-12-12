@@ -1,5 +1,6 @@
 import { companyTimeZone, deviceTimeZone } from '../companyTime';
 import { workspaceBrand } from '../workspaceBrand';
+import { FESTIVALS, currentFestival } from '../festivals';
 // ─── Your preferences (profile menu + Preferences window) ─────────────────────
 // Saved per person on this device (localStorage "prefs:<user id>"). Quiet times (paused notifications and working
 // hours) are also sent to the server so phone pushes stop too (/setNotifyQuiet).
@@ -20,6 +21,7 @@ export const DEFAULT_PREFS = {
   hiddenSidebar: [],                 // sidebar sections you turned off
   colorMode: '',                     // '' = what ThemeContext has (light/dark); 'system' follows the computer
   frameTheme: 'house',               // see FRAME_THEMES; 'custom' uses customTheme
+  festivalLook: true,                // a festival's theme for the 15 days before it (over the chosen one), see festivals.js
   customTheme: { side: '#322170', accent: '#5a3bbd' }, // Preferences → Look → Make your own
   compact: false,
   clock24: true,
@@ -310,6 +312,7 @@ export const THEME_GROUPS = [
   { id: 'easy', label: 'Easier to see', hint: 'Colour pairs that stay apart for colour-blind eyes' },
   { id: 'fun', label: 'Fun' },
   { id: 'classic', label: 'Classic' },
+  { id: 'festival', label: 'Festivals', hint: 'Each comes on by itself for the 15 days before its festival' },
 ];
 // The first eight ids were the old "frame colour" choices, so saved picks keep working.
 export const FRAME_THEMES = [
@@ -340,6 +343,8 @@ export const FRAME_THEMES = [
   classic('olive', 'Olive Grove', '#33391c', '#5f6d22'),
   classic('plumgold', 'Plum and Gold', '#3d1f45', '#8a5d10'),
   classic('slateblue', 'Slate Blue', '#2c3a4f', '#4a689c'),
+  // the festival looks (festivals.js), also there to pick on any day
+  ...FESTIVALS.map((f) => two('festival')(f.id, f.name, f.side, f.accent)),
 ];
 export const CUSTOM_DEFAULT = { side: '#322170', accent: '#5a3bbd' };
 
@@ -353,14 +358,47 @@ export function customTheme(c = CUSTOM_DEFAULT) {
 const FRAME_VARS = { rail: 'aub-rail', side: 'aub-side', top: 'aub-top', hover: 'aub-hover', active: 'aub-active', darkRail: 'aub-dark-rail', darkSide: 'aub-dark-side', darkTop: 'aub-dark-top' };
 const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 
-/** Put the theme on the page (CSS variables on <html>); the house colours need none. */
+/** The festival whose look is on now for this person (null when none, or when they turned festival looks off). */
+export const festivalNow = (p = getPrefs()) => (p.festivalLook === false || p.xmasLook === false ? null : currentFestival());
+/** A theme the person chose themselves wins: the festival look only takes over the default (workspace) colours. */
+export const ownTheme = (p = getPrefs()) => !!p.frameTheme && p.frameTheme !== 'house';
+
+/** Put the theme on the page (CSS variables on <html>); the house colours need none.
+ *  Around a festival (the Admin's Festivals list) its look replaces the default colours, unless the person chose a
+ *  theme of their own or turned "Festival look" off in Preferences → Look. */
 export function applyFrameTheme(id, custom) {
   const root = document.documentElement;
   delete root.dataset.frame;
+  // the festival's look: on its own when the person keeps the default colours, or when they picked a festival theme
+  const picked = FESTIVALS.find((f) => f.id === id);
+  const fest = picked ? { ...picked } : (id && id !== 'house' ? null : festivalNow());
+  if (fest) {
+    // ours: its ready-made theme; one only on the Admin's list: made from its two colours
+    id = FESTIVALS.some((f) => f.id === fest.id) ? fest.id : 'fest-own';
+    if (id === 'fest-own') custom = { side: fest.side, accent: fest.accent };
+    root.dataset.season = fest.id;
+    root.dataset.fx = fest.fx;
+    fest.fxColors.forEach((c, i) => root.style.setProperty(`--fx-c${i + 1}`, c));
+    for (let i = fest.fxColors.length; i < 5; i++) root.style.setProperty(`--fx-c${i + 1}`, fest.fxColors[i % fest.fxColors.length]);
+    // the hanging bulbs: their own colours (Christmas), else the festival's colours and its accent, never plain white
+    const bulbs = fest.bulbs || [...fest.fxColors.filter((c) => c.toLowerCase() !== '#ffffff'), fest.accent];
+    for (let i = 0; i < 5; i++) root.style.setProperty(`--bulb-c${i + 1}`, bulbs[i % bulbs.length]);
+    // dark mode: the festival's own colour into its accent (the dark frame otherwise takes only the accent)
+    root.style.setProperty('--fest-a', mix(fest.side, INK, 0.45));
+    root.style.setProperty('--fest-b', mix(fest.accent, INK, 0.72));
+    root.style.setProperty('--fest-glow', `rgb(${triplet(fest.accent)} / 0.22)`);
+  } else { delete root.dataset.season; delete root.dataset.fx; }
   const ws = workspaceBrand();
-  const t = id === 'custom' ? customTheme(custom)
+  const t = id === 'fest-own' ? { ...customTheme(custom), id: fest.id }
+    : id === 'custom' ? customTheme(custom)
     : (!id || id === 'house') && ws?.side && ws?.accent ? { ...customTheme({ side: ws.side, accent: ws.accent }), id: 'workspace' }
       : FRAME_THEMES.find((x) => x.id === id);
+  // light mode: a soft page and cards in the theme's (or festival's) tint instead of glaring white
+  const tint = fest?.accent || t?.brand;
+  if (tint && /^#[0-9a-f]{6}$/i.test(tint)) {
+    root.style.setProperty('--soft-page', mix(tint, '#ece8e3', 0.9));
+    root.style.setProperty('--soft-card', mix(tint, '#faf8f5', 0.96));
+  } else { root.style.removeProperty('--soft-page'); root.style.removeProperty('--soft-card'); }
   if (!t || !t.frame) {
     Object.values(FRAME_VARS).forEach((v) => root.style.removeProperty(`--${v}`));
     SHADES.forEach((k) => root.style.removeProperty(`--brand-${k}`));

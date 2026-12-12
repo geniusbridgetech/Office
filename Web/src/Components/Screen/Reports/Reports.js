@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ClipboardList, Send, CheckCircle2, Loader2, ChevronLeft, ChevronRight, AlertTriangle, Users, Pencil, CalendarDays } from 'lucide-react';
+import { ClipboardList, Send, CheckCircle2, Loader2, ChevronLeft, ChevronRight, ChevronDown, AlertTriangle, Pencil, CalendarDays, Clock3, Search } from 'lucide-react';
 import { api, Btn, Modal, cx, iconBtn } from '../Office/officeCommon';
 import { useToast } from '../../context/ToastContext';
 import PageHero from '../../Utils/PageHero';
@@ -307,6 +307,9 @@ function TeamReports({ today }) {
   const [team, setTeam] = useState('');
   const [data, setData] = useState(null);
   const [person, setPerson] = useState(null);   // { name, reports, forms } for one person's history
+  const [show, setShow] = useState('all');        // all | sent | waiting
+  const [find, setFind] = useState('');
+  const [openId, setOpenId] = useState(null);       // the sent report opened in the list
 
   const load = useCallback(async () => {
     const r = await api('getWorkReports', { date, team });
@@ -339,55 +342,134 @@ function TeamReports({ today }) {
         </select>
       </div>
 
-      {!data ? <p className="mt-6 text-sm text-slate-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading…</p> : (
-        <>
-          <div className="mt-3 grid sm:grid-cols-3 gap-3">
-            <div className={cx(card, 'p-3')}>
-              <p className="text-[13px] font-bold text-slate-600 dark:text-slate-300">Submitted</p>
-              <p className="text-[26px] font-black text-slate-900 dark:text-white tabular-nums leading-tight">{data.submitted} <span className="text-[15px] font-bold text-slate-500">of {data.expected} staff</span></p>
-            </div>
-            <div className={cx(card, 'p-3 sm:col-span-2')}>
-              <p className="text-[13px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5"><Users size={14} /> Not submitted yet ({data.missing.length})</p>
-              {data.missing.length
-                ? <p className="mt-1 flex flex-wrap gap-1.5">{data.missing.map((u) => <span key={u.id} className="text-[13px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-800 dark:bg-red-950/50 dark:text-red-200">{u.name} · {u.team_label}</span>)}</p>
-                : <p className="mt-1 text-[15px] font-bold text-emerald-700 dark:text-emerald-400">Everyone has submitted.</p>}
-            </div>
-          </div>
-
-          {data.candidate_totals && Object.values(data.candidate_totals).some((n) => n > 0) && (
-            <section className={cx(card, 'mt-3 p-3')} aria-label="Candidate work totals">
-              <h3 className="text-[13px] font-black uppercase tracking-wide text-slate-500">Recruiters' candidate work · all reports this day</h3>
-              <dl className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-2xl">
-                {CF.map(([k, l]) => (
-                  <div key={k} className="rounded-lg bg-slate-50 dark:bg-white/5 px-3 py-2">
-                    <dt className="text-[12px] text-slate-600 dark:text-slate-400">{l}</dt>
-                    <dd className="text-[20px] font-black text-slate-900 dark:text-white tabular-nums leading-tight">{data.candidate_totals[k] || 0}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
-          {data.totals.map((t) => (
-            <section key={t.team} className={cx(card, 'mt-3 p-3')} aria-label={`${t.label} totals`}>
-              <h2 className="text-[14px] font-black text-slate-900 dark:text-white">{t.label} total <span className="font-bold text-slate-500">· {t.reports} {t.reports === 1 ? 'report' : 'reports'}</span></h2>
-              <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
-                {t.fields.map((f) => <div key={f.key} className="flex items-baseline gap-1.5"><dt className="text-[13px] text-slate-600 dark:text-slate-400">{f.label}</dt><dd className="text-[17px] font-black text-slate-900 dark:text-white tabular-nums">{num(f, f.total)}</dd></div>)}
-              </dl>
-            </section>
-          ))}
-
-          <h2 className="mt-5 mb-2 text-[15px] font-black text-slate-900 dark:text-white">Reports for {nice(date)}</h2>
-          {!data.reports.length && <p className={cx(card, 'p-4 text-[15px] text-slate-600 dark:text-slate-300')}>No reports for this day yet.</p>}
-          <div className="space-y-3">
-            {data.reports.map((r) => (
-              <div key={r.id}>
-                <ReportCard r={r} fields={fieldsOf(r.team)} />
-                <button type="button" onClick={() => openPerson(r.user_id, r.user_name)} className="mt-1 text-[13px] font-bold text-[#2563c9] dark:text-[#0891b2] hover:underline cursor-pointer">See {r.user_name}’s earlier reports</button>
+      {!data ? <p className="mt-6 text-sm text-slate-500 flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading…</p> : (() => {
+        // one list of everyone: who sent the day's report (open it to read) and who has not yet
+        const sent = data.reports.map((r) => ({ id: `r${r.id}`, uid: r.user_id, name: r.user_name, team: r.team, dept: r.team_label, r }));
+        const waiting = data.missing.map((u) => ({ id: `m${u.id}`, uid: u.id, name: u.name, team: u.team, dept: u.team_label, r: null }));
+        const total = sent.length + waiting.length;
+        const pct = total ? Math.round((sent.length / total) * 100) : 0;
+        const rows = (show === 'sent' ? sent : show === 'waiting' ? waiting : [...sent, ...waiting].sort((a, b) => a.name.localeCompare(b.name)))
+          .filter((x) => !find.trim() || x.name.toLowerCase().includes(find.trim().toLowerCase()));
+        const isToday = date === today;
+        const tabs = [['all', 'Everyone', total], ['sent', 'Sent', sent.length], ['waiting', 'Not sent yet', waiting.length]];
+        return (
+          <>
+            {/* how many have sent their report: one sentence and a bar */}
+            <section className={cx(card, 'mt-3 p-4 sm:p-5')} aria-label="Who has sent a report">
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+                <div className="flex-1 min-w-[220px]">
+                  <p className="text-[13px] font-bold text-slate-500">{isToday ? 'Today' : nice(date)}</p>
+                  <p className="text-[22px] sm:text-[26px] font-black text-slate-900 dark:text-white leading-tight">
+                    {sent.length} of {total} {total === 1 ? 'person' : 'people'} sent their report
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200 text-[14px] font-black"><CheckCircle2 size={16} /> {sent.length} sent</span>
+                  <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 text-[14px] font-black"><Clock3 size={16} /> {waiting.length} waiting</span>
+                </div>
               </div>
-            ))}
-          </div>
-        </>
-      )}
+              <div className="mt-3 h-3 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${pct}% sent`}>
+                <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+              </div>
+              {waiting.length > 0 && isToday && <p className="mt-2 text-[13px] text-slate-500">Reports are sent after the day's work, so most come in at the end of the day.</p>}
+            </section>
+
+            {/* the list: everyone, or only those who sent, or only those who have not */}
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800" role="tablist" aria-label="Show">
+                {tabs.map(([k, t, n]) => (
+                  <button key={k} type="button" role="tab" aria-selected={show === k} onClick={() => setShow(k)}
+                    className={cx('h-9 px-3.5 rounded-lg text-[14px] font-bold cursor-pointer whitespace-nowrap', show === k ? 'bg-white dark:bg-[#1e1c26] text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300')}>
+                    {t} <span className="tabular-nums text-slate-400">{n}</span>
+                  </button>
+                ))}
+              </div>
+              <span className="flex-1" />
+              <label className="relative w-full sm:w-64">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input className={cx(input, 'pl-9')} placeholder="Find a person" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find a person" />
+              </label>
+            </div>
+
+            <ul className={cx(card, 'mt-2 divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden')}>
+              {rows.map((x) => {
+                const fields = fieldsOf(x.team);
+                const open = openId === x.id;
+                const chips = x.r ? fields.filter((f) => Number(x.r.numbers?.[f.key]) > 0).slice(0, 4) : [];
+                const ini = String(x.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+                return (
+                  <li key={x.id}>
+                    <button type="button" disabled={!x.r} onClick={() => setOpenId(open ? null : x.id)} aria-expanded={x.r ? open : undefined}
+                      className={cx('w-full flex items-center gap-3 px-4 py-3 text-left', x.r ? 'hover:bg-slate-50 dark:hover:bg-white/[0.04] cursor-pointer' : 'cursor-default')}>
+                      <span className={cx('w-10 h-10 rounded-full flex items-center justify-center text-[14px] font-black shrink-0', x.r ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200' : 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-300')}>{ini}</span>
+                      <span className="flex-1 min-w-0">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="text-[15.5px] font-bold text-slate-900 dark:text-white truncate">{x.name}</span>
+                          <span className={cx('text-[11.5px] font-black px-2 py-0.5 rounded', TEAM_TONE[x.team] || TEAM_TONE.OTHER)}>{x.dept}</span>
+                        </span>
+                        <span className="block text-[13.5px] text-slate-600 dark:text-slate-300 truncate">
+                          {x.r
+                            ? (chips.length ? chips.map((f) => `${f.label}: ${num(f, x.r.numbers[f.key])}`).join(' · ') + (x.r.summary ? ' — ' : '') : '') + (x.r.summary || 'Report sent')
+                            : 'No report yet'}
+                        </span>
+                      </span>
+                      {x.r
+                        ? <span className="shrink-0 inline-flex items-center gap-1 text-[13px] font-black text-emerald-700 dark:text-emerald-300"><CheckCircle2 size={16} /> <span className="hidden sm:inline">Sent {new Date(x.r.submitted_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span><ChevronDown size={16} className={cx('ml-1 text-slate-400 transition-transform', open && 'rotate-180')} /></span>
+                        : <span className="shrink-0 text-[13px] font-black px-2.5 py-1 rounded-full bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">Not sent yet</span>}
+                    </button>
+                    {open && x.r && (
+                      <div className="px-4 pb-4 bg-slate-50/60 dark:bg-white/[0.02]">
+                        <ReportCard r={x.r} fields={fields} showName={false} />
+                        <button type="button" onClick={() => openPerson(x.uid, x.name)} className="mt-2 text-[13.5px] font-bold text-[#2563c9] dark:text-[#38bdf8] hover:underline cursor-pointer">See {x.name}’s earlier reports</button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+              {rows.length === 0 && (
+                <li className="px-4 py-8 text-center text-[15px] text-slate-600 dark:text-slate-300">
+                  {find.trim() ? 'Nobody with that name.' : show === 'sent' ? 'Nobody has sent a report for this day yet.' : show === 'waiting' ? 'Everyone has sent their report.' : 'No staff to show.'}
+                </li>
+              )}
+            </ul>
+
+            {/* the day's totals, once reports are in */}
+            {(data.totals.length > 0 || (data.candidate_totals && Object.values(data.candidate_totals).some((n) => n > 0))) && (
+              <section className="mt-5" aria-label="Totals for the day">
+                <h2 className="mb-2 text-[15px] font-black text-slate-900 dark:text-white">Totals for the day</h2>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {data.candidate_totals && Object.values(data.candidate_totals).some((n) => n > 0) && (
+                    <div className={cx(card, 'p-4')}>
+                      <p className="text-[14px] font-black text-slate-900 dark:text-white">Recruiters' candidate work</p>
+                      <dl className="mt-2 grid grid-cols-2 gap-2">
+                        {CF.map(([k, l]) => (
+                          <div key={k} className={cx('rounded-lg px-3 py-2', CF_TONE[k])}>
+                            <dt className="text-[12px] font-bold">{l}</dt>
+                            <dd className="text-[22px] font-black tabular-nums leading-tight">{data.candidate_totals[k] || 0}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  )}
+                  {data.totals.map((t) => (
+                    <div key={t.team} className={cx(card, 'p-4')}>
+                      <p className="text-[14px] font-black text-slate-900 dark:text-white">{t.label} <span className="font-bold text-slate-500">· {t.reports} {t.reports === 1 ? 'report' : 'reports'}</span></p>
+                      <dl className="mt-2 grid grid-cols-2 gap-2">
+                        {t.fields.map((f) => (
+                          <div key={f.key} className="rounded-lg bg-slate-50 dark:bg-white/5 px-3 py-2">
+                            <dt className="text-[12px] text-slate-600 dark:text-slate-400">{f.label}</dt>
+                            <dd className="text-[20px] font-black text-slate-900 dark:text-white tabular-nums leading-tight">{num(f, f.total)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
+        );
+      })()}
 
       {person && (
         <Modal wide title={`${person.name}: reports`} onClose={() => setPerson(null)} footer={<Btn onClick={() => setPerson(null)}>Close</Btn>}>

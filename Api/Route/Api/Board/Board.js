@@ -1,6 +1,7 @@
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const { userTeam } = require("../../../Utils/Security");
+const CT = require("../../../Utils/CompanyTime");
 
 /**
  * Team board on the Home screen: the office whiteboard in the app.
@@ -10,6 +11,8 @@ const { userTeam } = require("../../../Utils/Security");
  *
  *   team_board          one row per line on the board; owner_id is the person whose list it is
  *   team_board_history  who changed which list, what, and when
+ *   team_board_interviews  one row per interview written on the board (a line with a time), on the interview's own day,
+ *                       for the "Interviews today / this month" totals: lines carry no date, so the day a time is written is kept here
  */
 const OFFICE = ["IT", "SUPPORT", "SOCIAL", "BGC"];
 const MAX_ROWS = 40;
@@ -46,7 +49,140 @@ const ensure = once(async () => {
     // each person's place on the board, remembered even while their list is empty (so an undo puts it back where it was)
     await excuteQuery("CREATE TABLE IF NOT EXISTS team_board_pos (owner_id INT PRIMARY KEY, pos INT NOT NULL) ENGINE=InnoDB");
     if (!hc.includes("undone")) await excuteQuery("ALTER TABLE team_board_history ADD COLUMN undone TINYINT NOT NULL DEFAULT 0, ADD COLUMN undone_by INT NULL");
+    const fresh = !(await excuteQuery("SHOW TABLES LIKE 'team_board_interviews'"))?.length;
+    await excuteQuery(`
+        CREATE TABLE IF NOT EXISTS team_board_interviews (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            owner_id INT NOT NULL,
+            name_key VARCHAR(80) NOT NULL,
+            name VARCHAR(80) NOT NULL,
+            role VARCHAR(60) NULL,
+            time_text VARCHAR(40) NOT NULL,
+            zone VARCHAR(40) NOT NULL,
+            iv_date DATE NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_iv (owner_id, name_key, iv_date),
+            KEY idx_date (iv_date)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    // a line holds up to 5 times now ("11:30 EST, 3:00 PST"): room for them, and each time is its own interview
+    const tt = (await excuteQuery("SHOW COLUMNS FROM team_board LIKE 'time_text'"))?.[0];
+    if (tt && !/varchar\(200\)/i.test(tt.Type)) await excuteQuery("ALTER TABLE team_board MODIFY time_text VARCHAR(200) NULL");
+    const ic = (await excuteQuery("SHOW COLUMNS FROM team_board_interviews")).map((c) => c.Field);
+    if (!ic.includes("time_key")) {
+        await excuteQuery("ALTER TABLE team_board_interviews ADD COLUMN time_key VARCHAR(40) NOT NULL DEFAULT ''");
+        await excuteQuery("UPDATE team_board_interviews SET time_key = LOWER(TRIM(time_text))");
+        await excuteQuery("ALTER TABLE team_board_interviews DROP INDEX uq_iv, ADD UNIQUE KEY uq_iv (owner_id, name_key, iv_date, time_key)");
+    }
+    if (fresh) await backfillInterviews().catch((e) => console.error("[Board] interview backfill:", e.message));
 });
+
+/* ---------- Interviews on the board ----------
+ * A line with a time ("11:30 EST", "3:00 PST") is an interview. It counts on the day its time was written, as that day is
+ * in the interview's own zone (EST → New York …; no zone: the company's), and "today" / "this month" are judged in that zone
+ * too: an 11:30 EST interview written at 2 AM in India is on today's US date, the day the recruiters are working. */
+const ZONES = [
+    [/\b(E[SD]?T|EASTERN)\b/i, "America/New_York"], [/\b(C[SD]?T|CENTRAL)\b/i, "America/Chicago"],
+    [/\b(M[SD]?T|MOUNTAIN)\b/i, "America/Denver"], [/\b(P[SD]?T|PACIFIC)\b/i, "America/Los_Angeles"],
+    [/\bIST\b/i, "Asia/Kolkata"], [/\b(GMT|UTC|BST)\b/i, "Europe/London"],
+];
+const zoneOf = async (time) => (ZONES.find(([re]) => re.test(String(time || ""))) || [])[1] || await CT.companyTz();
+const nameKey = (n) => String(n || "").trim().toLowerCase().slice(0, 80);
+
+/** A line's times: up to 5, written "11:30 EST, 3:00 PST". */
+const MAX_TIMES = 5;
+const timesOf = (t) => String(t || "").split(",").map((x) => x.trim().slice(0, 40)).filter(Boolean).slice(0, MAX_TIMES);
+const timeKey = (t) => String(t || "").trim().toLowerCase().slice(0, 40);
+
+/** Keep the interviews of a line: each of its times (or only `only`) written at moment `at` (a Date). One per candidate, list, day and time. */
+const logInterview = async (owner, r, at = new Date(), only = null) => {
+    if (!r?.time || !r?.name) return;
+    for (const t of (only || timesOf(r.time))) {
+        const zone = await zoneOf(t);
+        await excuteQuery(
+            `INSERT INTO team_board_interviews (owner_id, name_key, name, role, time_text, time_key, zone, iv_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE name = VALUES(name), role = VALUES(role), time_text = VALUES(time_text), zone = VALUES(zone)`,
+            [owner, nameKey(r.name), r.name, r.role || null, t, timeKey(t), zone, CT.ymdIn(zone, at)]);
+    }
+};
+/** Take back interviews written today by mistake (a time cleared, or an undo removed the line): all of the candidate's, or only these times. */
+const unlogInterview = async (owner, name, only = null) => {
+    const keys = only ? only.map(timeKey) : null;
+    const rows = await excuteQuery("SELECT id, zone, iv_date, time_key FROM team_board_interviews WHERE owner_id = ? AND name_key = ? AND iv_date >= CURDATE() - INTERVAL 2 DAY",
+        [owner, nameKey(name)]);
+    for (const r of rows) {
+        if (keys && !keys.includes(r.time_key)) continue;
+        if (ymd(r.iv_date) === CT.ymdIn(r.zone)) await excuteQuery("DELETE FROM team_board_interviews WHERE id = ?", [r.id]);
+    }
+};
+/** The times on `a` that are not on `b`. */
+const newTimes = (a, b) => { const had = timesOf(b?.time).map(timeKey); return timesOf(a?.time).filter((t) => !had.includes(timeKey(t))); };
+const ymd = (d) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : String(d).slice(0, 10));
+
+/** After a list is saved: each time newly written on a line is an interview today. */
+const logListInterviews = async (owner, before, after, undo) => {
+    const was = new Map(before.map((r) => [nameKey(r.name), r]));
+    const now = new Map(after.map((r) => [nameKey(r.name), r]));
+    for (const r of after) {
+        const add = newTimes(r, was.get(nameKey(r.name)));
+        if (add.length) await logInterview(owner, r, new Date(), add);
+    }
+    for (const b of before) {
+        if (!b.time) continue;
+        const a = now.get(nameKey(b.name));
+        // a time taken off the line (a typing mistake), or an undo took the line away: it was no interview
+        if (a) { const gone = newTimes(b, a); if (gone.length) await unlogInterview(owner, b.name, gone); }
+        else if (undo) await unlogInterview(owner, b.name);
+    }
+};
+
+/** Once, when the table is made: the interviews already on the board, from the history (when each time was written). */
+const backfillInterviews = async () => {
+    const hist = await excuteQuery(
+        `SELECT owner_id, action, detail, data, undone, UNIX_TIMESTAMP(created_at) AS t FROM team_board_history
+         WHERE action IN ('ADDED', 'EDITED', 'DELETED') AND data IS NOT NULL ORDER BY id`);
+    // the same rules as a save, replayed in order: a time written logs it, a time taken off (or an undo) takes it back that day
+    const unlogOn = async (owner, r, at, only = null) => {
+        for (const t of (only || timesOf(r?.time))) {
+            await excuteQuery("DELETE FROM team_board_interviews WHERE owner_id = ? AND name_key = ? AND iv_date = ? AND time_key = ?",
+                [owner, nameKey(r.name), CT.ymdIn(await zoneOf(t), at), timeKey(t)]);
+        }
+    };
+    for (const h of hist) {
+        if (Number(h.undone)) continue;
+        let d = null; try { d = JSON.parse(h.data); } catch { d = null; }
+        if (!d) continue;
+        const at = new Date(Number(h.t) * 1000);
+        if (h.action === "ADDED") for (const r of (d.rows || [d.row]) || []) await logInterview(h.owner_id, r, at);
+        else if (h.action === "EDITED") {
+            const add = newTimes(d.to, d.from); const gone = newTimes(d.from, d.to);
+            if (add.length) await logInterview(h.owner_id, d.to, at, add);
+            if (gone.length) await unlogOn(h.owner_id, d.from, at, gone);
+        }
+        else if (h.action === "DELETED" && String(h.detail || "").startsWith("Undo: ")) for (const r of (d.rows || [d.row]) || []) await unlogOn(h.owner_id, r, at);
+    }
+    // lines on the board from before the history kept details: the day their list was last saved
+    const lines = await excuteQuery(
+        `SELECT b.owner_id, b.name, b.role, b.time_text AS time, UNIX_TIMESTAMP(b.updated_at) AS t FROM team_board b
+         WHERE IFNULL(b.time_text, '') <> '' AND NOT EXISTS (SELECT 1 FROM team_board_interviews i WHERE i.owner_id = b.owner_id AND i.name_key = LOWER(TRIM(b.name)))`);
+    for (const r of lines) await logInterview(r.owner_id, r, new Date(Number(r.t) * 1000));
+};
+
+/** { today, month }: interviews on the board today and this month, each judged in its own zone. Only people still on the staff. */
+const interviewTotals = async () => {
+    const rows = await excuteQuery(
+        `SELECT i.zone, i.iv_date FROM team_board_interviews i JOIN user u ON u.id = i.owner_id AND IFNULL(u.status, 1) <> 0
+         WHERE i.iv_date >= CURDATE() - INTERVAL 40 DAY`);
+    const todayIn = new Map();
+    let today = 0, month = 0;
+    for (const r of rows) {
+        if (!todayIn.has(r.zone)) todayIn.set(r.zone, CT.ymdIn(r.zone));
+        const t = todayIn.get(r.zone);
+        const d = ymd(r.iv_date);
+        if (d === t) today++;
+        if (d.slice(0, 7) === t.slice(0, 7) && d <= t) month++;
+    }
+    return { today, month };
+};
 
 // a recruiter, as on the Users screen's Recruiters tab: staff outside Sales and the office teams (no department,
 // Compliance, Resume or Marketing)
@@ -96,7 +232,7 @@ const GetTeamBoard = async (req, reply) => {
         await ensure();
         const user = me(req);
         if (!user.id || !user.sees) return ok(reply, { hidden: true, lists: [] });
-        const out = { lists: await board(user), can_all: user.all, can_own: user.own || user.all, my_id: user.id, people: [] };
+        const out = { lists: await board(user), totals: await interviewTotals(), can_all: user.all, can_own: user.own || user.all, my_id: user.id, people: [] };
         if (user.all) {
             out.people = (await excuteQuery(
                 `SELECT id, name, username, type, team FROM user WHERE type IN (1, 2, 3, 4) AND IFNULL(status, 1) <> 0 ORDER BY name`))
@@ -111,7 +247,7 @@ const GetTeamBoard = async (req, reply) => {
 };
 
 const cleanRows = (list) => (Array.isArray(list) ? list : []).slice(0, MAX_ROWS)
-    .map((r) => ({ name: clean(r?.name, 80), role: clean(r?.role, 60), time: clean(r?.time, 40) }))
+    .map((r) => ({ name: clean(r?.name, 80), role: clean(r?.role, 60), time: timesOf(clean(r?.time, 220)).join(", ") }))
     .filter((r) => r.name);
 const readList = async (owner) => (await excuteQuery("SELECT name, role, time_text FROM team_board WHERE owner_id = ? ORDER BY sort, id", [owner]))
     .map((r) => ({ name: r.name, role: r.role || "", time: r.time_text || "" }));
@@ -128,6 +264,7 @@ const writeList = async (owner, actor, rows, prefix = "") => {
             [owner, rows[i].name, rows[i].role || null, rows[i].time || null, i, actor, pos]);
     }
     const ids = await keepHistory(owner, actor, before, rows, prefix).catch((e) => { console.error("[Board] history:", e.message); return []; });
+    await logListInterviews(owner, before, rows, !!prefix).catch((e) => console.error("[Board] interviews:", e.message));
     if (global.io) global.io.to("broadcast_channel").emit("team_board_changed", { user_id: owner });
     return ids;
 };
@@ -143,7 +280,7 @@ const SaveTeamBoardList = async (req, reply) => {
         const person = (await excuteQuery("SELECT id FROM user WHERE id = ? AND type IN (1, 2, 3, 4) AND IFNULL(status, 1) <> 0", [owner]))[0];
         if (!person) return bad(reply, "This person is not on the staff.");
         const history = await writeList(owner, user.id, cleanRows(d.rows));
-        return ok(reply, { lists: await board(user), history }, "Saved");
+        return ok(reply, { lists: await board(user), history, totals: await interviewTotals() }, "Saved");
     } catch (err) {
         console.error("[Board] SaveTeamBoardList:", err);
         return bad(reply, "Could not save the list.");
@@ -213,10 +350,23 @@ const UndoTeamBoardChange = async (req, reply) => {
         if (!next) return bad(reply, "This line was changed again since, so it cannot be undone. Edit it on the board.");
         await excuteQuery("UPDATE team_board_history SET undone = 1, undone_by = ? WHERE id = ?", [user.id, h.id]);
         await writeList(h.owner_id, user.id, cleanRows(next), "Undo: "); // the undo is a change too: it shows in the history
-        return ok(reply, { lists: await board(user) }, "Undone");
+        return ok(reply, { lists: await board(user), totals: await interviewTotals() }, "Undone");
     } catch (err) {
         console.error("[Board] UndoTeamBoardChange:", err);
         return bad(reply, "Could not undo that change.");
+    }
+};
+
+/** Interviews today and this month, for the totals on the board: { today, month }. */
+const GetTeamBoardTotals = async (req, reply) => {
+    try {
+        await ensure();
+        const user = me(req);
+        if (!user.id || !user.sees) return bad(reply, "The team board is not for your department.");
+        return ok(reply, await interviewTotals());
+    } catch (err) {
+        console.error("[Board] GetTeamBoardTotals:", err);
+        return bad(reply, "Could not count the interviews.");
     }
 };
 
@@ -264,4 +414,4 @@ const MoveTeamBoardLists = async (req, reply) => {
     }
 };
 
-module.exports = { GetTeamBoard, SaveTeamBoardList, GetTeamBoardHistory, UndoTeamBoardChange, MoveTeamBoardLists };
+module.exports = { GetTeamBoardTotals, GetTeamBoard, SaveTeamBoardList, GetTeamBoardHistory, UndoTeamBoardChange, MoveTeamBoardLists };

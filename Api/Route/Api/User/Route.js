@@ -6,6 +6,11 @@ function userRoutes(fastify, options, done) {
     fastify.post("/getUsers", UserController.GetUsers);
     fastify.post("/getOfficeRoster", { preHandler: requireRole(1, 2, 3, 4) }, require("./OfficeRoster").GetOfficeRoster); // 3D Workspace: every staff member
     fastify.post("/getMyAppAccess", require("./AppAccess").GetMyAppAccess);
+    // Birthdays in the next 5 days (staff only): the app shows a full-screen wish for them
+    fastify.post("/getUpcomingBirthdays", require("./Birthdays").GetUpcomingBirthdays);
+    // Profile photos: everyone sees everyone's; you save only your own
+    fastify.post("/getUserPhotos", require("./ProfilePhotos").GetUserPhotos);
+    fastify.post("/saveMyPhoto", require("./ProfilePhotos").SaveMyPhoto);
     fastify.post("/setPhoneChat", require("./AppAccess").SetPhoneChat);
     fastify.post("/savePushToken", require("./PushTokens").SavePushToken);
     fastify.post("/removePushToken", require("./PushTokens").RemovePushToken);
@@ -25,6 +30,12 @@ function userRoutes(fastify, options, done) {
     fastify.post("/changeUserRole", require("./RoleChange").ChangeUserRole);
     fastify.post("/deleteUser", UserController.DeleteUser);
     fastify.post("/toggleUserStatus", UserController.ToggleUserStatus);
+    // Users → Send message (Instant / SMS / Email, now or scheduled): only roles that manage users
+    const UserMessages = require("./UserMessages");
+    fastify.post("/getUserMessageSetup", UserMessages.GetUserMessageSetup);
+    fastify.post("/sendUserMessage", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, UserMessages.SendUserMessage);
+    fastify.post("/getUserMessages", UserMessages.GetUserMessages);
+    fastify.post("/cancelUserMessage", UserMessages.CancelUserMessage);
     // Your own documents (shown on your profile)
     fastify.post("/getMyStaffDocuments", UserController.GetMyStaffDocuments);
 

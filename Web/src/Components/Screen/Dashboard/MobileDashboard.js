@@ -1,7 +1,8 @@
+import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React from 'react';
 import { TargetsCard } from './SalesTargets';
 import {
-  Clock, ClipboardCheck, CalendarDays, Users, CalendarCheck, TrendingUp, BriefcaseBusiness, UserX, MonitorPlay, ChevronRight,
+  Clock, ClipboardCheck, CalendarDays, Users, CalendarCheck, TrendingUp, BriefcaseBusiness, UserX, ChevronRight,
   RefreshCw, PartyPopper, GraduationCap, MessageSquare, Phone, Play, CheckCircle2, CircleDot, Sparkles,
 } from 'lucide-react';
 import { cx } from '../Office/officeCommon';
@@ -99,7 +100,6 @@ export default function MobileDashboard({ d, nav, load, targets }) {
     d.kind === 'RECRUITER' && { label: 'Candidates', icon: GraduationCap, to: '/MyCandidates' },
     (d.kind === 'SALES' || mgmt) && d.sales && { label: 'Sales', icon: TrendingUp, to: '/Sales' },
     (d.kind === 'HR' || mgmt) && d.hiring && { label: 'Hiring', icon: BriefcaseBusiness, to: '/Hiring' },
-    mgmt && { label: 'Live', icon: MonitorPlay, to: '/LiveScreens' },
     { label: 'Chat', icon: MessageSquare, to: '/GBTConnect' },
     { label: 'Calendar', icon: CalendarDays, to: '/Calendar' },
   ].filter((a) => a && !a.hide).slice(0, 4);
@@ -112,6 +112,7 @@ export default function MobileDashboard({ d, nav, load, targets }) {
       {!mgmt && targets && <TargetsCard s={targets} />}
       {/* 1. today */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-4 shadow-lg shadow-brand-800/20">
+<FestivalCardDecor />
         <span className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/10" aria-hidden="true" />
         <span className="pointer-events-none absolute -right-2 top-16 w-20 h-20 rounded-full bg-white/5" aria-hidden="true" />
         <div className="relative flex items-start gap-2">
@@ -227,7 +228,6 @@ export default function MobileDashboard({ d, nav, load, targets }) {
             </>
           );
         })()}
-        <Stat tone="sky" label="Browser" value={dur(me.browser?.seconds)} sub={`${me.browser?.sites || 0} websites`} onClick={() => nav('/Browser')} />
       </StatRow>
 
       {/* recruiter: my candidates */}
@@ -255,7 +255,6 @@ export default function MobileDashboard({ d, nav, load, targets }) {
             <Stat tone="purple" label="Reports in" value={`${d.team.reports}/${d.team.total}`} onClick={() => nav('/Reports')} />
             <Stat tone="amber" label="Late" value={d.team.late} />
             <Stat tone="sky" label="On leave" value={d.team.on_leave} onClick={() => nav('/Calendar')} />
-            <Stat tone="rose" label="Live in browser" value={d.team.live} onClick={() => nav('/LiveScreens')} />
             <Stat tone="slate" label="Recruiters' applications" value={d.team.numbers?.applications || 0} sub={`${d.team.numbers?.screenings || 0} screenings · ${d.team.numbers?.interviews || 0} interviews`} />
           </StatRow>
           <ListCard title={`Not started yet (${(d.team.not_started || []).length})`} icon={UserX}>
