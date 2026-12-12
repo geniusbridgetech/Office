@@ -395,8 +395,8 @@ const youtube = {
 
 const soon = (id, name, about) => ({ id, name, icon: id, soon: true, about, fields: [], steps: [], limit: 0, media: "optional" });
 
-// Instagram and LinkedIn are offered. The other connectors stay in this file, unused, in case one is wanted again.
-const LIST = [instagram, linkedin];
+// Instagram, LinkedIn and YouTube are offered. The other connectors stay in this file, unused, in case one is wanted again.
+const LIST = [instagram, linkedin, youtube];
 const byId = Object.fromEntries(LIST.map((p) => [p.id, p]));
 
 /** What Office shows: no functions. */

@@ -157,12 +157,137 @@ function AiWriter({ onUse, onClose }) {
   );
 }
 
+/* ───────────────────────── Make with AI: 3 pictures from Nano Banana or ChatGPT ───────────────────────── */
+
+const PIC_KEY = 'gbt.social.aipicture';
+const SHAPE_BOX = { square: 'aspect-square', portrait: 'aspect-[4/5]', story: 'aspect-[9/16]', wide: 'aspect-video' };
+function AiPicture({ onUse, onClose }) {
+  const toast = useToast();
+  const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem(PIC_KEY)) || {}; } catch { return {}; } }, []);
+  const [info, setInfo] = useState(null);
+  const [provider, setProvider] = useState(saved.provider || '');
+  const [model, setModel] = useState(saved.model || '');
+  const [shape, setShape] = useState(saved.shape || 'square');
+  const [prompt, setPrompt] = useState('');
+  const [busy, setBusy] = useState('');
+  const [pics, setPics] = useState([]);
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [keyText, setKeyText] = useState('');
+  const closeRef = useRef(onClose);
+  const load = useCallback(async () => {
+    const r = await api('socialImageInit');
+    if (!good(r)) { toast.error(r?.message || 'Could not open Make with AI'); closeRef.current(); return; }
+    setInfo(r.data);
+    setProvider((cur) => (r.data.providers.some((p) => p.id === cur && p.models.length) ? cur : (r.data.providers.find((p) => p.models.length) || r.data.providers[0]).id));
+  }, [toast]);
+  useEffect(() => { load(); }, [load]);
+  const prov = info?.providers.find((p) => p.id === provider);
+  const models = prov?.models || [];
+  const pickedModel = models.some((m) => m.id === model) ? model : models[0]?.id || '';
+  useEffect(() => { localStorage.setItem(PIC_KEY, JSON.stringify({ provider, model: pickedModel, shape })); }, [provider, pickedModel, shape]);
+  const drop = (list) => { if (list.length) api('socialImageKeep', { drop: list.map((p) => p.url) }); };
+  const close = () => { drop(pics); onClose(); };
+  const make = async () => {
+    if (prompt.trim().length < 5) { toast.error('Write a few words about the picture first'); return; }
+    drop(pics); setPics([]);
+    setBusy('make');
+    const r = await api('socialImageMake', { provider, model: pickedModel, prompt, shape });
+    setBusy('');
+    if (!good(r)) { toast.error(r?.message || 'The AI could not make the pictures'); return; }
+    setPics(r.data.pictures.map((p) => ({ ...p, shape })));
+  };
+  const use = async (p) => {
+    setBusy(p.url);
+    const r = await api('socialImageKeep', { url: p.url, name: `AI: ${prompt.trim().slice(0, 80)}`, bytes: p.bytes, drop: pics.filter((x) => x.url !== p.url).map((x) => x.url) });
+    setBusy('');
+    if (!good(r)) { toast.error(r?.message || 'Could not keep this picture'); return; }
+    toast.success(r.message);
+    onUse(r.data); onClose();
+  };
+  const saveKey = async (remove) => {
+    setBusy('key');
+    const r = await api('socialImageKey', { provider, key: remove ? '' : keyText.trim() });
+    setBusy('');
+    if (!good(r)) { toast.error(r?.message || 'Could not save the key'); return; }
+    toast.success(r.message); setKeyText(''); setKeyOpen(false); load();
+  };
+  const shown = pics[0]?.shape || shape;
+
+  return (
+    <Modal wide title="Make a picture with AI" onClose={close}>
+      {!info ? <p className={cx(sub, 'py-6 flex items-center justify-center gap-2')}><Loader2 size={16} className="animate-spin" /> Checking which AI you can use…</p> : (<>
+        <p className={lab}>AI</p>
+        <div className="grid sm:grid-cols-2 gap-2" role="radiogroup" aria-label="AI">
+          {info.providers.map((p) => (
+            <button key={p.id} type="button" role="radio" aria-checked={provider === p.id} onClick={() => { setProvider(p.id); setKeyOpen(false); }}
+              className={cx('text-left rounded-lg border-2 px-3 py-2 cursor-pointer', provider === p.id ? 'border-[#2563c9] bg-[#2563c9]/5' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400')}>
+              <span className="block text-[15px] font-black text-slate-900 dark:text-white">{p.name}</span>
+              <span className={cx('block text-[13px]', p.models.length ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500')}>
+                {p.models.length ? `Ready · ${p.models.length} model${p.models.length === 1 ? '' : 's'}` : p.problem || 'Needs a key'}</span>
+            </button>
+          ))}
+        </div>
+
+        {prov && (!models.length || keyOpen) && (
+          <div className={cx(card, 'mt-3 p-3')}>
+            {info.admin ? (<>
+              <label className={lab} htmlFor="ai-key">{prov.name} API key</label>
+              <p className={cx(sub, '!text-[13px] mb-2')}>Make a key at <b>{prov.get_key}</b> and paste it here. It is checked, then stored encrypted on the server.{prov.source && ` Now using ${prov.source}.`}</p>
+              <div className="flex flex-wrap gap-2">
+                <input id="ai-key" type="password" autoComplete="off" className={cx(input, 'flex-1 min-w-[220px]')} value={keyText} onChange={(e) => setKeyText(e.target.value)} placeholder="Paste the key" />
+                <Btn primary className="!h-10" disabled={busy === 'key' || keyText.trim().length < 20} onClick={() => saveKey(false)}>{busy === 'key' ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Save key</Btn>
+                {prov.source === 'saved here' && <Btn className="!h-10" disabled={busy === 'key'} onClick={() => saveKey(true)}><Trash2 size={15} /> Remove</Btn>}
+              </div>
+            </>) : <p className={sub}>{prov.name} is not set up yet. Ask an Admin to add its key here.</p>}
+          </div>
+        )}
+
+        {models.length > 0 && (<>
+          <label className={cx(lab, 'mt-3')} htmlFor="ai-prompt">What should the picture show?</label>
+          <textarea id="ai-prompt" rows={3} className={area} value={prompt} maxLength={2000} onChange={(e) => setPrompt(e.target.value)} autoFocus
+            placeholder='Hiring poster for Java developers, blue and white, text "We are hiring: Java Developers"' />
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <div><label className={lab} htmlFor="ai-model">Model</label>
+              <select id="ai-model" className={input} value={pickedModel} onChange={(e) => setModel(e.target.value)}>{models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
+            <div><label className={lab} htmlFor="ai-shape">Shape</label>
+              <select id="ai-shape" className={input} value={shape} onChange={(e) => setShape(e.target.value)}>{info.shapes.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></div>
+            <Btn primary className="!h-10" disabled={!!busy} onClick={make}>{busy === 'make' ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />} {pics.length ? 'Make 3 new' : 'Make 3 pictures'}</Btn>
+            {info.admin && !keyOpen && <button type="button" className="h-10 px-2 text-[13px] font-bold text-[#2563c9] hover:underline cursor-pointer" onClick={() => setKeyOpen(true)}>Change key</button>}
+          </div>
+          <p className={cx(sub, 'mt-2 !text-[13px]')}>Takes 10 to 60 seconds. Each picture is charged to your {provider === 'gemini' ? 'Google' : 'OpenAI'} account. Not happy? Change the words and make 3 new.</p>
+        </>)}
+
+        {busy === 'make' && (
+          <div className="mt-3 grid grid-cols-3 gap-2" aria-live="polite">
+            {[0, 1, 2].map((i) => <div key={i} className={cx(SHAPE_BOX[shape], 'max-h-72 rounded-lg bg-slate-100 dark:bg-white/5 animate-pulse flex items-center justify-center')}><ImageIcon size={22} className="text-slate-400" /></div>)}
+          </div>
+        )}
+        {pics.length > 0 && busy !== 'make' && (
+          <div className="mt-3">
+            <p className={lab}>Choose one</p>
+            <div className="grid grid-cols-3 gap-2">
+              {pics.map((p, i) => (
+                <div key={p.url} className="flex flex-col gap-1.5">
+                  <a href={fileUrl(p.url)} target="_blank" rel="noreferrer" className={cx(SHAPE_BOX[shown], 'max-h-72 block rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50')}>
+                    <img src={fileUrl(p.url)} alt={`Option ${i + 1}`} className="w-full h-full object-contain" /></a>
+                  <Btn primary disabled={!!busy} onClick={() => use(p)}>{busy === p.url ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} Use this</Btn>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </>)}
+    </Modal>
+  );
+}
+
 function Composer({ boot, start, onDone, onCancel }) {
   const toast = useToast();
   const [v, setV] = useState(start);
   const [busy, setBusy] = useState('');
   const [pick, setPick] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [picOpen, setPicOpen] = useState(false);
   const file = useRef(null);
   useEffect(() => { setV(start); }, [start]);
   const set = (k, val) => setV((x) => ({ ...x, [k]: val }));
@@ -230,6 +355,8 @@ function Composer({ boot, start, onDone, onCancel }) {
             {busy === 'upload' ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />} Upload</button>
           <button type="button" onClick={() => setPick(true)} className="w-20 h-20 rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-[12px] font-bold inline-flex flex-col items-center justify-center gap-1 hover:border-[#2563c9] cursor-pointer">
             <ImageIcon size={18} /> Library</button>
+          <button type="button" onClick={() => setPicOpen(true)} className="w-20 h-20 rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 text-[12px] font-bold inline-flex flex-col items-center justify-center gap-1 hover:border-[#2563c9] cursor-pointer text-center leading-tight">
+            <Wand2 size={18} /> Make with AI</button>
         </div>
 
         <p className={cx(lab, 'mt-4')}>Send to</p>
@@ -293,6 +420,7 @@ function Composer({ boot, start, onDone, onCancel }) {
 
       {pick && <Modal wide title="Choose from the media library" onClose={() => setPick(false)}><MediaLibrary onPick={(m) => { setV((x) => ({ ...x, media: [...x.media, { url: m.url, name: m.name, kind: m.kind }].slice(0, 10) })); setPick(false); }} /></Modal>}
       {aiOpen && <AiWriter onClose={() => setAiOpen(false)} onUse={(t) => set('text', t)} />}
+      {picOpen && <AiPicture onClose={() => setPicOpen(false)} onUse={(m) => setV((x) => ({ ...x, media: [...x.media, m].slice(0, 10) }))} />}
     </div>
   );
 }

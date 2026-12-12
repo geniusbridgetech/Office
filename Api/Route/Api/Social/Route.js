@@ -1,4 +1,5 @@
 const S = require("./Social");
+const IMG = require("./AiImage");
 
 /** Social: connected accounts, posts to all of them, calendar, approval, media library, inbox and reports. */
 function socialRoutes(fastify, options, done) {
@@ -26,6 +27,12 @@ function socialRoutes(fastify, options, done) {
     fastify.post("/socialReport", S.SocialReport);
     fastify.post("/socialSettingsSave", S.SocialSettingsSave);
     fastify.post("/socialWriterRun", limited, S.SocialWriterRun);
+    // Make with AI: pictures from Nano Banana (Gemini) or ChatGPT (OpenAI)
+    const pictures = { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } };
+    fastify.post("/socialImageInit", limited, IMG.SocialImageInit);
+    fastify.post("/socialImageKey", limited, IMG.SocialImageKey);
+    fastify.post("/socialImageMake", pictures, IMG.SocialImageMake);
+    fastify.post("/socialImageKeep", IMG.SocialImageKeep);
     S.start();
     done();
 }
