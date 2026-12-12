@@ -26,7 +26,7 @@ export default function Floor({ data, call, canDelete, onOpen, onTakeOrder }) {
               className={`h-8 px-3 rounded-lg text-[13px] font-bold cursor-pointer ${filter === id ? 'bg-white dark:bg-[#2a2733] text-brand-800 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}>{text} <span className="text-slate-400">{n[id]}</span></button>
           ))}
         </div>
-        <button type="button" className={`ml-auto ${quietBtn}`} onClick={() => setEdit({ name: '', seats: 4, area: '', active: true })}><Plus size={15} /> Add table</button>
+        {!data.me?.captain && <button type="button" className={`ml-auto ${quietBtn}`} onClick={() => setEdit({ name: '', seats: 4, area: '', active: true })}><Plus size={15} /> Add table</button>}
       </div>
 
       {!tables.length ? <Empty icon={Armchair} title="No tables yet" text="Add your tables to take dine-in orders." action={<button type="button" className={quietBtn} onClick={() => setEdit({ name: '', seats: 4, area: '', active: true })}><Plus size={15} /> Add table</button>} />
@@ -52,14 +52,14 @@ export default function Floor({ data, call, canDelete, onOpen, onTakeOrder }) {
                       <p className="text-[12px] text-slate-500 min-h-[18px] inline-flex items-center gap-1">{o && <><Clock3 size={12} aria-hidden="true" /> {ago(o.created_at)}{o.waiter ? ` · ${o.waiter}` : ''}</>}</p>
                       <p className="text-[12px] font-bold text-emerald-700 dark:text-emerald-300 min-h-[18px]">{ready ? `${ready} ready to serve` : ''}</p>
                     </button>
-                    <div className="mt-1 flex items-center gap-1">
+                    {!data.me?.captain && <div className="mt-1 flex items-center gap-1">
                       <label className="inline-flex items-center gap-1.5 text-[12px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer" title={o ? 'Bill the running order first' : ''}>
                         <input type="checkbox" checked={!!t.active} disabled={!!o} onChange={() => call('saveRestaurantTable', { ...t, active: !t.active }, { quiet: true })} className="w-4 h-4 accent-brand-800" /> In use
                       </label>
                       <button type="button" className={`ml-auto ${iconBtn}`} title="Edit" aria-label={`Edit table ${t.name}`} onClick={() => setEdit({ ...t, active: !!t.active })}><Pencil size={14} /></button>
                       {canDelete && !o && <button type="button" className={iconBtn} title="Remove" aria-label={`Remove table ${t.name}`}
                         onClick={() => { if (window.confirm(`Remove table ${t.name}?`)) call('deleteRestaurantTable', { id: t.id }); }}><Trash2 size={14} /></button>}
-                    </div>
+                    </div>}
                   </div>
                 );
               })}
@@ -138,6 +138,7 @@ export function OrderPanel({ order, data, call, canDelete, onClose, onAddItems, 
                     <div className="flex-1 min-w-0">
                       <p className="text-[14px] font-bold truncate">{i.name}</p>
                       <p className="text-[12px] text-slate-500">{rupees(i.price)} · KOT {i.kot_id || '–'}{i.note ? ` · ${i.note}` : ''}</p>
+                      {i.includes && <p className="text-[12px] text-slate-500 truncate" title={i.includes}>{i.includes}</p>}
                     </div>
                     <span className={`${pill} ${KITCHEN[i.kitchen_status][1]}`}>{KITCHEN[i.kitchen_status][0]}</span>
                     <button type="button" disabled={!canLess} className={`${iconBtn} disabled:opacity-30`} aria-label={`One less ${i.name}`} onClick={() => call('setRestaurantItemQty', { id: i.id, qty: i.qty - 1 }, { quiet: true })}>{i.qty > 1 ? <Minus size={14} /> : <Trash2 size={14} />}</button>
@@ -158,7 +159,7 @@ export function OrderPanel({ order, data, call, canDelete, onClose, onAddItems, 
                 return (
                   <li key={k.id} className="rounded-xl border border-slate-200 dark:border-white/10 p-3">
                     <div className="flex items-center gap-2"><p className="text-[14px] font-black">KOT #{k.id}</p><span className="text-[12px] text-slate-500">{niceTime(k.created_at)}</span>
-                      <button type="button" className={`ml-auto ${quietBtn}`} onClick={() => printKot(order, k, tables)}><Printer size={14} /> Reprint</button></div>
+                      <button type="button" className={`ml-auto ${quietBtn}`} onClick={() => printKot(order, k, tables, data)}><Printer size={14} /> Reprint</button></div>
                     <p className="mt-1 text-[13px] text-slate-600 dark:text-slate-300">{its.map((i) => `${i.qty} × ${i.name}`).join(', ') || 'All dishes removed'}</p>
                     {k.note && <p className="text-[12px] text-slate-500">Note: {k.note}</p>}
                   </li>
@@ -182,7 +183,8 @@ export function OrderPanel({ order, data, call, canDelete, onClose, onAddItems, 
               {canDelete ? <button type="button" className={`${quietBtn} h-9 text-rose-600`} onClick={cancel}><Ban size={14} /> Cancel order</button> : <span />}
             </div>
           )}
-          <button type="button" disabled={!order.items.length} className={`w-full ${mainBtn}`} onClick={() => onBill(order.id)}><Receipt size={16} /> Proceed to billing</button>
+          {data.me?.captain ? <p className="text-center text-[12px] text-slate-500">A Manager or the cashier bills this order.</p>
+            : <button type="button" disabled={!order.items.length} className={`w-full ${mainBtn}`} onClick={() => onBill(order.id)}><Receipt size={16} /> Proceed to billing</button>}
         </div>
       </div>
 

@@ -35,12 +35,33 @@ function businessRoutes(fastify, options, done) {
     fastify.post("/mergeRestaurantOrders", write, R.MergeRestaurantOrders);
     fastify.post("/getRestaurantCustomers", R.GetRestaurantCustomers);
     fastify.post("/closeRestaurantOrder", write, R.CloseRestaurantOrder);
-    fastify.post("/getRestaurantStock", RS.GetRestaurantStock);
-    fastify.post("/getRestaurantStockMoves", RS.GetRestaurantStockMoves);
-    fastify.post("/saveRestaurantStockItem", write, RS.SaveRestaurantStockItem);
-    fastify.post("/deleteRestaurantStockItem", write, RS.DeleteRestaurantStockItem);
-    fastify.post("/saveRestaurantRecipe", write, RS.SaveRestaurantRecipe);
-    fastify.post("/saveRestaurantStockEntry", write, RS.SaveRestaurantStockEntry);
+    // stock is back office: a captain cannot see or change it
+    fastify.post("/getRestaurantStock", R.noCaptain(RS.GetRestaurantStock));
+    fastify.post("/getRestaurantStockMoves", R.noCaptain(RS.GetRestaurantStockMoves));
+    fastify.post("/saveRestaurantStockItem", write, R.noCaptain(RS.SaveRestaurantStockItem));
+    fastify.post("/deleteRestaurantStockItem", write, R.noCaptain(RS.DeleteRestaurantStockItem));
+    fastify.post("/saveRestaurantRecipe", write, R.noCaptain(RS.SaveRestaurantRecipe));
+    fastify.post("/saveRestaurantStockEntry", write, R.noCaptain(RS.SaveRestaurantStockEntry));
+    // payment methods, stations, captains, wallet, expenses, day end, purchases, reports, QR menu (RestaurantMore.js)
+    fastify.post("/saveRestaurantPaymentMethod", write, R.SaveRestaurantPaymentMethod);
+    fastify.post("/saveRestaurantStation", write, R.SaveRestaurantStation);
+    fastify.post("/deleteRestaurantStation", write, R.DeleteRestaurantStation);
+    fastify.post("/getRestaurantStaff", R.GetRestaurantStaff);
+    fastify.post("/setRestaurantCaptain", write, R.SetRestaurantCaptain);
+    fastify.post("/addRestaurantWallet", write, R.AddRestaurantWallet);
+    fastify.post("/getRestaurantWallet", R.GetRestaurantWallet);
+    fastify.post("/getRestaurantExpenses", R.GetRestaurantExpenses);
+    fastify.post("/saveRestaurantExpense", write, R.SaveRestaurantExpense);
+    fastify.post("/deleteRestaurantExpense", write, R.DeleteRestaurantExpense);
+    fastify.post("/getRestaurantDayEnd", R.GetRestaurantDayEnd);
+    fastify.post("/saveRestaurantDayEnd", write, R.SaveRestaurantDayEnd);
+    fastify.post("/getRestaurantPurchases", R.GetRestaurantPurchases);
+    fastify.post("/getRestaurantPurchase", R.GetRestaurantPurchase);
+    fastify.post("/payRestaurantPurchase", write, R.PayRestaurantPurchase);
+    fastify.post("/getRestaurantReports", R.GetRestaurantReports);
+    fastify.post("/saveRestaurantQr", write, R.SaveRestaurantQr);
+    fastify.post("/acceptRestaurantQrOrder", write, R.AcceptRestaurantQrOrder);
+    fastify.post("/rejectRestaurantQrOrder", write, R.RejectRestaurantQrOrder);
 
     fastify.post("/getErp", E.GetErp);
     fastify.post("/saveErpVendor", write, E.SaveErpVendor);
@@ -53,4 +74,17 @@ function businessRoutes(fastify, options, done) {
     done();
 }
 
+const limitError = (req, context) => ({ statusCode: 429, error: "True", message: `Too many requests. Please try again in ${context.after}.` });
+/** The restaurant's QR menu on a guest's phone: no login (the app's EntryKey only), limited per visitor. */
+function restaurantPublicRoutes(fastify, options, done) {
+    const M = require("./RestaurantMore");
+    const limit = (max) => ({ config: { rateLimit: { max, timeWindow: "5 minutes", keyGenerator: (req) => req.ip, errorResponseBuilder: limitError } } });
+    fastify.register(require("../../../Middleware/Accesskey"));
+    fastify.post("/publicRestaurantMenu", limit(60), M.PublicRestaurantMenu);
+    fastify.post("/publicRestaurantOrder", limit(10), M.PublicRestaurantOrder);
+    fastify.post("/publicRestaurantOrderStatus", limit(150), M.PublicRestaurantOrderStatus);
+    done();
+}
+
 module.exports = businessRoutes;
+module.exports.public = restaurantPublicRoutes;

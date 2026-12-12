@@ -1,7 +1,8 @@
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
 const { ok, bad, clean, num, int, day, handler } = require("./common");
-const { useStockForOrder, lowStockCount } = require("./RestaurantStock");
+const { useStockForOrder, lowStockCount, ensureStock } = require("./RestaurantStock");
+const More = require("./RestaurantMore");
 
 /**
  * Restaurant point of sale: the floor, the menu, KOTs, the kitchen, GST bills and reports.
@@ -113,15 +114,36 @@ const ensure = once(async () => {
     // categories used by dishes from before categories had their own table
     await excuteQuery("INSERT IGNORE INTO restaurant_categories (name) SELECT DISTINCT category FROM restaurant_menu");
     await excuteQuery("INSERT IGNORE INTO restaurant_settings (id) VALUES (1)");
+    // stock, payment methods, stations, captains, wallet, expenses, day end, purchases, QR orders (RestaurantMore.js)
+    await ensureStock();
+    await More.ensureMore();
 });
 
 const KITCHEN = ["new", "cooking", "ready", "served"];
-const PAYMENTS = ["cash", "upi", "card", "zomato", "swiggy", "other"];
-/** How a bill can be closed: one method, "part" (split over several methods), "complimentary" (on the house) or "due" (unpaid). */
-const SETTLE = [...PAYMENTS, "part", "complimentary"];
+/** How a bill can be closed: one active payment method (or the wallet), "part" (split over several), "complimentary" (on the house) or "due" (unpaid). */
+const settleCodes = (codes) => [...codes, "part", "complimentary"];
 const TYPES = ["dine_in", "takeaway", "delivery"];
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const marks = (a) => a.map(() => "?").join(",");
+const json = (s, dflt) => { try { const v = JSON.parse(s || "null"); return v ?? dflt; } catch { return dflt; } };
+
+/**
+ * A restaurant handler: the module's gate, the tables, and who is asking. A captain (RestaurantMore) takes orders
+ * but is refused anything marked { captain: false }. With { codes: true } the fifth argument is the payment codes in use.
+ */
+const H = (label, opts, fn) => handler("restaurant", label, async (req, reply, me, d) => {
+    await ensure();
+    me.captain = await More.isCaptain(me);
+    if (me.captain && opts.captain === false) return bad(reply, More.NOT_CAPTAIN);
+    if (me.captain) {
+        const [u] = await excuteQuery("SELECT name FROM user WHERE id = ?", [me.id]).catch(() => []);
+        me.name = u?.name || "";
+    }
+    return fn(req, reply, me, d, opts.codes ? await More.payCodes() : undefined);
+});
+
+/** Wraps a plain (req, reply) handler so a captain is refused it (stock and other back-office writes). */
+const noCaptain = (fn) => H("noCaptain", { captain: false }, (req, reply) => fn(req, reply));
 
 const retotal = async (orderId) => {
     await excuteQuery("UPDATE restaurant_orders o SET subtotal = (SELECT IFNULL(SUM(price * qty), 0) FROM restaurant_order_items WHERE order_id = o.id), total = subtotal WHERE id = ? AND status = 'open'", [orderId]);
@@ -130,14 +152,22 @@ const retotal = async (orderId) => {
 /** Open orders with their dishes and KOTs. */
 const openOrders = async () => {
     const orders = await excuteQuery(
-        `SELECT id, table_id, type, status, customer_name, customer_phone, customer_address, guests, waiter, notes, subtotal, total, printed_at, created_at
+        `SELECT id, table_id, type, status, customer_name, customer_phone, customer_address, guests, waiter, notes, subtotal, total, printed_at, created_at, token, source
          FROM restaurant_orders WHERE status = 'open' ORDER BY id`);
+    return withItems(orders);
+};
+/** Pick-up and delivery orders billed (paid first) in the last hours whose dishes the kitchen has not finished: the kitchen and token screens still show them. */
+const cookingOrders = async () => {
+    const orders = await excuteQuery(
+        `SELECT o.id, o.table_id, o.type, o.status, o.customer_name, o.customer_phone, o.customer_address, o.guests, o.waiter, o.notes, o.subtotal, o.total, o.created_at, o.token, o.source, o.bill_no
+         FROM restaurant_orders o WHERE o.status IN ('paid','due') AND o.type <> 'dine_in' AND o.billed_at >= NOW() - INTERVAL 12 HOUR
+           AND EXISTS (SELECT 1 FROM restaurant_order_items i WHERE i.order_id = o.id AND i.kitchen_status <> 'served') ORDER BY o.id`);
     return withItems(orders);
 };
 const withItems = async (orders) => {
     if (!orders.length) return orders;
     const ids = orders.map((o) => o.id);
-    const items = await excuteQuery(`SELECT id, order_id, kot_id, menu_id, name, category, price, gst, qty, note, kitchen_status, created_at FROM restaurant_order_items WHERE order_id IN (${marks(ids)}) ORDER BY id`, ids);
+    const items = await excuteQuery(`SELECT id, order_id, kot_id, menu_id, name, category, variant, includes, price, gst, qty, note, kitchen_status, ready_at, created_at FROM restaurant_order_items WHERE order_id IN (${marks(ids)}) ORDER BY id`, ids);
     const kots = await excuteQuery(`SELECT id, order_id, note, created_at FROM restaurant_kots WHERE order_id IN (${marks(ids)}) ORDER BY id`, ids);
     const by = new Map(orders.map((o) => [o.id, Object.assign(o, { items: [], kots: [] })]));
     items.forEach((it) => by.get(it.order_id)?.items.push(it));
@@ -167,21 +197,28 @@ const billFor = (items, { discount_type, discount_value, charges, gst_on }) => {
 };
 
 /** Everything the point of sale needs: settings, floor, menu, open orders, pending bills and today's takings. */
-const GetRestaurant = handler("restaurant", "GetRestaurant", async (req, reply) => {
-    await ensure();
-    const [settings] = await excuteQuery("SELECT name, address, phone, gstin, fssai, cgst, sgst, gst_on, footer FROM restaurant_settings WHERE id = 1");
+const GetRestaurant = H("GetRestaurant", {}, async (req, reply, me) => {
+    const [settings] = await excuteQuery("SELECT name, address, phone, gstin, fssai, cgst, sgst, gst_on, footer, qr_on, qr_key, qr_takeaway FROM restaurant_settings WHERE id = 1");
+    if (!me.canDelete) delete settings.qr_key;
     const tables = await excuteQuery("SELECT id, name, seats, area, active FROM restaurant_tables ORDER BY LENGTH(name), name");
-    const categories = await excuteQuery("SELECT id, name, sort FROM restaurant_categories ORDER BY sort, name");
-    const menu = await excuteQuery("SELECT id, short_code, name, category, price, gst, veg, available, favourite FROM restaurant_menu ORDER BY name");
+    const categories = await excuteQuery("SELECT id, name, sort, station_id FROM restaurant_categories ORDER BY sort, name");
+    const menu = (await excuteQuery("SELECT id, short_code, name, category, price, gst, veg, available, favourite, variants, combo FROM restaurant_menu ORDER BY name"))
+        .map((m) => ({ ...m, variants: json(m.variants, []), combo: json(m.combo, []) }));
     const orders = await openOrders();
+    const cooking = await cookingOrders();
+    const stations = await excuteQuery("SELECT id, name, sort FROM restaurant_stations ORDER BY sort, name");
+    const payments = await More.paymentList();
+    const qrOrders = await More.qrOrders();
     const [due] = await excuteQuery("SELECT COUNT(*) AS bills, IFNULL(SUM(total), 0) AS total FROM restaurant_orders WHERE status = 'due'");
     const [today] = await excuteQuery("SELECT COUNT(*) AS bills, IFNULL(SUM(total), 0) AS total FROM restaurant_orders WHERE status IN ('paid','due') AND billed_at >= CURDATE()");
-    const lowStock = await lowStockCount().catch(() => 0);
-    return ok(reply, { settings, tables, categories, menu, orders, due, today, lowStock });
+    const lowStock = me.captain ? 0 : await lowStockCount().catch(() => 0);
+    const who = { id: me.id, captain: me.captain, canDelete: me.canDelete, name: me.name || "", workspace: req.workspace?.id || 0 };
+    // a captain sees the floor, not the takings
+    if (me.captain) { due.total = 0; today.total = 0; }
+    return ok(reply, { settings, tables, categories, menu, orders, cooking, stations, payments, qrOrders, due, today, lowStock, me: who });
 });
 
-const SaveRestaurantSettings = handler("restaurant", "SaveRestaurantSettings", async (req, reply, me, d) => {
-    await ensure();
+const SaveRestaurantSettings = H("SaveRestaurantSettings", { captain: false }, async (req, reply, me, d) => {
     if (!me.canDelete) return bad(reply, "Only an Admin or a Manager can change the outlet’s details");
     await excuteQuery(
         "UPDATE restaurant_settings SET name = ?, address = ?, phone = ?, gstin = ?, fssai = ?, cgst = ?, sgst = ?, gst_on = ?, footer = ? WHERE id = 1",
@@ -192,8 +229,7 @@ const SaveRestaurantSettings = handler("restaurant", "SaveRestaurantSettings", a
 
 /* ---------------------------------------------------------------- floor */
 
-const SaveRestaurantTable = handler("restaurant", "SaveRestaurantTable", async (req, reply, me, d) => {
-    await ensure();
+const SaveRestaurantTable = H("SaveRestaurantTable", { captain: false }, async (req, reply, me, d) => {
     const name = clean(d.name, 30);
     if (!name) return bad(reply, "Enter the table’s name or number");
     const id = int(d.id);
@@ -213,8 +249,7 @@ const SaveRestaurantTable = handler("restaurant", "SaveRestaurantTable", async (
     return ok(reply, null, id ? "Table saved" : "Table added");
 });
 
-const DeleteRestaurantTable = handler("restaurant", "DeleteRestaurantTable", async (req, reply, me, d) => {
-    await ensure();
+const DeleteRestaurantTable = H("DeleteRestaurantTable", { captain: false }, async (req, reply, me, d) => {
     if (!me.canDelete) return bad(reply, "Only an Admin or a Manager can remove a table");
     const id = int(d.id);
     const [open] = await excuteQuery("SELECT id FROM restaurant_orders WHERE table_id = ? AND status = 'open' LIMIT 1", [id]);
@@ -224,8 +259,7 @@ const DeleteRestaurantTable = handler("restaurant", "DeleteRestaurantTable", asy
 });
 
 /** Moves a running order to another (free) table. */
-const MoveRestaurantOrder = handler("restaurant", "MoveRestaurantOrder", async (req, reply, me, d) => {
-    await ensure();
+const MoveRestaurantOrder = H("MoveRestaurantOrder", {}, async (req, reply, me, d) => {
     const to = int(d.table_id);
     const [t] = await excuteQuery("SELECT id, name, active FROM restaurant_tables WHERE id = ?", [to]);
     if (!t || !t.active) return bad(reply, "Choose a table");
@@ -237,8 +271,7 @@ const MoveRestaurantOrder = handler("restaurant", "MoveRestaurantOrder", async (
 });
 
 /** Merges one running dine-in order into another (two tables joined): dishes and KOTs move; the first table is freed. */
-const MergeRestaurantOrders = handler("restaurant", "MergeRestaurantOrders", async (req, reply, me, d) => {
-    await ensure();
+const MergeRestaurantOrders = H("MergeRestaurantOrders", {}, async (req, reply, me, d) => {
     const from = int(d.id), into = int(d.into_id);
     if (!from || !into || from === into) return bad(reply, "Choose the table to merge into");
     const rows = await excuteQuery("SELECT o.id, o.guests, t.name FROM restaurant_orders o LEFT JOIN restaurant_tables t ON t.id = o.table_id WHERE o.id IN (?, ?) AND o.status = 'open'", [from, into]);
@@ -254,39 +287,56 @@ const MergeRestaurantOrders = handler("restaurant", "MergeRestaurantOrders", asy
 });
 
 /** Customers from their bills (by mobile number): visits, spend, last visit. With phone, the one customer (to fill in a new order). */
-const GetRestaurantCustomers = handler("restaurant", "GetRestaurantCustomers", async (req, reply, me, d) => {
-    await ensure();
+const GetRestaurantCustomers = H("GetRestaurantCustomers", {}, async (req, reply, me, d) => {
     const phone = clean(d.phone, 20);
     const q = clean(d.q, 60);
+    // a captain may look up one guest by phone (to fill in an order), not the customer list
+    if (me.captain && !phone) return bad(reply, More.NOT_CAPTAIN);
     const where = ["customer_phone IS NOT NULL", "customer_phone <> ''", "status IN ('paid','due')"], args = [];
     if (phone) { where.push("customer_phone = ?"); args.push(phone); }
     else if (q) { where.push("(customer_phone LIKE ? OR customer_name LIKE ?)"); args.push(`%${q}%`, `%${q}%`); }
     const rows = await excuteQuery(
         `SELECT customer_phone AS phone,
-                SUBSTRING_INDEX(GROUP_CONCAT(IFNULL(customer_name, '') ORDER BY id DESC SEPARATOR '\u0001'), '\u0001', 1) AS name,
+                SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(customer_name, '') ORDER BY id DESC SEPARATOR '\u0001'), '\u0001', 1) AS name,
                 SUBSTRING_INDEX(GROUP_CONCAT(IFNULL(customer_address, '') ORDER BY id DESC SEPARATOR '\u0001'), '\u0001', 1) AS address,
                 COUNT(*) AS visits, SUM(total) AS spent, SUM(CASE WHEN status = 'due' THEN total ELSE 0 END) AS due,
                 MAX(billed_at) AS last_visit, MIN(billed_at) AS first_visit
          FROM restaurant_orders WHERE ${where.join(" AND ")} GROUP BY customer_phone ORDER BY last_visit DESC LIMIT 500`, args);
-    return ok(reply, phone ? rows[0] || null : rows);
+    rows.forEach((r) => { r.name = r.name || ""; });
+    if (phone) {
+        const c = rows[0] || null;
+        // a captain only needs who the guest is, not what they spend
+        if (me.captain) return ok(reply, c ? { phone: c.phone, name: c.name, address: c.address } : null);
+        const wallet = await More.walletBalance(phone);
+        return ok(reply, c ? { ...c, wallet } : wallet ? { phone, name: "", address: "", visits: 0, spent: 0, due: 0, wallet } : null);
+    }
+    // wallet balances, and customers who only have a wallet so far
+    const wallets = await More.walletBalances();
+    const seen = new Set(rows.map((r) => r.phone));
+    rows.forEach((r) => { r.wallet = wallets.get(r.phone)?.balance || 0; });
+    for (const [p, w] of wallets) {
+        if (seen.has(p) || (q && !p.includes(q) && !String(w.name || "").toLowerCase().includes(q.toLowerCase()))) continue;
+        rows.push({ phone: p, name: w.name || "", address: "", visits: 0, spent: 0, due: 0, last_visit: w.last, first_visit: w.last, wallet: w.balance });
+    }
+    return ok(reply, rows);
 });
 
 /* ---------------------------------------------------------------- menu */
 
-const SaveRestaurantCategory = handler("restaurant", "SaveRestaurantCategory", async (req, reply, me, d) => {
-    await ensure();
+const SaveRestaurantCategory = H("SaveRestaurantCategory", { captain: false }, async (req, reply, me, d) => {
     const name = clean(d.name, 40);
     if (!name) return bad(reply, "Enter the category’s name");
     const id = int(d.id);
+    const station = int(d.station_id) || null;
     try {
         if (id) {
             const [old] = await excuteQuery("SELECT name FROM restaurant_categories WHERE id = ?", [id]);
             if (!old) return bad(reply, "That category was removed");
-            await excuteQuery("UPDATE restaurant_categories SET name = ?, sort = ? WHERE id = ?", [name, Math.round(num(d.sort, 0, 9999)), id]);
+            await excuteQuery("UPDATE restaurant_categories SET name = ?, sort = ?, station_id = ? WHERE id = ?", [name, Math.round(num(d.sort, 0, 9999)), station, id]);
             if (old.name !== name) await excuteQuery("UPDATE restaurant_menu SET category = ? WHERE category = ?", [name, old.name]);
         } else {
             const [{ next }] = await excuteQuery("SELECT IFNULL(MAX(sort), 0) + 1 AS next FROM restaurant_categories");
-            await excuteQuery("INSERT INTO restaurant_categories (name, sort) VALUES (?, ?)", [name, next]);
+            await excuteQuery("INSERT INTO restaurant_categories (name, sort, station_id) VALUES (?, ?, ?)", [name, next, station]);
         }
     } catch (e) {
         if (e.code === "ER_DUP_ENTRY") return bad(reply, `There is already a category called ${name}`);
@@ -295,8 +345,7 @@ const SaveRestaurantCategory = handler("restaurant", "SaveRestaurantCategory", a
     return ok(reply, null, id ? "Category saved" : "Category added");
 });
 
-const DeleteRestaurantCategory = handler("restaurant", "DeleteRestaurantCategory", async (req, reply, me, d) => {
-    await ensure();
+const DeleteRestaurantCategory = H("DeleteRestaurantCategory", { captain: false }, async (req, reply, me, d) => {
     if (!me.canDelete) return bad(reply, "Only an Admin or a Manager can remove a category");
     const [c] = await excuteQuery("SELECT name FROM restaurant_categories WHERE id = ?", [int(d.id)]);
     if (!c) return ok(reply, null, "Category removed");
@@ -306,24 +355,43 @@ const DeleteRestaurantCategory = handler("restaurant", "DeleteRestaurantCategory
     return ok(reply, null, "Category removed");
 });
 
-const SaveRestaurantMenuItem = handler("restaurant", "SaveRestaurantMenuItem", async (req, reply, me, d) => {
-    await ensure();
+/**
+ * Adds or edits a dish. Optional:
+ *   variants  sizes with their own price: [{ name: "Half", price: 120 }, { name: "Full", price: 200 }] (the dish's price is the first one's)
+ *   combo     a meal deal made of other dishes: [{ menu_id, qty }]; the kitchen sees what is in it
+ */
+const SaveRestaurantMenuItem = H("SaveRestaurantMenuItem", { captain: false }, async (req, reply, me, d) => {
     const name = clean(d.name, 80);
     if (!name) return bad(reply, "Enter the dish’s name");
     const category = clean(d.category, 40) || "Main course";
+    const id = int(d.id);
+    const seen = new Set();
+    const variants = (Array.isArray(d.variants) ? d.variants : []).slice(0, 8)
+        .map((v) => ({ name: clean(v.name, 30), price: r2(num(v.price, 0, 1e6)) }))
+        .filter((v) => v.name && !seen.has(v.name.toLowerCase()) && seen.add(v.name.toLowerCase()));
+    if (variants.length === 1) return bad(reply, "Add at least two sizes, or none");
+    const comboIn = (Array.isArray(d.combo) ? d.combo : []).slice(0, 12).map((c) => ({ menu_id: int(c.menu_id), qty: Math.max(1, Math.min(20, int(c.qty) || 1)) })).filter((c) => c.menu_id && c.menu_id !== id);
+    if (comboIn.length) {
+        const ids = [...new Set(comboIn.map((c) => c.menu_id))];
+        const found = await excuteQuery(`SELECT id, combo FROM restaurant_menu WHERE id IN (${marks(ids)})`, ids);
+        if (found.length !== ids.length) return bad(reply, "A dish in this combo is no longer on the menu");
+        if (found.some((f) => json(f.combo, []).length)) return bad(reply, "A combo cannot hold another combo");
+    }
+    if (comboIn.length && variants.length) return bad(reply, "A combo has one price; remove its sizes");
     await excuteQuery("INSERT IGNORE INTO restaurant_categories (name, sort) SELECT ?, IFNULL(MAX(sort), 0) + 1 FROM restaurant_categories", [category]);
     const flag = (v, dflt) => (v === undefined ? dflt : v === false || v === 0 || v === "0" ? 0 : 1);
-    const vals = [clean(d.short_code, 12) || null, name, category, num(d.price, 0, 1e6), num(d.gst ?? 5, 0, 28),
-        flag(d.veg, 1), flag(d.available, 1), flag(d.favourite, 0)];
-    const id = int(d.id);
-    if (id) await excuteQuery("UPDATE restaurant_menu SET short_code = ?, name = ?, category = ?, price = ?, gst = ?, veg = ?, available = ?, favourite = ? WHERE id = ?", [...vals, id]);
-    else await excuteQuery("INSERT INTO restaurant_menu (short_code, name, category, price, gst, veg, available, favourite) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", vals);
-    return ok(reply, null, id ? "Dish saved" : "Dish added");
+    const price = variants.length ? variants[0].price : num(d.price, 0, 1e6);
+    const vals = [clean(d.short_code, 12) || null, name, category, price, num(d.gst ?? 5, 0, 28),
+        flag(d.veg, 1), flag(d.available, 1), flag(d.favourite, 0), variants.length ? JSON.stringify(variants) : null, comboIn.length ? JSON.stringify(comboIn) : null];
+    if (id) await excuteQuery("UPDATE restaurant_menu SET short_code = ?, name = ?, category = ?, price = ?, gst = ?, veg = ?, available = ?, favourite = ?, variants = ?, combo = ? WHERE id = ?", [...vals, id]);
+    else await excuteQuery("INSERT INTO restaurant_menu (short_code, name, category, price, gst, veg, available, favourite, variants, combo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", vals);
+    return ok(reply, null, id ? "Dish saved" : comboIn.length ? "Combo added" : "Dish added");
 });
 
-const DeleteRestaurantMenuItem = handler("restaurant", "DeleteRestaurantMenuItem", async (req, reply, me, d) => {
-    await ensure();
+const DeleteRestaurantMenuItem = H("DeleteRestaurantMenuItem", { captain: false }, async (req, reply, me, d) => {
     if (!me.canDelete) return bad(reply, "Only an Admin or a Manager can remove a dish");
+    const inCombo = (await excuteQuery("SELECT name, combo FROM restaurant_menu WHERE combo IS NOT NULL")).find((c) => json(c.combo, []).some((x) => int(x.menu_id) === int(d.id)));
+    if (inCombo) return bad(reply, `This dish is part of the combo ${inCombo.name}. Take it out of the combo first.`);
     await excuteQuery("DELETE FROM restaurant_menu WHERE id = ?", [int(d.id)]);
     await excuteQuery("DELETE FROM restaurant_recipes WHERE menu_id = ?", [int(d.id)]).catch(() => {});
     return ok(reply, null, "Dish removed");
@@ -337,54 +405,76 @@ const DeleteRestaurantMenuItem = handler("restaurant", "DeleteRestaurantMenuItem
  *   { type, table_id | order_id, customer_name, customer_phone, guests, notes,
  *     items: [{ menu_id, qty, note } | { custom: true, name, price, gst, qty }] }
  */
-const AddRestaurantOrderItems = handler("restaurant", "AddRestaurantOrderItems", async (req, reply, me, d) => {
+const placeItems = async (me, d) => {
     await ensure();
     const want = (Array.isArray(d.items) ? d.items : []).slice(0, 60).map((x) => ({
         menu_id: int(x.menu_id), custom: !!x.custom, name: clean(x.name, 80), price: num(x.price, 0, 1e6), gst: num(x.gst, 0, 28),
-        qty: Math.round(num(x.qty, 1, 99)) || 1, note: clean(x.note, 120) || null,
+        qty: Math.round(num(x.qty, 1, 99)) || 1, note: clean(x.note, 120) || null, variant: clean(x.variant, 30) || null,
     }));
-    if (!want.length) return bad(reply, "Add at least one dish");
-    if (want.some((w) => w.custom && !w.name)) return bad(reply, "Give the custom item a name");
+    if (!want.length) return { error: "Add at least one dish" };
+    if (want.some((w) => w.custom && !w.name)) return { error: "Give the custom item a name" };
     const ids = want.filter((w) => !w.custom).map((w) => w.menu_id);
-    const menu = ids.length ? await excuteQuery(`SELECT id, name, category, price, gst FROM restaurant_menu WHERE available = 1 AND id IN (${marks(ids)})`, ids) : [];
-    const byId = new Map(menu.map((m) => [m.id, m]));
-    if (want.some((w) => !w.custom && !byId.has(w.menu_id))) return bad(reply, "A dish on this order is sold out or no longer on the menu");
+    const menu = ids.length ? await excuteQuery(`SELECT id, name, category, price, gst, variants, combo FROM restaurant_menu WHERE available = 1 AND id IN (${marks(ids)})`, ids) : [];
+    const byId = new Map(menu.map((m) => [m.id, { ...m, variants: json(m.variants, []), combo: json(m.combo, []) }]));
+    if (want.some((w) => !w.custom && !byId.has(w.menu_id))) return { error: "A dish on this order is sold out or no longer on the menu" };
+    // sizes take their own price; a combo lists what is in it for the kitchen
+    const names = new Map((await excuteQuery("SELECT id, name FROM restaurant_menu")).map((m) => [m.id, m.name]));
+    for (const w of want) {
+        if (w.custom) continue;
+        const m = byId.get(w.menu_id);
+        if (m.variants.length) {
+            const v = m.variants.find((x) => x.name === w.variant);
+            if (!v) return { error: `Choose a size for ${m.name}` };
+            w.line = { name: `${m.name} (${v.name})`, price: v.price, variant: v.name };
+        } else w.line = { name: m.name, price: m.price, variant: null };
+        w.line.includes = m.combo.length ? m.combo.map((c) => `${c.qty} × ${names.get(int(c.menu_id)) || "?"}`).join(", ").slice(0, 250) : null;
+    }
 
     let order = null;
     const orderId = int(d.order_id);
     if (orderId) {
         [order] = await excuteQuery("SELECT id FROM restaurant_orders WHERE id = ? AND status = 'open'", [orderId]);
-        if (!order) return bad(reply, "That order is already billed");
+        if (!order) return { error: "That order is already billed" };
     } else if ((d.type || "dine_in") === "dine_in") {
         const tableId = int(d.table_id);
         const [table] = await excuteQuery("SELECT id, active FROM restaurant_tables WHERE id = ?", [tableId]);
-        if (!table) return bad(reply, "Choose a table");
-        if (!table.active) return bad(reply, "This table is switched off");
+        if (!table) return { error: "Choose a table" };
+        if (!table.active) return { error: "This table is switched off" };
         [order] = await excuteQuery("SELECT id FROM restaurant_orders WHERE table_id = ? AND status = 'open' LIMIT 1", [tableId]);
         if (!order) {
-            const r = await excuteQuery("INSERT INTO restaurant_orders (table_id, type, guests, created_by) VALUES (?, 'dine_in', ?, ?)", [tableId, Math.round(num(d.guests, 0, 99)) || null, me.id]);
+            const r = await excuteQuery("INSERT INTO restaurant_orders (table_id, type, guests, waiter, waiter_id, created_by) VALUES (?, 'dine_in', ?, ?, ?, ?)",
+                [tableId, Math.round(num(d.guests, 0, 99)) || null, me.captain ? me.name || null : null, me.captain ? me.id : null, me.id]);
             order = { id: r.insertId };
         }
     } else {
         const type = TYPES.includes(d.type) ? d.type : "takeaway";
-        const r = await excuteQuery("INSERT INTO restaurant_orders (table_id, type, customer_name, customer_phone, customer_address, created_by) VALUES (NULL, ?, ?, ?, ?, ?)",
-            [type, clean(d.customer_name, 80) || null, clean(d.customer_phone, 20) || null, clean(d.customer_address, 250) || null, me.id]);
-        if (type === "delivery" && !clean(d.customer_address, 250)) { await excuteQuery("DELETE FROM restaurant_orders WHERE id = ?", [r.insertId]); return bad(reply, "Add the delivery address"); }
+        if (type === "delivery" && !clean(d.customer_address, 250)) return { error: "Add the delivery address" };
+        // a token number for the day, called out (and shown on the token screen) when the order is ready
+        const [{ token }] = await excuteQuery("SELECT IFNULL(MAX(token), 0) + 1 AS token FROM restaurant_orders WHERE created_at >= CURDATE()");
+        const r = await excuteQuery("INSERT INTO restaurant_orders (table_id, type, customer_name, customer_phone, customer_address, token, waiter, waiter_id, created_by) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [type, clean(d.customer_name, 80) || null, clean(d.customer_phone, 20) || null, clean(d.customer_address, 250) || null, token,
+                me.captain ? me.name || null : null, me.captain ? me.id : null, me.id]);
         order = { id: r.insertId };
     }
     const kot = await excuteQuery("INSERT INTO restaurant_kots (order_id, note, created_by) VALUES (?, ?, ?)", [order.id, clean(d.notes, 200) || null, me.id]);
     for (const w of want) {
-        const m = w.custom ? { id: null, name: w.name, category: "Custom", price: w.price, gst: w.gst } : byId.get(w.menu_id);
-        await excuteQuery("INSERT INTO restaurant_order_items (order_id, kot_id, menu_id, name, category, price, gst, qty, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [order.id, kot.insertId, m.id, m.name, m.category, m.price, m.gst, w.qty, w.note]);
+        const m = w.custom ? { id: null, category: "Custom", gst: w.gst } : byId.get(w.menu_id);
+        const line = w.custom ? { name: w.name, price: w.price, variant: null, includes: null } : w.line;
+        await excuteQuery("INSERT INTO restaurant_order_items (order_id, kot_id, menu_id, name, category, variant, includes, price, gst, qty, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [order.id, kot.insertId, m.id, line.name, m.category, line.variant, line.includes, line.price, m.gst, w.qty, w.note]);
     }
     await retotal(order.id);
-    return ok(reply, { order_id: order.id, kot_id: kot.insertId }, `KOT #${kot.insertId} sent to the kitchen`);
+    return { order_id: order.id, kot_id: kot.insertId };
+};
+
+const AddRestaurantOrderItems = H("AddRestaurantOrderItems", {}, async (req, reply, me, d) => {
+    const r = await placeItems(me, d);
+    if (r.error) return bad(reply, r.error);
+    return ok(reply, r, `KOT #${r.kot_id} sent to the kitchen`);
 });
 
 /** Guest details on a running order: name, phone, number of guests, waiter, notes. */
-const SaveRestaurantOrderDetails = handler("restaurant", "SaveRestaurantOrderDetails", async (req, reply, me, d) => {
-    await ensure();
+const SaveRestaurantOrderDetails = H("SaveRestaurantOrderDetails", {}, async (req, reply, me, d) => {
     const r = await excuteQuery(
         "UPDATE restaurant_orders SET customer_name = ?, customer_phone = ?, customer_address = ?, guests = ?, waiter = ?, notes = ? WHERE id = ? AND status IN ('open','due')",
         [clean(d.customer_name, 80) || null, clean(d.customer_phone, 20) || null, clean(d.customer_address, 250) || null, Math.round(num(d.guests, 0, 99)) || null, clean(d.waiter, 60) || null, clean(d.notes, 200) || null, int(d.id)]);
@@ -393,24 +483,25 @@ const SaveRestaurantOrderDetails = handler("restaurant", "SaveRestaurantOrderDet
 });
 
 /** The kitchen moves a dish along: new → cooking → ready → served. With kot_id, every dish on that KOT moves. */
-const SetRestaurantItemStatus = handler("restaurant", "SetRestaurantItemStatus", async (req, reply, me, d) => {
-    await ensure();
+const SetRestaurantItemStatus = H("SetRestaurantItemStatus", {}, async (req, reply, me, d) => {
     if (!KITCHEN.includes(d.status)) return bad(reply, "Unknown status");
+    // a running order, or a pick-up / delivery billed first whose dishes are still being made
+    const live = "(o.status = 'open' OR (o.type <> 'dine_in' AND o.status IN ('paid','due') AND o.billed_at >= NOW() - INTERVAL 12 HOUR))";
+    const ready = "i.ready_at = IF(? IN ('ready','served') AND i.ready_at IS NULL, NOW(), IF(? IN ('new','cooking'), NULL, i.ready_at))";
     const r = int(d.kot_id)
         ? await excuteQuery(
-            `UPDATE restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id AND o.status = 'open'
-             SET i.kitchen_status = ? WHERE i.kot_id = ? AND FIELD(i.kitchen_status, 'new','cooking','ready','served') < FIELD(?, 'new','cooking','ready','served')`,
-            [d.status, int(d.kot_id), d.status])
+            `UPDATE restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id AND ${live}
+             SET i.kitchen_status = ?, ${ready} WHERE i.kot_id = ? AND FIELD(i.kitchen_status, 'new','cooking','ready','served') < FIELD(?, 'new','cooking','ready','served')`,
+            [d.status, d.status, d.status, int(d.kot_id), d.status])
         : await excuteQuery(
-            "UPDATE restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id AND o.status = 'open' SET i.kitchen_status = ? WHERE i.id = ?",
-            [d.status, int(d.id)]);
+            `UPDATE restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id AND ${live} SET i.kitchen_status = ?, ${ready} WHERE i.id = ?`,
+            [d.status, d.status, d.status, int(d.id)]);
     if (!r.affectedRows && !int(d.kot_id)) return bad(reply, "That dish is no longer on a running order");
     return ok(reply, null, "Updated");
 });
 
 /** Changes how many of a dish are on a running order (0 removes it). Fewer of a dish the kitchen started needs a Manager. */
-const SetRestaurantItemQty = handler("restaurant", "SetRestaurantItemQty", async (req, reply, me, d) => {
-    await ensure();
+const SetRestaurantItemQty = H("SetRestaurantItemQty", {}, async (req, reply, me, d) => {
     const [it] = await excuteQuery(
         "SELECT i.id, i.order_id, i.qty, i.kitchen_status FROM restaurant_order_items i JOIN restaurant_orders o ON o.id = i.order_id AND o.status = 'open' WHERE i.id = ?", [int(d.id)]);
     if (!it) return bad(reply, "That dish is no longer on a running order");
@@ -429,31 +520,39 @@ const RemoveRestaurantOrderItem = (req, reply) => { req.body = { data: { ...(req
  * A billed order frees its table.
  */
 /** A part payment: [{ method, amount }] that adds up to the bill, or a message saying what is wrong. */
-const splitOf = (list, total) => {
+const splitOf = (list, total, codes) => {
     const parts = (Array.isArray(list) ? list : []).map((p) => ({ method: p.method, amount: r2(num(p.amount, 0, 1e7)) })).filter((p) => p.amount > 0);
     if (parts.length < 2) return "Split the payment over at least two methods";
-    if (parts.some((p) => !PAYMENTS.includes(p.method))) return "Choose a method for each part";
+    if (parts.some((p) => !codes.includes(p.method))) return "Choose a method for each part";
     const sum = r2(parts.reduce((s, p) => s + p.amount, 0));
     if (Math.abs(sum - total) > 0.01) return `The parts add up to ₹${sum}, the bill is ₹${total}`;
     return parts;
 };
 
+/** The wallet's share of a payment, or a message when the customer has none or too little. */
+const walletPart = async (payment, split, total, phone) => {
+    const amount = payment === "wallet" ? total : Array.isArray(split) ? r2(split.filter((p) => p.method === "wallet").reduce((s, p) => s + p.amount, 0)) : 0;
+    if (!amount) return { amount: 0 };
+    if (!phone) return { error: "Add the customer’s mobile to pay from their wallet" };
+    const bal = await More.walletBalance(phone);
+    if (bal + 0.001 < amount) return { error: `The wallet has only ₹${bal}` };
+    return { amount };
+};
+
 /** Marks a running order's bill as printed (the table shows "Bill printed" until it is settled). */
-const MarkRestaurantPrinted = handler("restaurant", "MarkRestaurantPrinted", async (req, reply, me, d) => {
-    await ensure();
+const MarkRestaurantPrinted = H("MarkRestaurantPrinted", {}, async (req, reply, me, d) => {
     await excuteQuery("UPDATE restaurant_orders SET printed_at = NOW() WHERE id = ? AND status = 'open'", [int(d.id)]);
     return ok(reply, null, "OK");
 });
 
-const BillRestaurantOrder = handler("restaurant", "BillRestaurantOrder", async (req, reply, me, d) => {
-    await ensure();
+const BillRestaurantOrder = H("BillRestaurantOrder", { captain: false, codes: true }, async (req, reply, me, d, codes) => {
     const id = int(d.id);
-    const [o] = await excuteQuery("SELECT id, status FROM restaurant_orders WHERE id = ?", [id]);
+    const [o] = await excuteQuery("SELECT id, status, type, customer_phone FROM restaurant_orders WHERE id = ?", [id]);
     if (!o || o.status !== "open") return bad(reply, "That order is already billed");
     const items = await excuteQuery("SELECT price, qty, gst FROM restaurant_order_items WHERE order_id = ?", [id]);
     if (!items.length) return bad(reply, "There is nothing on this order to bill");
     const due = d.payment === "due";
-    if (!due && !SETTLE.includes(d.payment)) return bad(reply, "Choose how the guest paid");
+    if (!due && !settleCodes(codes).includes(d.payment)) return bad(reply, "Choose how the guest paid");
     if (due && !me.canDelete && !clean(d.customer_name, 80)) return bad(reply, "Add the guest’s name to leave the bill unpaid");
     const comp = d.payment === "complimentary";
     if (comp && !me.canDelete) return bad(reply, "Only an Admin or a Manager can give a bill on the house");
@@ -462,8 +561,11 @@ const BillRestaurantOrder = handler("restaurant", "BillRestaurantOrder", async (
         : billFor(items, { discount_type: d.discount_type, discount_value: d.discount_value, charges: d.charges, gst_on: d.gst_on !== false && d.gst_on !== 0 });
     if (comp) b.discount = b.subtotal;
     if (!comp && b.discount && b.subtotal && b.discount / b.subtotal > 0.5 && !me.canDelete) return bad(reply, "A discount over half the bill needs a Manager");
-    const split = d.payment === "part" ? splitOf(d.split, b.total) : null;
+    const split = d.payment === "part" ? splitOf(d.split, b.total, codes) : null;
     if (d.payment === "part" && typeof split === "string") return bad(reply, split);
+    const phone = clean(d.customer_phone, 20) || o.customer_phone || "";
+    const wallet = due || comp ? { amount: 0 } : await walletPart(d.payment, split, b.total, phone);
+    if (wallet.error) return bad(reply, wallet.error);
     for (let tries = 0; ; tries++) {
         const [{ next }] = await excuteQuery("SELECT IFNULL(MAX(bill_no), 0) + 1 AS next FROM restaurant_orders");
         try {
@@ -476,7 +578,9 @@ const BillRestaurantOrder = handler("restaurant", "BillRestaurantOrder", async (
                     b.cgst, b.sgst, b.round_off, b.total, due ? null : d.payment, split ? JSON.stringify(split) : null, due ? null : new Date(),
                     clean(d.customer_name, 80) || null, clean(d.customer_phone, 20) || null, id]);
             if (!r.affectedRows) return bad(reply, "That order is already billed");
-            await excuteQuery("UPDATE restaurant_order_items SET kitchen_status = 'served' WHERE order_id = ?", [id]);
+            if (wallet.amount) await More.useWallet(phone, wallet.amount, id, next, me.id);
+            // a table is done when it is billed; a pick-up paid first stays on the kitchen and token screens until it is made
+            if (o.type === "dine_in") await excuteQuery("UPDATE restaurant_order_items SET kitchen_status = 'served', ready_at = IFNULL(ready_at, NOW()) WHERE order_id = ?", [id]);
             // raw materials used, by each dish's recipe (a stock problem never blocks the bill)
             await useStockForOrder(id, next, me.id).catch((e) => console.error("[restaurant] stock for order", id, e));
             return ok(reply, { id, bill_no: next, total: b.total }, due ? `Bill #${next} saved as unpaid` : `Bill #${next} paid`);
@@ -487,22 +591,23 @@ const BillRestaurantOrder = handler("restaurant", "BillRestaurantOrder", async (
 });
 
 /** Settles an unpaid bill from Pending payments. */
-const SettleRestaurantBill = handler("restaurant", "SettleRestaurantBill", async (req, reply, me, d) => {
-    await ensure();
-    if (!PAYMENTS.includes(d.payment) && d.payment !== "part") return bad(reply, "Choose how the guest paid");
-    const [o] = await excuteQuery("SELECT total FROM restaurant_orders WHERE id = ? AND status = 'due'", [int(d.id)]);
+const SettleRestaurantBill = H("SettleRestaurantBill", { captain: false, codes: true }, async (req, reply, me, d, codes) => {
+    if (!codes.includes(d.payment) && d.payment !== "part") return bad(reply, "Choose how the guest paid");
+    const [o] = await excuteQuery("SELECT total, bill_no, customer_phone FROM restaurant_orders WHERE id = ? AND status = 'due'", [int(d.id)]);
     if (!o) return bad(reply, "That bill is already paid");
-    const split = d.payment === "part" ? splitOf(d.split, Number(o.total)) : null;
+    const split = d.payment === "part" ? splitOf(d.split, Number(o.total), codes) : null;
     if (typeof split === "string") return bad(reply, split);
+    const wallet = await walletPart(d.payment, split, Number(o.total), o.customer_phone || "");
+    if (wallet.error) return bad(reply, wallet.error);
     const r = await excuteQuery("UPDATE restaurant_orders SET status = 'paid', payment = ?, payment_split = ?, paid_at = NOW() WHERE id = ? AND status = 'due'",
         [d.payment, split ? JSON.stringify(split) : null, int(d.id)]);
     if (!r.affectedRows) return bad(reply, "That bill is already paid");
+    if (wallet.amount) await More.useWallet(o.customer_phone, wallet.amount, int(d.id), o.bill_no, me.id);
     return ok(reply, null, "Payment received");
 });
 
 /** Cancels a running order (Managers only). */
-const CloseRestaurantOrder = handler("restaurant", "CloseRestaurantOrder", async (req, reply, me, d) => {
-    await ensure();
+const CloseRestaurantOrder = H("CloseRestaurantOrder", { captain: false, codes: true }, async (req, reply, me, d, codes) => {
     if (d.status === "paid") return BillRestaurantOrder(req, reply);
     if (!me.canDelete) return bad(reply, "Only an Admin or a Manager can cancel an order");
     const r = await excuteQuery("UPDATE restaurant_orders SET status = 'cancelled', closed_at = NOW(), notes = CONCAT_WS(' · ', notes, ?) WHERE id = ? AND status = 'open'",
@@ -520,8 +625,7 @@ const range = (d) => {
 };
 
 /** One order with its dishes and KOTs (to view or print a bill). */
-const GetRestaurantOrder = handler("restaurant", "GetRestaurantOrder", async (req, reply, me, d) => {
-    await ensure();
+const GetRestaurantOrder = H("GetRestaurantOrder", {}, async (req, reply, me, d) => {
     const rows = await excuteQuery(`SELECT o.*, t.name AS table_name FROM restaurant_orders o LEFT JOIN restaurant_tables t ON t.id = o.table_id WHERE o.id = ?`, [int(d.id)]);
     if (!rows.length) return bad(reply, "That order was not found");
     const [o] = await withItems(rows);
@@ -531,8 +635,7 @@ const GetRestaurantOrder = handler("restaurant", "GetRestaurantOrder", async (re
 });
 
 /** Orders between two days (by when they were opened): { from, to, type, status, payment, q }. Also pending bills of any day with status "due". */
-const GetRestaurantHistory = handler("restaurant", "GetRestaurantHistory", async (req, reply, me, d) => {
-    await ensure();
+const GetRestaurantHistory = H("GetRestaurantHistory", { captain: false }, async (req, reply, me, d) => {
     const where = [], args = [];
     if (d.status !== "due") {
         const [from, to] = range(d);
@@ -540,11 +643,11 @@ const GetRestaurantHistory = handler("restaurant", "GetRestaurantHistory", async
     }
     if (TYPES.includes(d.type)) { where.push("o.type = ?"); args.push(d.type); }
     if (["open", "due", "paid", "cancelled"].includes(d.status)) { where.push("o.status = ?"); args.push(d.status); }
-    if (SETTLE.includes(d.payment)) { where.push("o.payment = ?"); args.push(d.payment); }
+    if (/^[a-z0-9]{2,20}$/.test(String(d.payment || ""))) { where.push("o.payment = ?"); args.push(d.payment); }
     const q = clean(d.q, 60);
     if (q) { where.push("(o.bill_no = ? OR o.customer_name LIKE ? OR o.customer_phone LIKE ? OR t.name = ?)"); args.push(int(q), `%${q}%`, `%${q}%`, q); }
     const rows = await excuteQuery(
-        `SELECT o.id, o.bill_no, o.type, o.status, o.table_id, t.name AS table_name, o.customer_name, o.customer_phone, o.subtotal, o.discount, o.cgst, o.sgst, o.total,
+        `SELECT o.id, o.bill_no, o.token, o.source, o.waiter, o.type, o.status, o.table_id, t.name AS table_name, o.customer_name, o.customer_phone, o.subtotal, o.discount, o.cgst, o.sgst, o.total,
                 o.payment, o.created_at, o.billed_at, o.paid_at, (SELECT IFNULL(SUM(qty), 0) FROM restaurant_order_items WHERE order_id = o.id) AS items
          FROM restaurant_orders o LEFT JOIN restaurant_tables t ON t.id = o.table_id
          ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY o.id DESC LIMIT 1000`, args);
@@ -552,8 +655,7 @@ const GetRestaurantHistory = handler("restaurant", "GetRestaurantHistory", async
 });
 
 /** Sales report for a range of days (by bill date): totals, by type, payment, hour, dish and category. */
-const GetRestaurantReport = handler("restaurant", "GetRestaurantReport", async (req, reply, me, d) => {
-    await ensure();
+const GetRestaurantReport = H("GetRestaurantReport", { captain: false }, async (req, reply, me, d) => {
     const [from, to] = range(d);
     const w = "o.status IN ('paid','due') AND o.billed_at >= ? AND o.billed_at < DATE_ADD(?, INTERVAL 1 DAY)";
     const a = [from, to];
@@ -583,7 +685,32 @@ const GetRestaurantReport = handler("restaurant", "GetRestaurantReport", async (
     return ok(reply, { from, to, sum, byType, byPayment, byHour, byDay, items, byCategory, cancelled: Number(cancelled.n) });
 });
 
+/* The screens beside Billing (RestaurantMore.js), behind the same gate. Captains get the QR orders only. */
+const back = { captain: false, codes: true };
+const more = {
+    SaveRestaurantPaymentMethod: H("SaveRestaurantPaymentMethod", back, More.SaveRestaurantPaymentMethod),
+    SaveRestaurantStation: H("SaveRestaurantStation", back, More.SaveRestaurantStation),
+    DeleteRestaurantStation: H("DeleteRestaurantStation", back, More.DeleteRestaurantStation),
+    GetRestaurantStaff: H("GetRestaurantStaff", back, More.GetRestaurantStaff),
+    SetRestaurantCaptain: H("SetRestaurantCaptain", back, More.SetRestaurantCaptain),
+    AddRestaurantWallet: H("AddRestaurantWallet", back, More.AddRestaurantWallet),
+    GetRestaurantWallet: H("GetRestaurantWallet", back, More.GetRestaurantWallet),
+    GetRestaurantExpenses: H("GetRestaurantExpenses", back, More.GetRestaurantExpenses),
+    SaveRestaurantExpense: H("SaveRestaurantExpense", back, More.SaveRestaurantExpense),
+    DeleteRestaurantExpense: H("DeleteRestaurantExpense", back, More.DeleteRestaurantExpense),
+    GetRestaurantDayEnd: H("GetRestaurantDayEnd", back, More.GetRestaurantDayEnd),
+    SaveRestaurantDayEnd: H("SaveRestaurantDayEnd", back, More.SaveRestaurantDayEnd),
+    GetRestaurantPurchases: H("GetRestaurantPurchases", back, More.GetRestaurantPurchases),
+    GetRestaurantPurchase: H("GetRestaurantPurchase", back, More.GetRestaurantPurchase),
+    PayRestaurantPurchase: H("PayRestaurantPurchase", back, More.PayRestaurantPurchase),
+    GetRestaurantReports: H("GetRestaurantReports", back, More.GetRestaurantReports),
+    SaveRestaurantQr: H("SaveRestaurantQr", back, More.SaveRestaurantQr),
+    AcceptRestaurantQrOrder: H("AcceptRestaurantQrOrder", {}, More.AcceptRestaurantQrOrder),
+    RejectRestaurantQrOrder: H("RejectRestaurantQrOrder", {}, More.RejectRestaurantQrOrder),
+};
+
 module.exports = {
+    ...more, placeItems, ensureAll: ensure, noCaptain,
     billFor,
     GetRestaurant, SaveRestaurantSettings, SaveRestaurantTable, DeleteRestaurantTable, MoveRestaurantOrder,
     SaveRestaurantCategory, DeleteRestaurantCategory, SaveRestaurantMenuItem, DeleteRestaurantMenuItem,

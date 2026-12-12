@@ -56,12 +56,13 @@ const q3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
 const marks = (a) => a.map(() => "?").join(",");
 
 /** Changes one item's stock by qty (signed) and writes the movement with the balance after it. */
-const move = async (stockId, kind, qty, { cost = 0, order_id = null, supplier = null, note = null, by = null } = {}) => {
+const move = async (stockId, kind, qty, { cost = 0, order_id = null, supplier = null, note = null, by = null, purchase_id = null } = {}) => {
     await excuteQuery("UPDATE restaurant_stock_items SET stock = stock + ? WHERE id = ?", [qty, stockId]);
     const [s] = await excuteQuery("SELECT stock FROM restaurant_stock_items WHERE id = ?", [stockId]);
     await excuteQuery(
-        "INSERT INTO restaurant_stock_moves (stock_id, kind, qty, balance, cost, order_id, supplier, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [stockId, kind, qty, s ? s.stock : 0, cost, order_id, supplier, note, by]);
+        `INSERT INTO restaurant_stock_moves (stock_id, kind, qty, balance, cost, order_id, supplier, note, created_by${purchase_id ? ", purchase_id" : ""})
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?${purchase_id ? ", ?" : ""})`,
+        [stockId, kind, qty, s ? s.stock : 0, cost, order_id, supplier, note, by, ...(purchase_id ? [purchase_id] : [])]);
 };
 
 /**
@@ -72,13 +73,29 @@ const useStockForOrder = async (orderId, billNo, by) => {
     await ensure();
     const [done] = await excuteQuery("SELECT id FROM restaurant_stock_moves WHERE order_id = ? AND kind = 'sale' LIMIT 1", [orderId]);
     if (done) return;
-    const rows = await excuteQuery(
-        `SELECT r.stock_id, SUM(r.qty * i.qty) AS used, MAX(s.cost) AS cost
-         FROM restaurant_order_items i JOIN restaurant_recipes r ON r.menu_id = i.menu_id JOIN restaurant_stock_items s ON s.id = r.stock_id
-         WHERE i.order_id = ? GROUP BY r.stock_id`, [orderId]);
-    for (const r of rows) {
-        const used = q3(r.used);
-        if (used > 0) await move(r.stock_id, "sale", -used, { cost: r.cost, order_id: orderId, note: `Bill #${billNo}`, by });
+    const items = await excuteQuery("SELECT menu_id, qty FROM restaurant_order_items WHERE order_id = ? AND menu_id IS NOT NULL", [orderId]);
+    if (!items.length) return;
+    // plates of each dish; a combo with no recipe of its own uses the recipes of the dishes in it
+    const ids = [...new Set(items.map((i) => i.menu_id))];
+    const withRecipe = new Set((await excuteQuery(`SELECT DISTINCT menu_id FROM restaurant_recipes WHERE menu_id IN (${marks(ids)})`, ids)).map((r) => r.menu_id));
+    const combos = await excuteQuery(`SELECT id, combo FROM restaurant_menu WHERE combo IS NOT NULL AND id IN (${marks(ids)})`, ids).catch(() => []);
+    const comboOf = new Map(combos.map((c) => { try { return [c.id, JSON.parse(c.combo)]; } catch { return [c.id, null]; } }));
+    const plates = new Map();
+    const put = (id, n) => plates.set(id, (plates.get(id) || 0) + n);
+    items.forEach((i) => {
+        const parts = comboOf.get(i.menu_id);
+        if (!withRecipe.has(i.menu_id) && Array.isArray(parts) && parts.length) parts.forEach((p) => put(parseInt(p.menu_id, 10), Math.max(1, parseInt(p.qty, 10) || 1) * Number(i.qty)));
+        else put(i.menu_id, Number(i.qty));
+    });
+    const mids = [...plates.keys()].filter(Boolean);
+    if (!mids.length) return;
+    const recipes = await excuteQuery(
+        `SELECT r.menu_id, r.stock_id, r.qty, s.cost FROM restaurant_recipes r JOIN restaurant_stock_items s ON s.id = r.stock_id WHERE r.menu_id IN (${marks(mids)})`, mids);
+    const used = new Map();
+    recipes.forEach((r) => { const u = used.get(r.stock_id) || { used: 0, cost: r.cost }; u.used += Number(r.qty) * (plates.get(r.menu_id) || 0); used.set(r.stock_id, u); });
+    for (const [stockId, u] of used) {
+        const q = q3(u.used);
+        if (q > 0) await move(stockId, "sale", -q, { cost: u.cost, order_id: orderId, note: `Bill #${billNo}`, by });
     }
 };
 
@@ -177,13 +194,20 @@ const SaveRestaurantStockEntry = handler("restaurant", "SaveRestaurantStockEntry
     if (lines.some((l) => !byId.has(l.stock_id))) return bad(reply, "One of those items is no longer in stock. Reload and try again.");
     const supplier = kind === "purchase" ? clean(d.supplier, 80) || null : null;
     const note = clean(d.note, 200) || null;
+    // a purchase is also the supplier's bill (Purchases tab): its total, what was paid now and the rest owed
+    let purchaseId = null;
+    if (kind === "purchase") {
+        const total = lines.reduce((s, l) => s + (l.cost || Number(byId.get(l.stock_id).cost)) * l.qty, 0);
+        const M = require("./RestaurantMore");
+        purchaseId = await M.recordPurchase(d, total, me, await M.payCodes());
+    }
     let n = 0, value = 0;
     for (const l of lines) {
         const it = byId.get(l.stock_id);
         if (kind === "purchase") {
             const cost = l.cost || Number(it.cost);
             if (l.cost) await excuteQuery("UPDATE restaurant_stock_items SET cost = ? WHERE id = ?", [l.cost, l.stock_id]);
-            await move(l.stock_id, "purchase", l.qty, { cost, supplier, note, by: me.id });
+            await move(l.stock_id, "purchase", l.qty, { cost, supplier, note, by: me.id, purchase_id: purchaseId });
             value += cost * l.qty;
         } else if (kind === "wastage") {
             await move(l.stock_id, "wastage", -l.qty, { cost: it.cost, note, by: me.id });
@@ -238,6 +262,6 @@ const GetRestaurantStockMoves = handler("restaurant", "GetRestaurantStockMoves",
 });
 
 module.exports = {
-    useStockForOrder, lowStockCount,
+    ensureStock: ensure, useStockForOrder, lowStockCount,
     GetRestaurantStock, SaveRestaurantStockItem, DeleteRestaurantStockItem, SaveRestaurantRecipe, SaveRestaurantStockEntry, GetRestaurantStockMoves,
 };

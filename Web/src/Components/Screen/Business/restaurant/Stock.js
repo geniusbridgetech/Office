@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Package, Plus, Pencil, Trash2, Search, ArrowDownToLine, Trash, ClipboardCheck, ChefHat, X, AlertTriangle } from 'lucide-react';
 import { softCard } from '../../../Utils/PageHero';
 import { field, label, quietBtn, iconBtn, rupees, niceDay, niceTime, isoDay, addDays, Empty, Loading, Modal, Stat } from '../ui';
-import { pill } from './common';
+import { pill, PAYMENTS } from './common';
 import { VegMark } from './Pos';
 
 const th = 'px-3 py-2.5 text-left text-[12px] font-bold uppercase tracking-wide text-slate-500 whitespace-nowrap';
@@ -18,7 +18,7 @@ const KIND = {
   count: ['Count', 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'],
 };
 const ENTRY = {
-  purchase: { title: 'Stock in', text: 'Stock received from a supplier. A cost per unit updates the item’s cost.', submit: 'Add to stock' },
+  purchase: { title: 'Stock in', text: 'Stock received from a supplier. A cost per unit updates the item’s cost. The supplier’s bill shows under Purchases with what is still to pay.', submit: 'Add to stock' },
   wastage: { title: 'Wastage', text: 'Spoilt, spilt or thrown away. It comes off stock.', submit: 'Write off' },
   count: { title: 'Stock count', text: 'Enter what is on the shelf. Items left blank are not changed.', submit: 'Correct stock' },
 };
@@ -44,7 +44,7 @@ export default function Stock({ data, call, canDelete, version }) {
   if (!stock) return <Loading />;
   const { items } = stock;
   const newEntry = (kind, only) => setEntry({
-    kind, supplier: '', note: '',
+    kind, supplier: '', note: '', bill_no: '', bill_day: isoDay(), paid: '', paid_method: PAYMENTS[0]?.[0] || 'cash',
     lines: kind === 'count' ? items.map((s) => ({ stock_id: s.id, qty: '' }))
       : [{ stock_id: only?.id || '', qty: '', cost: only && kind === 'purchase' ? String(Number(only.cost) || '') : '' }],
   });
@@ -242,7 +242,7 @@ function EntryModal({ entry, setEntry, stock, onSave }) {
   const total = entry.lines.reduce((s, l) => s + (Number(l.qty) || 0) * (entry.kind === 'purchase' ? (Number(l.cost) || Number(byId.get(Number(l.stock_id))?.cost) || 0) : Number(byId.get(Number(l.stock_id))?.cost || 0)), 0);
   const submit = async () => {
     setBusy(true);
-    await onSave({ kind: entry.kind, supplier: entry.supplier, note: entry.note, lines: entry.lines.filter((l) => l.stock_id).map((l) => ({ stock_id: Number(l.stock_id), qty: l.qty === '' ? '' : Number(l.qty), cost: Number(l.cost) || 0 })) });
+    await onSave({ kind: entry.kind, supplier: entry.supplier, note: entry.note, bill_no: entry.bill_no, bill_day: entry.bill_day, paid: Number(entry.paid) || 0, paid_method: entry.paid_method, lines: entry.lines.filter((l) => l.stock_id).map((l) => ({ stock_id: Number(l.stock_id), qty: l.qty === '' ? '' : Number(l.qty), cost: Number(l.cost) || 0 })) });
     setBusy(false);
   };
   return (
@@ -286,14 +286,25 @@ function EntryModal({ entry, setEntry, stock, onSave }) {
             );
           })}
           <button type="button" className={quietBtn} onClick={() => setEntry({ ...entry, lines: [...entry.lines, { stock_id: '', qty: '', cost: '' }] })}><Plus size={15} /> Add item</button>
-          {entry.kind === 'purchase' && (
-            <div><label htmlFor="se-sup" className={label}>Supplier</label><input id="se-sup" list="se-sups" maxLength={80} value={entry.supplier} onChange={(e) => setEntry({ ...entry, supplier: e.target.value })} className={field} />
-              <datalist id="se-sups">{stock.suppliers.map((s) => <option key={s} value={s} />)}</datalist></div>
-          )}
+          {entry.kind === 'purchase' && (<>
+            <div className="grid sm:grid-cols-[1fr_150px_150px] gap-3">
+              <div><label htmlFor="se-sup" className={label}>Supplier</label><input id="se-sup" list="se-sups" maxLength={80} value={entry.supplier} onChange={(e) => setEntry({ ...entry, supplier: e.target.value })} className={field} />
+                <datalist id="se-sups">{stock.suppliers.map((s) => <option key={s} value={s} />)}</datalist></div>
+              <div><label htmlFor="se-bill" className={label}>Their bill no.</label><input id="se-bill" maxLength={40} value={entry.bill_no} onChange={(e) => setEntry({ ...entry, bill_no: e.target.value })} className={field} /></div>
+              <div><label htmlFor="se-day" className={label}>Bill date</label><input id="se-day" type="date" value={entry.bill_day} onChange={(e) => setEntry({ ...entry, bill_day: e.target.value })} className={field} /></div>
+            </div>
+          </>)}
           <div className="flex justify-between pt-2 border-t border-slate-100 dark:border-white/10 text-[14px]"><span>{entry.kind === 'purchase' ? 'Purchase value' : 'Value written off'}</span><span className="font-black">{rupees(total)}</span></div>
+          {entry.kind === 'purchase' && (
+            <div className="grid grid-cols-[1fr_1fr_auto] gap-3 items-end">
+              <div><label htmlFor="se-paid" className={label}>Paid now (₹)</label><input id="se-paid" type="number" min="0" step="0.01" value={entry.paid} onChange={(e) => setEntry({ ...entry, paid: e.target.value })} placeholder="0 = pay later" className={field} /></div>
+              <div><label htmlFor="se-pm" className={label}>Paid by</label><select id="se-pm" value={entry.paid_method} onChange={(e) => setEntry({ ...entry, paid_method: e.target.value })} className={field}>{PAYMENTS.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select></div>
+              <button type="button" className={`${quietBtn} h-10`} onClick={() => setEntry({ ...entry, paid: String(Math.round(total * 100) / 100) })}>Paid in full</button>
+            </div>
+          )}
         </div>
       )}
-      <div><label htmlFor="se-note" className={label}>Note</label><input id="se-note" maxLength={200} value={entry.note} onChange={(e) => setEntry({ ...entry, note: e.target.value })} placeholder={entry.kind === 'purchase' ? 'Invoice no.' : entry.kind === 'wastage' ? 'Why' : 'Month-end count'} className={field} /></div>
+      <div><label htmlFor="se-note" className={label}>Note</label><input id="se-note" maxLength={200} value={entry.note} onChange={(e) => setEntry({ ...entry, note: e.target.value })} placeholder={entry.kind === 'purchase' ? '' : entry.kind === 'wastage' ? 'Why' : 'Month-end count'} className={field} /></div>
     </Modal>
   );
 }

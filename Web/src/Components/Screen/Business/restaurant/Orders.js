@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ShoppingBag, Plus, Printer, Eye, Search, Wallet, History as HistoryIcon, X, Trash2, Contact } from 'lucide-react';
+import { ShoppingBag, Plus, Printer, Eye, Search, Wallet, History as HistoryIcon, X, Trash2, Contact, WalletCards } from 'lucide-react';
 import { softCard } from '../../../Utils/PageHero';
 import { field, label, quietBtn, iconBtn, mainBtn, rupees, niceDay, niceTime, isoDay, addDays, Empty, Loading, Modal } from '../ui';
 import { STATUS, TYPE_NAME, PAYMENTS, pill, ago, payName, orderPlace, printBill } from './common';
@@ -50,7 +50,7 @@ export function Pending({ call, fetchOrder, settings, tables, version }) {
   return (
     <div className="space-y-3">
       <p className="text-[14px] text-slate-600 dark:text-slate-300"><b>{rows.length}</b> unpaid bill{rows.length === 1 ? '' : 's'} · <b>{rupees(total)}</b> to collect</p>
-      <BillTable rows={rows} tables={tables} fetchOrder={fetchOrder} settings={settings} action={(r) => <button type="button" className={quietBtn} onClick={() => setSettle({ ...r, payment: 'cash', split: [{ method: 'cash', amount: '' }, { method: 'upi', amount: '' }] })}>Receive</button>} />
+      <BillTable rows={rows} tables={tables} fetchOrder={fetchOrder} settings={settings} action={(r) => <button type="button" className={quietBtn} onClick={() => setSettle({ ...r, payment: PAYMENTS[0]?.[0] || 'cash', split: [{ method: PAYMENTS[0]?.[0] || 'cash', amount: '' }, { method: PAYMENTS[1]?.[0] || 'cash', amount: '' }] })}>Receive</button>} />
       {settle && (
         <Modal title={`Receive ${rupees(settle.total)} · Bill #${settle.bill_no}`} submitText="Mark paid" onClose={() => setSettle(null)} onSubmit={async () => {
           const body = { id: settle.id, payment: settle.payment, split: settle.payment === 'part' ? settle.split.map((x) => ({ method: x.method, amount: Number(x.amount) || 0 })) : undefined };
@@ -58,12 +58,12 @@ export function Pending({ call, fetchOrder, settings, tables, version }) {
         }}>
           <div><p className={label}>Paid by</p>
             <div role="radiogroup" className="grid grid-cols-3 gap-1.5">
-              {[...PAYMENTS, ['part', 'Part']].map(([id, text]) => <button key={id} type="button" role="radio" aria-checked={settle.payment === id} onClick={() => setSettle({ ...settle, payment: id })}
+              {[...PAYMENTS, ...(settle.customer_phone ? [['wallet', 'Wallet']] : []), ['part', 'Part']].map(([id, text]) => <button key={id} type="button" role="radio" aria-checked={settle.payment === id} onClick={() => setSettle({ ...settle, payment: id })}
                 className={`h-10 rounded-lg text-[13px] font-bold border cursor-pointer ${settle.payment === id ? 'bg-brand-800 text-white border-brand-800' : 'border-slate-200 dark:border-white/15'}`}>{text}</button>)}
             </div></div>
           {settle.payment === 'part' && settle.split.map((x, n) => (
             <div key={n} className="flex gap-1.5">
-              <select value={x.method} aria-label="Method" onChange={(e) => setSettle({ ...settle, split: settle.split.map((y, j) => (j === n ? { ...y, method: e.target.value } : y)) })} className={`${field} min-w-0 flex-1`}>{PAYMENTS.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>
+              <select value={x.method} aria-label="Method" onChange={(e) => setSettle({ ...settle, split: settle.split.map((y, j) => (j === n ? { ...y, method: e.target.value } : y)) })} className={`${field} min-w-0 flex-1`}>{[...PAYMENTS, ...(settle.customer_phone ? [['wallet', 'Wallet']] : [])].map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>
               <input type="number" min="0" value={x.amount} aria-label="Amount" onChange={(e) => setSettle({ ...settle, split: settle.split.map((y, j) => (j === n ? { ...y, amount: e.target.value } : y)) })} className={field} style={{ width: 112, flex: 'none' }} />
               {settle.split.length > 2 && <button type="button" className={`${iconBtn} h-10`} aria-label="Remove part" onClick={() => setSettle({ ...settle, split: settle.split.filter((_, j) => j !== n) })}><Trash2 size={15} /></button>}
             </div>
@@ -92,7 +92,7 @@ export function History({ call, fetchOrder, settings, tables, version, initialQ 
         <div><label htmlFor="h-to" className={label}>To</label><input id="h-to" type="date" value={f.to} onChange={set('to')} className={field} style={{ width: 144, flex: 'none' }} /></div>
         <div><label htmlFor="h-type" className={label}>Type</label><select id="h-type" value={f.type} onChange={set('type')} className={field} style={{ width: 128, flex: 'none' }}><option value="">All</option>{Object.entries(TYPE_NAME).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
         <div><label htmlFor="h-status" className={label}>Status</label><select id="h-status" value={f.status} onChange={set('status')} className={field} style={{ width: 128, flex: 'none' }}><option value="">All</option>{Object.entries(STATUS).map(([k, [v]]) => <option key={k} value={k}>{v}</option>)}</select></div>
-        <div><label htmlFor="h-pay" className={label}>Payment</label><select id="h-pay" value={f.payment} onChange={set('payment')} className={field} style={{ width: 144, flex: 'none' }}><option value="">All</option>{[...PAYMENTS, ['part', 'Part payment'], ['complimentary', 'Complimentary']].map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+        <div><label htmlFor="h-pay" className={label}>Payment</label><select id="h-pay" value={f.payment} onChange={set('payment')} className={field} style={{ width: 144, flex: 'none' }}><option value="">All</option>{[...PAYMENTS, ['wallet', 'Wallet'], ['part', 'Part payment'], ['complimentary', 'Complimentary']].map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
         <label className="relative flex-1 min-w-[180px]"><span className="sr-only">Search</span><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input value={f.q} onChange={set('q')} placeholder="Bill no., name, phone, table" className={`${field} pl-9`} /></label>
       </div>
@@ -108,16 +108,20 @@ export function History({ call, fetchOrder, settings, tables, version, initialQ 
 export function Customers({ call, version, onHistory }) {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState(null);
+  const [wallet, setWallet] = useState(null); // { phone, name } of the wallet open in the pop-up
   const load = useCallback(async () => { const r = await call('getRestaurantCustomers', { q }, { quiet: true, noReload: true }); setRows(r ? r.data : []); }, [call, q]);
   useEffect(() => { const t = setTimeout(load, q ? 300 : 0); return () => clearTimeout(t); }, [load, version, q]);
   return (
     <div className="space-y-3">
-      <label className="relative block max-w-md"><span className="sr-only">Search customers</span><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or mobile" className={`${field} pl-9`} /></label>
+      <div className="flex flex-wrap gap-2">
+        <label className="relative flex-1 max-w-md"><span className="sr-only">Search customers</span><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or mobile" className={`${field} pl-9`} /></label>
+        <button type="button" className={`ml-auto ${quietBtn} h-10`} onClick={() => setWallet({ phone: '', name: '' })}><WalletCards size={15} /> Add money to a wallet</button>
+      </div>
       {!rows ? <Loading /> : !rows.length ? <Empty icon={Contact} title="No customers yet" text="Add the guest’s mobile on an order; they show here after their first bill." /> : (
         <div className={`${softCard} overflow-x-auto`}>
           <table className="w-full"><thead className="border-b border-slate-100 dark:border-white/10"><tr>
-            <th className={th}>Customer</th><th className={th}>Mobile</th><th className={`${th} text-right`}>Visits</th><th className={`${th} text-right`}>Spent</th><th className={`${th} text-right`}>Avg bill</th><th className={th}>Last visit</th><th className={th} /></tr></thead>
+            <th className={th}>Customer</th><th className={th}>Mobile</th><th className={`${th} text-right`}>Visits</th><th className={`${th} text-right`}>Spent</th><th className={`${th} text-right`}>Avg bill</th><th className={`${th} text-right`}>Wallet</th><th className={th}>Last visit</th><th className={th} /></tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/10">
               {rows.map((c) => (
                 <tr key={c.phone}>
@@ -126,14 +130,65 @@ export function Customers({ call, version, onHistory }) {
                   <td className={`${td} text-right`}>{c.visits}</td>
                   <td className={`${td} text-right font-black`}>{rupees(c.spent)}{Number(c.due) > 0 && <span className="block text-[11px] font-bold text-rose-600">{rupees(c.due)} unpaid</span>}</td>
                   <td className={`${td} text-right`}>{rupees(Number(c.spent) / Math.max(1, Number(c.visits)))}</td>
+                  <td className={`${td} text-right font-bold ${Number(c.wallet) > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>{Number(c.wallet) ? rupees(c.wallet) : '—'}</td>
                   <td className={`${td} text-slate-600 dark:text-slate-300`}>{niceDay(c.last_visit)}</td>
-                  <td className={`${td} text-right`}><button type="button" className={quietBtn} onClick={() => onHistory(c.phone)}>Bills</button></td>
+                  <td className={`${td} text-right`}><div className="inline-flex gap-1">
+                    <button type="button" className={quietBtn} onClick={() => setWallet({ phone: c.phone, name: c.name || '' })}>Wallet</button>
+                    <button type="button" className={quietBtn} onClick={() => onHistory(c.phone)}>Bills</button></div></td>
                 </tr>
               ))}
             </tbody></table>
         </div>
       )}
+      {wallet && <WalletModal call={call} start={wallet} onClose={() => { setWallet(null); load(); }} />}
     </div>
+  );
+}
+
+/** A customer's wallet: the balance, every top-up and bill paid from it, and adding (or giving back) money. */
+function WalletModal({ call, start, onClose }) {
+  const [phone, setPhone] = useState(start.phone);
+  const [name, setName] = useState(start.name);
+  const [w, setW] = useState(null);
+  const [f, setF] = useState({ amount: '', method: PAYMENTS[0]?.[0] || 'cash', note: '', back: false });
+  const load = useCallback(async (p) => {
+    if (String(p).replace(/\D/g, '').length < 6) { setW(null); return; }
+    const r = await call('getRestaurantWallet', { phone: p }, { quiet: true, noReload: true });
+    setW(r ? r.data : null);
+  }, [call]);
+  useEffect(() => { const t = setTimeout(() => load(phone), 300); return () => clearTimeout(t); }, [phone, load]);
+  const save = async () => {
+    const amount = Number(f.amount) || 0;
+    if (!amount) return;
+    const r = await call('addRestaurantWallet', { phone, name, amount: f.back ? -amount : amount, method: f.method, note: f.note }, { noReload: true });
+    if (r) { setF({ ...f, amount: '', note: '' }); load(phone); }
+  };
+  return (
+    <Modal title="Customer wallet" onClose={onClose} onSubmit={save} submitText={f.back ? 'Give money back' : 'Add money'} wide>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div><label htmlFor="wl-phone" className={label}>Mobile</label><input id="wl-phone" type="tel" required autoFocus={!start.phone} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} className={field} /></div>
+        <div><label htmlFor="wl-name" className={label}>Name</label><input id="wl-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={field} /></div>
+      </div>
+      {w && <p className="text-[15px]">Balance: <b className={w.balance > 0 ? 'text-emerald-700 dark:text-emerald-300' : ''}>{rupees(w.balance)}</b></p>}
+      <div className="grid sm:grid-cols-[1fr_1fr] gap-3">
+        <div><label htmlFor="wl-amt" className={label}>Amount (₹)</label><input id="wl-amt" type="number" min="1" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} className={field} /></div>
+        <div><label htmlFor="wl-method" className={label}>{f.back ? 'Given back by' : 'Paid by'}</label>
+          <select id="wl-method" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} className={field}>{PAYMENTS.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select></div>
+      </div>
+      <div><label htmlFor="wl-note" className={label}>Note</label><input id="wl-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={200} placeholder="Advance for the party on Sunday…" className={field} /></div>
+      <label className="inline-flex items-center gap-2 text-[13px] font-bold cursor-pointer"><input type="checkbox" checked={f.back} onChange={(e) => setF({ ...f, back: e.target.checked })} className="w-4 h-4 accent-brand-800" /> Give money back from the wallet (Managers)</label>
+      {w?.rows?.length > 0 && (
+        <ul className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-white/10 border-t border-slate-100 dark:border-white/10">
+          {w.rows.map((x) => (
+            <li key={x.id} className="py-1.5 flex items-center gap-2 text-[13px]">
+              <span className="text-slate-500 w-28 shrink-0">{niceDay(x.created_at)} {niceTime(x.created_at)}</span>
+              <span className="flex-1 truncate">{x.note || (x.bill_no ? `Bill #${x.bill_no}` : '')}{x.method ? ` · ${payName(x.method)}` : ''}</span>
+              <span className={`font-black ${Number(x.amount) > 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600'}`}>{Number(x.amount) > 0 ? '+' : '−'} {rupees(Math.abs(x.amount))}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
   );
 }
 

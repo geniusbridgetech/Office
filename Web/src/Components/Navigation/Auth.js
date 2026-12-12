@@ -42,6 +42,7 @@ import CamerasPage from '../Screen/Cameras/Cameras';
 import SecurityPage from '../Screen/Security/Security';
 import IdCards from '../Screen/IdCards/IdCards';
 import IdVerify from '../Screen/IdCards/IdVerify';
+import QrMenu from '../Screen/Business/restaurant/QrMenu';
 import LiveOffice from '../Screen/Workspace3D/LiveOffice';
 import LinkedInLeads from '../Screen/Leads/LinkedInLeads';
 import LinkedInBot from '../Screen/Leads/LinkedInBot';
@@ -114,6 +115,8 @@ export default function Auth() {
   if (pathname.startsWith('/Consent/')) return <ParentConsent />;
   // An ID card's QR code, scanned on a device where someone is signed in: the same page
   if (pathname.startsWith('/ID/')) return <IdVerify />;
+  // A restaurant's QR menu, opened on a device where someone is signed in: the same guest page
+  if (pathname.startsWith('/Menu/')) return <QrMenu />;
   // The live 3D office for the company website: the public, view-only page even when someone is signed in
   if (pathname === '/LiveOffice') return <LiveOffice />;
   // A candidate's agreement link, the same way

@@ -17,8 +17,17 @@ export default function BillModal({ order, data, call, fetchOrder, canDelete, on
   const [charges, setCharges] = useState([]);
   const [payment, setPayment] = useState('');
   const [guest, setGuest] = useState({ customer_name: order.customer_name || '', customer_phone: order.customer_phone || '' });
-  const [split, setSplit] = useState([{ method: 'cash', amount: '' }, { method: 'upi', amount: '' }]);
+  const [split, setSplit] = useState(() => [{ method: PAYMENTS[0]?.[0] || 'cash', amount: '' }, { method: PAYMENTS[1]?.[0] || PAYMENTS[0]?.[0] || 'cash', amount: '' }]);
   const [busy, setBusy] = useState(false);
+  // the customer's wallet balance, once a mobile is on the bill
+  const [wallet, setWallet] = useState(null);
+  useEffect(() => {
+    const phone = guest.customer_phone.trim();
+    if (phone.replace(/\D/g, '').length < 6) { setWallet(null); return undefined; }
+    const t = setTimeout(async () => { const r = await call('getRestaurantCustomers', { phone }, { quiet: true, noReload: true }); setWallet(r?.data ? Number(r.data.wallet || 0) : 0); }, 350);
+    return () => clearTimeout(t);
+  }, [guest.customer_phone, call]);
+  const methods = [...PAYMENTS, ...(wallet > 0 ? [['wallet', `Wallet ₹${Math.round(wallet)}`]] : [])];
   useEffect(() => {
     const esc = (e) => { if (e.key === 'Escape' && !busy) onClose(); };
     document.addEventListener('keydown', esc);
@@ -30,7 +39,7 @@ export default function BillModal({ order, data, call, fetchOrder, canDelete, on
   const bill = comp ? { ...billFor(order.items, {}), discount: billFor(order.items, {}).subtotal, total: 0, round_off: 0, charges: [] }
     : billFor(order.items, { discount_type: dType, discount_value: dValue, charges, gst_on: gstOn });
   const splitSum = split.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-  const splitOk = payment !== 'part' || Math.abs(splitSum - bill.total) < 0.01;
+  const splitOk = (payment !== 'part' || Math.abs(splitSum - bill.total) < 0.01) && !(payment === 'wallet' && wallet < bill.total);
   const draft = { ...order, ...guest, billed_at: null, bill_no: null, payment: null };
 
   const confirm = async (printIt) => {
@@ -108,7 +117,7 @@ export default function BillModal({ order, data, call, fetchOrder, canDelete, on
             <div>
               <p className={label}>Payment</p>
               <div id="bill-pay" tabIndex={-1} role="radiogroup" aria-label="Payment" className="grid grid-cols-3 gap-1.5 focus:outline-none">
-                {[...PAYMENTS, ['part', 'Part'], ...(canDelete ? [['complimentary', 'Complimentary']] : []), ['due', 'Due']].map(([id, text]) => (
+                {[...methods, ['part', 'Part'], ...(canDelete ? [['complimentary', 'Complimentary']] : []), ['due', 'Due']].map(([id, text]) => (
                   <button key={id} type="button" role="radio" aria-checked={payment === id} onClick={() => setPayment(id)} className={seg(payment === id)}>{text}</button>
                 ))}
               </div>
@@ -117,7 +126,7 @@ export default function BillModal({ order, data, call, fetchOrder, canDelete, on
                   {split.map((x, n) => (
                     <div key={n} className="flex gap-1.5">
                       <select value={x.method} onChange={(e) => setSplit(split.map((y, j) => (j === n ? { ...y, method: e.target.value } : y)))} aria-label="Method" className={`${field} min-w-0 flex-1`}>
-                        {PAYMENTS.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+                        {methods.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
                       </select>
                       <input type="number" min="0" value={x.amount} onChange={(e) => setSplit(split.map((y, j) => (j === n ? { ...y, amount: e.target.value } : y)))}
                         onFocus={() => { if (!x.amount && bill.total - splitSum > 0) setSplit(split.map((y, j) => (j === n ? { ...y, amount: String(Math.round((bill.total - splitSum) * 100) / 100) } : y))); }}
@@ -126,11 +135,12 @@ export default function BillModal({ order, data, call, fetchOrder, canDelete, on
                     </div>
                   ))}
                   <div className="flex items-center">
-                    {split.length < 4 && <button type="button" className={quietBtn} onClick={() => setSplit([...split, { method: 'card', amount: '' }])}><Plus size={14} /> Add part</button>}
+                    {split.length < 4 && <button type="button" className={quietBtn} onClick={() => setSplit([...split, { method: PAYMENTS[0]?.[0] || 'cash', amount: '' }])}><Plus size={14} /> Add part</button>}
                     <span className={`ml-auto text-[12px] font-bold ${splitOk ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600'}`}>{splitOk ? 'Adds up' : `${rupees(bill.total - splitSum)} left`}</span>
                   </div>
                 </div>
               )}
+              {payment === 'wallet' && wallet < bill.total && <p className="mt-1 text-[12px] text-rose-600">The wallet has {rupees(wallet)}. Use Part to pay the rest another way.</p>}
               {payment === 'due' && !canDelete && !guest.customer_name.trim() && <p className="mt-1 text-[12px] text-rose-600">Add the guest’s name to leave the bill unpaid.</p>}
             </div>
             <button type="button" className={`w-full ${quietBtn} h-10`} title="Print the bill for the guest; the table shows Bill printed until it is settled"

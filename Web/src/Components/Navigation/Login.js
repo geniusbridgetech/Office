@@ -11,6 +11,7 @@ import ParentConsent from "../Screen/Parents/ParentConsent";
 import IdVerify from "../Screen/IdCards/IdVerify";
 import LiveOffice from "../Screen/Workspace3D/LiveOffice";
 import AgreementSign from "../Screen/Agreements/AgreementSign";
+import QrMenu from "../Screen/Business/restaurant/QrMenu";
 
 export default function LoginAuth() {
     return (
@@ -24,6 +25,7 @@ export default function LoginAuth() {
             <Route path="/ID/:token" element={<IdVerify />} />
             <Route path="/LiveOffice" element={<LiveOffice />} />
             <Route path="/Agreement/:token" element={<AgreementSign />} />
+            <Route path="/Menu/:token" element={<QrMenu />} />
             <Route path="/DesktopSignIn" element={<DesktopSignIn />} />
             <Route path="/Download" element={<Download />} />
             <Route path="/Terms" element={<Terms />} />
