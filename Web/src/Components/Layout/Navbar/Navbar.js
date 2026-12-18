@@ -10,6 +10,7 @@ import { NavPill } from '../../Utils/Motion/Motion';
 import { appMode, appName, itemAllowed, suiteUrl, canUseSales, hrPayrollAllowed } from '../../Utils/appMode';
 import { hasCloudVoice } from '../../Voice/voiceApi';
 import { openHelp } from '../../Utils/HelpTour/HelpTour';
+import { useAppUpdate } from '../../Utils/appUpdate';
 import {
   LayoutDashboard,
   TrendingUp,
@@ -76,6 +77,7 @@ import {
   Mic,
   PhoneCall,
   LifeBuoy, Presentation, WandSparkles,
+  RefreshCw,
 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { useUserPhotoSync, useUserPhoto } from '../../Utils/userPhotos';
@@ -433,6 +435,7 @@ export function Rail({ onProfile }) {
   const prefs = usePrefs();
   const calls = useCalls();
   const railStatus = shownStatus(prefs, !!calls?.call);
+  const updateReady = useAppUpdate().status === 'ready'; // desktop app: a new version is waiting for a restart
   const mailUnread = useMailUnread();
   const dmHover = useHoverCard();
   // Redraw when an Admin turns GBT Cloud Voice on or off for this person
@@ -599,11 +602,12 @@ export function Rail({ onProfile }) {
           <Plus size={big ? 20 : 18} aria-hidden="true" />
         </button>}
         <button type="button" id="rail-profile" data-tour="profile" onClick={(e) => { e.stopPropagation(); onProfile(); }} aria-haspopup="menu"
-          aria-label={`Your profile, status and preferences (${prefs.away ? 'away' : 'active'})`}
+          aria-label={`Your profile, status and preferences (${prefs.away ? 'away' : 'active'})${updateReady ? '. An update is ready: restart to install it' : ''}`}
           title={railStatus ? `${railStatus.emoji} ${railStatus.text}`.trim() : undefined}
           className={`relative ${big ? 'rounded-[14px]' : 'rounded-xl'} hover:ring-2 hover:ring-white/40 focus-visible:ring-2 focus-visible:ring-white/70 outline-none cursor-pointer`}>
           {renderAvatar(big ? 'w-10 h-10 text-sm' : 'w-9 h-9 text-xs', big ? 'rounded-[14px]' : 'rounded-xl')}
           <span className={`absolute -right-1 -bottom-1 w-3.5 h-3.5 rounded-full border-[3px] border-aub-rail dark:border-aub-darkRail ${prefs.away ? 'bg-aub-rail dark:bg-aub-darkRail ring-[1.5px] ring-inset ring-white/80' : 'bg-ok-500'}`} aria-hidden="true" />
+          {updateReady && <span className="absolute -right-1.5 -top-1.5 w-4 h-4 rounded-full bg-sky-500 border-2 border-aub-rail dark:border-aub-darkRail flex items-center justify-center text-white z-10" aria-hidden="true"><RefreshCw size={9} strokeWidth={3} /></span>}
           {railStatus?.emoji && <span className="absolute -left-1.5 -top-1.5 text-[13px] leading-none" aria-hidden="true">{railStatus.emoji}</span>}
           <FestivalHat />
         </button>

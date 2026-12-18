@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Smile, X, BellOff, ShieldAlert } from 'lucide-react';
+import { ChevronRight, Smile, X, BellOff, ShieldAlert, RefreshCw, Loader2 } from 'lucide-react';
+import { useAppUpdate } from '../../Utils/appUpdate';
 import { api } from '../../Screen/Office/officeCommon';
 import { SUSPICIOUS_TEXT } from '../../Utils/securityGuard';
 import {
@@ -244,6 +245,7 @@ export default function ProfileMenu({ open, onClose, name, workspace, renderAvat
   const subRef = useRef(null);
   const [sub, setSub] = useState(false);
   const [dialog, setDialog] = useState(null); // 'status' | 'pause' | 'devices'
+  const upd = useAppUpdate(); // desktop app: a new version downloaded in the background
 
   const [suspicious, setSuspicious] = useState(false);
   useEffect(() => {
@@ -321,6 +323,18 @@ export default function ProfileMenu({ open, onClose, name, workspace, renderAvat
                 {status?.auto && <span className="text-[12px] text-slate-500 shrink-0">Automatic</span>}
               </button>
             </div>
+            {upd.enabled && upd.status === 'ready' && (
+              <div className="px-4 pb-2">
+                <button type="button" role="menuitem" onClick={upd.restart}
+                  className="w-full flex items-center gap-2.5 min-h-12 px-3 py-2 rounded-lg bg-ok-600 hover:bg-ok-700 focus:ring-2 focus:ring-brand-500 text-white text-left cursor-pointer outline-none">
+                  <RefreshCw size={18} aria-hidden="true" className="shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-black">Restart and update</span>
+                    <span className="block text-[12px] text-white/85">Version {upd.version} is ready. Takes a few seconds.</span>
+                  </span>
+                </button>
+              </div>
+            )}
             <button type="button" role="menuitem" onClick={run(() => setPrefs({ away: !p.away }))} className={itemCls}>
               {p.away ? 'Show me as active' : 'Show me as away'}
             </button>
@@ -360,6 +374,14 @@ export default function ProfileMenu({ open, onClose, name, workspace, renderAvat
             <button type="button" role="menuitem" onClick={run(() => setDialog('devices'), false)} className={itemCls}>Devices</button>
             {onIdCards && <button type="button" role="menuitem" onClick={run(onIdCards, false)} className={itemCls}>ID Card</button>}
             {onDownload && <button type="button" role="menuitem" onClick={run(onDownload)} className={itemCls}>Download the apps</button>}
+            {upd.enabled && upd.status !== 'ready' && (
+              <button type="button" role="menuitem" onClick={upd.status === 'downloading' || upd.status === 'checking' ? undefined : upd.check}
+                aria-disabled={upd.status === 'downloading' || upd.status === 'checking'} className={itemCls}>
+                <span className="flex-1">{upd.status === 'downloading' ? 'Downloading update…' : upd.status === 'checking' ? 'Checking for updates…' : 'Check for updates'}</span>
+                {(upd.status === 'downloading' || upd.status === 'checking') && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+                <span className="text-[13px] opacity-70">{upd.status === 'downloading' && upd.percent != null ? `${upd.percent}%` : upd.status === 'up-to-date' ? `Up to date · ${upd.current}` : upd.status === 'error' ? 'Try again later' : upd.current}</span>
+              </button>
+            )}
             <div className="border-t border-slate-200 dark:border-slate-700 my-1.5" role="separator" />
             <button type="button" role="menuitem" onClick={run(onSignOut, false)} className={itemCls}>Sign out of {workspace}</button>
           </div>

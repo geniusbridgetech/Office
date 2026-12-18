@@ -41,7 +41,9 @@ function sendToLoader(status, extra = {}) {
   }
 }
 
+let appState = { status: 'idle' }; // the newest update state, for a page that opens later (profile menu)
 function sendToApp(status, extra = {}) {
+  appState = { ...(status === appState.status ? appState : {}), status, ...extra };
   const win = getMainWindow();
   if (win && !win.isDestroyed()) win.webContents.send('update-status', { status, ...extra });
 }
@@ -75,6 +77,8 @@ function createLoaderWindow() {
  */
 function startWithUpdateCheck({ openApp, mainWindow }) {
   getMainWindow = mainWindow;
+  // the profile menu asks: is an update downloading, or ready to install? ({ enabled, current, status, version, percent })
+  ipcMain.handle('update-state', () => ({ enabled: updatesEnabled, current: app.getVersion(), ...appState }));
 
   if (!updatesEnabled) {
     openApp();
@@ -108,6 +112,7 @@ function startWithUpdateCheck({ openApp, mainWindow }) {
     if (checkTimer) clearTimeout(checkTimer);
     sendToLoader('downloading', { version: info.version, percent: 0 });
     sendToApp('downloading', { version: info.version, percent: 0 });
+    appState.version = info.version;
     if (MAC) {
       const progress = (p) => {
         const extra = { percent: Math.round(p.percent || 0), transferred: p.transferred, total: p.total, bytesPerSecond: p.bytesPerSecond };
@@ -120,6 +125,7 @@ function startWithUpdateCheck({ openApp, mainWindow }) {
 
   autoUpdater.on('update-not-available', () => {
     sendToLoader('up-to-date');
+    if (appState.status !== 'ready') sendToApp('up-to-date');
     setTimeout(openAppOnce, 600);
   });
 

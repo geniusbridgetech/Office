@@ -168,6 +168,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   checkForUpdates: () => ipcRenderer.invoke('update-check'),
   restartToUpdate: () => ipcRenderer.send('update-restart'),
+  // { enabled, current, status: idle | downloading | ready | up-to-date | error, version, percent }
+  getUpdateState: () => ipcRenderer.invoke('update-state'),
   onWindowStateChange: (callback) => {
     const subscription = (event, isMaximized) => callback(isMaximized);
     ipcRenderer.on('window-state-changed', subscription);
