@@ -40,6 +40,7 @@ import FestivalsPage from '../Screen/Festivals/Festivals';
 import SocialPage from '../Screen/Social/Social';
 import CamerasPage from '../Screen/Cameras/Cameras';
 import SecurityPage from '../Screen/Security/Security';
+import LoginHistory from '../Screen/LoginHistory/LoginHistory';
 import IdCards from '../Screen/IdCards/IdCards';
 import IdVerify from '../Screen/IdCards/IdVerify';
 import QrMenu from '../Screen/Business/restaurant/QrMenu';
@@ -47,8 +48,10 @@ import LiveOffice from '../Screen/Workspace3D/LiveOffice';
 import LinkedInLeads from '../Screen/Leads/LinkedInLeads';
 import LinkedInBot from '../Screen/Leads/LinkedInBot';
 import SalesCrew from '../Screen/SalesCrew/SalesCrew';
+import Payments from '../Screen/Payments/Payments';
 import ParentConsent from '../Screen/Parents/ParentConsent';
 import AgreementSign from '../Screen/Agreements/AgreementSign';
+import PayPage from '../Screen/Pay/PayPage';
 import MyCandidates from '../Screen/Recruiter/MyCandidates';
 import Hiring from '../Screen/Hiring/Hiring';
 import HrDesk from '../Screen/Hr/HrDesk';
@@ -121,6 +124,8 @@ export default function Auth() {
   if (pathname === '/LiveOffice') return <LiveOffice />;
   // A candidate's agreement link, the same way
   if (pathname.startsWith('/Agreement/')) return <AgreementSign />;
+  // A candidate's payment link, the same way
+  if (pathname.startsWith('/Pay/')) return <PayPage />;
   // The desktop app opens this page in the browser, where someone may already be signed in
   if (pathname === '/DesktopSignIn') return <DesktopSignIn />;
 
@@ -155,6 +160,7 @@ export default function Auth() {
             <Route path="/Docs/:id" element={<Docs />} />
             <Route path="/Sheets" element={<Sheets />} />
             <Route path="/Sheets/:id" element={<Sheets />} />
+            <Route path="/LoginHistory" element={<LoginHistory />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </CallProvider>
@@ -232,6 +238,7 @@ export default function Auth() {
         {[1, 2, 3, 4].includes(userType) && <Route path="/HR/:view" element={<HrDesk />} />}
         <Route path="/LinkedInLeads" element={<LinkedInLeads />} />
         <Route path="/SalesCrew" element={<SalesCrew />} />
+        <Route path="/Payments" element={<Payments />} />
         <Route path="/LinkedInBot" element={getCurrentUserType() === 4 && String(JSON.parse(localStorage.getItem('userdata') || '{}')?.team || '').toUpperCase() === 'SALES' ? <LinkedInBot /> : <Navigate to="/" replace />} />
         <Route path="/CandidateUpdates" element={<CandidateUpdates />} />
         {/* the work browser, its report and live screens were taken out (Dec 2026): old links go home */}
@@ -282,6 +289,7 @@ export default function Auth() {
         {(userType === 1 || userType === 2) && <Route path="/Festivals" element={<FestivalsPage />} />}
         {userType === 1 && <Route path="/Cameras" element={<CamerasPage />} />}
         {userType === 1 && <Route path="/Security" element={<SecurityPage />} />}
+        <Route path="/LoginHistory" element={<LoginHistory />} />{/* the page itself says "not allowed" to anyone but Admin and Sub Admin */}
         {mgmt && <Route path="/IdCards" element={<IdCards />} />}
         {userType === 1 && <Route path="/Logs" element={<SystemLogs />} />}
         {userType === 1 && <Route path="/SystemLogs" element={<SystemLogs />} />}

@@ -8,7 +8,8 @@ import { roleLabel } from '../../Utils/roles';
 const money = (v) => `$${Number(v || 0).toFixed(2)}`;
 
 /** Admin only: the paid AI option — API key, model, and which users get Free or Paid (AI). */
-export default function AiSettings() {
+/** plans = false hides the Plans per user table (Auto Apply's pop-up shows only the key and AI switch). */
+export default function AiSettings({ plans = true }) {
   const toast = useToast();
   const [s, setS] = useState(null);
   const [key, setKey] = useState('');
@@ -39,8 +40,8 @@ export default function AiSettings() {
   const paidUsers = s.users.filter((u) => u.plan === 'AI').length;
 
   return (
-    <div className="grid lg:grid-cols-3 gap-4">
-      <div className="space-y-4 min-w-0">
+    <div className={plans ? 'grid grid-cols-1 lg:grid-cols-3 gap-4' : 'grid grid-cols-1 sm:grid-cols-2 gap-4 items-start'}>
+      <div className={plans ? 'space-y-4 min-w-0' : 'contents'}>
         <Card className="p-4 space-y-3">
           <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white"><Sparkles size={18} className="text-brand-600" aria-hidden="true" /> Paid AI answers</h2>
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -91,7 +92,7 @@ export default function AiSettings() {
         </Card>
       </div>
 
-      <Card className="lg:col-span-2 min-w-0">
+      {plans && <Card className="lg:col-span-2 min-w-0">
         <div className="flex items-center justify-between gap-2 p-3 border-b border-slate-200 dark:border-slate-800">
           <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Plans per user</h3>
           <span className="text-xs text-slate-500">{paidUsers} on Paid (AI)</span>
@@ -111,7 +112,7 @@ export default function AiSettings() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </Card>}
     </div>
   );
 }

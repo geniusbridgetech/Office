@@ -19,6 +19,23 @@ try {
   }
 } catch { /* web */ }
 
+// Phone apps: the app shrinks to the space above the keyboard (capacitor.config.json, Keyboard resize "native");
+// once it has, the box being typed in scrolls into view so the keyboard never hides it.
+try {
+  if (Capacitor.isNativePlatform()) {
+    import('@capacitor/keyboard').then(({ Keyboard }) => {
+      // the app shrinks a moment after the keyboard event, so look a few times and scroll only if the box is hidden
+      const reveal = () => {
+        const el = document.activeElement
+        if (!el || !(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return
+        const b = el.getBoundingClientRect()
+        if (b.bottom > window.innerHeight - 8 || b.top < 0) el.scrollIntoView({ block: 'center' })
+      }
+      Keyboard.addListener('keyboardDidShow', () => { [120, 350, 700].forEach((ms) => setTimeout(reveal, ms)) })
+    }).catch(() => { /* plugin missing in an older app build */ })
+  }
+} catch { /* web */ }
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ErrorBoundary whole name="app">

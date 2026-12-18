@@ -67,7 +67,7 @@ export function InterviewCard({ iv, today, actions, big = false }) {
             {actions && <span className="ml-auto flex items-center gap-1">{actions}</span>}
           </div>
           {(iv.job_title || iv.round) && <p className="text-[14px] text-slate-700 dark:text-slate-200">{[iv.job_title, iv.round].filter(Boolean).join(' · ')}</p>}
-          <dl className="mt-2 grid sm:grid-cols-2 gap-x-4 gap-y-1 text-[13.5px] text-slate-700 dark:text-slate-200">
+          <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[13.5px] text-slate-700 dark:text-slate-200">
             <div className="flex items-center gap-2"><Clock size={14} className="text-slate-400 shrink-0" /><span><b>{niceTime(iv.time)}</b> {TZ[iv.tz] || iv.tz}{iv.duration_mins ? ` · ${iv.duration_mins} min` : ''}</span></div>
             <div className="flex items-center gap-2"><M size={14} className="text-slate-400 shrink-0" /><span>{MODES[iv.mode] || iv.mode}</span></div>
             {iv.interviewer && <div className="flex items-center gap-2"><User size={14} className="text-slate-400 shrink-0" /><span>With {iv.interviewer}</span></div>}

@@ -13,7 +13,7 @@ import { qrMatrix, qrPath } from '../../IdCards/qr';
  */
 export default function Setup({ data, call }) {
   return (
-    <div className="grid xl:grid-cols-2 gap-3 items-start">
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start">
       <PaymentMethods data={data} call={call} />
       <Stations data={data} call={call} />
       <QrMenu data={data} call={call} />

@@ -55,7 +55,7 @@ export default function QuestionBank() {
                 {items.map((r) => (
                   <li key={r.id}>
                     <button type="button" disabled={!canEdit} onClick={() => setEditing(r)}
-                      className="w-full text-left grid sm:grid-cols-5 gap-1 sm:gap-3 px-2 py-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/50 disabled:cursor-default disabled:hover:bg-transparent">
+                      className="w-full text-left grid grid-cols-1 sm:grid-cols-5 gap-1 sm:gap-3 px-2 py-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/50 disabled:cursor-default disabled:hover:bg-transparent">
                       <span className="sm:col-span-3 text-sm text-slate-700 dark:text-slate-300">
                         {r.question || r.keywords}
                         {!Number(r.active) && <Badge className="ml-2">Off</Badge>}

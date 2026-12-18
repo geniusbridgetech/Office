@@ -5,6 +5,7 @@ import { api, apiBase, downloadBlob } from '../Office/officeCommon';
 import appConfig from '../../config/appConfig';
 import { useToast } from '../../context/ToastContext';
 import { startE2E, sealCompanyFile, openCompanyFile, rewrapFileKey } from '../../Utils/e2e';
+import CandidateCv from '../AutoApply/CandidateCv';
 
 const TYPES = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword' };
 const secure = () => startE2E(api, parseInt(localStorage.getItem('id') || '0', 10));
@@ -225,6 +226,9 @@ export default function CvModal({ saleId, pipelineId, candidateUserId, title, on
                   {data.company.map((cv, i) => <CvLine key={cv.id} cv={cv} current={i === 0} onView={setViewing} toast={toast} />)}
                 </div>
               </section>
+
+              {/* the CV Claude reads in Auto Apply (pipeline candidates only) */}
+              {pipelineId && <CandidateCv candidateId={pipelineId} />}
             </>
           )}
         </div>

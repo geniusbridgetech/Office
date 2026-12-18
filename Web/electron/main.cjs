@@ -14,6 +14,7 @@ const workExtensions = require('./extensions.cjs');
 const workPasswords = require('./passwords.cjs');
 const workAutofill = require('./autofill.cjs');
 const workRemote = require('./remote.cjs');
+const workAutoApply = require('./autoApply.cjs');
 
 let mainWindow = null;
 // Windows: the app's taskbar id, the same as its Start menu shortcut (build.appId), so they share one taskbar button
@@ -856,6 +857,10 @@ ipcMain.handle('save-html-pdf', async (e, html, fileName) => {
 ipcMain.handle('screen-capture-status', (e) => {
   if (!isAppContents(e.sender)) return 'denied';
   if (process.platform !== 'darwin') return 'granted';
+  // The developer copy runs as "Electron", a different app to macOS, so GBT Office's permission never covers it and the
+  // gate would block it forever. Staff always run the packaged app, which keeps the gate; in dev, Capture just has no picture
+  // until Electron itself is allowed in Screen & System Audio Recording.
+  if (!app.isPackaged) return 'granted'; // not isDev: an env var must never let the real app skip the gate
   try { return require('electron').systemPreferences.getMediaAccessStatus('screen'); } catch { return 'granted'; }
 });
 // asks once: a first capture makes the Mac show its own "allow screen recording" question
@@ -873,6 +878,69 @@ ipcMain.on('app-restart', (e) => {
 });
 ipcMain.on('screen-capture-permission', (e) => {
   if (isAppContents(e.sender) && process.platform === 'darwin') shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+});
+
+// Capture → Watch websites: which website is in front on this computer, so the server can check the admins' watch list.
+// Mac: the app in front; for a browser, the address and title of its open tab (the Mac asks the person once whether
+// GBT Office may read the browser). Windows: the program and the title of the window in front (no address there).
+// Returns { app, url, title } or null.
+const SITE_BROWSERS_MAC = { 'Google Chrome': 'chrome', 'Google Chrome Beta': 'chrome', 'Brave Browser': 'chrome', 'Microsoft Edge': 'chrome', 'Arc': 'chrome', 'Chromium': 'chrome', 'Vivaldi': 'chrome', 'Opera': 'chrome', 'Safari': 'safari', 'Safari Technology Preview': 'safari' };
+const runQuiet = (cmd, args, ms = 3000) => new Promise((done) => {
+  require('child_process').execFile(cmd, args, { timeout: ms, windowsHide: true, maxBuffer: 64 * 1024 }, (err, out) => done(err ? '' : String(out || '').trim()));
+});
+let siteShell = null; // Windows: one hidden PowerShell that answers "which window is in front", kept open
+let siteWaiting = [];
+const winFrontWindow = () => new Promise((done) => {
+  try {
+    if (!siteShell || siteShell.exitCode != null) {
+      const ps = `Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Text;
+public class GbtFront { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }
+"@
+while ($true) { $line = [Console]::In.ReadLine(); if ($line -eq $null) { break }
+  try { $h = [GbtFront]::GetForegroundWindow(); $sb = New-Object System.Text.StringBuilder 512; [void][GbtFront]::GetWindowText($h, $sb, 512)
+    $p = 0; [void][GbtFront]::GetWindowThreadProcessId($h, [ref]$p); $n = (Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName
+    [Console]::Out.WriteLine(($n + [char]9 + $sb.ToString()) -replace "[\r\n]", " ") } catch { [Console]::Out.WriteLine("") }
+  [Console]::Out.Flush() }`;
+      siteShell = require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+      siteShell.stdin.write(`${ps}\n`);
+      let buf = '';
+      siteShell.stdout.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); const w = siteWaiting.shift(); if (w) w(line); }
+      });
+      siteShell.on('exit', () => { siteShell = null; siteWaiting.splice(0).forEach((w) => w('')); });
+    }
+    const t = setTimeout(() => { const i = siteWaiting.indexOf(answer); if (i >= 0) siteWaiting.splice(i, 1); done(''); }, 4000);
+    function answer(line) { clearTimeout(t); done(line); }
+    siteWaiting.push(answer);
+    siteShell.stdin.write('?\n');
+  } catch { done(''); }
+});
+app.on('will-quit', () => { try { siteShell?.kill(); } catch { /* gone */ } });
+ipcMain.handle('active-site', async (e) => {
+  if (!isAppContents(e.sender)) return null;
+  try {
+    if (process.platform === 'darwin') {
+      const asn = await runQuiet('/usr/bin/lsappinfo', ['front']);
+      const name = (await runQuiet('/usr/bin/lsappinfo', ['info', '-only', 'name', asn])).match(/=\s*"([^"]*)"/)?.[1] || '';
+      const kind = SITE_BROWSERS_MAC[name];
+      if (!kind) return { app: name, url: '', title: '' };
+      const tab = kind === 'safari' ? 'current tab of front window' : 'active tab of front window';
+      const titleOf = kind === 'safari' ? 'name' : 'title';
+      const out = await runQuiet('/usr/bin/osascript', ['-e', `tell application "${name}" to if (count of windows) > 0 then return (URL of ${tab}) & linefeed & (${titleOf} of ${tab})`]);
+      const [url = '', title = ''] = out.split('\n');
+      return { app: name, url: url.slice(0, 1000), title: title.slice(0, 300) };
+    }
+    if (process.platform === 'win32') {
+      const [app = '', title = ''] = (await winFrontWindow()).split('\t');
+      return { app: app.slice(0, 120), url: '', title: title.slice(0, 300) };
+    }
+  } catch { /* not readable now */ }
+  return null;
 });
 ipcMain.handle('work-browser-open-window', (e, id, newWindow) => {
   if (!isAppContents(e.sender)) return false;
@@ -1020,6 +1088,7 @@ app.whenReady().then(() => {
   workAutofill.setup({ isAppContents, whereOf: workPasswords.whereOf });   // cards, contact info, identity docs, travel
   workExtensions.setup({ mainWindow: () => mainWindow, sessions: () => [...hardened.entries()].filter(([, name]) => name !== INCOGNITO_PARTITION), isAppContents });
   workRemote.setup({ isAppContents }); // remote connect (view + control a staff PC) and PC activity
+  workAutoApply.register({ lockSession, isAppContents, icon: path.join(__dirname, '../public/icon.png') }); // Auto Apply: Claude applies in the candidate's own profile
   hardenWorkBrowser();
   setupSpelling();
   if (process.platform === 'darwin' && app.dock) {

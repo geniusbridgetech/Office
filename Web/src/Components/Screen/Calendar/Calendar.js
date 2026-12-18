@@ -84,7 +84,7 @@ function EntryModal({ init, people, leaveTypes, onClose, onSaved }) {
         </div>
       )}
 
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className={label} htmlFor="ce-from">First day</label>
           <input id="ce-from" type="date" className={input} value={from} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} />

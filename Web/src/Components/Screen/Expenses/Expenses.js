@@ -324,7 +324,7 @@ export default function Expenses() {
         )}
       </PageHero>
 
-      <div className="grid xl:grid-cols-[1fr_280px] gap-3 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-[1fr_280px] gap-3 items-start">
         <div className={`${card} overflow-hidden min-w-0`}>
           <div className="p-2.5 flex flex-wrap items-center gap-2 border-b border-slate-100 dark:border-slate-800">
             <label className="relative flex-1 min-w-[200px]">

@@ -75,7 +75,7 @@ function NewTicket({ onClose, onDone }) {
         <UnsavedNote keep={keep} what="ticket" />
         <label className="block"><span className={label}>Subject</span>
           <input autoFocus value={f.subject} maxLength={200} onChange={(e) => setF({ ...f, subject: e.target.value })} placeholder="Example: Mail is not opening" className={cx(input, 'h-11')} /></label>
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block"><span className={label}>What is it about?</span>
             <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} className={cx(input, 'h-11')}>
               {Object.entries(CATEGORY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -271,7 +271,7 @@ export default function Tickets() {
   const views = data?.views || ['mine'];
   return (
     <div className="w-full max-w-[1280px] mx-auto space-y-4">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 sm:px-8 py-6 shadow-lg shadow-brand-800/20">
+      <section className="relative overflow-hidden page-hero rounded-3xl sm:rounded-2xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 sm:px-5 py-6 sm:pt-5 sm:pb-3.5 shadow-lg shadow-brand-800/20">
 <FestivalCardDecor />
         <span aria-hidden="true" className="pointer-events-none absolute -top-28 -right-14 w-[260px] h-[260px] rounded-full bg-white/[0.08]" />
         <div className="relative flex items-center gap-4">

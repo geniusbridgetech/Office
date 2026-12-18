@@ -46,7 +46,7 @@ export default function Dashboard({ data, call, version, onGo }) {
           <Stat icon={Ban} label="Cancelled orders" value={r.cancelled} tone="bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300" />
         </div>
 
-        <div className="grid lg:grid-cols-[1.4fr_1fr] gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-3">
           <Card title={oneDay ? 'Sales by hour' : 'Sales by day'}>
             <Columns rows={oneDay ? hours(r.byHour).map((x) => ({ k: hourName(x.hour), v: Number(x.total), n: x.bills })) : r.byDay.map((x) => ({ k: niceDay(x.day), v: Number(x.total), n: x.bills }))} />
           </Card>
@@ -54,7 +54,7 @@ export default function Dashboard({ data, call, version, onGo }) {
             <Bars rows={r.byPayment.map((x) => ({ k: payName(x.payment), v: Number(x.total), sub: `${x.bills} bills` }))} money />
           </Card>
         </div>
-        <div className="grid lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
           <Card title="Most ordered (quantity)"><Bars rows={r.items.slice(0, 8).map((x) => ({ k: x.name, v: Number(x.qty), sub: rupees(x.amount) }))} /></Card>
           <Card title="Most ordered (sales)"><Bars rows={[...r.items].sort((a, b) => b.amount - a.amount).slice(0, 8).map((x) => ({ k: x.name, v: Number(x.amount), sub: `${x.qty} sold` }))} money /></Card>
           <Card title="Sales by category"><Bars rows={r.byCategory.slice(0, 8).map((x) => ({ k: x.category, v: Number(x.amount), sub: `${x.qty} sold` }))} money /></Card>

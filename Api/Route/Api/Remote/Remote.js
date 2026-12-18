@@ -14,6 +14,7 @@
  */
 const { excuteQuery } = require("../../../Database/db");
 const once = require("../../../Utils/once");
+const CompanyTime = require("../../../Utils/CompanyTime");
 const { WorkspaceMap } = require("../../../Database/tenant");
 
 const ACTIVE_WITHIN = 120; // idle under this many seconds counts as "actively using the PC"
@@ -150,10 +151,13 @@ const pushWall = () => {
  */
 const SPAN_GAP = 150 * 1000;
 const sqlTime = (ms) => Math.floor(ms / 1000);
+// Days follow the company time zone (Settings → Company time zone), not the server's clock: work at 11 pm New York
+// time counts on that New York day. Moments themselves are stored as always and shown in the company zone.
+const companyDay = async (ms) => CompanyTime.ymdIn(await CompanyTime.companyTz(), new Date(ms));
 const logSpan = async (dev, now, idle) => {
     const kind = dev.active ? "active" : "idle";
     const cur = dev.span;
-    const sameDay = cur && new Date(cur.startMs).toDateString() === new Date(now).toDateString();
+    const sameDay = cur && (cur.day || await companyDay(cur.startMs)) === await companyDay(now);
     if (cur && cur.kind === kind && sameDay && now - cur.endMs <= SPAN_GAP) {
         cur.endMs = now;
         await excuteQuery("UPDATE activity_spans SET end_at = FROM_UNIXTIME(?) WHERE id = ?", [sqlTime(now), cur.id]);
@@ -164,9 +168,10 @@ const logSpan = async (dev, now, idle) => {
         start = Math.max(cur.startMs, now - idle * 1000);
         await excuteQuery("UPDATE activity_spans SET end_at = FROM_UNIXTIME(?) WHERE id = ?", [sqlTime(start), cur.id]);
     }
-    const r = await excuteQuery("INSERT INTO activity_spans (user_id, day, kind, start_at, end_at) VALUES (?, DATE(FROM_UNIXTIME(?)), ?, FROM_UNIXTIME(?), FROM_UNIXTIME(?))",
-        [dev.id, sqlTime(start), kind, sqlTime(start), sqlTime(now)]);
-    dev.span = { id: r.insertId, kind, startMs: start, endMs: now };
+    const day = await companyDay(start);
+    const r = await excuteQuery("INSERT INTO activity_spans (user_id, day, kind, start_at, end_at) VALUES (?, ?, ?, FROM_UNIXTIME(?), FROM_UNIXTIME(?))",
+        [dev.id, day, kind, sqlTime(start), sqlTime(now)]);
+    dev.span = { id: r.insertId, kind, startMs: start, endMs: now, day };
 };
 
 // ---------- socket events (called once per connection) ----------
@@ -225,9 +230,9 @@ const register = (ioServer, socket) => {
         if (delta > 0) {
             const col = dev.active ? "active_seconds" : "idle_seconds";
             await excuteQuery(
-                `INSERT INTO activity_daily (user_id, day, ${col}, first_at, last_at) VALUES (?, CURDATE(), ?, NOW(), NOW())
+                `INSERT INTO activity_daily (user_id, day, ${col}, first_at, last_at) VALUES (?, ?, ?, NOW(), NOW())
                  ON DUPLICATE KEY UPDATE ${col} = ${col} + VALUES(${col}), last_at = NOW()`,
-                [user.id, delta]).catch(() => { });
+                [user.id, await companyDay(now), delta]).catch(() => { });
         }
         await logSpan(dev, now, idle).catch(() => { });
     }));

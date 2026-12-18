@@ -420,7 +420,7 @@ function Appearance({ p }) {
           </div>
         ) : (
           <div className="space-y-4" role="tabpanel">
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <ColourField id="pref-custom-side" label="Sidebar colour" hint="The left bar and top bar are made a little darker" value={custom.side} onChange={(side) => setCustom({ side })} />
               <ColourField id="pref-custom-accent" label="Accent colour" hint="Buttons, links and the chosen item" value={custom.accent} onChange={(accent) => setCustom({ accent })} />
             </div>

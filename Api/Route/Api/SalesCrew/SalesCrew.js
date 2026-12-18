@@ -367,8 +367,8 @@ const runCrew = async (runId, ownerId, found) => {
         let i = 0;
         const worker = async () => {
             while (i < leads.length) {
+                const lead = leads[i++]; // take it before any wait, so two workers never share (or overrun) one
                 if (await stopped(runId)) return;
-                const lead = leads[i++];
                 try { await workOne(lead, ctx); }
                 catch (e) {
                     const m = String(e?.message || e);
@@ -573,4 +573,8 @@ const CrewLeadRemove = async (req, reply) => {
     return ok(reply, {}, "Removed.");
 };
 
-module.exports = { CrewInit, CrewSaveSettings, CrewStart, CrewImport, CrewRun, CrewStop, CrewLeads, CrewLeadSave, CrewLeadRedo, CrewLeadRemove };
+module.exports = {
+    CrewInit, CrewSaveSettings, CrewStart, CrewImport, CrewRun, CrewStop, CrewLeads, CrewLeadSave, CrewLeadRedo, CrewLeadRemove,
+    // shared with the candidate crew (CandidateCrew.js)
+    shared: { body, ok, fail, clean, me, canUse, canSetUp, ensureTables, seal, unseal, claudeKey, getJson, safeUrl, visibleText, parseJson, hostOf, MODELS },
+};

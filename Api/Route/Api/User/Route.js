@@ -25,6 +25,9 @@ function userRoutes(fastify, options, done) {
     // Sign out (ends this device's session) and Users → History (end-day requests, sign-ins and sign-outs)
     fastify.post("/signOut", require("./History").SignOut);
     fastify.post("/getUserHistory", { preHandler: requireRole(1, 2, 3) }, require("./History").GetUserHistory);
+    // Users → Login History (Admin): every sign-in, which app, where from, still signed in or not; office IPs for "outside office"
+    fastify.post("/getLoginHistory", { preHandler: requireRole(1) }, require("./LoginHistory").GetLoginHistory);
+    fastify.post("/saveOfficeIps", { preHandler: requireRole(1) }, require("./LoginHistory").SaveOfficeIps);
     fastify.post("/createUser", UserController.CreateUser);
     fastify.post("/editUser", UserController.EditUser);
     fastify.post("/changeUserRole", require("./RoleChange").ChangeUserRole);

@@ -14,6 +14,9 @@ import {
 } from './pipelineConfig';
 import StageBadge from './StageBadge';
 import CandidateDocs from './CandidateDocs';
+import PayLinksPanel from './PayLinksPanel';
+import CandidateCv from '../AutoApply/CandidateCv';
+import { canUseAutoApply } from '../../Utils/roles';
 
 const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 
@@ -504,6 +507,7 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
                 </div>
                 {renderPaymentTable(upfrontPayments)}
                 {canPay && renderPaymentForm('UPFRONT')}
+                {canPay && <PayLinksPanel candidate={c} kind="UPFRONT" onPaid={() => { load(); onChanged?.(); }} />}
               </div>
             </Section>
           )}
@@ -545,6 +549,9 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
               )}
             </Section>
           )}
+
+          {/* the CV Claude reads in Auto Apply */}
+          {canUseAutoApply() && <CandidateCv candidateId={c.id} />}
 
           {/* 4. Marketing */}
           {reached('MARKETING') && (
@@ -698,6 +705,7 @@ export default function CandidateDrawer({ id, recruiters = [], onClose, onChange
                     </div>
                     {renderPaymentTable(placementPayments)}
                     {canPay && renderPaymentForm('PLACEMENT')}
+                {canPay && <PayLinksPanel candidate={c} kind="PLACEMENT" onPaid={() => { load(); onChanged?.(); }} />}
                   </div>
                   {bgc && (
                     <div className="pt-2 border-t border-slate-200 dark:border-slate-800">

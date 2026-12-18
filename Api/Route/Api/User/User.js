@@ -214,11 +214,18 @@ const GetUsers = async (req, reply) => {
                      FROM candidate_cvs WHERE pipeline_id IN (${pipeIds.map(() => "?").join(",")}) GROUP BY pipeline_id`, pipeIds).catch(() => []);
                 for (const c of cvs || []) cvByPipe.set(Number(c.pipeline_id), { orig: Number(c.orig) > 0, v: Number(c.v) || 0 });
             }
+            // Their pipeline step (the Users screen's Placement tab lists the PLACED ones)
+            const stageByPipe = new Map();
+            if (pipeIds.length) {
+                const st = await excuteQuery(`SELECT id, stage FROM pipeline_candidates WHERE id IN (${pipeIds.map(() => "?").join(",")})`, pipeIds).catch(() => []);
+                for (const r of st || []) stageByPipe.set(Number(r.id), r.stage);
+            }
             for (const u of users) {
                 if (Number(u.type) !== 5) continue;
                 const info = byCand.get(Number(u.id));
                 u.pipeline_id = info?.pipeline_id || null;
                 u.assignees = info?.list || [];
+                u.pipeline_stage = stageByPipe.get(Number(u.pipeline_id)) || null;
                 const cv = cvByPipe.get(Number(u.pipeline_id)) || {};
                 u.has_original_cv = Number(req.userdata?.type) === 1 && !!cv.orig; // the original: Admin / Sub Admin only
                 u.cv_versions = cv.v || 0;

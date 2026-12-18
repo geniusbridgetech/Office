@@ -197,7 +197,7 @@ function ApplicationDetail({ id, onClose }) {
               {app.answers?.length ? (
                 <dl className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md">
                   {app.answers.map((a, i) => (
-                    <div key={i} className="px-3 py-2 grid sm:grid-cols-5 gap-1 sm:gap-3 text-sm">
+                    <div key={i} className="px-3 py-2 grid grid-cols-1 sm:grid-cols-5 gap-1 sm:gap-3 text-sm">
                       <dt className="sm:col-span-3 text-slate-600 dark:text-slate-400">{a.q || '—'}</dt>
                       <dd className="sm:col-span-2 font-medium text-slate-900 dark:text-white break-words">{a.a}</dd>
                     </div>

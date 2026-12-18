@@ -49,7 +49,7 @@ export default function Reports({ call, version }) {
   };
 
   return (
-    <div className="grid lg:grid-cols-[230px_1fr] gap-3 items-start">
+    <div className="grid grid-cols-1 lg:grid-cols-[230px_1fr] gap-3 items-start">
       <nav aria-label="Reports" className={`${softCard} p-2 flex lg:flex-col gap-1 overflow-x-auto`}>
         {REPORTS.map(([k, t]) => (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => choose(k)}

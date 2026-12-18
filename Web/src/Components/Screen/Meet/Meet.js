@@ -55,7 +55,7 @@ function MeetHome() {
   };
 
   const scheduleForm = schedule && (
-    <div className="grid sm:grid-cols-3 gap-2 items-end">
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
       <Field label="Title" className="sm:col-span-1"><input className={inputClass} value={schedule.title} onChange={(e) => setSchedule({ ...schedule, title: e.target.value })} placeholder="Weekly marketing call" /></Field>
       <Field label="When"><input type="datetime-local" className={inputClass} value={schedule.when} onChange={(e) => setSchedule({ ...schedule, when: e.target.value })} /></Field>
       <div className="flex gap-2"><Button variant="primary" onClick={saveSchedule}>Create link</Button><Button onClick={() => setSchedule(null)}>Cancel</Button></div>
@@ -101,7 +101,7 @@ function MeetHome() {
         {schedule && <div className="pt-2 border-t border-slate-200 dark:border-slate-800">{scheduleForm}</div>}
       </Card>
 
-      <div className="grid md:grid-cols-3 gap-4 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
       <Card className="md:col-span-2 md:!rounded-2xl overflow-hidden">
         <div className="p-3 md:px-5 md:py-4 border-b border-slate-200 dark:border-slate-800 text-sm md:text-[16px] font-semibold md:font-black text-slate-900 dark:text-white">Your meetings</div>
         {meetings.length === 0 ? <EmptyState icon={Video} title="No meetings yet">Meetings you create or join appear here.</EmptyState> : (
@@ -196,10 +196,10 @@ function Lobby({ code }) {
   const ctrl = (on) => `w-12 h-12 rounded-2xl flex items-center justify-center text-white cursor-pointer backdrop-blur ${on ? 'bg-white/15 hover:bg-white/25' : 'bg-red-500 hover:bg-red-600'}`;
   return (
     <div className="w-full min-w-0 max-w-[1180px] mx-auto">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-4 sm:p-7 shadow-lg shadow-brand-800/20">
+      <section className="relative overflow-hidden page-hero rounded-3xl sm:rounded-2xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white p-4 sm:px-5 sm:pt-5 sm:pb-3.5 shadow-lg shadow-brand-800/20">
 <FestivalCardDecor />
         <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
-        <div className="relative grid lg:grid-cols-5 gap-5 lg:gap-8 items-center">
+        <div className="relative grid grid-cols-1 lg:grid-cols-5 gap-5 lg:gap-8 items-center">
           <div className="lg:col-span-3">
             <div className="relative aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-[#2a1f57] to-[#1c1438] ring-1 ring-white/10">
               {cam ? <video ref={preview} autoPlay playsInline muted className="absolute inset-0 w-full h-full object-cover -scale-x-100" />

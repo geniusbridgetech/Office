@@ -28,7 +28,34 @@ const ensureTable = once(async () => {
             UNIQUE KEY uq_sid (sid),
             KEY idx_user (user_id, revoked_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+    // Login History (Admin): which app exactly, and the place the device sent at sign-in (older tables get the columns)
+    const have = new Set(((await excuteQuery("SHOW COLUMNS FROM user_sessions")) || []).map((c) => c.Field));
+    const add = [
+        ["app", "VARCHAR(24) NULL AFTER platform"],
+        ["city", "VARCHAR(100) NULL"],
+        ["country", "VARCHAR(100) NULL"],
+        ["latitude", "VARCHAR(30) NULL"],
+        ["longitude", "VARCHAR(30) NULL"],
+    ].filter(([c]) => !have.has(c));
+    if (add.length) await excuteQuery(`ALTER TABLE user_sessions ${add.map(([c, d]) => `ADD COLUMN ${c} ${d}`).join(", ")}`);
+    if (!have.has("app")) await excuteQuery("ALTER TABLE user_sessions ADD KEY idx_created (created_at)").catch(() => { });
 });
+
+/**
+ * Which app a sign-in came from: desktop-mac / desktop-windows / desktop-linux / desktop (OS unknown),
+ * ios / android (the phone app), phone-web / web (a browser). `platformHint` is what the app sends at sign-in
+ * (desktop, ios, android, web); without it (older sign-ins) the browser details decide.
+ */
+function appType(ua = "", platformHint = "", storedPlatform = "") {
+    const u = String(ua);
+    const hint = String(platformHint || "").toLowerCase();
+    const os = /iPhone|iPad|iPod/.test(u) ? "ios" : /Android/.test(u) ? "android"
+        : /Mac OS X|Macintosh/.test(u) ? "mac" : /Windows/.test(u) ? "windows" : /Linux|X11/.test(u) ? "linux" : "";
+    if (hint === "desktop" || /Electron/i.test(u) || storedPlatform === "desktop") return ["mac", "windows", "linux"].includes(os) ? `desktop-${os}` : "desktop";
+    if (hint === "ios" || hint === "android") return hint;
+    if (storedPlatform === "phone" || /; wv\)|Capacitor/i.test(u)) return os === "ios" ? "ios" : os === "android" ? "android" : "phone";
+    return /Mobi|iPhone|Android/.test(u) ? "phone-web" : "web";
+}
 
 /** A friendly device name from the browser / app details. */
 function describe(ua = "", platformHint = "") {
@@ -51,9 +78,13 @@ async function create(req, userId) {
     await ensureTable();
     const sid = crypto.randomBytes(16).toString("hex");
     const ua = String(req.headers?.["user-agent"] || "").slice(0, 400);
-    const d = describe(ua, req.body?.data?.platform);
-    await excuteQuery("INSERT INTO user_sessions (sid, user_id, device_name, platform, user_agent, ip) VALUES (?, ?, ?, ?, ?, ?)",
-        [sid, userId, d.name, d.platform, ua, String(req.ip || "").slice(0, 64)]);
+    const data = req.body?.data || {};
+    const d = describe(ua, data.platform);
+    const cut = (v, n) => (v == null || v === "" ? null : String(v).slice(0, n));
+    // the place is what the device itself sent at sign-in (the sign-in screen); the server looks nothing up
+    await excuteQuery("INSERT INTO user_sessions (sid, user_id, device_name, platform, app, user_agent, ip, city, country, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [sid, userId, d.name, d.platform, appType(ua, data.platform), ua, String(req.ip || "").slice(0, 64),
+            cut(data.city, 100), cut(data.country, 100), cut(data.latitude, 30), cut(data.longitude, 30)]);
     return sid;
 }
 
@@ -78,4 +109,4 @@ async function revokeAll(userId, exceptSid = null) {
     await excuteQuery("UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL AND sid <> ?", [userId, exceptSid || ""]);
 }
 
-module.exports = { ensureTable, create, valid, revokeAll, describe };
+module.exports = { ensureTable, create, valid, revokeAll, describe, appType };

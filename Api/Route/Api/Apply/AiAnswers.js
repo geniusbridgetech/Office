@@ -45,10 +45,16 @@ const isAdmin = (user) => Number(user.type) === 1;
 const getSettings = async () => {
     const rows = await excuteQuery("SELECT k, v FROM apply_settings");
     const s = Object.fromEntries((rows || []).map((r) => [r.k, r.v]));
-    const key = process.env.ANTHROPIC_API_KEY || s.ai_api_key || "";
+    let key = process.env.ANTHROPIC_API_KEY || s.ai_api_key || "";
+    let hub = "";
+    // no key of its own: use the Claude key saved in AI Hub, so one key works everywhere
+    if (!key) {
+        try { hub = (await require("../Agents/Agents").settingsOf())?.claude?.key || ""; } catch { hub = ""; }
+        key = hub;
+    }
     return {
         key,
-        keySource: process.env.ANTHROPIC_API_KEY ? "server environment" : s.ai_api_key ? "saved in GBT Office" : "",
+        keySource: process.env.ANTHROPIC_API_KEY ? "server environment" : s.ai_api_key ? "saved in GBT Office" : hub ? "saved in AI Hub" : "",
         model: MODELS[s.ai_model] ? s.ai_model : DEFAULT_MODEL,
         effort: EFFORTS.includes(s.ai_effort) ? s.ai_effort : "medium",
         enabled: s.ai_enabled !== "0",

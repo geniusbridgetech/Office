@@ -98,7 +98,7 @@ function Editor({ playbook, onClose, onSaved }) {
               <button type="button" className={iconBtn} onClick={() => setSteps((a) => (a.length > 1 ? a.filter((_, j) => j !== i) : [blankStep()]))} aria-label="Remove step" title="Remove step"><X size={16} /></button>
             </div>
             <textarea className={cx(area, 'mt-2')} value={s.instructions} maxLength={3000} onChange={(e) => set(i, { instructions: e.target.value })} placeholder="How to do it (shown to the person at this step)" aria-label={`Step ${i + 1} instructions`} />
-            <div className="mt-2 grid sm:grid-cols-2 gap-2">
+            <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label className={label}><LinkIcon size={12} className="inline mr-1" />Page to open <span className="font-normal text-slate-500">(optional)</span></label>
                 <input className={input} value={s.url} maxLength={1000} onChange={(e) => set(i, { url: e.target.value })} placeholder="https://…" inputMode="url" />
@@ -310,7 +310,7 @@ function List() {
       {open.length > 0 && (
         <section className="mt-6">
           <h2 className="text-[15px] font-black text-slate-900 dark:text-white mb-2">Continue where you stopped</h2>
-          <ul className="grid sm:grid-cols-2 gap-2">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {open.slice(0, 6).map((r) => (
               <li key={r.id}>
                 <button type="button" onClick={() => nav(`/Playbooks/run/${r.id}`)} className={cx(card, 'w-full p-3 text-left hover:border-[#2563c9] cursor-pointer flex items-center gap-3')}>
@@ -330,7 +330,7 @@ function List() {
         <section className="mt-6">
           <h2 className="text-[15px] font-black text-slate-900 dark:text-white mb-2">Your team’s playbooks</h2>
           {!data.playbooks.length && <p className={cx(card, 'p-5 text-[15px] text-slate-600 dark:text-slate-300')}>No playbooks yet. Start from one of the examples below, or click <b>New playbook</b>.</p>}
-          <ul className="grid sm:grid-cols-2 gap-3">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {data.playbooks.map((p) => (
               <li key={p.id} className={cx(card, 'p-4 flex flex-col')}>
                 <div className="flex items-start gap-2">
@@ -354,7 +354,7 @@ function List() {
       {data && (
         <section className="mt-6">
           <h2 className="text-[15px] font-black text-slate-900 dark:text-white mb-2">Examples to start from</h2>
-          <ul className="grid sm:grid-cols-3 gap-3">
+          <ul className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {STARTERS.map((t) => (
               <li key={t.title}>
                 <button type="button" onClick={() => setEdit({ ...t, steps: t.steps.map((s) => ({ ...blankStep(), ...s })) })} className={cx(card, 'w-full h-full p-3 text-left hover:border-[#2563c9] cursor-pointer')}>

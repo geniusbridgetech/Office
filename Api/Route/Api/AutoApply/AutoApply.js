@@ -56,7 +56,7 @@ const ensureTables = once(async () => {
     // one website once per CV, enforced by the database
     try { await excuteQuery("ALTER TABLE autoapply_sites ADD UNIQUE KEY uq_aas_cv_url (cv_id, url)"); } catch { /* already there */ }
     // step 2: the Gmail account the candidate signed in with (added later, so add the columns to older tables too)
-    for (const col of ["rating_json TEXT NULL", "sites_seeded TINYINT NOT NULL DEFAULT 0", "gmail_email VARCHAR(200) NULL", "gmail_name VARCHAR(200) NULL", "gmail_sub VARCHAR(100) NULL", "gmail_linked_at DATETIME NULL"]) {
+    for (const col of ["rating_json TEXT NULL", "sites_seeded TINYINT NOT NULL DEFAULT 0", "gmail_email VARCHAR(200) NULL", "gmail_name VARCHAR(200) NULL", "gmail_sub VARCHAR(100) NULL", "gmail_linked_at DATETIME NULL", "candidate_id INT NULL"]) {
         await excuteQuery(`ALTER TABLE autoapply_cvs ADD COLUMN ${col}`).catch(() => { });
     }
 });
@@ -65,7 +65,8 @@ const me = (req) => ({
     id: parseInt(req.userdata?.id, 10) || 0, type: parseInt(req.userdata?.type, 10) || 0,
     team: String(req.userdata?.team || "").toUpperCase(), name: req.userdata?.name || req.userdata?.username || "",
 });
-const mayUse = (u) => [1, 2, 3].includes(u.type) || (u.type === 4 && !OFFICE_TEAMS.includes(u.team));
+const mayUse = (u) => u.type === 1; // Auto Apply: Admin and Sub Admin only (a Sub Admin is an Admin account)
+const mayCheckResume = (u) => [1, 2, 3].includes(u.type) || (u.type === 4 && !OFFICE_TEAMS.includes(u.team)); // Resume Check: unchanged
 const seesAll = (u) => [1, 2, 3].includes(u.type);
 
 // ---------- reading the file ----------
@@ -135,10 +136,12 @@ const blank = () => ({
 });
 
 // ---------- with AI ----------
+// the same Claude key as the rest of GBT Office: server setting, Applications → AI, or AI Hub → Claude
 const aiKey = async () => {
     if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY;
     const rows = await excuteQuery("SELECT v FROM apply_settings WHERE k = 'ai_api_key'").catch(() => []);
-    return rows?.[0]?.v || "";
+    if (rows?.[0]?.v) return rows[0].v;
+    try { return (await require("../Agents/Agents").settingsOf())?.claude?.key || ""; } catch { return ""; }
 };
 let client = { key: null, c: null };
 const SYSTEM = `You read CVs (resumes) for a recruiting company and return every detail in the JSON shape given.
@@ -356,7 +359,7 @@ const ratingOf = (r) => {
     return x;
 };
 const rowOut = (r, full) => ({
-    id: r.id, file_name: r.file_name, file_type: r.file_type, file_bytes: r.file_bytes, uploaded_by: r.uploaded_by_name,
+    id: r.id, candidate_id: r.candidate_id || null, file_name: r.file_name, file_type: r.file_type, file_bytes: r.file_bytes, uploaded_by: r.uploaded_by_name,
     name: r.person_name || "", headline: r.headline || "", summary: r.summary || "", method: r.method, date: r.date_created,
     gmail: r.gmail_email ? { email: r.gmail_email, name: r.gmail_name || "", at: r.gmail_linked_at } : null,
     rating: ratingOf(r),
@@ -371,6 +374,15 @@ const UploadCv = async (req, reply) => {
     try {
         await ensureTables();
         const { name, data_url } = body(req);
+        const candidateId = parseInt(body(req).candidate_id, 10) || 0;
+        let old = null; // this candidate's CV, replaced by the new file
+        if (candidateId) {
+            const [cand] = await excuteQuery("SELECT id FROM pipeline_candidates WHERE id = ?", [candidateId]);
+            if (!cand) return fail(reply, "Candidate not found");
+            [old] = await excuteQuery("SELECT id, file_key, uploaded_by FROM autoapply_cvs WHERE candidate_id = ? LIMIT 1", [candidateId]);
+            if (old && !seesAll(u) && Number(old.uploaded_by) !== u.id) return fail(reply, "Another recruiter added this candidate's CV. Ask your Manager to replace it.");
+        }
+        const notOld = old ? ` AND id <> ${Number(old.id)}` : "";
         const kind = kindOf(name);
         if (!kind) return fail(reply, "Upload a PDF, Word (.docx) or text file");
         const b64 = String(data_url || "").replace(/^data:[^,]*,/, "");
@@ -385,7 +397,7 @@ const UploadCv = async (req, reply) => {
 
         // the same CV again (same text) is refused before any reading is paid for
         if (text.length >= 40) {
-            const [same] = await excuteQuery("SELECT id, person_name, uploaded_by_name FROM autoapply_cvs WHERE file_bytes = ? AND cv_text = ? LIMIT 1", [buf.length, text.slice(0, 200000)]);
+            const [same] = await excuteQuery(`SELECT id, person_name, uploaded_by_name FROM autoapply_cvs WHERE file_bytes = ? AND cv_text = ?${notOld} LIMIT 1`, [buf.length, text.slice(0, 200000)]);
             if (same) return fail(reply, dupMsg(same));
         }
 
@@ -406,19 +418,29 @@ const UploadCv = async (req, reply) => {
         if (email || person) {
             const [same] = await excuteQuery(
                 `SELECT id, person_name, uploaded_by_name FROM autoapply_cvs
-                 WHERE ${email ? "JSON_VALID(details) AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(details, '$.email'))) = ?" : "LOWER(TRIM(person_name)) = ?"} LIMIT 1`, [email || person]);
+                 WHERE ${email ? "JSON_VALID(details) AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(details, '$.email'))) = ?" : "LOWER(TRIM(person_name)) = ?"}${notOld} LIMIT 1`, [email || person]);
             if (same) return fail(reply, dupMsg(same));
         }
 
         if (!fs.existsSync(DIR)) fs.mkdirSync(DIR, { recursive: true });
         const fileKey = `${Date.now()}_${crypto.randomBytes(8).toString("hex")}.${kind}`;
         fs.writeFileSync(path.join(DIR, fileKey), buf);
-        const r = await excuteQuery(
-            `INSERT INTO autoapply_cvs (uploaded_by, uploaded_by_name, file_name, file_key, file_type, file_bytes, person_name, headline, details, summary, method, cv_text)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [u.id, u.name, path.basename(String(name)).slice(0, 255), fileKey, kind, buf.length, String(details.name || "").slice(0, 200),
-                String(details.headline || details.current_title || "").slice(0, 300), JSON.stringify(details), details.summary || "", method, text.slice(0, 200000)]);
-        const [row] = await excuteQuery("SELECT * FROM autoapply_cvs WHERE id = ?", [r.insertId]);
+        const vals = [u.id, u.name, path.basename(String(name)).slice(0, 255), fileKey, kind, buf.length, String(details.name || "").slice(0, 200),
+            String(details.headline || details.current_title || "").slice(0, 300), JSON.stringify(details), details.summary || "", method, text.slice(0, 200000)];
+        let id;
+        if (old) {
+            await excuteQuery(`UPDATE autoapply_cvs SET uploaded_by = ?, uploaded_by_name = ?, file_name = ?, file_key = ?, file_type = ?, file_bytes = ?, person_name = ?,
+                headline = ?, details = ?, summary = ?, method = ?, cv_text = ?, rating_json = NULL WHERE id = ?`, [...vals, old.id]);
+            await excuteQuery("DELETE FROM autoapply_briefs WHERE cv_id = ?", [old.id]).catch(() => {}); // a new CV gets a new brief
+            fs.rm(path.join(DIR, path.basename(old.file_key)), { force: true }, () => { });
+            id = old.id;
+        } else {
+            const r = await excuteQuery(
+                `INSERT INTO autoapply_cvs (uploaded_by, uploaded_by_name, file_name, file_key, file_type, file_bytes, person_name, headline, details, summary, method, cv_text, candidate_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...vals, candidateId || null]);
+            id = r.insertId;
+        }
+        const [row] = await excuteQuery("SELECT * FROM autoapply_cvs WHERE id = ?", [id]);
         return ok(reply, { ...rowOut(row, true), note }, method === "ai" ? "CV read" : "CV read with the built-in reader");
     } catch (e) {
         console.error("[AutoApply] upload", e);
@@ -431,7 +453,7 @@ const ListCvs = async (req, reply) => {
     if (!mayUse(u)) return fail(reply, "Not allowed");
     await ensureTables();
     const rows = await excuteQuery(
-        `SELECT id, uploaded_by, uploaded_by_name, file_name, file_type, file_bytes, person_name, headline, summary, method, date_created, gmail_email, gmail_name, gmail_linked_at, details, rating_json, CASE WHEN rating_json IS NULL OR rating_json NOT LIKE '{"v":2,%' THEN cv_text END cv_text
+        `SELECT id, candidate_id, uploaded_by, uploaded_by_name, file_name, file_type, file_bytes, person_name, headline, summary, method, date_created, gmail_email, gmail_name, gmail_linked_at, details, rating_json, CASE WHEN rating_json IS NULL OR rating_json NOT LIKE '{"v":2,%' THEN cv_text END cv_text
          FROM autoapply_cvs ${seesAll(u) ? "" : "WHERE uploaded_by = ?"} ORDER BY id DESC LIMIT 300`, seesAll(u) ? [] : [u.id]);
     return ok(reply, { rows: rows.map((r) => rowOut(r)), ai: !!(await aiKey()), google_client_id: process.env.GOOGLE_CLIENT_ID || null });
 };
@@ -460,6 +482,14 @@ const CvFile = async (req, reply) => {
     return ok(reply, { name: r.file_name, data_url: `data:${type};base64,${fs.readFileSync(p).toString("base64")}` });
 };
 
+/** A CV row's file as a data URL (callers check who may see it first) */
+const fileOf = (r) => {
+    const p = r && r.file_key && path.join(DIR, path.basename(r.file_key));
+    if (!p || !fs.existsSync(p)) return null;
+    const type = r.file_type === "pdf" ? "application/pdf" : r.file_type === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "text/plain";
+    return { name: r.file_name, data_url: `data:${type};base64,${fs.readFileSync(p).toString("base64")}` };
+};
+
 const DeleteCv = async (req, reply) => {
     const u = me(req);
     if (!mayUse(u)) return fail(reply, "Not allowed");
@@ -467,6 +497,10 @@ const DeleteCv = async (req, reply) => {
     const r = await mine(u, body(req).id);
     if (!r) return fail(reply, "CV not found");
     await excuteQuery("DELETE FROM autoapply_cvs WHERE id = ?", [r.id]);
+    await excuteQuery("DELETE FROM autoapply_briefs WHERE cv_id = ?", [r.id]).catch(() => {}); // its job-search brief
+    await excuteQuery("DELETE FROM autoapply_hunt WHERE cv_id = ?", [r.id]).catch(() => {}); // its job tracker
+    fs.readdir(DIR, (err, list) => { for (const f of err ? [] : list) if (f.startsWith(`tailor-${r.id}-`)) fs.rm(path.join(DIR, f), { force: true }, () => { }); }); // the CVs and letters made for its jobs
+    await excuteQuery("DELETE FROM autoapply_runs WHERE cv_id = ?", [r.id]).catch(() => {}); // its run history
     await excuteQuery("DELETE FROM autoapply_sites WHERE cv_id = ?", [r.id]);
     fs.rm(path.join(DIR, path.basename(r.file_key)), { force: true }, () => { });
     return ok(reply, {}, "CV deleted");
@@ -650,4 +684,4 @@ const SaveJobSources = async (req, reply) => {
     return ok(reply, null, "Job sources saved");
 };
 
-module.exports = { GetJobSources, SaveJobSources, FindJobs, ListSites, AddSite, UpdateSite, SetGmail, LinkGmail, UnlinkGmail, UploadCv, ListCvs, GetCv, CvFile, DeleteCv, basicRead, docxText, pdfText, cleanText };
+module.exports = { mayCheckResume, fileOf, ensureTables, me, mayUse, seesAll, GetJobSources, SaveJobSources, FindJobs, ListSites, AddSite, UpdateSite, SetGmail, LinkGmail, UnlinkGmail, UploadCv, ListCvs, GetCv, CvFile, DeleteCv, basicRead, docxText, pdfText, cleanText };

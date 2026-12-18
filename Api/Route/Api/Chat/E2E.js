@@ -405,6 +405,9 @@ const GetE2EChatKeys = async (req, reply) => {
             // candidates use the portal without keys; a member who is active but has no key pair yet still has the old app
             if (Number(r.user_type) === 5 || (!r.key_id && Number(r.active) === 1 && Number(r.status) !== 0)) c.ready = false;
         });
+        // chats that stay unencrypted because the server posts into them (Capture → Website alerts)
+        const plain = await excuteQuery("SELECT conversation_id FROM chat_plain_conversations").catch(() => []);
+        plain.forEach((r) => { const c = chats.get(Number(r.conversation_id)); if (c) c.ready = false; });
         const list = [...chats.values()].map((c) => ({
             id: c.id, on: c.on, wrapped: c.wrapped, by: c.by,
             need: c.on && c.wrapped ? c.need : [],

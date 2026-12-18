@@ -165,12 +165,12 @@ function WalletModal({ call, start, onClose }) {
   };
   return (
     <Modal title="Customer wallet" onClose={onClose} onSubmit={save} submitText={f.back ? 'Give money back' : 'Add money'} wide>
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div><label htmlFor="wl-phone" className={label}>Mobile</label><input id="wl-phone" type="tel" required autoFocus={!start.phone} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} className={field} /></div>
         <div><label htmlFor="wl-name" className={label}>Name</label><input id="wl-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className={field} /></div>
       </div>
       {w && <p className="text-[15px]">Balance: <b className={w.balance > 0 ? 'text-emerald-700 dark:text-emerald-300' : ''}>{rupees(w.balance)}</b></p>}
-      <div className="grid sm:grid-cols-[1fr_1fr] gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr] gap-3">
         <div><label htmlFor="wl-amt" className={label}>Amount (₹)</label><input id="wl-amt" type="number" min="1" required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} className={field} /></div>
         <div><label htmlFor="wl-method" className={label}>{f.back ? 'Given back by' : 'Paid by'}</label>
           <select id="wl-method" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} className={field}>{PAYMENTS.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select></div>

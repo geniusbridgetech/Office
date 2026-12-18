@@ -37,7 +37,7 @@ function PermissionGate({ status, onAsk }) {
         </ol>
         <p className="mt-4 text-[13px] text-slate-500 dark:text-slate-400"><b>Already turned on?</b> Select GBT Office in that list, click <b>−</b> to remove it, then click Open Settings here again and turn it on.</p>
         {status === 'denied' && asked && <p className="mt-2 text-[13px] font-bold text-amber-600">Not allowed yet. Turn on GBT Office in Settings, then restart the app.</p>}
-        <div className="mt-6 grid sm:grid-cols-2 gap-3">
+        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button type="button" onClick={async () => { setAsked(true); await onAsk(); window.electronAPI?.openScreenRecordingSettings?.(); }} className={`${btn} bg-brand-800 hover:bg-brand-900 text-white`}><Settings size={17} /> Open Settings</button>
           <button type="button" onClick={() => window.electronAPI?.restartApp?.()} className={`${btn} border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-white/5`}><RefreshCw size={17} /> Restart app</button>
         </div>
@@ -61,6 +61,25 @@ export default function ScreenShare() {
   const [noPermission, setNoPermission] = useState(false);
   const modeRef = useRef('off');
 
+  // Capture → Watch websites and apps: when Admin watches some, look at the website or program in front at each check-in.
+  // Each newly opened one is reported; the server says when it wants a picture.
+  const lastSite = useRef({ key: '', at: 0 });
+  const checkSite = async () => {
+    if (!window.electronAPI?.activeSite) return;
+    const site = await window.electronAPI.activeSite().catch(() => null);
+    if (!site || (!site.url && !site.title && !site.app)) return;
+    // a picture each time a website or app is opened: while it stays in front nothing more is sent
+    let place = String(site.title || '').replace(/^\(\d+\)\s*/, ''); // "(3) WhatsApp" → "WhatsApp": new messages are not a new opening
+    try { if (site.url) place = new URL(site.url).host; } catch { /* keep the title */ }
+    const key = `${site.app}|${place}`;
+    if (key === lastSite.current.key) return;
+    lastSite.current = { key, at: Date.now() };
+    const r = await api('pushWatchHit', { site });
+    if (r?.error !== 'False' || !r.data?.send) return;
+    const shot = await window.electronAPI.captureScreen(1440, 68);
+    if (shot?.image) await api('pushWatchHit', { site, image: shot.image });
+  };
+
   useEffect(() => {
     if (!canShare()) return undefined;
     let stopped = false;
@@ -79,6 +98,7 @@ export default function ScreenShare() {
           const next = r.data?.mode || (r.data?.watch ? 'wall' : 'off');
           modeRef.current = next;
           setMode(next);
+          if (Number(r.data?.sites) > 0) await checkSite();
         }
       } catch { /* the next check-in follows */ } finally {
         if (!stopped) timer = setTimeout(tick, PLAN[modeRef.current]?.every || 5000);

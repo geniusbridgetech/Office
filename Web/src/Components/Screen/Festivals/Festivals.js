@@ -31,7 +31,7 @@ function Editor({ f, icons, onClose, onSaved }) {
   return (
     <Modal wide title={f?.id ? `Change ${f.name}` : 'Add a festival'} onClose={onClose}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn primary onClick={save} disabled={busy}>{busy && <Loader2 size={15} className="animate-spin" />} Save</Btn></>}>
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div><label className={label} htmlFor="fe-name">Name</label><input id="fe-name" className={cx(input, 'w-full')} value={v.name} maxLength={100} onChange={set('name')} autoFocus /></div>
         <div><label className={label} htmlFor="fe-date">Date</label><input id="fe-date" type="date" className={cx(input, 'w-full')} value={v.date} onChange={set('date')} /></div>
         <div><label className={label} htmlFor="fe-country">Country</label>

@@ -137,7 +137,7 @@ export default function Hotel() {
         )}
 
         {tab === 'checkin' && (
-          <div className="grid lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {[['Arriving today', LogIn, arrivals, 'Nobody else is arriving today.'], ['Leaving today', LogOut, departures, 'Nobody is due to leave today.']].map(([title, Icon, list, none]) => (
               <section key={title} className={`${softCard} overflow-hidden`}>
                 <h2 className="flex items-center gap-2 px-4 py-3 border-b border-slate-100 dark:border-white/10 text-[16px] font-black"><Icon size={17} className="text-slate-500" /> {title} <span className="text-slate-400">{list.length}</span></h2>

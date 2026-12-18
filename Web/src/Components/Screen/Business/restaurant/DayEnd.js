@@ -55,7 +55,7 @@ export default function DayEnd({ call, version, settings, canDelete }) {
         </p>
       )}
 
-      <div className="grid lg:grid-cols-3 gap-3 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
         <section className={`${softCard} p-4 space-y-1.5`} aria-label="Sales">
           <h3 className="text-[14px] font-black mb-2">Sales</h3>
           <Row k="Bills" v={s.bills} /><Row k="Sales" v={rupees(s.sales)} b /><Row k="Discount" v={rupees(s.discount)} /><Row k="GST" v={rupees(s.tax)} />

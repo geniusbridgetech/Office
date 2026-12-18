@@ -859,7 +859,7 @@ function IdeasView({ onMenu, onAsk }) {
   return (
     <CenterShell title="Ideas to try" icon={Lightbulb} onMenu={onMenu}>
       <p className="text-[14px] text-slate-600 dark:text-slate-400 mb-4">Pick one to start a chat. You can change the words before you send.</p>
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {IDEAS.map((g) => (
           <section key={g.title} className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm p-4">
             <h2 className="flex items-center gap-2 text-[14.5px] font-black text-slate-900 dark:text-white"><span className="w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-200 inline-flex items-center justify-center"><g.icon size={16} /></span>{g.title}</h2>
@@ -884,7 +884,7 @@ function HelpView({ onMenu, onAsk }) {
   ];
   return (
     <CenterShell title="What GBT Bot can do" icon={CircleHelp} onMenu={onMenu}>
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {items.map(([I, t, d]) => (
           <div key={t} className="rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm p-4 flex gap-3">
             <span className="w-9 h-9 shrink-0 rounded-xl bg-brand-50 dark:bg-brand-900/50 text-brand-700 dark:text-brand-200 inline-flex items-center justify-center"><I size={17} /></span>

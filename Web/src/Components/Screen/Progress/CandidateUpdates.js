@@ -107,7 +107,7 @@ function AddLines({ data, candidates, onSaved }) {
       </ul>
       <Btn className="mt-2" onClick={() => setRows((a) => [...a, blank(lastWho)])}><Plus size={15} /> Add a line</Btn>
 
-      <div className="mt-4 grid sm:grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label htmlFor="cu-prospects" className="block text-[13px] font-bold text-slate-700 dark:text-slate-300 mb-1">Prospects <span className="font-normal text-slate-500">(names with commas, optional)</span></label>
           <input id="cu-prospects" list="cu-candidates" className={cx(input, 'w-full')} value={prospects} onChange={(e) => setProspects(e.target.value)} placeholder="Daniel, Noah, Lexi" />
@@ -202,7 +202,7 @@ export default function CandidateUpdates() {
       )}
 
       {!data.people.length && <p className={cx(card, 'p-4 text-[15px] text-slate-600 dark:text-slate-300')}>No update for this day yet.</p>}
-      <div className="grid lg:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {data.people.map((p) => (
           <article key={p.user_id} className={cx(card, 'p-4')}>
             <h3 className="text-[17px] font-black text-slate-900 dark:text-white">{p.name}</h3>

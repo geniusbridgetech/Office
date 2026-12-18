@@ -1655,8 +1655,35 @@ const postMessage = async ({ convId, user, text, type = "text" }) => {
     return msg;
 };
 
+/**
+ * Post a picture from code (Capture → Watch websites), shown as from "Capture". No sender account: sender_id 0.
+ * pic: { url, name, size } of a file already saved under /public/chat_uploads.
+ */
+const postPicture = async ({ convId, text, pic, preview }) => {
+    const conv = (await excuteQuery("SELECT * FROM chat_conversations WHERE id = ?", [convId]))?.[0];
+    if (!conv) return null;
+    const res = await excuteQuery(
+        `INSERT INTO chat_messages (conversation_id, sender_id, sender_username, sender_name, sender_type, message, message_type, attachment_url, attachment_name, attachment_size, priority)
+         VALUES (?, 0, 'capture', 'Capture', 1, ?, 'image', ?, ?, ?, 'important')`,
+        [convId, text, pic.url, String(pic.name || "screen.jpg").slice(0, 255), String(pic.size || "").slice(0, 50)]
+    );
+    const last = String(preview || previewFor("image", text, pic.name)).slice(0, 250);
+    await excuteQuery("UPDATE chat_conversations SET last_message = ?, last_message_time = NOW(), last_message_sender = 'Capture', date_updated = NOW() WHERE id = ?", [last, convId]);
+    const msg = {
+        id: res.insertId, conversation_id: convId, sender_id: 0, sender_username: "capture", sender_name: "Capture",
+        sender_type: 1, message: text, message_type: "image", attachment_url: pic.url, attachment_name: pic.name, attachment_size: pic.size || null,
+        priority: "important", reply_to_id: null, reactions: [], is_deleted: 0, is_edited: 0, is_pinned: 0, date_created: new Date().toISOString(),
+    };
+    if (global.io) {
+        global.io.to(`conversation_${convId}`).emit("chat_new_message", msg);
+        await notifyConversationUpdate(conv, { conversation_id: convId, message_id: msg.id, sender_id: 0, sender_name: "Capture", last_message: last, last_message_time: msg.date_created, message_type: "image" });
+    }
+    return msg;
+};
+
 module.exports = {
     postMessage,
+    postPicture,
     parseLocation,
     canAccessConversation,
     MarkChatRead,

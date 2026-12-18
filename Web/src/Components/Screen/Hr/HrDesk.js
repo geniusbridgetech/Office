@@ -73,7 +73,7 @@ function useLoad(endpoint, params) {
 /* ------------------------------------------------------------------ shared pieces */
 function Hero({ title, text, onBack, action, children, compact }) {
   return (
-    <section className={`relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white shadow-lg shadow-brand-800/20 ${compact ? 'px-4 py-4 sm:px-6 sm:py-5' : 'p-5 sm:p-7'}`}>
+    <section className={`relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white shadow-lg shadow-brand-800/20 page-hero ${compact ? 'px-4 py-4 sm:px-5 sm:pt-5 sm:pb-3.5' : 'p-5 sm:px-5 sm:pt-5 sm:pb-3.5'}`}>
 <FestivalCardDecor />
       <span className="absolute -right-14 -top-20 w-52 h-52 rounded-full bg-white/[0.08]" aria-hidden="true" />
       <span className="absolute right-24 -bottom-24 w-40 h-40 rounded-full bg-white/[0.08]" aria-hidden="true" />
@@ -1034,7 +1034,7 @@ function ProjectsView({ onBack }) {
           : <div className={`${card} overflow-hidden`}>{data.my_tasks.map((t) => <TaskRow key={t.id} t={t} today={data.today} canChange act={act} busy={busy} showProject />)}</div>)
         : (data.projects.length === 0 ? <Empty icon={FolderKanban} title="No projects yet" text={data.can_manage ? 'Press “New project” to make the first one.' : 'Projects with a task for you show here.'} />
           : (
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {data.projects.map((p) => (
                 <button key={p.id} type="button" onClick={() => setOpenId(p.id)} className={`${card} p-4 text-left cursor-pointer hover:border-brand-800/40`}>
                   <div className="flex items-start gap-2"><p className="flex-1 text-[16px] font-black text-slate-900 dark:text-white">{p.name}</p>{p.status === 'CLOSED' ? <Pill>Closed</Pill> : p.tasks > 0 && p.done === p.tasks ? <Pill tone="green">All done</Pill> : null}</div>

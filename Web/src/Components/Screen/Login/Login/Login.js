@@ -398,7 +398,7 @@ export default function Login() {
           </button>
         </header>
 
-        <main className="flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-8 py-4 lg:py-0 grid lg:grid-cols-[1.05fr_minmax(0,440px)] gap-10 xl:gap-14 items-center">
+        <main className="flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-8 py-4 lg:py-0 grid grid-cols-1 lg:grid-cols-[1.05fr_minmax(0,440px)] gap-10 xl:gap-14 items-center">
           {/* Left: what GBT Office is (large screens) */}
           <SuiteShowcase />
 

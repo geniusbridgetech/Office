@@ -358,7 +358,8 @@ const PushLiveFrame = async (req, reply) => {
                 if (at - (wallSent.get(k) || 0) >= 1400) { wallSent.set(k, at); io.to(WALL_ROOM).except(tenant.room(focusRoom(me.id))).emit("live_frame", msg); }
             }
         }
-        return ok(reply, { watch: mode !== "off", mode, saved });
+        const sites = await require("./Watch").watchedCount().catch(() => 0);
+        return ok(reply, { watch: mode !== "off", mode, saved, sites });
     } catch (e) {
         return fail(reply, "Could not take the picture");
     }

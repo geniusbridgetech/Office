@@ -232,7 +232,7 @@ function PlanForm({ plan, picked, people, kinds, onClose, onSaved }) {
   return (
     <Modal wide title={plan ? 'Change plan' : 'New plan'} onClose={onClose}
       footer={<><Btn onClick={onClose}>Cancel</Btn><Btn primary onClick={save} disabled={busy}>{busy && <Loader2 size={15} className="animate-spin" />} {plan ? 'Save plan' : 'Create plan and ask for consent'}</Btn></>}>
-      <div className="grid sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="sm:col-span-2">
           <label className={label} htmlFor="pp-title">Name of the trip or event</label>
           <input id="pp-title" className={input} value={f.title} maxLength={150} onChange={set('title')} placeholder="e.g. Goa team trip" autoFocus />

@@ -175,7 +175,7 @@ export function Settings({ data, call, canDelete }) {
       <p className="text-[13px] text-slate-500 -mt-2">Printed at the top of every bill.{canDelete ? '' : ' Only an Admin or a Manager can change them.'}</p>
       {box('st-name', 'Restaurant name', 'name', { maxLength: 80 })}
       {box('st-addr', 'Address', 'address', { maxLength: 250 })}
-      <div className="grid sm:grid-cols-3 gap-3">{box('st-phone', 'Phone', 'phone', { maxLength: 30 })}{box('st-gstin', 'GSTIN', 'gstin', { maxLength: 20 })}{box('st-fssai', 'FSSAI licence', 'fssai', { maxLength: 20 })}</div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{box('st-phone', 'Phone', 'phone', { maxLength: 30 })}{box('st-gstin', 'GSTIN', 'gstin', { maxLength: 20 })}{box('st-fssai', 'FSSAI licence', 'fssai', { maxLength: 20 })}</div>
       <label className="inline-flex items-center gap-2 text-[14px] font-bold cursor-pointer"><input type="checkbox" checked={f.gst_on} disabled={!canDelete} onChange={(e) => setF({ ...f, gst_on: e.target.checked })} className="w-4 h-4 accent-brand-800" /> Add GST to bills by default</label>
       <p className="text-[13px] text-slate-500 -mt-1">Each dish’s GST % is set under Products; it is split equally into CGST and SGST.</p>
       {box('st-footer', 'Bill footer', 'footer', { maxLength: 200, placeholder: 'Thank you! Visit again.' })}

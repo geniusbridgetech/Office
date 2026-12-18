@@ -194,7 +194,7 @@ function MyReport() {
             <section className={cx(soft, 'mt-3')} aria-label="Today's numbers">
               <h3 className={cx(head, 'px-4 pt-4')}>Today's numbers</h3>
               <p className="px-4 text-[13px] text-slate-500">Tap + for each one, or type the number.</p>
-              <ul className="mt-2 grid sm:grid-cols-2 sm:gap-x-6 px-4 pb-2 divide-y sm:divide-y-0 divide-slate-100 dark:divide-slate-700/70">
+              <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 sm:gap-x-6 px-4 pb-2 divide-y sm:divide-y-0 divide-slate-100 dark:divide-slate-700/70">
                 {fields.map((f) => (
                   <li key={f.key} className="flex items-center gap-3 py-2.5">
                     <label className="flex-1 min-w-0 text-[15px] font-bold text-slate-800 dark:text-slate-200 leading-snug" htmlFor={`n-${f.key}`}>{f.label}</label>
@@ -261,7 +261,7 @@ function MyReport() {
             <label className={cx(head, 'block')} htmlFor="rep-summary">What did you do today?</label>
             <p className="text-[13px] text-slate-500 mb-2">A few lines are enough.</p>
             <textarea id="rep-summary" className={cx(field, 'keep-size py-3 min-h-[120px]')} value={summary} maxLength={5000} onChange={(e) => setSummary(e.target.value)} placeholder="The main things you worked on, who you spoke to, results…" />
-            <div className="mt-4 grid sm:grid-cols-2 gap-4">
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-[14px] font-black text-slate-900 dark:text-white mb-1.5" htmlFor="rep-issues">Any problems? <span className="font-normal text-slate-500">(optional)</span></label>
                 <textarea id="rep-issues" className={cx(field, 'keep-size py-3 min-h-[84px]')} value={issues} maxLength={3000} onChange={(e) => setIssues(e.target.value)} placeholder="Anything that slowed you down or needs help" />

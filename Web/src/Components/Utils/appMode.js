@@ -26,10 +26,11 @@ const APPS = {
 // Sales only: while this is true, staff on the full Office address (and the desktop app) see only the Sales,
 // Chat and Users screens. Candidates and personal accounts are not affected. Set it to false to bring every screen back.
 export const SALES_ONLY = true;
-const SALES_APP = { id: 'sales', name: 'GBT Sales', label: 'Sales', home: '/Dashboard', paths: ['/Dashboard', '/AutoApply', '/ResumeMaker', '/Sales', '/SalesCrew', '/MyCandidates', '/Users', '/GBTConnect', '/Activity', '/Attendance', '/Calendar', '/Reports', '/Mail', '/Meet', '/Docs', '/Sheets', '/Agents', '/Bot', '/Phone', '/Social', '/HR', '/Voice', '/Tickets', '/Board', '/GBTDesk', '/Workspace3D'], rail: ['board', 'dashboard', 'sales', 'candidates', 'chat', 'attendance', 'reports', 'mail', 'meet', 'docs', 'sheets', 'users', 'autoapply', 'resume'], tagline: 'Sales, chat and users' };
+const SALES_APP = { id: 'sales', name: 'GBT Sales', label: 'Sales', home: '/Dashboard', paths: ['/Dashboard', '/AutoApply', '/ResumeMaker', '/Sales', '/SalesCrew', '/MyCandidates', '/Payments', '/Users', '/GBTConnect', '/Activity', '/Attendance', '/Calendar', '/Reports', '/Mail', '/Meet', '/Docs', '/Sheets', '/Agents', '/Bot', '/Phone', '/Social', '/HR', '/Voice', '/Tickets', '/Board', '/GBTDesk', '/Workspace3D'], rail: ['board', 'dashboard', 'sales', 'candidates', 'chat', 'attendance', 'reports', 'mail', 'meet', 'docs', 'sheets', 'users', 'autoapply', 'resume'], tagline: 'Sales, chat and users' };
 const ALIASES = { sheets: 'excel', sheet: 'excel', connect: 'chat', meeting: 'meet', email: 'mail', doc: 'docs' };
 // Pages every address keeps: your profile and the legal / sign-in helper pages
-const ALWAYS = ['/Profile', '/Terms', '/Privacy', '/DesktopSignIn', '/Download', '/Consent', '/Agreement', '/ID'];
+// Login History opens anywhere so others see its "not allowed" message instead of being sent away (it is in no menu for them)
+const ALWAYS = ['/Profile', '/Terms', '/Privacy', '/DesktopSignIn', '/Download', '/Consent', '/Agreement', '/ID', '/LoginHistory'];
 
 const detect = () => {
   if (typeof window === 'undefined') return null;
@@ -73,8 +74,8 @@ const officeApp = (team) => ({
   paths: [...NO_SALES_APP.paths.filter((p) => p !== '/MyCandidates' && p !== '/Board' && (p !== '/Social' || team === 'SOCIAL')), ...(team === 'BGC' ? ['/BGC'] : [])],
   rail: NO_SALES_APP.rail.filter((r) => r !== 'candidates' && r !== 'board'),
 });
-// Admin only: Billing (tax invoices), Expenses, Payroll, Calling and Cameras (office CCTV)
-const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Capture', '/Billing', '/Expenses', '/Payroll', '/Calling', '/Cameras', '/Security', '/Shifts', '/Website'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'cameras', 'users', 'capture', 'autoapply', 'resume'] };
+// Admin only: Billing (tax invoices), Expenses, Payroll, Calling, Cameras (office CCTV) and Login History
+const ADMIN_APP = { ...MGMT_APP, paths: [...MGMT_APP.paths, '/Capture', '/Billing', '/Payments', '/Expenses', '/Payroll', '/Calling', '/Cameras', '/Security', '/Shifts', '/Website', '/LoginHistory'], rail: [...MGMT_APP.rail.filter((r) => r !== 'users'), 'billing', 'expenses', 'payroll', 'cameras', 'users', 'capture', 'autoapply', 'resume'] };
 // Phone app (iPhone / Android) for recruiters, Sales, HR and Managers: only Attendance, Calendar, Profile and GBT Bot.
 // Everything else is on the computer (desktop app or website).
 const PHONE_STAFF_APP = { id: 'phonestaff', name: 'GBT Office', label: 'Attendance', home: '/Attendance', paths: ['/Attendance', '/Calendar', '/Parents', '/Bot', '/HR', '/Hiring', '/Voice', '/Tickets', '/Board'], rail: ['attendance'], tagline: 'Attendance, parents, calendar and profile' };

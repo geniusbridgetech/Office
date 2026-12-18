@@ -63,7 +63,7 @@ function SettingsBox({ onClose, onSaved }) {
           <>
             <p className="text-[12.5px] text-slate-500 mb-3">Printed on every invoice. An issued invoice keeps the details it was issued with.</p>
             <h3 className="text-[13px] font-black uppercase tracking-wide text-slate-500 mb-2">Company</h3>
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {F({ k: 'company_name', l: 'Company name', wide: true })}
               {F({ k: 'address', l: 'Address', wide: true })}
               {F({ k: 'phone', l: 'Phone' })}{F({ k: 'email', l: 'Email' })}
@@ -72,12 +72,13 @@ function SettingsBox({ onClose, onSaved }) {
               {F({ k: 'registration_service', l: 'Service for $1–500' })}{F({ k: 'default_service', l: 'Service above $500' })}
             </div>
             <h3 className="mt-4 text-[13px] font-black uppercase tracking-wide text-slate-500 mb-2">Bank</h3>
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {F({ k: 'bank_name', l: 'Bank name' })}{F({ k: 'account_no', l: 'Account number' })}
               {F({ k: 'ifsc', l: 'IFSC code' })}{F({ k: 'account_holder', l: "Account holder's name" })}
             </div>
+            <p className="mt-2 text-[13px] text-slate-500">To let candidates pay online by bank (ACH) or card instead of sending these details, connect Stripe in <a href="#/Payments" className="font-bold text-[#2563c9] hover:underline">Stripe payments</a>.</p>
             <h3 className="mt-4 text-[13px] font-black uppercase tracking-wide text-slate-500 mb-2">Invoice numbers</h3>
-            <div className="grid sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {F({ k: 'prefix', l: 'Prefix' })}
               <div><label htmlFor="bs-next" className={label}>Next number</label><input id="bs-next" type="number" min="1" className={field} value={s.next_number ?? 1} onChange={set('next_number')} /></div>
             </div>
@@ -294,7 +295,7 @@ function Editor({ id, settings, onClose, onChanged, people = [] }) {
           </div>
         )}
         {!inv ? <div className="flex-1 flex items-center justify-center text-slate-500"><Loader2 className="animate-spin" /></div> : (
-          <div className="flex-1 min-h-0 grid lg:grid-cols-[minmax(520px,620px)_1fr]">
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(520px,620px)_1fr]">
             {/* form (compact) */}
             <fieldset disabled={!draft} className="min-h-0 overflow-y-auto p-3 space-y-3 border-r border-slate-200 dark:border-slate-700">
               {!draft && <p className="rounded-md bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-[12px] text-amber-900 dark:text-amber-200">This invoice is {inv.status.toLowerCase()}. {inv.status === 'ISSUED' ? 'Press “Edit again” to change it.' : inv.status === 'PAID' ? 'Press “Not paid”, then “Edit again”, to change it.' : ''}</p>}

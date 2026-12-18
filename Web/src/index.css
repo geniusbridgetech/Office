@@ -304,6 +304,25 @@ html, body {
 .doc-content h1, .doc-content h2, .doc-content h3, .doc-content h4, .doc-content h5, .doc-content h6 { font-family: inherit; letter-spacing: normal; }
 
 /*
+ * The coloured card at the top of a page (PageHero, class .page-hero): on computers its search boxes, dropdowns,
+ * date boxes and buttons are 34px, so the card stays short and the list below gets the room.
+ * Phones keep the larger, tappable size.
+ */
+@media (min-width: 640px) {
+  .page-hero input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]),
+  .page-hero select {
+    height: 34px !important;
+    min-height: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    font-size: 13px !important;
+    border-radius: 10px !important;
+  }
+  .page-hero .h-11, .page-hero .h-12 { height: 34px !important; }
+  .page-hero .w-10.h-10, .page-hero .w-11.h-11 { width: 34px !important; height: 34px !important; }
+}
+
+/*
  * Compact form fields everywhere in the signed-in app (also in pop-ups): text boxes and dropdowns are 32px tall
  * with 13px text. Only on computer-sized screens (phones keep larger boxes for tapping), and not on the sign-in or
  * public signing pages (the class is on <body> only while the signed-in app is shown). A field that must stay as it

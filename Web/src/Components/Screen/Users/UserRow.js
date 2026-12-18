@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Smartphone, Phone, PhoneCall, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck, FileSignature, FileText, ClipboardList, CalendarClock, ListTodo, History, MoreVertical, Send, UserX, Loader2 } from 'lucide-react';
+import { Smartphone, Phone, PhoneCall, MessageSquare, Mail, Edit3, ShieldCheck, ShieldAlert, CheckCircle2, IndianRupee, Share2, UserCheck, FileSignature, FileText, ClipboardList, CalendarClock, ListTodo, History, MoreVertical, Send, UserX, Loader2, PanelTopOpen, BriefcaseBusiness } from 'lucide-react';
 import UserHistoryModal from './UserHistoryModal';
+import UserDetailsModal from './UserDetailsModal';
+import { placeableStage } from './MoveToPlacementModal';
 import { useToast } from '../../context/ToastContext';
 import { teamLabel, getCurrentUserType, isManagementType, getCurrentUserTeam } from '../../Utils/roles';
 import AgreementModal from '../Agreements/AgreementModal';
@@ -118,7 +120,7 @@ function StatusConfirm({ user, onCancel, onConfirm }) {
   );
 }
 
-export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true, showRole = true, showShift = true, onAgreementsChanged, card = false, onMessage, selected = false, onSelect }) {
+export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpenSalary, onOpenLinkedAccounts, onAssignCandidates, onAssignStaff, canEdit = true, showRole = true, showShift = true, onAgreementsChanged, card = false, onMessage, selected = false, onSelect, onMoveToPlacement }) {
   const [confirmStatus, setConfirmStatus] = useState(false); // the Active badge asks first
   const statusDialog = confirmStatus && (
     <StatusConfirm user={user} onCancel={() => setConfirmStatus(false)} onConfirm={async () => { await onToggleStatus(user.id, Number(user.status)); setConfirmStatus(false); }} />
@@ -136,6 +138,8 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
   const [ivOpen, setIvOpen] = useState(false);
   const [taskOpen, setTaskOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false); // the "More details" window: details + every ⋮ option as tiles
+  const closeDetails = useCallback(() => setDetailsOpen(false), []);
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
   // Agreements: Compliance and management (not shown to Sales staff)
   const canAgreements = isManagementType(getCurrentUserType()) || ['COMPLIANCE'].includes(getCurrentUserTeam());
@@ -192,12 +196,60 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
     }
   }
 
+  // Every row action, gathered into one list for the ⋮ menu (items with show:false are left out).
+  const me = getCurrentUserType();
+  const t = Number(user.type);
+  const isCand = t === 5;
+  const togglePhoneChat = async () => {
+    setPhoneChatBusy(true);
+    const r = await api('setPhoneChat', { user_id: user.id, on: !phoneChat }).catch(() => null);
+    setPhoneChatBusy(false);
+    if (r?.error === 'False') { setPhoneChat(!phoneChat); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
+  };
+  const toggleCloudVoice = async () => {
+    setCloudVoiceBusy(true);
+    const r = await api('setCloudVoice', { user_id: user.id, on: !cloudVoice }).catch(() => null);
+    setCloudVoiceBusy(false);
+    if (r?.error === 'False') { setCloudVoice(!cloudVoice); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
+  };
+  const rowActions = [
+    { key: 'assignC', group: 'work', hint: 'Give this person candidates to work on', label: 'Assign candidates', Icon: UserCheck, show: !!onAssignCandidates && [2, 3, 4].includes(t) && Number(user.status) === 1, tone: 'text-purple-700 dark:text-purple-300', onClick: () => onAssignCandidates(user) },
+    { key: 'assignS', group: 'work', hint: 'Staff who work on this candidate', label: `Assign to staff${(user.assignees || []).length ? ` (${user.assignees.length})` : ''}`, Icon: UserCheck, show: !!onAssignStaff && isCand, tone: 'text-purple-700 dark:text-purple-300', onClick: () => onAssignStaff(user) },
+    { key: 'joining', group: 'documents', hint: `Joining agreement ${agreementState(user.joining_agreement_status).hint}`, label: `Joining ${agreementState(user.joining_agreement_status).word}`, Icon: user.joining_agreement_status === 'SIGNED' ? CheckCircle2 : FileSignature, show: isCand && canAgreements, onClick: () => setAgreementOpen(true) },
+    { key: 'final', group: 'documents', hint: `Final agreement ${agreementState(user.final_agreement_status).hint}`, label: `Final ${agreementState(user.final_agreement_status).word}`, Icon: user.final_agreement_status === 'SIGNED' ? CheckCircle2 : FileSignature, show: isCand && canAgreements, onClick: () => setFinalOpen(true) },
+    { key: 'cvs', group: 'documents', hint: 'Original CV and made versions', label: `CVs${user.cv_versions ? ` · v${user.cv_versions}` : ''}${user.has_original_cv ? ' ✓' : ''}`, Icon: FileText, show: isCand && canCvs, onClick: () => setCvOpen(true) },
+    { key: 'cred', group: 'documents', hint: 'The credential form', label: 'Credentials', Icon: ClipboardList, show: isCand && canCredentials, onClick: () => setCredOpen(true) },
+    { key: 'interviews', group: 'work', hint: 'Scheduled and past interviews', label: 'Interviews', Icon: CalendarClock, show: isCand && [1, 3].includes(me), onClick: () => setIvOpen(true) },
+    // the candidate finished and got a job offer: Admin, Sub Admin and Managers (the parent passes onMoveToPlacement only to them)
+    { key: 'placement', group: 'work', hint: 'Finished and got a job offer', label: 'Move to Placement', Icon: BriefcaseBusiness, show: isCand && !!onMoveToPlacement && placeableStage(user.pipeline_stage), tone: 'text-emerald-700 dark:text-emerald-300', onClick: () => onMoveToPlacement(user) },
+    { key: 'tasks', group: 'work', hint: 'Tasks for this candidate', label: 'Tasks', Icon: ListTodo, show: isCand && [1, 3].includes(me), onClick: () => setTaskOpen(true) },
+    { key: 'accounts', group: 'account', hint: 'Usernames on other sites', label: `Linked accounts${linkedAccounts.length ? ` (${linkedAccounts.length})` : ''}`, Icon: Share2, show: true, onClick: () => onOpenLinkedAccounts && onOpenLinkedAccounts(user) },
+    { key: 'chat', group: 'contact', hint: 'Chat in the phone app', label: `Phone chat ${phoneChat ? 'on' : 'off'}`, Icon: Smartphone, show: [2, 3, 4].includes(t) && me === 1, disabled: phoneChatBusy, tone: phoneChat ? 'text-emerald-700 dark:text-emerald-300' : undefined, onClick: togglePhoneChat },
+    { key: 'voice', group: 'contact', hint: 'Calls from the app', label: `Cloud voice ${cloudVoice ? 'on' : 'off'}`, Icon: PhoneCall, show: [1, 2, 3, 4].includes(t) && me === 1 && cloudVoiceReady(), disabled: cloudVoiceBusy, tone: cloudVoice ? 'text-emerald-700 dark:text-emerald-300' : undefined, onClick: toggleCloudVoice },
+    { key: 'message', group: 'contact', hint: 'Email or WhatsApp message', label: 'Send message', Icon: Send, show: !!onMessage, onClick: () => onMessage(user) },
+    { key: 'history', group: 'account', hint: 'Sign-ins and end-of-day requests', label: 'History', Icon: History, show: true, onClick: () => setHistoryOpen(true) },
+    { key: 'salary', group: 'work', hint: 'Pay and days present', label: 'Salary & attendance', Icon: IndianRupee, show: !isCand, onClick: () => onOpenSalary && onOpenSalary(user) },
+    { key: 'kyc', group: 'account', hint: 'Identity check', label: isVerified ? 'KYC verified' : 'Verify KYC', Icon: isVerified ? ShieldCheck : ShieldAlert, show: !isCand, tone: isVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300', onClick: () => onVerify && onVerify(user) },
+    { key: 'edit', group: 'account', hint: 'Name, contact, role and password', label: 'Edit user', Icon: Edit3, show: true, onClick: () => onEdit(user) },
+  ];
+
+  const detailsModal = detailsOpen && (
+    <UserDetailsModal user={user} items={canEdit ? rowActions : []} onClose={closeDetails}
+      onToggleStatus={canEdit ? () => setConfirmStatus(true) : null}
+      roleBadge={getRoleBadge(user.type)}
+      department={user.department ? (/^staff \/ user$/i.test(user.department) ? 'Recruiter' : user.department) : ''}
+      linkedAccounts={linkedAccounts}
+      facts={isCand
+        ? [['Assigned to', (user.assignees || []).length ? user.assignees.map((a) => a.name).join(', ') : 'Not assigned']]
+        : t === 6
+          ? [['Number', user.calling_number ? pretty(user.calling_number) : 'None yet']]
+          : [...(t === 4 ? [['Department', teamLabel(user.team)]] : []), ...(showShift ? [['Shift', user.shift_name ? `${user.shift_name}${user.shift_time ? ` · ${user.shift_time}` : ''}` : 'Default']] : [])]} />
+  );
+
   // Phone: one card per person with labelled buttons (Users.js shows cards under 768px)
   if (card) {
     const who = user.name || user.username;
-    const isCand = Number(user.type) === 5;
     const active = Number(user.status) === 1;
-    const me = getCurrentUserType();
     const round = 'w-10 h-10 rounded-full bg-brand-800/10 text-brand-800 dark:bg-white/10 dark:text-white flex items-center justify-center shrink-0 cursor-pointer active:bg-brand-800/20';
     const chip = 'inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[13px] font-bold whitespace-nowrap cursor-pointer disabled:opacity-50';
     const plain = 'bg-white dark:bg-[#16151c] border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200';
@@ -215,7 +267,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
           <span className="w-11 h-11 rounded-full bg-brand-800 text-white flex items-center justify-center text-[16px] font-black uppercase shrink-0" aria-hidden="true">{(who || 'U').charAt(0)}</span>
           <div className="flex-1 min-w-0">
             <h3 className="text-[16px] font-black text-slate-900 dark:text-white flex items-center gap-1.5 min-w-0">
-              <span className="truncate">{who}</span>
+              <button type="button" onClick={() => setDetailsOpen(true)} className="pop-keep truncate text-left cursor-pointer active:opacity-70">{who}</button>
               {isVerified && <CheckCircle2 size={15} className="text-emerald-500 shrink-0" aria-label="KYC verified" />}
             </h3>
             <p className="text-[13.5px] text-slate-500 truncate">@{user.username}{dept ? ` · ${dept}` : ''}</p>
@@ -334,45 +386,11 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
         {ivOpen && <InterviewsModal candidate={{ id: user.id, name: who }} onClose={() => setIvOpen(false)} />}
         {taskOpen && <TasksModal candidate={{ id: user.id, name: who }} onClose={() => setTaskOpen(false)} />}
         {historyOpen && <UserHistoryModal user={user} onClose={closeHistory} />}
+        {detailsModal}
         {statusDialog}
       </article>
     );
   }
-
-  // Every row action, gathered into one list for the ⋮ menu (items with show:false are left out).
-  const me = getCurrentUserType();
-  const t = Number(user.type);
-  const isCand = t === 5;
-  const togglePhoneChat = async () => {
-    setPhoneChatBusy(true);
-    const r = await api('setPhoneChat', { user_id: user.id, on: !phoneChat }).catch(() => null);
-    setPhoneChatBusy(false);
-    if (r?.error === 'False') { setPhoneChat(!phoneChat); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
-  };
-  const toggleCloudVoice = async () => {
-    setCloudVoiceBusy(true);
-    const r = await api('setCloudVoice', { user_id: user.id, on: !cloudVoice }).catch(() => null);
-    setCloudVoiceBusy(false);
-    if (r?.error === 'False') { setCloudVoice(!cloudVoice); toast.success(r.message); } else toast.error(r?.message || 'Could not save');
-  };
-  const rowActions = [
-    { key: 'assignC', label: 'Assign candidates', Icon: UserCheck, show: !!onAssignCandidates && [2, 3, 4].includes(t) && Number(user.status) === 1, tone: 'text-purple-700 dark:text-purple-300', onClick: () => onAssignCandidates(user) },
-    { key: 'assignS', label: `Assign to staff${(user.assignees || []).length ? ` (${user.assignees.length})` : ''}`, Icon: UserCheck, show: !!onAssignStaff && isCand, tone: 'text-purple-700 dark:text-purple-300', onClick: () => onAssignStaff(user) },
-    { key: 'joining', label: `Joining ${agreementState(user.joining_agreement_status).word}`, Icon: user.joining_agreement_status === 'SIGNED' ? CheckCircle2 : FileSignature, show: isCand && canAgreements, onClick: () => setAgreementOpen(true) },
-    { key: 'final', label: `Final ${agreementState(user.final_agreement_status).word}`, Icon: user.final_agreement_status === 'SIGNED' ? CheckCircle2 : FileSignature, show: isCand && canAgreements, onClick: () => setFinalOpen(true) },
-    { key: 'cvs', label: `CVs${user.cv_versions ? ` · v${user.cv_versions}` : ''}${user.has_original_cv ? ' ✓' : ''}`, Icon: FileText, show: isCand && canCvs, onClick: () => setCvOpen(true) },
-    { key: 'cred', label: 'Credentials', Icon: ClipboardList, show: isCand && canCredentials, onClick: () => setCredOpen(true) },
-    { key: 'interviews', label: 'Interviews', Icon: CalendarClock, show: isCand && [1, 3].includes(me), onClick: () => setIvOpen(true) },
-    { key: 'tasks', label: 'Tasks', Icon: ListTodo, show: isCand && [1, 3].includes(me), onClick: () => setTaskOpen(true) },
-    { key: 'accounts', label: `Linked accounts${linkedAccounts.length ? ` (${linkedAccounts.length})` : ''}`, Icon: Share2, show: true, onClick: () => onOpenLinkedAccounts && onOpenLinkedAccounts(user) },
-    { key: 'chat', label: `Phone chat ${phoneChat ? 'on' : 'off'}`, Icon: Smartphone, show: [2, 3, 4].includes(t) && me === 1, disabled: phoneChatBusy, tone: phoneChat ? 'text-emerald-700 dark:text-emerald-300' : undefined, onClick: togglePhoneChat },
-    { key: 'voice', label: `Cloud voice ${cloudVoice ? 'on' : 'off'}`, Icon: PhoneCall, show: [1, 2, 3, 4].includes(t) && me === 1 && cloudVoiceReady(), disabled: cloudVoiceBusy, tone: cloudVoice ? 'text-emerald-700 dark:text-emerald-300' : undefined, onClick: toggleCloudVoice },
-    { key: 'message', label: 'Send message', Icon: Send, show: !!onMessage, onClick: () => onMessage(user) },
-    { key: 'history', label: 'History', Icon: History, show: true, onClick: () => setHistoryOpen(true) },
-    { key: 'salary', label: 'Salary & attendance', Icon: IndianRupee, show: !isCand, onClick: () => onOpenSalary && onOpenSalary(user) },
-    { key: 'kyc', label: isVerified ? 'KYC verified' : 'Verify KYC', Icon: isVerified ? ShieldCheck : ShieldAlert, show: !isCand, tone: isVerified ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300', onClick: () => onVerify && onVerify(user) },
-    { key: 'edit', label: 'Edit user', Icon: Edit3, show: true, onClick: () => onEdit(user) },
-  ];
 
   return (
     <tr className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${selected ? 'bg-brand-50/70 dark:bg-white/[0.04]' : ''}`}>
@@ -390,7 +408,10 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
           </div>
           <div>
             <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <span>{user.name || user.username}</span>
+              <button type="button" onClick={() => setDetailsOpen(true)} title="Open details and all options"
+                className="text-left font-bold text-slate-900 dark:text-white hover:text-brand-600 hover:underline underline-offset-2 cursor-pointer">
+                {user.name || user.username}
+              </button>
               {isVerified && (
                 <CheckCircle2 size={12} className="text-emerald-500 shrink-0" title="KYC Verified" />
               )}
@@ -537,7 +558,11 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
       {/* Action Controls — one ⋮ menu that holds every option, so the row stays clean */}
       <td className="py-1.5 px-3 text-right">
         {canEdit ? (
-          <div className="flex items-center justify-end">
+          <div className="flex items-center justify-end gap-0.5">
+            <button type="button" onClick={() => setDetailsOpen(true)} aria-label={`More details: ${user.name || user.username}`} title="More details and all options"
+              className="p-1 rounded transition-colors cursor-pointer text-slate-400 hover:text-brand-600 hover:bg-brand-600/10">
+              <PanelTopOpen size={15} />
+            </button>
             <RowActionsMenu items={rowActions} />
           </div>
         ) : (
@@ -552,6 +577,7 @@ export default function UserRow({ user, onToggleStatus, onEdit, onVerify, onOpen
         {ivOpen && <InterviewsModal candidate={{ id: user.id, name: user.name || user.username }} onClose={() => setIvOpen(false)} />}
         {taskOpen && <TasksModal candidate={{ id: user.id, name: user.name || user.username }} onClose={() => setTaskOpen(false)} />}
         {historyOpen && <UserHistoryModal user={user} onClose={closeHistory} />}
+        {detailsModal}
       </td>
     </tr>
   );

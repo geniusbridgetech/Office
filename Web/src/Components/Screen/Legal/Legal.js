@@ -130,7 +130,7 @@ function LegalPage({ kind }) {
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-10 grid lg:grid-cols-[220px_1fr] gap-10">
+      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-10 grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-10">
         <nav className="hidden lg:block" aria-label="On this page">
           <div className="sticky top-24">
             <p className="text-[12px] font-bold uppercase tracking-wider text-slate-400 mb-2">On this page</p>

@@ -76,5 +76,9 @@ export const isManagementType = (type) => [1, 2, 3, 7].includes(Number(type));
 /** Signed in as a Sub Admin (an Admin who cannot manage Admin accounts). */
 export const isSubAdmin = () => getCurrentUserType() === 1 && Number(getCurrentUser().sub_admin) === 1;
 /** My role's name, with Sub Admin told apart from Admin. */
+/** Users → Login History: Admin and Sub Admin only (a Sub Admin is an Admin account, type 1). The server checks the same. */
+export const canSeeLoginHistory = () => getCurrentUserType() === 1;
+/** Auto Apply (Claude applies to jobs, the CV for Auto Apply): Admin and Sub Admin only. The server checks the same. */
+export const canUseAutoApply = () => getCurrentUserType() === 1;
 export const myRoleLabel = () => (isSubAdmin() ? 'Sub Admin' : roleLabel(getCurrentUserType()));
 export const isSalesUser = () => getCurrentUserType() === 4 && getCurrentUserTeam() === 'SALES';

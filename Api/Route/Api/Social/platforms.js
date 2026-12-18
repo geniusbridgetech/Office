@@ -395,12 +395,12 @@ const youtube = {
 
 const soon = (id, name, about) => ({ id, name, icon: id, soon: true, about, fields: [], steps: [], limit: 0, media: "optional" });
 
-// Instagram, LinkedIn and YouTube are offered. The other connectors stay in this file, unused, in case one is wanted again.
-const LIST = [instagram, linkedin, youtube];
+// Facebook, Instagram, LinkedIn, YouTube and WhatsApp are offered. The other connectors stay in this file, unused, in case one is wanted again.
+const LIST = [facebook, instagram, linkedin, youtube, whatsapp];
 const byId = Object.fromEntries(LIST.map((p) => [p.id, p]));
 
 /** What Office shows: no functions. */
 const view = (p) => ({ id: p.id, name: p.name, icon: p.icon, about: p.about, steps: p.steps, soon: !!p.soon, limit: p.limit, media: p.media, needsList: !!p.needsList,
     fields: p.fields, stats: !!p.stats, comments: !!p.comments });
 
-module.exports = { io, LIST, byId, view, waNumber };
+module.exports = { io, LIST, byId, view, waNumber, liHead, liAuthor };

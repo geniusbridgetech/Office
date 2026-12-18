@@ -344,7 +344,7 @@ export default function Dashboard() {
             <Tile icon={Plane} tone="sky" label="On leave" value={d.team.on_leave} onClick={() => nav('/Calendar')} />
             <Tile icon={ClipboardCheck} tone="purple" label="Reports in" value={`${d.team.reports} / ${d.team.total}`} onClick={() => nav('/Reports')} />
           </Grid>
-          <div className="grid lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <Panel title={`Not started yet (${(d.team.not_started || []).length})`} icon={UserX}>{(d.team.not_started || []).length ? <People list={d.team.not_started || []} /> : <Empty>Everyone has started.</Empty>}</Panel>
             <Panel title={`Started, no report yet (${(d.team.no_report || []).length})`} icon={ClipboardCheck}>{(d.team.no_report || []).length ? <People list={d.team.no_report || []} /> : <Empty>Nobody is missing a report.</Empty>}</Panel>
             <Panel title="Recruiters' numbers today" icon={Send}>

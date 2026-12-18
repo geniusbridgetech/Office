@@ -105,7 +105,7 @@ function Items({ stock, canDelete, onEdit, onEntry, onRemove, onAdd }) {
   const list = items.filter((i) => (!lowOnly || isLow(i)) && (!s || i.name.toLowerCase().includes(s) || String(i.category || '').toLowerCase().includes(s)));
   return (
     <div className="space-y-3">
-      <div className="grid sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Stat icon={Package} label="Raw materials" value={items.length} />
         <Stat icon={AlertTriangle} label="Low or out" value={low.length} tone={low.length ? 'text-rose-700 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300' : undefined} />
         <Stat icon={ArrowDownToLine} label="Stock value" value={rupees(value)} />
@@ -287,7 +287,7 @@ function EntryModal({ entry, setEntry, stock, onSave }) {
           })}
           <button type="button" className={quietBtn} onClick={() => setEntry({ ...entry, lines: [...entry.lines, { stock_id: '', qty: '', cost: '' }] })}><Plus size={15} /> Add item</button>
           {entry.kind === 'purchase' && (<>
-            <div className="grid sm:grid-cols-[1fr_150px_150px] gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_150px_150px] gap-3">
               <div><label htmlFor="se-sup" className={label}>Supplier</label><input id="se-sup" list="se-sups" maxLength={80} value={entry.supplier} onChange={(e) => setEntry({ ...entry, supplier: e.target.value })} className={field} />
                 <datalist id="se-sups">{stock.suppliers.map((s) => <option key={s} value={s} />)}</datalist></div>
               <div><label htmlFor="se-bill" className={label}>Their bill no.</label><input id="se-bill" maxLength={40} value={entry.bill_no} onChange={(e) => setEntry({ ...entry, bill_no: e.target.value })} className={field} /></div>

@@ -102,7 +102,7 @@ function SendProfile({ people, onClose, onDone }) {
                   {companies.length > 1 && <button type="button" onClick={() => setCompanies((l) => l.filter((_, n) => n !== i))} aria-label={`Remove company ${i + 1}`} title="Remove"
                     className="w-8 h-8 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 inline-flex items-center justify-center cursor-pointer"><Trash2 size={15} aria-hidden="true" /></button>}
                 </div>
-                <div className="grid sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <label className="block"><span className={lbl}>Company name</span><input value={c.name} maxLength={150} onChange={(e) => setCompany(i, 'name', e.target.value)} placeholder="Example: Infosys" className={cx(input, 'h-10')} /></label>
                   <label className="block"><span className={lbl}>Person to ask (HR or manager)</span><input value={c.contact} maxLength={120} onChange={(e) => setCompany(i, 'contact', e.target.value)} placeholder="Example: Priya, HR" className={cx(input, 'h-10')} /></label>
                   <label className="block"><span className={lbl}>Phone number</span><input type="tel" value={c.phone} maxLength={40} onChange={(e) => setCompany(i, 'phone', e.target.value)} placeholder="Example: +91 98765 43210" className={cx(input, 'h-10')} /></label>
@@ -162,7 +162,7 @@ function Request({ r, data, onChanged, onClose }) {
           </div>
           <BgcPill status={r.status} />
         </div>
-        <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-[14px]">
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-[14px]">
           {[['Phone', r.person.mobile], ['Email', r.person.email], ['Joined', when(r.person.joined_at)], ['Sent by', `${r.requested_name || '—'} · ${when(r.created_at)}`],
             ['Checked by', r.taken_name], ['Result', r.decided_at ? `${r.decided_name} · ${when(r.decided_at)}` : '']].filter(([, v]) => v).map(([k, v]) => (
             <div key={k} className="flex gap-2 py-0.5 min-w-0"><dt className="w-[86px] shrink-0 text-slate-500 dark:text-slate-400">{k}</dt><dd className="min-w-0 font-bold text-slate-900 dark:text-white break-words">{v}</dd></div>
@@ -190,7 +190,7 @@ function Request({ r, data, onChanged, onClose }) {
                       {!c.phone && !c.email && <span className={sub}>No phone or email was given.</span>}
                     </div>
                     {work ? (
-                      <div className="mt-2 grid sm:grid-cols-[170px_1fr] gap-2">
+                      <div className="mt-2 grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-2">
                         <select value={c.result} onChange={(e) => setCompany(i, 'result', e.target.value)} aria-label={`Result for ${c.name || `company ${i + 1}`}`} className={cx(input, 'h-10')}>
                           {Object.entries(RESULT).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}
                         </select>

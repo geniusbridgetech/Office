@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  FileUser, FilePlus2, Sparkles, Target, LayoutTemplate, Mail, FileDown, Gauge, Search, FileText, Loader2, ArrowRight,
+  FileUser, FilePlus2, Sparkles, Target, LayoutTemplate, Mail, FileDown, Gauge, Search, FileText, Loader2, ArrowRight, ClipboardCheck,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import PageHero, { heroMainBtn, softCard } from '../../Utils/PageHero';
 import { api } from '../Office/officeCommon';
 import ResumeBuilder from './ResumeBuilder';
+import ResumeCheck from './ResumeCheck';
 
 /**
  * Resume: one place for everything about a candidate's resume (make one, improve it, fit it to a job…).
@@ -14,6 +15,7 @@ import ResumeBuilder from './ResumeBuilder';
  */
 const OPTIONS = [
   { id: 'new', icon: FilePlus2, title: 'Make a new resume', text: 'Fill in a short form and get a clean, ATS-friendly resume.', tone: 'bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300' },
+  { id: 'check', icon: ClipboardCheck, title: 'Resume check', text: '3 steps with AI: recruiter review, rewrite for the job, then a final ATS check.', tone: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300' },
   { id: 'improve', icon: Sparkles, title: 'Improve a resume', text: 'Rewrite weak lines, fix grammar and make each point show results.', tone: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-950/40 dark:text-fuchsia-300' },
   { id: 'tailor', icon: Target, title: 'Fit it to a job', text: 'Paste a job description and get a version that matches its skills.', tone: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300' },
   { id: 'score', icon: Gauge, title: 'Check the ATS score', text: 'See the score out of 100 and exactly what to fix.', tone: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' },
@@ -66,7 +68,7 @@ export default function ResumeMaker() {
             })}
           </div>
 
-          {option && picked !== 'new' && (
+          {option && !['new', 'check'].includes(picked) && (
             <div className="mt-5 rounded-2xl border border-dashed border-slate-300 dark:border-slate-600 px-5 py-8 text-center">
               <span className={`mx-auto w-12 h-12 rounded-xl flex items-center justify-center ${option.tone}`}><option.icon size={24} aria-hidden="true" /></span>
               <p className="mt-3 text-[16px] font-black text-slate-900 dark:text-white">{option.title}</p>
@@ -108,6 +110,15 @@ export default function ResumeMaker() {
           </button>
         </aside>
       </div>
+
+      {/* Resume check: the 3 AI steps, full width */}
+      {picked === 'check' && (
+        <section className={`${softCard} p-4 sm:p-5`} aria-label="Resume check">
+          <h2 className="text-[16px] font-black text-slate-900 dark:text-white">Resume check</h2>
+          <p className="mt-1 text-[14px] text-slate-600 dark:text-slate-400">Checks one resume against one job: a recruiter's review, a rewrite with true facts only, then a final ATS and 6-second check.</p>
+          <ResumeCheck cvs={list} />
+        </section>
+      )}
 
       {/* Make a new resume: the form and the finished resume, full width */}
       {picked === 'new' && (

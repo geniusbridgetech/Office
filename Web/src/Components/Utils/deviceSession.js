@@ -15,7 +15,9 @@ export async function upgradeDeviceSession() {
   if (!p || p.sid || p.guest) return; // already a device token
   running = true;
   try {
-    const r = await api('upgradeSession', {});
+    // which app this is (desktop app, iPhone / Android app or a browser), for Users → Login History
+    const platform = window.electronAPI?.isElectron ? 'desktop' : window.Capacitor?.isNativePlatform?.() ? window.Capacitor.getPlatform() : 'web';
+    const r = await api('upgradeSession', { platform });
     if (r?.error === 'False' && r.data?.token && localStorage.getItem('token') === token) localStorage.setItem('token', r.data.token);
   } catch { /* try again next start */ } finally { running = false; }
 }

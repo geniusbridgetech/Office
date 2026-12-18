@@ -17,6 +17,8 @@ const PROFILE_FIELDS = [
     "linkedin_url", "portfolio_url", "career_advisor", "notes",
     // Automation: the candidate has authorized GBT to submit applications and accept application terms for them
     "auto_submit_consent", "auto_submit_consent_date",
+    // Auto Apply: Claude writes a new CV / a cover letter for each job ("No" turns it off; blank = on)
+    "tailor_cv", "cover_letter",
 ];
 
 const NO_SPONSORSHIP = ["USC", "GC", "US CITIZEN", "GREEN CARD"];

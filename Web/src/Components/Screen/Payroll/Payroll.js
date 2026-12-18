@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Banknote, Settings2, Loader2, X, Check, Pencil, FileText, Printer, Lock, Unlock, BadgeIndianRupee, Wallet, CalendarDays, Info } from 'lucide-react';
 import { api } from '../Office/officeCommon';
 import PageHero, { heroMainBtn, heroQuietBtn } from '../../Utils/PageHero';
+import MonthPicker from '../../Utils/MonthPicker';
 import { getCurrentUserType } from '../../Utils/roles';
 import { useToast } from '../../context/ToastContext';
 import { inr } from '../Billing/invoiceHtml';
@@ -308,12 +309,7 @@ export default function Payroll() {
   const counts = rows.reduce((a, r) => ({ ...a, [r.status]: (a[r.status] || 0) + 1 }), {});
   const divisorText = d?.settings ? (d.settings.divisor === 'MONTH' ? 'days in month' : d.settings.divisor) : '';
 
-  const monthPick = (
-    <label className="flex items-center">
-      <span className="sr-only">Month</span>
-      <input type="month" className="keep-size h-11 w-40 px-3 rounded-xl bg-white/10 border border-white/15 text-[15px] font-bold text-white outline-none focus:border-white/50 [color-scheme:dark]" value={ym} max={`${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}`} onChange={(e) => e.target.value && setYm(e.target.value)} />
-    </label>
-  );
+  const monthPick = <MonthPicker value={ym} onChange={setYm} max={`${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}`} label="Payroll month" />;
 
   return (
     <div className="w-full space-y-4">

@@ -14,7 +14,7 @@ const STEPS = [
 
 export default function ExtensionSetup() {
   return (
-    <div className="grid lg:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <Card className="lg:col-span-2 p-4">
         <div className="flex items-center gap-3">
           <img src="./gbt-apply-icon.png" alt="" width="44" height="44" className="rounded-xl shrink-0" />

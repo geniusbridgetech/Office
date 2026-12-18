@@ -316,6 +316,65 @@
         "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2150 npx vite --port 5189 --strictPort"
       ],
       "port": 5189
+    },
+    {
+      "name": "gbthire-web",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/GBTHire/Web && npx vite --port 5230 --strictPort"
+      ],
+      "port": 5230
+    },
+    {
+      "name": "gbthire-web-built",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/GBTHire/Web && npx vite preview --port 5232 --strictPort"
+      ],
+      "port": 5232
+    },
+    {
+      "name": "gbthire-api",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/GBTHire/Api && PORT=2500 node index.js"
+      ],
+      "port": 2500
+    },
+    {
+      "name": "api-test-pay",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Api && DB_DATABASE=gbt_test PORT=2101 HOST=127.0.0.1 SOCIAL_JOBS=off node index.js"
+      ],
+      "port": 2101
+    },
+    {
+      "name": "web-local-pay",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Applications/GBT/Office/Web && VITE_API_BASE_URL=http://127.0.0.1:2101 npx vite --port 5181 --strictPort"
+      ],
+      "port": 5181
+    },
+    {
+      "name": "practice-job-site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5198",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/private/tmp/claude-501/s/616974413052/scratchpad/jobsite"
+      ],
+      "port": 5198
     }
   ]
 }

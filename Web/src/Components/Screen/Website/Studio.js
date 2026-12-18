@@ -348,7 +348,7 @@ export default function Studio({ boot, onClose, onLive }) {
 
       {dialog?.kind === 'add' && (
         <Modal title="Add a section" wide onClose={() => setDialog(null)}>
-          <div className="grid sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {schema.types.map((t) => (
               <button key={t.id} type="button" onClick={() => addSection(t.id)}
                 className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-700 text-left hover:border-brand-800 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer">

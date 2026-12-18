@@ -1,7 +1,9 @@
 import { FestivalCardDecor } from '../../Utils/Festival/Festival';
 import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { USER_TAB_KEYS } from '../../Utils/userTabs';
 import PageHero, { heroMainBtn, heroIconBtn, heroQuietBtn } from '../../Utils/PageHero';
-import { Users as UsersIcon, UserPlus, Search, RefreshCw, Loader2, GraduationCap, UserCheck, Briefcase, ShieldCheck, Crown, X, TrendingUp, PhoneCall, Laptop, Headset, Share2, Send, History } from 'lucide-react';
+import { Users as UsersIcon, FileCheck2, BriefcaseBusiness, UserPlus, Search, RefreshCw, Loader2, GraduationCap, UserCheck, Briefcase, ShieldCheck, Crown, X, TrendingUp, PhoneCall, Laptop, Headset, Share2, Send, History } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import Backend from '../../Backend/Backend';
 import AddUserModal from './AddUserModal';
@@ -16,6 +18,7 @@ import ClosePasswordButton from '../../Utils/AppCloseGuard/ClosePasswordButton';
 import { ROLES, manageableTypes, roleLabel, getCurrentUserType, isManagementType, isSalesUser } from '../../Utils/roles';
 import SalesCandidates from './SalesCandidates';
 import SendMessageModal from './SendMessageModal';
+import MoveToPlacementModal, { canMoveToPlacement } from './MoveToPlacementModal';
 
 /** The Sales team sees only the candidate list (name and LinkedIn); everyone else gets the full Users screen. */
 export default function Users(props) {
@@ -36,13 +39,22 @@ function FullUsers({ initialRoleFilter }) {
   // One tab per kind of account, shown separately: Candidates, Staff, HR, Managers (and Admins for an Admin)
   // 41 = the Sales team (recruiter accounts in the SALES team), shown apart from the other recruiters
   const SALES_TAB = 41;
-  // 42 to 45 = the office departments (IT, Support, Social Media, BGC), also shown apart
-  const TEAM_TAB = { SALES: SALES_TAB, IT: 42, SUPPORT: 43, SOCIAL: 44, BGC: 45 };
-  const TAB_TEAM = { 41: 'SALES', 42: 'IT', 43: 'SUPPORT', 44: 'SOCIAL', 45: 'BGC' };
-  const GROUP_ORDER = [5, SALES_TAB, 4, 42, 43, 44, 45, 6, 2, 3, 7, 1];
+  // 42 to 45 = the office departments (IT, Support, Social Media, BGC), also shown apart; 46 = the Compliance team
+  const TEAM_TAB = { SALES: SALES_TAB, IT: 42, SUPPORT: 43, SOCIAL: 44, BGC: 45, COMPLIANCE: 46 };
+  const TAB_TEAM = { 41: 'SALES', 42: 'IT', 43: 'SUPPORT', 44: 'SOCIAL', 45: 'BGC', 46: 'COMPLIANCE' };
+  // 47 = Placement: candidates moved to the PLACED pipeline step (finished, job offer); they leave the Candidates tab
+  const PLACEMENT_TAB = 47;
+  // the account type behind a tab, for who may see it
+  const baseType = (t) => (TAB_TEAM[t] ? 4 : t === PLACEMENT_TAB ? 5 : t);
+  // 0 = All: everyone you manage, on one list (with a Role column)
+  const ALL_TAB = 0;
+  const GROUP_ORDER = [ALL_TAB, 5, PLACEMENT_TAB, SALES_TAB, 46, 4, 42, 43, 44, 45, 6, 2, 3, 7, 1];
   const GROUP = {
+    [ALL_TAB]: { label: 'All', icon: UsersIcon, tone: 'text-slate-600 dark:text-slate-300' },
     5: { label: 'Candidates', icon: GraduationCap, tone: 'text-amber-600 dark:text-amber-400' },
+    [PLACEMENT_TAB]: { label: 'Placement', icon: BriefcaseBusiness, tone: 'text-emerald-700 dark:text-emerald-400' },
     [SALES_TAB]: { label: 'Sales', icon: TrendingUp, tone: 'text-sky-600 dark:text-sky-400' },
+    46: { label: 'Compliance', icon: FileCheck2, tone: 'text-lime-700 dark:text-lime-400' },
     4: { label: 'Recruiters', icon: UserCheck, tone: 'text-emerald-600 dark:text-emerald-400' },
     42: { label: 'IT', icon: Laptop, tone: 'text-indigo-600 dark:text-indigo-400' },
     43: { label: 'Support', icon: Headset, tone: 'text-orange-600 dark:text-orange-400' },
@@ -54,12 +66,33 @@ function FullUsers({ initialRoleFilter }) {
     1: { label: 'Admins', icon: Crown, tone: 'text-rose-600 dark:text-rose-400' },
     7: { label: 'Sub Admins', icon: Crown, tone: 'text-fuchsia-600 dark:text-fuchsia-400' },
   };
-  const kindOf = (u) => (parseInt(u.type, 10) === 4 && TEAM_TAB[String(u.team || '').toUpperCase()]) || parseInt(u.type, 10);
-  const tabTypes = GROUP_ORDER.filter((t) => visibleTypes.includes(TAB_TEAM[t] ? 4 : t));
-  const [roleFilter, setRoleFilter] = useState(() => {
-    const wanted = parseInt(initialRoleFilter, 10);
-    return String(tabTypes.includes(wanted) ? wanted : (tabTypes[0] || 4));
+  const kindOf = (u) => {
+    const type = parseInt(u.type, 10);
+    if (type === 5 && String(u.pipeline_stage || '').toUpperCase() === 'PLACED') return PLACEMENT_TAB;
+    return (type === 4 && TEAM_TAB[String(u.team || '').toUpperCase()]) || type;
+  };
+  const tabTypes = GROUP_ORDER.filter((t) => (t === ALL_TAB ? visibleTypes.length > 1 : visibleTypes.includes(baseType(t))));
+  const inTab = (u, t) => t === ALL_TAB || kindOf(u) === t;
+  // The tab can come from the link (?tab=sales): the sidebar's Users submenu opens the page on one tab
+  const [params, setParams] = useSearchParams();
+  const urlTab = USER_TAB_KEYS[String(params.get('tab') || '').toLowerCase()];
+  const firstTab = tabTypes.find((t) => t !== ALL_TAB) ?? tabTypes[0] ?? 4;
+  const [roleFilter, setRoleFilterState] = useState(() => {
+    const wanted = urlTab ?? parseInt(initialRoleFilter, 10);
+    return String(tabTypes.includes(wanted) ? wanted : firstTab);
   });
+  // A sidebar link changes ?tab= while the page is open: follow it (set during render, not in an effect)
+  const [seenUrlTab, setSeenUrlTab] = useState(urlTab);
+  if (urlTab !== seenUrlTab) {
+    setSeenUrlTab(urlTab);
+    if (urlTab !== undefined && tabTypes.includes(urlTab)) setRoleFilterState(String(urlTab));
+  }
+  // Picking a tab here puts it in the link too, so the sidebar shows which one is open
+  const setRoleFilter = (v) => {
+    setRoleFilterState(v);
+    const key = Object.keys(USER_TAB_KEYS).find((k) => USER_TAB_KEYS[k] === Number(v));
+    if (key) setParams((p) => { const n = new URLSearchParams(p); n.set('tab', key); return n; }, { replace: true });
+  };
   const [statusFilter, setStatusFilter] = useState('ACTIVE'); // ALL | ACTIVE | OFF — opens on active people only
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   useResumeUnsaved('user-new', () => setIsAddModalOpen(true));
@@ -73,6 +106,9 @@ function FullUsers({ initialRoleFilter }) {
   const [salaryUser, setSalaryUser] = useState(null);
   const [linkedAccountsUser, setLinkedAccountsUser] = useState(null);
   const [assignCandidate, setAssignCandidate] = useState(null); // candidate login to assign staff to
+  const [placingUser, setPlacingUser] = useState(null); // candidate login being moved to Placement
+  // Admin, Sub Admin and Managers move candidates here; the Sales team does it from the Sales page
+  const placementAction = canMoveToPlacement() && [1, 3].includes(getCurrentUserType()) ? setPlacingUser : undefined;
   const [isLoading, setIsLoading] = useState(false);
   // Send message: rows ticked in the list, and the message window (people, the words for who they are, which tab opens)
   const [selected, setSelected] = useState(() => new Set());
@@ -279,17 +315,18 @@ function FullUsers({ initialRoleFilter }) {
       (u.email || '').toLowerCase().includes(query) ||
       (u.mobile || '').includes(query);
 
-    const matchesRole = kindOf(u) === parseInt(roleFilter, 10);
+    const matchesRole = inTab(u, parseInt(roleFilter, 10));
     const active = parseInt(u.status) === 1;
     const matchesStatus = statusFilter === 'ALL' || (statusFilter === 'ACTIVE' ? active : !active);
 
     return matchesSearch && matchesRole && matchesStatus;
   });
-  const countOf = (t) => managedUsers.filter((u) => kindOf(u) === t).length;
+  const countOf = (t) => managedUsers.filter((u) => inTab(u, t)).length;
   const tabType = parseInt(roleFilter, 10);
-  const isCandidateTab = tabType === 5;
+  const isCandidateTab = tabType === 5 || tabType === PLACEMENT_TAB;
+  const isAllTab = tabType === ALL_TAB;
   const group = GROUP[tabType] || GROUP[4];
-  const activeInTab = managedUsers.filter((u) => kindOf(u) === tabType && parseInt(u.status) === 1).length;
+  const activeInTab = managedUsers.filter((u) => inTab(u, tabType) && parseInt(u.status) === 1).length;
 
   // Computer: the list box ends just above the bottom of the window, so only the list scrolls
   // (toolbar and role tabs stay in view). Phones keep the normal page scroll.
@@ -368,16 +405,16 @@ function FullUsers({ initialRoleFilter }) {
             )}
           </section>
 
-          <div className="-mx-3 px-3 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Kind of account">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Kind of account">
             {tabTypes.map((t) => {
               const g = GROUP[t];
               const Icon = g.icon;
               const on = tabType === t;
               return (
                 <button key={t} type="button" role="tab" aria-selected={on} onClick={() => setRoleFilter(String(t))}
-                  className={`h-10 px-3.5 rounded-full text-[14px] font-bold whitespace-nowrap flex items-center gap-1.5 shrink-0 cursor-pointer ${on ? 'bg-brand-800 text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
-                  <Icon size={16} aria-hidden="true" /> {g.label}
-                  <span className={`text-[12px] px-1.5 rounded-full ${on ? 'bg-white/25' : 'bg-white dark:bg-white/10'}`}>{countOf(t)}</span>
+                  className={`h-9 px-3 rounded-full text-[13px] font-bold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${on ? 'bg-brand-800 text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200'}`}>
+                  <Icon size={14} aria-hidden="true" /> {g.label}
+                  <span className={`text-[11px] px-1.5 rounded-full tabular-nums ${on ? 'bg-white/25' : 'bg-white dark:bg-white/10'}`}>{countOf(t)}</span>
                 </button>
               );
             })}
@@ -424,7 +461,7 @@ function FullUsers({ initialRoleFilter }) {
                     onAgreementsChanged={loadUsersFromApi} onToggleStatus={handleToggleStatus} onEdit={handleOpenEdit} onVerify={handleOpenVerify}
                     onOpenSalary={(u) => { if (parseInt(u?.type) === 5) return; setSalaryUser(u); setIsSalaryModalOpen(true); }}
                     onOpenLinkedAccounts={handleOpenLinkedAccounts}
-                    onAssignStaff={isManagementType(currentUserType) ? setAssignCandidate : undefined} />
+                    onAssignStaff={isManagementType(currentUserType) ? setAssignCandidate : undefined} onMoveToPlacement={placementAction} />
                 ))}
                 {filteredUsers.length > shown && (
                   <button type="button" onClick={() => setShown((n) => n + 30)}
@@ -482,17 +519,17 @@ function FullUsers({ initialRoleFilter }) {
           </div>
         </PageHero>
 
-        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-x-auto no-scrollbar" role="tablist" aria-label="Kind of account">
+        <div className="flex flex-wrap items-center gap-0.5 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-[#1e1c26] shadow-[0_1px_2px_rgba(0,0,0,0.04)]" role="tablist" aria-label="Kind of account">
           {tabTypes.map((t) => {
             const g = GROUP[t];
             const Icon = g.icon;
             const on = tabType === t;
             return (
               <button key={t} type="button" role="tab" aria-selected={on} onClick={() => setRoleFilter(String(t))}
-                className={`shrink-0 h-10 px-3.5 rounded-xl inline-flex items-center gap-2 text-[14px] font-bold whitespace-nowrap cursor-pointer ${on ? 'bg-brand-800 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'}`}>
-                <Icon size={16} className={on ? '' : g.tone} aria-hidden="true" />
+                className={`h-8 px-1.5 rounded-lg inline-flex items-center gap-1 text-[12px] font-bold whitespace-nowrap cursor-pointer ${on ? 'bg-brand-800 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'}`}>
+                <Icon size={14} className={on ? '' : g.tone} aria-hidden="true" />
                 {g.label}
-                <span className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[12px] inline-flex items-center justify-center tabular-nums ${on ? 'bg-white/20' : 'bg-slate-100 dark:bg-white/10'}`}>{countOf(t)}</span>
+                <span className={`min-w-[17px] h-[17px] px-1 rounded-full text-[10.5px] inline-flex items-center justify-center tabular-nums ${on ? 'bg-white/20' : 'bg-slate-100 dark:bg-white/10'}`}>{countOf(t)}</span>
               </button>
             );
           })}
@@ -521,6 +558,7 @@ function FullUsers({ initialRoleFilter }) {
                   </th>
                 )}
                 <th className="py-2 px-3">{isCandidateTab ? 'Candidate' : 'Name'}</th>
+                {isAllTab && <th className="py-2 px-3">Role</th>}
                 <th className="py-2 px-3">Contact</th>
                 <th className="py-2 px-3">{isCandidateTab ? 'Assigned to' : 'Department'}</th>
                 {!isCandidateTab && <th className="py-2 px-3">Shift</th>}
@@ -532,7 +570,7 @@ function FullUsers({ initialRoleFilter }) {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-[11px]">
               {isLoading && usersList.length === 0 ? (
                 <tr>
-                  <td colSpan={(isCandidateTab ? 6 : 7) + (canMessage ? 1 : 0)} className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan={(isCandidateTab ? 6 : 7) + (isAllTab ? 1 : 0) + (canMessage ? 1 : 0)} className="py-12 text-center text-slate-400 font-medium">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Loader2 size={24} className="animate-spin text-purple-600" />
                       <span>Loading user records from database...</span>
@@ -541,7 +579,7 @@ function FullUsers({ initialRoleFilter }) {
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={(isCandidateTab ? 6 : 7) + (canMessage ? 1 : 0)} className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan={(isCandidateTab ? 6 : 7) + (isAllTab ? 1 : 0) + (canMessage ? 1 : 0)} className="py-12 text-center text-slate-400 font-medium">
                     <div className="flex flex-col items-center justify-center gap-1.5">
                       <UsersIcon size={24} className="text-slate-300 dark:text-slate-600" />
                       <p>No {group.label.toLowerCase()} {searchQuery || statusFilter === 'OFF' ? 'match your search' : 'yet'}.</p>
@@ -560,7 +598,7 @@ function FullUsers({ initialRoleFilter }) {
                     key={user.id}
                     user={user}
                     canEdit={canEditUsers && editableTypes.includes(parseInt(user.type, 10))}
-                    showRole={false}
+                    showRole={isAllTab}
                     showShift={!isCandidateTab}
                     onMessage={canMessage ? messageOne : undefined}
                     selected={selected.has(user.id)}
@@ -577,6 +615,7 @@ function FullUsers({ initialRoleFilter }) {
                     onOpenLinkedAccounts={handleOpenLinkedAccounts}
                     // Recruiters, HR and Managers have no Assign button: candidates are assigned from the candidate's own row
                     onAssignStaff={isManagementType(currentUserType) ? setAssignCandidate : undefined}
+                    onMoveToPlacement={placementAction}
                   />
                 ))
               )}
@@ -590,6 +629,10 @@ function FullUsers({ initialRoleFilter }) {
       )}
 
       {/* ─── Assign pipeline candidates to a staff member ───────────── */}
+      {placingUser && (
+        <MoveToPlacementModal name={placingUser.name || placingUser.username} target={{ candidate_user_id: placingUser.id }}
+          onClose={() => setPlacingUser(null)} onMoved={loadUsersFromApi} />
+      )}
       {assignCandidate && (
         <CandidateAssignModal candidate={assignCandidate} staff={usersList} onClose={() => setAssignCandidate(null)} onSaved={loadUsersFromApi} />
       )}
@@ -600,7 +643,7 @@ function FullUsers({ initialRoleFilter }) {
         onClose={() => setIsAddModalOpen(false)}
         onAddUser={handleAddUser}
         currentUserType={currentUserType}
-        preferredType={TAB_TEAM[tabType] ? 4 : tabType}
+        preferredType={isAllTab ? undefined : baseType(tabType)}
         preferredTeam={TAB_TEAM[tabType] || ''}
       />
 

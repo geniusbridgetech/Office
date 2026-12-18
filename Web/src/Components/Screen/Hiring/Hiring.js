@@ -84,7 +84,7 @@ export default function Hiring() {
                 const on = phoneStage === col.id;
                 return (
                   <button key={col.id} type="button" role="tab" aria-selected={on} onClick={() => setPhoneStage(col.id)}
-                    className={`shrink-0 min-w-[112px] sm:min-w-0 rounded-2xl px-3.5 py-2.5 text-left cursor-pointer sm:cursor-default ${on ? 'bg-white text-brand-800 sm:bg-white/10 sm:text-white' : 'bg-white/10 text-white'}`}>
+                    className={`shrink-0 min-w-[112px] sm:min-w-0 rounded-2xl px-3.5 py-2.5 text-left cursor-pointer sm:cursor-default ${on ? 'max-sm:bg-white max-sm:text-brand-800 sm:bg-white/10 sm:text-white' : 'bg-white/10 text-white'}`}>
                     <span className="flex items-center gap-1.5 text-[12.5px] font-bold opacity-90 whitespace-nowrap"><span className={`w-2 h-2 rounded-full ${TONE[col.id].dot}`} aria-hidden="true" />{SHORT[col.id]}</span>
                     <span className="block text-[24px] leading-tight font-black tabular-nums">{countOf(col)}</span>
                   </button>

@@ -84,6 +84,7 @@ fastify.register(require("./Route/Api/Parents/Route").public); // parent consent
 fastify.register(require("./Route/Api/IdCards/Route").public); // the page an ID card's QR code opens (no login)
 fastify.register(require("./Route/Api/User/LiveOfficeRoute")); // the live 3D office on the company website (no login)
 fastify.register(require("./Route/Api/Agreements/Route").public); // candidate agreement signing links (no login)
+fastify.register(require("./Route/Api/Pipeline/Route").public); // candidate payment links (no login)
 fastify.register(require("./Route/Api/Business/Route").public); // a restaurant's QR menu on a guest's phone (no login)
 // mail read receipts: the invisible image in mail sent outside (no login)
 fastify.get("/m/o/:token", { config: { rateLimit: { max: 120, timeWindow: "1 minute", keyGenerator: (req) => req.ip } } }, (req, reply) => require("./Route/Api/Office/Mail").TrackOpen(req, reply));

@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useMemo, useRef, useContext } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useContext, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { forgetPhonePush } from '../../Utils/PhonePush';
 import { tellServerSignOut } from '../../Backend/Backend';
 import WorkspaceMenu from './WorkspaceMenu';
+import { usersSubmenu, linkActive, RailFlyout } from './UsersSubmenu';
 import { isInstalledApp } from '../../Utils/platform';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { NavPill } from '../../Utils/Motion/Motion';
@@ -62,6 +63,7 @@ import {
   CalendarClock,
   ListTodo,
   Receipt,
+  CreditCard,
   Wallet,
   Banknote,
   PanelLeftClose,
@@ -73,7 +75,7 @@ import {
   Share2,
   Mic,
   PhoneCall,
-  LifeBuoy, Presentation, WandSparkles, FileUser,
+  LifeBuoy, Presentation, WandSparkles,
 } from 'lucide-react';
 import SocketContext from '../../context/SocketContext';
 import { useUserPhotoSync, useUserPhoto } from '../../Utils/userPhotos';
@@ -84,7 +86,7 @@ import { useChatNav } from '../../context/ChatNavContext';
 import { convTitle } from '../../Screen/GBTConnect/chat/ChatList';
 import { listTime, initials as chatInitials, avatarColor } from '../../Screen/GBTConnect/chat/format';
 import { useAuth } from '../../context/AuthContext';
-import { myRoleLabel, getCurrentUser, getCurrentUserType, getCurrentUserTeam, isManagementType, isSalesUser, manageableTypes, roleLabel, teamLabel, isCandidateUser, isOfficeTeam } from '../../Utils/roles';
+import { canUseAutoApply, myRoleLabel, getCurrentUser, getCurrentUserType, getCurrentUserTeam, isManagementType, isSalesUser, manageableTypes, roleLabel, teamLabel, isCandidateUser, isOfficeTeam } from '../../Utils/roles';
 import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { playLogout } from '../../Sound/SoundManager';
@@ -103,9 +105,11 @@ const PRESET_EMOJIS = { dev: '👨‍💻', leader: '👩‍💼', rocket: '🚀
 
 const initials = (str) => {
   if (!str) return 'U';
-  const parts = str.trim().split(/\s+/).filter(Boolean);
+  // only letters and numbers count, so "Test Admin (local)" gives TA, not T(
+  const parts = str.replace(/\([^)]*\)/g, " ").trim().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  if (!parts.length) return 'U';
   if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  return str.trim().charAt(0).toUpperCase();
+  return parts[0][0].toUpperCase();
 };
 
 /** Who is signed in, and which pages they may open (the server enforces the same rules). */
@@ -198,11 +202,9 @@ function useWorkspace() {
         { label: 'Social', path: '/Social', icon: Share2, title: 'Connect your social accounts and post to all of them from one place', show: mgmt || recruiting || team === 'SOCIAL' },
         { label: 'Sales', path: '/Sales', icon: TrendingUp, show: inTeam('SALES') },
         { label: 'LinkedIn leads', path: '/LinkedInLeads', icon: LinkedInIcon, title: 'Connection requests from the GBT Sales Helper, and who joined', show: inTeam('SALES') },
-        { label: 'AI Sales Crew', path: '/SalesCrew', icon: Bot, title: 'AI agents find businesses, check them, score them and write a first email for you to approve', show: inTeam('SALES') },
         { label: 'LinkedIn Bot', path: '/LinkedInBot', icon: Bot, title: 'Automated LinkedIn outreach, 10 approach messages & live seat tracker', show: isSalesUser() },
         { label: 'Resumes', path: '/Resumes', icon: FileText, show: mgmt || recruiting },
-        { label: 'Auto Apply', path: '/AutoApply', icon: WandSparkles, title: 'Apply to jobs for candidates automatically', show: mgmt || recruiting },
-        { label: 'Resume', path: '/ResumeMaker', icon: FileUser, title: 'Make, improve and fit a resume to a job', show: mgmt || recruiting },
+        { label: 'Auto Apply', path: '/AutoApply', icon: WandSparkles, title: 'Apply to jobs for candidates automatically', show: canUseAutoApply() },
         // Staff (type 4) do not see Marketing
         { label: 'Marketing', path: '/Marketing', icon: Megaphone, show: mgmt },
         { label: 'Applications', path: '/Applications', icon: Send, title: 'Job applications and the Apply Assistant', show: mgmt || recruiting },
@@ -213,11 +215,12 @@ function useWorkspace() {
     {
       title: 'Admin',
       items: [
-        { label: 'Users', path: '/Users', icon: Users, show: manageableTypes(type).length > 0 },
+        { label: 'Users', path: '/Users', icon: Users, show: manageableTypes(type).length > 0, children: usersSubmenu(type), openOnVisit: true },
         { label: 'Hotel', path: '/Hotel', icon: BedDouble, title: 'Rooms, bookings and check-in', show: hasCategory('hotel') },
         { label: 'Restaurant', path: '/Restaurant', icon: Utensils, title: 'Tables, orders and the kitchen', show: hasCategory('restaurant') },
         { label: 'ERP', path: '/ERP', icon: Boxes, title: 'Stock, purchase orders and vendors', show: hasCategory('erp') },
         { label: 'Billing', path: '/Billing', icon: Receipt, title: 'Tax invoices (Admin only)', show: type === 1 },
+        { label: 'Stripe payments', path: '/Payments', icon: CreditCard, title: 'Connect Stripe and see candidate payment links (Admin only)', show: type === 1 },
         { label: 'Expenses', path: '/Expenses', icon: Wallet, title: 'Company expenses (Admin only)', show: type === 1 },
         { label: 'Payroll', path: '/Payroll', icon: Banknote, title: 'Pay slips from working days', show: type === 1 || (type === 2 && hrPayrollAllowed()) },
         { label: 'Festivals', path: '/Festivals', icon: PartyPopper, title: 'Festival themes for India and the USA: logo, greeting and colours', show: type === 1 || type === 2 },
@@ -227,7 +230,7 @@ function useWorkspace() {
         { label: 'System logs', path: '/Logs', icon: FileCode2, show: type === 1 },
       ],
     },
-  ]).map((s) => ({ ...s, items: s.items.filter((i) => i.show && itemAllowed(i.path)).map((i) => (i.children ? { ...i, children: i.children.filter((c) => itemAllowed(c.path)) } : i)) })).filter((s) => s.items.length && !categoryHides().sections.has(s.title)), [type, team, personal, candidate, cloudVoice]); // eslint-disable-line react-hooks/exhaustive-deps
+  ]).map((s) => ({ ...s, items: s.items.filter((i) => i.show && itemAllowed(i.path)).map((i) => (i.children ? { ...i, children: i.children.filter((c) => itemAllowed(c.path.split('?')[0])) } : i)) })).filter((s) => s.items.length && !categoryHides().sections.has(s.title)), [type, team, personal, candidate, cloudVoice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const renderAvatar = (cls, rounded = 'rounded-md') => (avatar
     ? <img src={avatar} alt="" className={`${cls} ${rounded} object-cover shrink-0`} />
@@ -369,7 +372,7 @@ function useRailMode() {
   if (pathname.startsWith('/Sheets') && (isPersonal() || appMode())) return 'sheets';
   if (pathname.startsWith('/Attendance') && appMode()) return 'attendance';
   if (pathname.startsWith('/Sales') && appMode()) return 'sales';
-  if (pathname.startsWith('/Users') && appMode()) return 'users';
+  if ((pathname.startsWith('/Users') || pathname.startsWith('/LoginHistory')) && appMode()) return 'users';
   if (isPersonal()) return 'home';
   if (mode === 'dms' && !pathname.toLowerCase().startsWith('/gbtconnect')) return 'home';
   return mode;
@@ -421,7 +424,9 @@ const railWidth = (big) => (big ? 'w-[76px]' : 'w-[56px]');
 
 export function Rail({ onProfile }) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const [flyout, setFlyout] = useState(null); // a rail button's pop-out menu: { id, title, items, top, right, el }
+  const closeFlyout = useCallback(() => setFlyout(null), []);
   const mode = useRailMode();
   const chat = useChatNav();
   const { renderAvatar } = useWorkspace();
@@ -516,14 +521,14 @@ export function Rail({ onProfile }) {
       { id: 'docs', label: 'Docs', icon: NotebookText, go: () => navigate('/Docs') },
       { id: 'sheets', label: 'Sheets', icon: SheetIcon, go: () => navigate('/Sheets') },
     ] : []),
-    ...(one.id === 'sales' && Number(getCurrentUserType()) === 1 ? [{ id: 'billing', label: 'Billing', icon: Receipt, go: () => navigate('/Billing') }, { id: 'expenses', label: 'Expenses', icon: Wallet, go: () => navigate('/Expenses') }, { id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }, { id: 'cameras', label: 'Cameras', icon: Cctv, go: () => navigate('/Cameras') }] : []),
+    ...(one.id === 'sales' && Number(getCurrentUserType()) === 1 ? [{ id: 'billing', label: 'Billing', icon: Receipt, go: () => navigate('/Billing') }, { id: 'payments', label: 'Stripe payments', icon: CreditCard, go: () => navigate('/Payments') }, { id: 'expenses', label: 'Expenses', icon: Wallet, go: () => navigate('/Expenses') }, { id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }, { id: 'cameras', label: 'Cameras', icon: Cctv, go: () => navigate('/Cameras') }] : []),
     // HR: Payroll while an Admin keeps it switched on
     ...(one.id === 'sales' && Number(getCurrentUserType()) === 2 && hrPayrollAllowed() ? [{ id: 'payroll', label: 'Payroll', icon: Banknote, go: () => navigate('/Payroll') }] : []),
     ...(one.id === 'sales' && manageableTypes(getCurrentUserType()).length
-      ? [{ id: 'users', label: 'Users', icon: Users, go: () => navigate('/Users') }] : []),
-    // Auto Apply: Admin, HR, Managers and recruiters (not IT, Support or Social Media)
-    ...(one.id === 'sales' && (isManagementType(getCurrentUserType()) || (Number(getCurrentUserType()) === 4 && !isOfficeTeam(getCurrentUserTeam())))
-      ? [{ id: 'autoapply', label: 'Auto Apply', icon: WandSparkles, go: () => navigate('/AutoApply') }, { id: 'resume', label: 'Resume', icon: FileUser, go: () => navigate('/ResumeMaker') }] : [])].filter(Boolean)
+      ? [{ id: 'users', label: 'Users', icon: Users, go: () => navigate('/Users'), menu: usersSubmenu(getCurrentUserType()).filter((c) => itemAllowed(c.path.split('?')[0])) }] : []),
+    // Auto Apply: Admin and Sub Admin only
+    ...(one.id === 'sales' && canUseAutoApply()
+      ? [{ id: 'autoapply', label: 'Auto Apply', icon: WandSparkles, go: () => navigate('/AutoApply') }] : [])].filter(Boolean)
       // only what this person's version of the app has (HR: no Sales or Users)
       .filter((it) => one.id !== 'sales' || one.rail.includes(it.id))
       // tabs the workspace's categories leave out (a restaurant has no Browser or Reports)
@@ -543,6 +548,10 @@ export function Rail({ onProfile }) {
   const showLabels = big && !prefs.railIconsOnly;
   return (
     <>
+    {flyout && (
+      <RailFlyout anchor={flyout} title={flyout.title} items={flyout.items} pathname={pathname} search={search} onClose={closeFlyout}
+        onPick={(c) => { setFlyout(null); navigate(c.path); }} />
+    )}
     {dmHover.anchor && <DmHoverCard anchor={dmHover.anchor} onEnter={dmHover.keep} onLeave={dmHover.leave} onClose={dmHover.close} />}
     <nav className={`hidden lg:flex ${railWidth(big)} shrink-0 min-h-0 flex-col items-center pt-1 pb-2.5 gap-2 text-white transition-[width] duration-300 ease-out motion-reduce:transition-none`} aria-label="Main">
       <WorkspaceMenu home={one ? one.home : '/Home'} onHome={() => saveMode('home')} title={appName()}>
@@ -555,7 +564,11 @@ export function Rail({ onProfile }) {
           const active = mode === it.id;
           return (
             <li key={it.id} className="w-full flex justify-center">
-              <button type="button" onClick={it.go} data-tour={`rail-${it.id}`} title={showLabels ? undefined : it.label} aria-label={it.label} aria-current={active ? 'page' : undefined}
+              <button type="button" data-tour={`rail-${it.id}`} aria-haspopup={it.menu?.length ? 'menu' : undefined} aria-expanded={it.menu?.length ? flyout?.id === it.id : undefined}
+                onClick={it.menu?.length ? (e) => {
+                  const el = e.currentTarget; const r = el.getBoundingClientRect();
+                  setFlyout((f) => (f?.id === it.id ? null : { id: it.id, title: it.label, items: it.menu, top: r.top, right: r.right, el }));
+                } : it.go} title={showLabels ? undefined : it.label} aria-label={it.label} aria-current={active ? 'page' : undefined}
                 onMouseEnter={it.id === 'chat' ? (e) => dmHover.enter(e.currentTarget) : undefined} onMouseLeave={it.id === 'chat' ? dmHover.leave : undefined}
                 className="group flex flex-col items-center cursor-pointer w-full px-1 py-0.5 outline-none">
                 {/* the icon sits in its own rounded tile: lit when it is the page you are on, a soft glow on hover */}
@@ -709,7 +722,7 @@ const TOOL_PATHS = ['/Mail', '/Docs', '/Sheets', '/Agents', '/Playbooks', '/Voic
 
 /** Sidebar (large screens). Home: pages, channels and direct messages. DMs: every direct message with a preview. */
 export function Sidebar() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const mode = useRailMode();
   const chat = useChatNav();
@@ -835,12 +848,13 @@ export function Sidebar() {
     const active = isActivePath(pathname, item.path) && !(item.path === '/GBTConnect');
     // An item with sub-pages (Browser → Browsing report, Live screens): a small dropdown under it
     if (item.children?.length) {
-      const inside = item.children.some((c) => isActivePath(pathname, c.path));
+      const inside = item.children.some((c) => linkActive(pathname, search, c.path));
       const open = openSubs.includes(item.path) || inside;
       return (
         <li key={item.path}>
           <div className="flex items-center gap-0.5">
-            <NavLink to={item.path} data-tour={`nav-${item.path.slice(1)}`} title={item.title || item.label} aria-current={active ? 'page' : undefined} className={`${rowCls(active, false)} flex-1 min-w-0`}>
+            <NavLink to={item.path} data-tour={`nav-${item.path.slice(1)}`} title={item.title || item.label} aria-current={active ? 'page' : undefined} className={`${rowCls(active, false)} flex-1 min-w-0`}
+              onClick={item.openOnVisit ? () => setOpenSubs((o) => (o.includes(item.path) ? o : [...o, item.path])) : undefined}>
               <NavPill show={active} />
               <Icon size={18} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
               <span className="truncate flex-1">{item.label}</span>
@@ -855,9 +869,9 @@ export function Sidebar() {
             <ul className="mt-0.5 ml-5 pl-2 border-l border-white/15 space-y-0.5">
               {item.children.map((c) => {
                 const CIcon = c.icon;
-                const on = isActivePath(pathname, c.path);
+                const on = linkActive(pathname, search, c.path);
                 return (
-                  <li key={c.path}>
+                  <li key={c.path} className={c.divider ? 'mt-1 pt-1 border-t border-white/15' : undefined}>
                     <NavLink to={c.path} title={c.title || c.label} aria-current={on ? 'page' : undefined} className={rowCls(on, false)}>
                       <NavPill show={on} />
                       <CIcon size={15} strokeWidth={on ? 2.3 : 1.9} aria-hidden="true" className="shrink-0" />
@@ -901,28 +915,9 @@ export function Sidebar() {
         </button>
       </div>
       <nav className="flex-1 overflow-y-auto px-2.5 pb-3 sidebar-scroll">
-        {/* My work and Tools fold away with their arrow, like the sections below (remembered on this device) */}
-        {workItems.length > 0 && (
-          <div className="pt-1">
-            <SectionHeader title="My work" open={isOpen('My work')} onToggle={() => toggle('My work')} />
-            {isOpen('My work') && <ul className="mt-0.5 space-y-0.5">{workItems.map(pageItem)}</ul>}
-          </div>
-        )}
-        {toolItems.length > 0 && (
-          <div className="mt-3">
-            <SectionHeader title="Tools" open={isOpen('Tools')} onToggle={() => toggle('Tools')} />
-            {isOpen('Tools') && <ul className="mt-0.5 space-y-0.5">{toolItems.map(pageItem)}</ul>}
-          </div>
-        )}
-        {restSections.map((s) => (
-          <div key={s.title} className="mt-3">
-            <SectionHeader title={s.title} open={isOpen(s.title)} onToggle={() => toggle(s.title)} />
-            {isOpen(s.title) && <ul className="mt-0.5 space-y-0.5">{s.items.map(pageItem)}</ul>}
-          </div>
-        ))}
-
+        {/* Channels sit at the top of the sidebar (starred chats with them), above My work */}
         {chat && !isPersonal() && (
-          <>
+          <div className="pt-1 mb-3 [&>div:first-child]:mt-0">
             {/* Starred chats first (star a chat from its header); they leave Channels / Direct messages while starred */}
             {chat.starred.length > 0 && (
               <div className="mt-3">
@@ -981,6 +976,30 @@ export function Sidebar() {
                 </ul>
               )}
             </div>
+          </div>
+        )}
+        {/* My work and Tools fold away with their arrow, like the sections below (remembered on this device) */}
+        {workItems.length > 0 && (
+          <div className="pt-1">
+            <SectionHeader title="My work" open={isOpen('My work')} onToggle={() => toggle('My work')} />
+            {isOpen('My work') && <ul className="mt-0.5 space-y-0.5">{workItems.map(pageItem)}</ul>}
+          </div>
+        )}
+        {toolItems.length > 0 && (
+          <div className="mt-3">
+            <SectionHeader title="Tools" open={isOpen('Tools')} onToggle={() => toggle('Tools')} />
+            {isOpen('Tools') && <ul className="mt-0.5 space-y-0.5">{toolItems.map(pageItem)}</ul>}
+          </div>
+        )}
+        {restSections.map((s) => (
+          <div key={s.title} className="mt-3">
+            <SectionHeader title={s.title} open={isOpen(s.title)} onToggle={() => toggle(s.title)} />
+            {isOpen(s.title) && <ul className="mt-0.5 space-y-0.5">{s.items.map(pageItem)}</ul>}
+          </div>
+        ))}
+
+        {chat && !isPersonal() && (
+          <>
             <div className={hiddenSidebar.includes('Direct messages') || categoryHides().sections.has('Direct messages') ? 'hidden' : 'mt-3'}>
               <SectionHeader title="Direct messages" open={isOpen('Direct messages')} onToggle={() => toggle('Direct messages')}
                 onAdd={() => chat.startNew('direct')} addLabel="New direct message" />
@@ -1132,7 +1151,7 @@ export default function Navbar() {
     ...(!isPersonal() ? ['Direct messages'] : []),
   ], [sections]);
 
-  const allItems = useMemo(() => sections.flatMap((s) => s.items.flatMap((i) => [i, ...(i.children || [])].map((x) => ({ ...x, section: s.title }))))
+  const allItems = useMemo(() => sections.flatMap((s) => s.items.flatMap((i) => [i, ...(i.children || [])].map((x) => ({ ...x, label: x.searchLabel || x.label, section: s.title }))))
     .concat([{ label: 'My profile', path: '/Profile', icon: User, section: 'You' }]), [sections]);
 
   useEffect(() => {
@@ -1208,7 +1227,7 @@ export default function Navbar() {
   };
 
   const isChatRoute = ['/gbtconnect', '/chat', '/connect'].some((p) => location.pathname.toLowerCase().startsWith(p));
-  const currentPageLabel = ({ '/': 'Dashboard', '/Profile': 'My profile', '/MyCandidates': 'My candidates', '/Calendar': 'Calendar', '/Hiring': 'Hiring', '/Sales': 'Sales', '/SalesCrew': 'AI Sales Crew', '/Billing': 'Billing', '/Expenses': 'Expenses', '/Payroll': 'Payroll', '/Calling': 'Calling', '/Phone': 'Phone' })[location.pathname]
+  const currentPageLabel = ({ '/': 'Dashboard', '/Profile': 'My profile', '/MyCandidates': 'My candidates', '/Calendar': 'Calendar', '/Hiring': 'Hiring', '/Sales': 'Sales', '/SalesCrew': 'AI Sales Crew', '/Billing': 'Billing', '/Payments': 'Stripe payments', '/Expenses': 'Expenses', '/Payroll': 'Payroll', '/Calling': 'Calling', '/Phone': 'Phone' })[location.pathname]
     || allItems.find((i) => isActivePath(location.pathname, i.path))?.label || appName();
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 
@@ -1342,10 +1361,10 @@ export default function Navbar() {
                   <p className="px-3 py-1 text-[13px] font-bold text-white/55">{s.title}</p>
                   {s.items.flatMap((i) => [i, ...(i.children || []).map((c) => ({ ...c, sub: true }))]).map((item) => {
                     const Icon = item.icon;
-                    const active = isActivePath(location.pathname, item.path);
+                    const active = item.sub ? linkActive(location.pathname, location.search, item.path) : isActivePath(location.pathname, item.path);
                     return (
                       <NavLink key={item.path} to={item.path} onClick={() => setIsMobileMenuOpen(false)}
-                        className={`flex items-center gap-3.5 ${item.sub ? 'pl-9 pr-3' : 'px-3'} h-11 rounded-lg text-[16px] ${active ? 'bg-white text-aub-side font-bold dark:bg-brand-300 dark:text-brand-950' : 'text-white/85 hover:bg-white/10'}`}>
+                        className={`flex items-center gap-3.5 ${item.divider ? 'mt-1 border-t border-white/10' : ''} ${item.sub ? 'pl-9 pr-3' : 'px-3'} h-11 rounded-lg text-[16px] ${active ? 'bg-white text-aub-side font-bold dark:bg-brand-300 dark:text-brand-950' : 'text-white/85 hover:bg-white/10'}`}>
                         <Icon size={20} aria-hidden="true" />
                         <span>{item.label}</span>
                       </NavLink>

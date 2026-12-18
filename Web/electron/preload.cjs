@@ -89,12 +89,25 @@ contextBridge.exposeInMainWorld('electronAPI', {
   candidateChromeStatus: (key) => ipcRenderer.invoke('candidate-chrome-status', String(key || '')),
   createCandidateChrome: (name) => ipcRenderer.invoke('candidate-chrome-create', String(name || '')),
   captureScreen: (width, quality) => ipcRenderer.invoke('screen-capture-frame', Number(width) || 640, Number(quality) || 55),
+  // Capture → Watch websites: { app, url, title } of the website in front (Mac: browser address; Windows: window title)
+  activeSite: () => ipcRenderer.invoke('active-site'),
   saveHtmlPdf: (html, fileName) => ipcRenderer.invoke('save-html-pdf', String(html || ''), String(fileName || '')),
   screenCaptureStatus: () => ipcRenderer.invoke('screen-capture-status'),
   askScreenCapture: () => ipcRenderer.invoke('screen-capture-ask'),
   restartApp: () => ipcRenderer.send('app-restart'),
   openScreenRecordingSettings: () => ipcRenderer.send('screen-capture-permission'),
   openWorkChrome: (key, name, color, url, partition, bookmarks) => ipcRenderer.invoke('work-chrome-open', String(key || ''), String(name || ''), String(color || ''), String(url || ''), String(partition || ''), Array.isArray(bookmarks) ? bookmarks.slice(0, 300).map((b) => ({ url: String(b?.url || ''), title: String(b?.title || '') })) : []),
+  // Auto Apply in the candidate's own stored profile (Gmail sign-in kept): status opens nothing
+  autoApplyBrowser: {
+    status: (cand) => ipcRenderer.invoke('aa-browser-status', String(cand || '')),
+    signIn: (cand, name) => ipcRenderer.invoke('aa-browser-signin', String(cand || ''), String(name || '')),
+    goto: (cand, name, url) => ipcRenderer.invoke('aa-browser-goto', String(cand || ''), String(name || ''), String(url || '')),
+    read: (cand) => ipcRenderer.invoke('aa-browser-read', String(cand || '')),
+    act: (cand, act) => ipcRenderer.invoke('aa-browser-act', String(cand || ''), act || {}),
+    show: (cand, name) => ipcRenderer.invoke('aa-browser-show', String(cand || ''), String(name || '')),
+    close: (cand) => ipcRenderer.invoke('aa-browser-close', String(cand || '')),
+    makePdf: (html) => ipcRenderer.invoke('aa-make-pdf', String(html || '')),
+  },
   openCandidateChrome: (key, name, url) => ipcRenderer.invoke('candidate-chrome-open', String(key || ''), String(name || ''), url ? String(url) : ''),
   // Each profile in a browser window of its own (like Chrome); "main" brings the app's window to its Browser
   openWorkBrowserWindow: (id, newWindow) => ipcRenderer.invoke('work-browser-open-window', String(id || ''), !!newWindow),

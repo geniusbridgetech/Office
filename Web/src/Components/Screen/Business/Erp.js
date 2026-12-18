@@ -65,7 +65,7 @@ export default function Erp() {
         </div>
 
         {tab === 'stock' && (items.length ? (
-          <div className="grid xl:grid-cols-[1fr_320px] gap-4">
+          <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-4">
             <section className={`${softCard} overflow-hidden`}>
               <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-100 dark:border-white/10">
                 <h2 className="text-[16px] font-black">Stock</h2>

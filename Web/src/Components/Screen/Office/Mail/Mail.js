@@ -1136,7 +1136,7 @@ function SettingsDialog({ settings, onClose, onSaved, toast }) {
           </div>
         </div>
         <h4 className="mt-3 mb-1.5 text-[13px] font-black text-slate-700 dark:text-slate-200">Signature defaults</h4>
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block text-[12px] font-bold uppercase tracking-wide text-slate-500">For new emails use
             <select value={sigNew} onChange={(e) => setSigNew(e.target.value)} className="mt-1 w-full h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#16151c] text-[14px] font-normal normal-case text-slate-900 dark:text-white">
               <option value="">No signature</option>{sigs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}

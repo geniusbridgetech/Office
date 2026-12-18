@@ -288,7 +288,7 @@ export default function ParentConsent() {
                     {!declining && <span className="w-8 h-8 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-200 flex items-center justify-center text-[15px]">2</span>}
                     {declining ? 'I do not give permission' : 'Sign'}
                   </h2>
-                  <div className="mt-3 grid sm:grid-cols-2 gap-3">
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className={lab} htmlFor="pc-name">Your full name</label>
                       <input id="pc-name" className={field} value={name} maxLength={100} autoComplete="name" onChange={(e) => setName(e.target.value)} />

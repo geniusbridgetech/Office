@@ -1076,6 +1076,53 @@ const GetPipelineBgc = async (req, reply) => {
     }
 };
 
+/**
+ * Move a candidate to Placement (the PLACED stage): they finished and got a job offer.
+ * Who: Admin, Sub Admin (both type 1), Managers (type 3) and the Sales team (type 4, team SALES); HR and everyone else are refused.
+ * Admin and Managers do it from the Users screen ({ candidate_user_id }), the Sales team from the Sales page ({ sale_id }).
+ * Unlike a normal step it may come from any open stage: the person moving it confirms the job offer and can add a note.
+ * POST /moveToPlacement { candidate_user_id | sale_id | pipeline_id, note? }
+ */
+const canMoveToPlacement = (u) => {
+    const t = Number(u?.type);
+    return t === 1 || t === 3 || (t === 4 && String(u?.team || "").toUpperCase() === "SALES");
+};
+const MoveToPlacement = async (req, reply) => {
+    try {
+        const user = req.userdata;
+        if (!canMoveToPlacement(user)) return fail(reply, "Only Admin, Sub Admin, Managers and the Sales team can move a candidate to Placement.", 403);
+        await ensurePipelineTables();
+        const d = body(req);
+        let c = null;
+        const saleId = parseInt(d.sale_id, 10) || 0;
+        if (saleId) {
+            const [row] = await excuteQuery("SELECT id FROM pipeline_candidates WHERE sales_lead_id = ? ORDER BY id DESC LIMIT 1", [saleId]).catch(() => []);
+            if (!row) return fail(reply, "This sale has no pipeline record yet, so it cannot go to Placement. Close the deal first so the candidate is added to the pipeline.");
+            c = await loadCandidate(row.id);
+        } else if (Number(user.type) === 4) {
+            // the Sales team moves candidates from their Sales page only
+            return fail(reply, "Move the candidate from the Sales page.", 403);
+        } else {
+            c = await resolveCandidate({ pipeline_id: d.pipeline_id, candidate_user_id: d.candidate_user_id }, user);
+            if (c && !c.id) return fail(reply, `${c.name} has no pipeline record yet, so they cannot go to Placement. Assign staff to them or add them from Sales first.`);
+        }
+        if (!c) return fail(reply, "Candidate not found.", 404);
+        if (c.stage === "PLACED") return fail(reply, `${c.name} is already in Placement.`);
+        if (c.stage === "COMPLETED") return fail(reply, `${c.name} has already completed placement.`);
+        if (c.stage === "DROPPED") return fail(reply, `${c.name} was dropped. Reopen them before moving to Placement.`);
+
+        const note = String(d.note || "").trim();
+        await excuteQuery("UPDATE pipeline_candidates SET stage = 'PLACED', drop_reason = NULL WHERE id = ?", [c.id]);
+        await Link.ensureResumeFor(c.id).catch(() => { });
+        await logEvent(c.id, user, "MOVED", { from: c.stage, to: "PLACED", note: note ? `Moved to Placement: ${note}` : "Moved to Placement" });
+        if (global.io) global.io.to("admin").to("super").to("master").emit("pipeline_updated", { id: c.id, stage: "PLACED" });
+        return ok(reply, `${c.name} moved to Placement`, { id: c.id, stage: "PLACED", from: c.stage });
+    } catch (err) {
+        console.error("MoveToPlacement error:", err);
+        return fail(reply, "Could not move the candidate to Placement. Please try again.");
+    }
+};
+
 module.exports = {
     canView,
     visibilitySql,
@@ -1085,6 +1132,7 @@ module.exports = {
     gateError,
     ensurePipelineTables,
     GetPipeline,
+    MoveToPlacement,
     GetPipelineCandidate,
     CreatePipelineCandidate,
     UpdatePipelineCandidate,

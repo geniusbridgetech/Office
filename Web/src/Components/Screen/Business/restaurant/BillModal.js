@@ -62,7 +62,7 @@ export default function BillModal({ order, data, call, fetchOrder, canDelete, on
           <h2 className="text-[18px] font-black">Bill · {orderPlace(order, tables)}</h2>
           <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className={`ml-auto ${iconBtn}`}><X size={17} /></button>
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto grid md:grid-cols-[1fr_380px]">
+        <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 md:grid-cols-[1fr_380px]">
           {/* order summary */}
           <div className="p-5 space-y-3">
             <table className="w-full text-[14px]">

@@ -67,7 +67,7 @@ export default function InterviewsModal({ candidate, onClose }) {
           {form && (
             <form onSubmit={save} className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1e1c26] p-4 space-y-3">
               <h3 className="text-[15px] font-black text-slate-900 dark:text-white">{form.id ? 'Change interview' : 'New interview'}</h3>
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><label htmlFor="iv-co" className={label}>Company</label><input id="iv-co" autoFocus className={field} value={form.company} maxLength={150} onChange={set('company')} /></div>
                 <div><label htmlFor="iv-job" className={label}>Job title</label><input id="iv-job" className={field} value={form.job_title} maxLength={150} onChange={set('job_title')} placeholder="e.g. Java Developer" /></div>
                 <div><label htmlFor="iv-round" className={label}>Round</label><input id="iv-round" className={field} value={form.round} maxLength={80} onChange={set('round')} placeholder="e.g. Technical round 1" /></div>
@@ -83,7 +83,7 @@ export default function InterviewsModal({ candidate, onClose }) {
               {form.mode === 'VIDEO' && (
                 <>
                   <div><label htmlFor="iv-link" className={label}>Meeting link</label><input id="iv-link" className={field} value={form.meeting_link} maxLength={600} onChange={set('meeting_link')} placeholder="https://zoom.us/j/… or https://teams.microsoft.com/…" /></div>
-                  <div className="grid sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label htmlFor="iv-mid" className={label}>Meeting ID (optional)</label><input id="iv-mid" className={field} value={form.meeting_id || ''} maxLength={100} onChange={set('meeting_id')} placeholder="e.g. 812 3456 7890" /></div>
                     <div><label htmlFor="iv-pass" className={label}>Passcode (optional)</label><input id="iv-pass" className={field} value={form.meeting_password || ''} maxLength={100} onChange={set('meeting_password')} placeholder="The password sent with the link" autoComplete="off" /></div>
                   </div>

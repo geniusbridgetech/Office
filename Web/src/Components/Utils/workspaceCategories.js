@@ -28,7 +28,7 @@ export const WORKSPACE_CATEGORIES = [
   { id: 'hiring', title: 'Hiring', sub: 'Candidates to placement', icon: Briefcase, tone: 'text-red-800 bg-red-50 border-red-100 dark:text-red-300 dark:bg-red-950/40 dark:border-red-900',
     paths: ['/Hiring', '/Board', '/MyCandidates', '/AutoApply', '/ResumeMaker', '/BGC', '/Resumes', '/Applications', '/Placement', '/CandidateUpdates'], rail: ['hiring', 'board', 'candidates', 'autoapply', 'resume'], adds: [], addRail: [], open: '/Hiring' },
   { id: 'billing', title: 'Billing', sub: 'Invoices, GST, payments', icon: ReceiptIndianRupee, tone: 'text-emerald-700 bg-emerald-50 border-emerald-100 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-900',
-    paths: ['/Billing', '/Expenses'], rail: ['billing', 'expenses'], adds: [], addRail: [], open: '/Billing' },
+    paths: ['/Billing', '/Payments', '/Expenses'], rail: ['billing', 'expenses'], adds: [], addRail: [], open: '/Billing' },
   { id: 'chat', title: 'Team chat', sub: 'Chat, calls, mail, docs', icon: MessagesSquare, tone: 'text-sky-700 bg-sky-50 border-sky-100 dark:text-sky-300 dark:bg-sky-950/40 dark:border-sky-900',
     paths: ['/GBTConnect', '/Activity', '/Mail', '/Meet', '/Docs', '/Sheets'], rail: ['chat', 'mail', 'meet', 'docs', 'sheets'], adds: [], addRail: [], open: '/GBTConnect' },
 ];

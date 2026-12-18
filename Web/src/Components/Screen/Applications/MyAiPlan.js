@@ -36,7 +36,7 @@ export default function MyAiPlan() {
 
   return (
     <div className="space-y-4">
-      <div className="grid md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Plan title="Free" items={FREE} active={!paid} icon={Check} />
         <Plan title="Paid (AI)" items={PAID} active={paid} icon={Sparkles} note={paid ? (
           <div className="text-sm rounded-md bg-slate-50 dark:bg-slate-800/60 p-3">

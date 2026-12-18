@@ -58,7 +58,7 @@ export const lastSeenText = (online, lastSeen) => {
 };
 
 export const initials = (name) => {
-  const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
+  const parts = String(name || '?').replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
   if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   return (parts[0] || '?').slice(0, 2).toUpperCase();
 };

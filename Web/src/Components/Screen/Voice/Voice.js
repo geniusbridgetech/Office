@@ -231,24 +231,24 @@ export default function Voice() {
         <span className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.07]" aria-hidden="true" />
         <span className="pointer-events-none absolute -bottom-40 -left-20 w-[260px] h-[260px] rounded-full bg-white/[0.05]" aria-hidden="true" />
 
-        <header className="relative flex items-center gap-3 px-5 pt-5">
-          <button type="button" onClick={() => navigate(-1)} aria-label="Back" className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><ArrowLeft size={19} /></button>
+        <header className="relative flex items-center gap-2 sm:gap-3 px-4 sm:px-5 pt-8 sm:pt-6">
+          <button type="button" onClick={() => navigate(-1)} aria-label="Back" className="shrink-0 w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><ArrowLeft size={19} /></button>
           <div className="flex-1 min-w-0">
-            <h1 className="text-[20px] font-black leading-tight">Voice assistant</h1>
-            <p className="text-[13px] text-white/65 truncate">GBT Bot · {LANGS.find(([id]) => id === prefs.lang)?.[1]}{chosen ? ` · ${voiceLabel(chosen, voices)}` : ''}{prefs.wake && wakeable ? ' · say “Hey GBT”' : ''}</p>
+            <h1 className="text-[17px] sm:text-[20px] font-black leading-tight truncate">Voice assistant</h1>
+            <p className="text-[12px] sm:text-[13px] text-white/65 truncate">GBT Bot · {LANGS.find(([id]) => id === prefs.lang)?.[1]}{chosen ? ` · ${voiceLabel(chosen, voices)}` : ''}{prefs.wake && wakeable ? ' · say “Hey GBT”' : ''}</p>
           </div>
           <button type="button" onClick={() => { if (prefs.speak) { stopSpeaking(); if (stateRef.current === 'speaking') set('idle'); } save({ speak: !prefs.speak }); }}
             aria-pressed={!prefs.speak} aria-label={prefs.speak ? 'Mute the voice' : 'Turn the voice on'} title={prefs.speak ? 'Mute: stop the voice, answers only show on screen' : 'Voice is off: tap to hear answers again'}
-            className={`h-10 px-3 rounded-xl inline-flex items-center gap-1.5 text-[13.5px] font-bold whitespace-nowrap cursor-pointer ${prefs.speak ? 'bg-white/10 hover:bg-white/20' : 'bg-[#f4c145] text-brand-900 hover:bg-[#f7cd63]'}`}>
+            className={`shrink-0 h-10 w-10 sm:w-auto sm:px-3 rounded-xl inline-flex items-center justify-center gap-1.5 text-[13.5px] font-bold whitespace-nowrap cursor-pointer ${prefs.speak ? 'bg-white/10 hover:bg-white/20' : 'bg-[#f4c145] text-brand-900 hover:bg-[#f7cd63]'}`}>
             {prefs.speak ? <Volume2 size={17} /> : <VolumeX size={17} />}
             <span className="hidden sm:inline">{prefs.speak ? 'Mute' : 'Muted'}</span>
           </button>
-          <button type="button" onClick={briefing} disabled={briefBusy} title="Hear your day in short: work started, checklist, tasks, leave requests"
-            className="h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 inline-flex items-center gap-1.5 text-[13.5px] font-bold whitespace-nowrap cursor-pointer disabled:opacity-60">
+          <button type="button" onClick={briefing} disabled={briefBusy} title="Hear your day in short: work started, checklist, tasks, leave requests" aria-label={state === 'speaking' ? 'Stop' : 'My day'}
+            className="shrink-0 h-10 w-10 sm:w-auto sm:px-3.5 justify-center rounded-xl bg-white/10 hover:bg-white/20 inline-flex items-center gap-1.5 text-[13.5px] font-bold whitespace-nowrap cursor-pointer disabled:opacity-60">
             {briefBusy ? <Loader2 size={17} className="animate-spin" /> : state === 'speaking' ? <Square size={15} /> : <Sun size={17} />}
-            {state === 'speaking' ? 'Stop' : 'My day'}
+            <span className="hidden sm:inline">{state === 'speaking' ? 'Stop' : 'My day'}</span>
           </button>
-          <button type="button" onClick={() => setSettings(true)} aria-label="Voice settings" title="Language and voice" className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><Settings size={18} /></button>
+          <button type="button" onClick={() => setSettings(true)} aria-label="Voice settings" title="Language and voice" className="shrink-0 w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><Settings size={18} /></button>
         </header>
 
         {/* the orb, then the conversation; only a long answer scrolls, inside this middle part */}
@@ -316,7 +316,7 @@ export default function Voice() {
             {hearing && (
               <button type="button" onClick={orbTap} aria-label="Speak" className="w-10 h-10 shrink-0 rounded-xl hover:bg-white/15 flex items-center justify-center cursor-pointer"><Mic size={18} /></button>
             )}
-            <input ref={inputRef} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={prefs.lang === 'hi-IN' ? 'यहाँ लिखें…' : 'Ask anything, or “Remind me at 5 pm to…”'} aria-label="Type your question"
+            <input ref={inputRef} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={prefs.lang === 'hi-IN' ? 'यहाँ लिखें…' : (window.innerWidth < 640 ? 'Ask anything…' : 'Ask anything, or “Remind me at 5 pm to…”')} aria-label="Type your question"
               className="flex-1 min-w-0 h-10 px-3 bg-transparent text-[15.5px] text-white placeholder-white/50 outline-none" />
             <button type="submit" disabled={!typed.trim() || state === 'thinking'} aria-label="Send" className="w-10 h-10 shrink-0 rounded-xl bg-white text-brand-800 flex items-center justify-center cursor-pointer disabled:opacity-40"><Send size={17} /></button>
           </form>

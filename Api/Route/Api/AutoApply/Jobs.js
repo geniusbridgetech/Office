@@ -87,6 +87,13 @@ const nameOf = (slug) => NAMES[slug] || slug.charAt(0).toUpperCase() + slug.slic
 const TTL = 30 * 60 * 1000;
 const cache = new Map(); // board key -> { at, jobs }
 const detailCache = new Map(); // greenhouse job url -> text
+// job id -> the post as found, kept a few hours so the AI Job Hunter can read the full text of a job shown on screen
+const postCache = new Map();
+const keepPost = (j) => {
+    postCache.set(j.id, { at: Date.now(), title: j.title, company: j.company, location: j.location, url: j.url, salary: j.salary || "", text: String(j.text || "").slice(0, 12000) });
+    if (postCache.size > 20000) for (const [k, v] of postCache) { if (Date.now() - v.at > 6 * 3600 * 1000 || postCache.size > 15000) postCache.delete(k); else break; }
+};
+const postOf = (id) => { const p = postCache.get(String(id)); return p && Date.now() - p.at < 6 * 3600 * 1000 ? p : null; };
 
 const get = (url) => fetch(url, { signal: AbortSignal.timeout(15000), headers: { "User-Agent": "GBT-Office-JobSearch/1.0" } })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -471,6 +478,7 @@ const findJobs = async ({ title, titles, modes, h1b, similar = true, cv, keys = 
         const relocationHelp = /relocation (assistance|support|package|benefits?)|relocation (is )?(available|offered|provided)/i.test(j.text);
         const days = j.posted ? Math.max(0, Math.floor((Date.now() - new Date(j.posted).getTime()) / 86400000)) : null;
         const about = ABOUT[j.slug] || ["", "Other", ""];
+        keepPost(j);
         out.push({
             id: j.id, url_note: j.url_note || "", company: j.company, industry: about[0], sector: about[1], stage: about[2], source: j.source || "Company careers page",
             job_type: jobTypeOf(j), title: j.title, location: j.location.split(";").slice(0, 3).join("; "), url: j.url,
@@ -498,4 +506,4 @@ const findJobs = async ({ title, titles, modes, h1b, similar = true, cv, keys = 
     return { jobs: merged.slice(0, 300), searched: all.length, companies: BOARDS.length, sources, similar_titles: list_titles.length - asked.length };
 };
 
-module.exports = { findJobs };
+module.exports = { findJobs, postOf };

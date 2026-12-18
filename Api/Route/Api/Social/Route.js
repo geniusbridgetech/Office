@@ -27,12 +27,22 @@ function socialRoutes(fastify, options, done) {
     fastify.post("/socialReport", S.SocialReport);
     fastify.post("/socialSettingsSave", S.SocialSettingsSave);
     fastify.post("/socialWriterRun", limited, S.SocialWriterRun);
+    // Post ideas: 3 posts a day in the page's style; the one picked is posted by itself
+    fastify.post("/socialIdeas", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, S.SocialIdeas);
+    fastify.post("/socialIdeasSave", S.SocialIdeasSave);
+    fastify.post("/socialIdeaPick", S.SocialIdeaPick);
+    fastify.post("/socialTextForget", S.SocialTextForget);
     // Make with AI: pictures from Nano Banana (Gemini) or ChatGPT (OpenAI)
     const pictures = { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } };
     fastify.post("/socialImageInit", limited, IMG.SocialImageInit);
     fastify.post("/socialImageKey", limited, IMG.SocialImageKey);
     fastify.post("/socialImageMake", pictures, IMG.SocialImageMake);
     fastify.post("/socialImageKeep", IMG.SocialImageKeep);
+    fastify.post("/socialBrand", limited, IMG.SocialBrand);
+    const VID = require("./AiVideo");
+    fastify.post("/socialVideoInit", limited, VID.SocialVideoInit);
+    fastify.post("/socialVideoMake", { config: { rateLimit: { max: 4, timeWindow: "1 minute" } } }, VID.SocialVideoMake);
+    fastify.post("/socialVideoStatus", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, VID.SocialVideoStatus);
     S.start();
     done();
 }

@@ -119,7 +119,7 @@ export default function Calling() {
         </p>
       )}
 
-      <div className="grid lg:grid-cols-[minmax(300px,380px)_1fr] gap-3 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(300px,380px)_1fr] gap-3 items-start">
         {/* dialer */}
         <form onSubmit={call} className={`${card} p-4 space-y-2.5`}>
           <h2 className="text-[14px] font-black text-slate-900 dark:text-white flex items-center gap-1.5"><Phone size={15} /> Make a call</h2>
@@ -145,7 +145,7 @@ export default function Calling() {
               {!edit && <button type="button" onClick={() => setEdit({ number: '', label: '', user_id: '' })} className="h-8 px-2.5 rounded-md border border-slate-300 dark:border-slate-600 text-[12.5px] font-bold inline-flex items-center gap-1 cursor-pointer"><Plus size={13} /> Add number</button>}
             </div>
             {edit && (
-              <form onSubmit={saveNumber} className="grid sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end mb-3 rounded-lg bg-slate-50 dark:bg-white/5 p-2.5">
+              <form onSubmit={saveNumber} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end mb-3 rounded-lg bg-slate-50 dark:bg-white/5 p-2.5">
                 <div><label htmlFor="cn-num" className={label}>Number</label><input id="cn-num" autoFocus className={`${field} font-mono`} value={edit.number} onChange={(e) => setEdit({ ...edit, number: e.target.value })} placeholder="+1 214 555 0100" /></div>
                 <div><label htmlFor="cn-label" className={label}>Name</label><input id="cn-label" className={field} value={edit.label || ''} maxLength={120} onChange={(e) => setEdit({ ...edit, label: e.target.value })} placeholder="e.g. Sales line" /></div>
                 <div><label htmlFor="cn-user" className={label}>Used by</label>

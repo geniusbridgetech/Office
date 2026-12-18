@@ -13,6 +13,7 @@ import NewCandidateModal, { isDealClosed } from './NewCandidate';
 import { TargetWatcher } from '../Dashboard/SalesTargets';
 import { useResumeUnsaved } from '../../Utils/keepUnsaved';
 import { getCurrentUserTeam, isManagementType, isSalesUser } from '../../Utils/roles';
+import MoveToPlacementModal, { canMoveToPlacement } from '../Users/MoveToPlacementModal';
 
 export default function Sales() {
   const toast = useToast();
@@ -33,6 +34,8 @@ export default function Sales() {
   const [followKey, setFollowKey] = useState(0); // reloads the follow-up alert
   const [editingSale, setEditingSale] = useState(null); // entry open in the Edit form
   const [receivingSale, setReceivingSale] = useState(null); // entry open in the "Payment received" box
+  const [placingSale, setPlacingSale] = useState(null); // entry being moved to Placement (Sales team, Managers, Admin)
+  const placementAction = canMoveToPlacement() ? setPlacingSale : undefined;
   const [askCandidate, setAskCandidate] = useState(null); // entry that just became "Deal Closed / Signed"
 
   // Month sheets with their year: this month back to the oldest month that has entries, then Signed
@@ -273,7 +276,7 @@ export default function Sales() {
       {/* ─── Phones: purple card with the numbers, then search, filters and the month chips ─────────────── */}
       {phone && (
         <>
-          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 shadow-lg shadow-brand-800/20">
+          <section className="relative overflow-hidden page-hero rounded-3xl sm:rounded-2xl bg-gradient-to-br from-brand-800 via-brand-plum to-brand-900 text-white px-5 py-5 sm:pt-5 sm:pb-3.5 shadow-lg shadow-brand-800/20">
 <FestivalCardDecor />
             <span aria-hidden="true" className="pointer-events-none absolute -top-32 -right-16 w-[300px] h-[300px] rounded-full bg-white/[0.08]" />
             <div className="relative flex items-center gap-3">
@@ -436,7 +439,7 @@ export default function Sales() {
                 <SalesRow card key={sale.id} sale={sale} canEdit={canEditSales} canEditClosed={[1, 3].includes(currentUserType)} showPaperwork={!salesStaff}
                   onStatusChange={handleStatusChange} onFollowUpChange={handleFollowUpChange} onEdit={setEditingSale} onPaymentReceived={setReceivingSale}
                   onAgreementChanged={(id, status, kind) => setSalesList(prev => prev.map(s => s.id === id ? { ...s, [kind === 'FINAL' ? 'finalAgreementStatus' : 'agreementStatus']: status } : s))}
-                  pipelineStage={sale.pipelineStage} />
+                  pipelineStage={sale.pipelineStage} onPlacement={placementAction} />
               ))}
               {filteredSales.length > shown && (
                 <button type="button" onClick={() => setShown((n) => n + 30)}
@@ -498,6 +501,7 @@ export default function Sales() {
                     onPaymentReceived={setReceivingSale}
                     onAgreementChanged={(id, status, kind) => setSalesList(prev => prev.map(s => s.id === id ? { ...s, [kind === 'FINAL' ? 'finalAgreementStatus' : 'agreementStatus']: status } : s))}
                     pipelineStage={sale.pipelineStage}
+                    onPlacement={placementAction}
                   />
                 ))
               ) : (
@@ -538,6 +542,10 @@ export default function Sales() {
       <TargetWatcher />
       {askCandidate && <NewCandidateModal sale={askCandidate} onClose={() => setAskCandidate(null)} onDone={() => setSalesList(prev => prev.map(s => s.id === askCandidate.id ? { ...s, agreementStatus: s.agreementStatus || 'DRAFT' } : s))} />}
 
+      {placingSale && (
+        <MoveToPlacementModal name={placingSale.candidateName || 'This candidate'} target={{ sale_id: placingSale.id }} onClose={() => setPlacingSale(null)}
+          onMoved={() => setSalesList((prev) => prev.map((s) => (s.id === placingSale.id ? { ...s, pipelineStage: 'PLACED' } : s)))} />
+      )}
       {receivingSale && (
         <PaymentReceivedModal sale={receivingSale} onClose={() => setReceivingSale(null)} onSave={(v) => handlePaymentReceived(receivingSale, v)} />
       )}

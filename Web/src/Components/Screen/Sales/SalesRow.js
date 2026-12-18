@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { Phone, MessageSquare, Mail, ExternalLink, Copy, Check, Pencil, CircleDollarSign, Paperclip, FileSignature, FileText, Lock, CalendarPlus } from 'lucide-react';
+import { Phone, MessageSquare, Mail, ExternalLink, Copy, Check, Pencil, CircleDollarSign, Paperclip, FileSignature, FileText, Lock, CalendarPlus, BriefcaseBusiness } from 'lucide-react';
 import { ProofViewer } from './PaymentProof';
 import { isDealClosed } from './NewCandidate';
 import AgreementModal from '../Agreements/AgreementModal';
 import CvModal from '../Cvs/CvModal';
+import { placeableStage } from '../Users/MoveToPlacementModal';
 import { useToast } from '../../context/ToastContext';
 import { daysUntil, whenText, followUpTone, prettyDate, ALERT_DAYS } from './FollowUps';
 
 const STEP_LABEL = { SALES: 'Sales', COMPLIANCE: 'Compliance', RESUME: 'Resume', MARKETING: 'Marketing', PLACED: 'Placed', COMPLETED: 'Completed', DROPPED: 'Dropped' };
 
-export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdit, onPaymentReceived, onAgreementChanged, canEdit = true, canEditClosed = false, showPaperwork = true, pipelineStage, card = false }) {
+export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdit, onPaymentReceived, onAgreementChanged, canEdit = true, canEditClosed = false, showPaperwork = true, pipelineStage, card = false, onPlacement }) {
   const toast = useToast();
   const [viewProof, setViewProof] = useState(false);
   const [agreementOpen, setAgreementOpen] = useState(false);
@@ -17,6 +18,8 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
   const [cvOpen, setCvOpen] = useState(false);
   const [pickFollow, setPickFollow] = useState(false);   // no follow-up date yet: a small "Set date" until clicked
   const signedDeal = isDealClosed(sale.feedback);
+  // Move to Placement (finished, job offer): for a closed deal or one already in the pipeline that is not placed yet
+  const showPlacement = !!onPlacement && (signedDeal || !!sale.pipelineId) && placeableStage(pipelineStage);
 
   const getStatusBadge = (feedback) => {
     const fb = (feedback || '').toLowerCase();
@@ -207,6 +210,11 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
           {showPaperwork && signedDeal && (
             <button type="button" onClick={() => setCvOpen(true)} className={`${chipBtn} border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200`}><FileText size={14} aria-hidden="true" /> CVs</button>
           )}
+          {showPlacement && (
+            <button type="button" onClick={() => onPlacement(sale)} className={`${chipBtn} border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300`}>
+              <BriefcaseBusiness size={14} aria-hidden="true" /> Placement
+            </button>
+          )}
           <span className="flex-1" />
           {canEdit && payPending && onPaymentReceived && (
             <button type="button" onClick={() => onPaymentReceived(sale)} className="h-10 px-4 rounded-xl bg-emerald-600 text-white text-[14px] font-black whitespace-nowrap cursor-pointer">Payment received</button>
@@ -388,6 +396,12 @@ export default function SalesRow({ sale, onStatusChange, onFollowUpChange, onEdi
           )}
           {cvOpen && <CvModal saleId={sale.id} title={candidateName} onClose={() => setCvOpen(false)} />}
           {finalOpen && <AgreementModal kind="FINAL" saleId={sale.id} title={candidateName} onClose={() => setFinalOpen(false)} onChanged={(ag) => onAgreementChanged && onAgreementChanged(sale.id, ag.status, 'FINAL')} />}
+          {showPlacement && (
+            <button type="button" onClick={() => onPlacement(sale)} title="Finished and got a job offer: move to Placement"
+              className="inline-flex items-center gap-0.5 h-7 px-1.5 rounded-md border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
+              <BriefcaseBusiness size={12} aria-hidden="true" /> Placement
+            </button>
+          )}
           {canEdit && payPending && onPaymentReceived && (
             <button type="button" onClick={() => onPaymentReceived(sale)} title="Mark the payment received and attach the proof"
               className="h-7 px-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer">
