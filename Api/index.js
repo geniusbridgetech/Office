@@ -88,6 +88,11 @@ fastify.register(require("./Route/Api/Pipeline/Route").public); // candidate pay
 fastify.register(require("./Route/Api/Business/Route").public); // a restaurant's QR menu on a guest's phone (no login)
 // mail read receipts: the invisible image in mail sent outside (no login)
 fastify.get("/m/o/:token", { config: { rateLimit: { max: 120, timeWindow: "1 minute", keyGenerator: (req) => req.ip } } }, (req, reply) => require("./Route/Api/Office/Mail").TrackOpen(req, reply));
+// a phone notification's picture and Reply (signed links, no login)
+fastify.get("/pushImage/:t", { config: { rateLimit: { max: 120, timeWindow: "1 minute", keyGenerator: (req) => req.ip } } }, (req, reply) => require("./Route/Api/Chat/PushChat").PushImage(req, reply));
+fastify.post("/pushReply", { config: { rateLimit: { max: 30, timeWindow: "1 minute", keyGenerator: (req) => req.ip } } }, (req, reply) => require("./Route/Api/Chat/PushChat").PushReply(req, reply));
+fastify.post("/pushCallDecline", { config: { rateLimit: { max: 30, timeWindow: "1 minute", keyGenerator: (req) => req.ip } } }, (req, reply) => require("./Route/Api/Chat/PushChat").PushCallDecline(req, reply));
+fastify.post("/pushCallStatus", { config: { rateLimit: { max: 60, timeWindow: "1 minute", keyGenerator: (req) => req.ip } } }, (req, reply) => require("./Route/Api/Chat/PushChat").PushCallStatus(req, reply));
 fastify.register(require("./Route/Api/Route"));
 
 // Health / Ping check route

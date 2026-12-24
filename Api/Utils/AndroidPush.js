@@ -53,15 +53,57 @@ const accessToken = async () => {
  * means the phone no longer has the app and the token should be dropped.
  * `channel` is the Android notification channel the app made ("gbt_messages" for chat, with the GBT chime, "alerts" for the rest).
  */
-const sendOne = async (deviceToken, { title, body, threadId, data, channel = "gbt_messages" }) => {
+// a send that failed for a passing reason (network, Google's sign-in ran out, Google busy) is tried once more
+const sendOne = async (deviceToken, msg) => {
+    let res = await sendOnce(deviceToken, msg);
+    if (!res.ok && (res.status === 0 || res.status === 401 || res.status === 429 || res.status >= 500) && res.reason !== "NotConfigured") {
+        if (res.status === 401) access = null;
+        await new Promise((r) => setTimeout(r, 1000));
+        res = await sendOnce(deviceToken, msg);
+    }
+    return res;
+};
+const sendOnce = async (deviceToken, { title, body, threadId, data, channel = "gbt_messages", chat, call, callEnd, caps, image }) => {
     try {
         const k = readKey();
         if (!k) return { ok: false, status: 0, reason: "NotConfigured" };
         const strData = {};
         for (const [n, v] of Object.entries(data || {})) if (v !== undefined && v !== null) strData[n] = String(v);
+        // Google refuses a push whose data uses its own names ("from", "message_type", google.* / gcm.*)
+        if ("from" in strData) { strData.caller = strData.from; delete strData.from; }
+        for (const n of Object.keys(strData)) if (n === "message_type" || /^(google|gcm)/i.test(n)) delete strData[n];
+        // An app that shows chat notifications itself (1.2.28 on, "chat2"): only data, so the app's own code runs even when
+        // the app is closed and adds the picture, the GBT sound and the Reply box. Older apps get the plain notification.
+        const capList = String(caps || "").split(",");
+        // A call (an app with "call"): only data, so the app's own code rings full screen with Answer / Decline;
+        // callEnd tells it to stop ringing
+        if (callEnd || (call && capList.includes("call"))) {
+            const message = {
+                token: deviceToken,
+                data: { ...strData, gbt: callEnd ? "call_end" : "call", title: String(title || "").slice(0, 120), body: String(body || "").slice(0, 300) },
+                android: { priority: "high", ttl: callEnd ? "120s" : "45s" },
+            };
+            const r = await post(`https://fcm.googleapis.com/v1/projects/${k.project_id}/messages:send`,
+                { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" }, JSON.stringify({ message }));
+            if (r.status === 200) return { ok: true, status: 200, reason: "" };
+            if (r.status === 401) access = null;
+            return { ok: false, status: r.status, reason: (r.json?.error?.details || []).map((x) => x.errorCode).find(Boolean) || r.json?.error?.status || "" };
+        }
+        if (chat && capList.includes("chat2")) {
+            const message = {
+                token: deviceToken,
+                data: { ...strData, gbt: "chat", title: String(title || "").slice(0, 120), body: String(body || "").slice(0, 1000), ...(image ? { img: String(image) } : {}), ...(threadId ? { tag: String(threadId).slice(0, 64) } : {}) },
+                android: { priority: "high", ttl: "86400s" },
+            };
+            const r = await post(`https://fcm.googleapis.com/v1/projects/${k.project_id}/messages:send`,
+                { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" }, JSON.stringify({ message }));
+            if (r.status === 200) return { ok: true, status: 200, reason: "" };
+            if (r.status === 401) access = null;
+            return { ok: false, status: r.status, reason: (r.json?.error?.details || []).map((x) => x.errorCode).find(Boolean) || r.json?.error?.status || "" };
+        }
         const message = {
             token: deviceToken,
-            notification: { title: String(title || "").slice(0, 120), body: String(body || "").slice(0, 300) },
+            notification: { title: String(title || "").slice(0, 120), body: String(body || "").slice(0, 300), ...(image ? { image: String(image) } : {}) },
             data: strData,
             android: {
                 priority: "high",

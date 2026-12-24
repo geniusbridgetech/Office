@@ -5,6 +5,8 @@ const once = require("../../../Utils/once");
 const Portal = require("../Portal/Portal");
 const { notifyEveryone } = require("../../../Utils/Notify");
 const E2E = require("./E2E");
+const Safety = require("./Safety");
+const History = require("./History");
 const isCand = (u) => Number(u?.type) === 5;
 const MAX_SEALED_LENGTH = 60000; // an encrypted message is longer than its text
 
@@ -333,7 +335,7 @@ const notifyConversationUpdate = async (conversation, payload) => {
     if (payload.message_id) {
         const { pushChatMessage } = require("../User/PushTokens");
         require("../User/AppAccess").ensureAppAccess()
-            .then(() => pushChatMessage({ conversation, senderId: payload.sender_id, senderName: payload.sender_name, preview: E2E.isSealed(payload.last_message) ? "New message" : payload.last_message }))
+            .then(() => pushChatMessage({ conversation, senderId: payload.sender_id, senderName: payload.sender_name, messageId: payload.message_id, preview: E2E.isSealed(payload.last_message) ? "New message" : payload.last_message }))
             .catch(() => {});
     }
 };
@@ -424,7 +426,19 @@ const GetChatConversations = async (req, reply) => {
                     conv.display_department = op.department || "Office Staff";
                     conv.display_user_type = op.type;
                 } else {
-                    conv.display_title = conv.title || "Direct Chat";
+                    const members = await excuteQuery("SELECT COUNT(*) AS n FROM chat_participants WHERE conversation_id = ?", [conv.id]);
+                    if (Number(members?.[0]?.n) === 1) {
+                        // a chat with yourself: "you" stand in as the other person
+                        const meRow = (await excuteQuery(
+                            `SELECT id, username, name, type, department, team, email, mobile, last_login_date, last_seen_at, status, date_created FROM user WHERE id = ?`, [user.id]))?.[0];
+                        conv.is_self = true;
+                        if (meRow) conv.other_user = { ...meRow, online: true, is_self: true };
+                        conv.other_last_read_message_id = conv.last_message_id || 0;
+                        conv.display_title = `${(meRow && (meRow.name || meRow.username)) || user.name} (You)`;
+                        conv.display_department = "Notes to yourself";
+                    } else {
+                        conv.display_title = conv.title || "Direct Chat";
+                    }
                 }
             } else {
                 conv.display_title = conv.title;
@@ -478,7 +492,10 @@ const GetChatMessages = async (req, reply) => {
         const hideDeleted = isAdmin ? "" : " AND m.is_deleted = 0";
 
         // Newest page first (optionally older than before_id), returned oldest → newest
-        const params = [user.id, convId];
+        // Admin's chat history window (Preferences → Chat history): older messages are not sent
+        await History.ensure();
+        const win = await History.sqlFor(user);
+        const params = [user.id, convId, ...win.params];
         let olderThan = "";
         if (before_id) {
             olderThan = " AND m.id < ?";
@@ -488,17 +505,19 @@ const GetChatMessages = async (req, reply) => {
         const rows = await excuteQuery(`
             SELECT m.id, m.conversation_id, m.sender_id, m.sender_username, m.sender_name, m.sender_type,
                    m.message, m.message_type, m.attachment_url, m.attachment_name, m.attachment_size,
-                   m.priority, m.is_pinned, m.is_deleted, m.is_edited, m.edited_by_name, m.date_edited, m.date_created, m.reply_to_id,
+                   m.priority, m.is_pinned, m.is_permanent, m.is_deleted, m.is_edited, m.edited_by_name, m.date_edited, m.date_created, m.reply_to_id,
                    IF(st.id IS NULL, 0, 1) AS is_starred, u.department AS sender_department
             FROM chat_messages m
             LEFT JOIN user u ON u.id = m.sender_id
             LEFT JOIN chat_starred st ON st.message_id = m.id AND st.user_id = ?
-            WHERE m.conversation_id = ?${hideDeleted}${olderThan}
+            WHERE m.conversation_id = ?${win.sql}${hideDeleted}${olderThan}
             ORDER BY m.id DESC
             LIMIT ?
         `, params);
         const hasMore = rows.length > pageSize;
-        const messages = rows.slice(0, pageSize).reverse().map(isAdmin ? (m) => m : publicMessage);
+        // people this person blocked: their messages are not shown to them
+        const blocked = new Set(await Safety.blockedBy(user.id));
+        const messages = rows.slice(0, pageSize).reverse().filter((m) => !blocked.has(Number(m.sender_id))).map(isAdmin ? (m) => m : publicMessage);
 
         await attachReplies(messages, isAdmin);
         await attachReactions(messages);
@@ -521,6 +540,7 @@ const GetChatMessages = async (req, reply) => {
             message: "Messages loaded successfully",
             data: messages,
             has_more: hasMore,
+            history_days: win.days, // older messages are hidden (Admin's chat history setting)
             read_state: readState,
         });
     } catch (err) {
@@ -589,6 +609,11 @@ const SendChatMessage = async (req, reply) => {
         }
         if (conversation.type === 'broadcast' && parseInt(user.type, 10) !== 1) {
             return reply.status(403).send({ error: "True", status: 0, message: "Only Admins can post in the announcements channel." });
+        }
+        if (conversation.type === 'direct') {
+            const other = await excuteQuery("SELECT user_id FROM chat_participants WHERE conversation_id = ? AND user_id <> ? LIMIT 1", [convId, user.id]).catch(() => []);
+            const why = await Safety.directBlockReason(user.id, other?.[0]?.user_id);
+            if (why) return reply.status(200).send({ error: "True", status: 0, message: why });
         }
         // An encrypted chat takes only locked text (an app that is too old to lock it must update first);
         // a chat that is not encrypted takes no locked text (nobody could open it).
@@ -722,11 +747,32 @@ const CreateDirectChat = async (req, reply) => {
             return reply.status(200).send({ error: "True", status: 0, message: "Target user not found" });
         }
 
-        if (targetUser.id === user.id) {
-            return reply.status(200).send({ error: "True", status: 0, message: "Cannot initiate direct chat with yourself" });
+        // a chat with yourself (notes, links, files to keep): one member, found again if it already exists
+        if (Number(targetUser.id) === Number(user.id)) {
+            const mineOnly = await excuteQuery(`
+                SELECT c.id FROM chat_conversations c
+                JOIN chat_participants p ON p.conversation_id = c.id AND p.user_id = ?
+                WHERE c.type = 'direct' AND (SELECT COUNT(*) FROM chat_participants x WHERE x.conversation_id = c.id) = 1
+                ORDER BY c.id LIMIT 1`, [user.id]);
+            if (mineOnly?.length) return reply.status(200).send({ error: "False", status: 1, message: "Direct chat found", data: { id: mineOnly[0].id, isNew: false } });
+            const made = await excuteQuery(`
+                INSERT INTO chat_conversations (type, title, created_by, created_by_name, last_message, last_message_time, last_message_sender)
+                VALUES ('direct', ?, ?, ?, 'Notes to yourself', NOW(), ?)`, [`${user.name} (You)`, user.id, user.name, user.name]);
+            await excuteQuery(`INSERT INTO chat_participants (conversation_id, user_id, username, name, role) VALUES (?, ?, ?, ?, 'member')`,
+                [made.insertId, user.id, user.username, user.name]);
+            await excuteQuery(`
+                INSERT INTO chat_messages (conversation_id, sender_id, sender_username, sender_name, sender_type, message, message_type)
+                VALUES (?, ?, ?, ?, ?, ?, 'system')`, [made.insertId, user.id, user.username, user.name, user.type || 4, "Your own space: notes, links and files only you can see"]);
+            return reply.status(200).send({ error: "False", status: 1, message: "Direct chat created successfully", data: { id: made.insertId, isNew: true } });
         }
         if (!(await Portal.canDirectChat(user, targetUser))) {
             return reply.status(200).send({ error: "True", status: 0, message: isCand(user) ? "You can message the people working on your application." : "You can only message candidates assigned to you." });
+        }
+
+        // Someone who blocked this person can't be messaged by them (the one who blocked can still open the chat)
+        const blockedMe = await Safety.directBlockReason(user.id, targetUser.id);
+        if (blockedMe && blockedMe.startsWith("You can't")) {
+            return reply.status(200).send({ error: "True", status: 0, message: blockedMe });
         }
 
         // Check if direct conversation already exists between these 2 users
@@ -1222,6 +1268,9 @@ const DeleteChatMessage = async (req, reply) => {
         if (msg.sender_id !== user.id && user.type !== 1) {
             return reply.status(200).send({ error: "True", status: 0, message: "Unauthorized to delete this message" });
         }
+        if (Number(msg.is_permanent)) {
+            return reply.status(200).send({ error: "True", status: 0, message: "This message is kept permanently and can't be deleted." });
+        }
 
         await excuteQuery("UPDATE chat_messages SET is_deleted = 1 WHERE id = ?", [parseInt(message_id)]);
         await excuteQuery("DELETE FROM chat_reactions WHERE message_id = ?", [parseInt(message_id)]).catch(() => { });
@@ -1282,6 +1331,8 @@ const getAccessibleMessage = async (user, messageId) => {
     const msg = rows?.[0];
     if (!msg || msg.is_deleted) return null;
     if (!(await canAccessConversation(user, msg.conversation_id))) return null;
+    const days = await History.daysFor(user);
+    if (days && !Number(msg.is_permanent) && new Date(msg.date_created).getTime() < Date.now() - days * 86400000) return null; // older than this person may see
     return msg;
 };
 
@@ -1375,6 +1426,30 @@ const EditChatMessage = async (req, reply) => {
  * Pin / unpin a message for everyone in the conversation.
  * Any member can pin; in the broadcast channel only Admins can.
  */
+/** "Keep permanently": anyone in the chat can mark a message; only Admin can take the mark off. */
+const SetChatPermanent = async (req, reply) => {
+    try {
+        await ensureChatTables();
+        await History.ensure();
+        const user = getAuthUser(req);
+        const { message_id, on } = req.body?.data || req.body || {};
+        const msg = await getAccessibleMessage(user, message_id);
+        if (!msg) return reply.status(200).send({ error: "True", status: 0, message: "Message not found" });
+        const keep = on === undefined || on === null ? !Number(msg.is_permanent) : Boolean(on);
+        if (!keep && Number(user.type) !== 1) {
+            return reply.status(200).send({ error: "True", status: 0, message: "Only Admin can remove a permanent message's mark." });
+        }
+        await excuteQuery("UPDATE chat_messages SET is_permanent = ? WHERE id = ?", [keep ? 1 : 0, msg.id]);
+        if (global.io) {
+            global.io.to(`conversation_${msg.conversation_id}`).emit("chat_message_permanent", { message_id: msg.id, conversation_id: msg.conversation_id, is_permanent: keep });
+        }
+        return reply.status(200).send({ error: "False", status: 1, message: keep ? "Message kept permanently" : "Permanent mark removed", data: { id: msg.id, is_permanent: keep ? 1 : 0 } });
+    } catch (err) {
+        console.error("[GBTConnect] Error in SetChatPermanent:", err);
+        return reply.status(200).send({ error: "True", status: 0, message: "Could not change the message. Please try again." });
+    }
+};
+
 const PinChatMessage = async (req, reply) => {
     try {
         await ensureChatTables();
@@ -1703,6 +1778,7 @@ module.exports = {
     EditChatMessage,
     GetDeletedChatMessage,
     PinChatMessage,
+    SetChatPermanent,
     StarChatMessage,
     StarChatConversation,
     ensureChatTables

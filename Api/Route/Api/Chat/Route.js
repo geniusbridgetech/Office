@@ -6,11 +6,18 @@ function chatRoutes(fastify, options, done) {
 
     // Messages
     fastify.post("/getChatMessages", ChatController.GetChatMessages);
+    fastify.post("/getChatHistory", require("./History").GetChatHistory);
+    fastify.post("/saveChatHistory", require("./History").SaveChatHistory);
     fastify.post("/sendChatMessage", ChatController.SendChatMessage);
     fastify.post("/deleteChatMessage", ChatController.DeleteChatMessage);
     fastify.post("/editChatMessage", ChatController.EditChatMessage);
     fastify.post("/getDeletedChatMessage", ChatController.GetDeletedChatMessage);
+    // Report a message to the Admins, block a person (Chat/Safety.js)
+    fastify.post("/reportChatMessage", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, require("./Safety").ReportChatMessage);
+    fastify.post("/blockChatUser", require("./Safety").BlockChatUser);
+    fastify.post("/getChatBlocks", require("./Safety").GetChatBlocks);
     fastify.post("/pinChatMessage", ChatController.PinChatMessage);
+    fastify.post("/setChatPermanent", ChatController.SetChatPermanent);
     fastify.post("/starChatMessage", ChatController.StarChatMessage);
     fastify.post("/starChatConversation", ChatController.StarChatConversation);
     fastify.post("/reactChatMessage", ChatController.ReactChatMessage);
@@ -55,6 +62,7 @@ function chatRoutes(fastify, options, done) {
     fastify.post("/createMeeting", Calls.CreateMeeting);
     fastify.post("/getMeeting", Calls.GetMeeting);
     fastify.post("/getMyMeetings", Calls.GetMyMeetings);
+    fastify.post("/deleteMeeting", Calls.DeleteMeeting);
 
     done();
 }

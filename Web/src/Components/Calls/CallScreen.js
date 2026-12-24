@@ -7,9 +7,13 @@ import { useCalls } from './CallProvider';
 import { useLocation } from 'react-router-dom';
 import { usePrefs, getPrefs, applySpeaker } from '../Utils/Prefs/prefs';
 import { meetBase } from '../Utils/appMode';
+import { isPhoneApp } from '../Utils/platform';
+import PhoneCallScreen from './PhoneCallScreen';
 
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const COLORS = ['bg-indigo-600', 'bg-emerald-600', 'bg-rose-600', 'bg-amber-600', 'bg-sky-600', 'bg-fuchsia-600', 'bg-teal-600', 'bg-orange-600'];
+// A short "disconnected" while the picture still plays is normal on a busy computer or network: say nothing then
+const linkLabel = (st) => (st === 'new' || st === 'connecting' ? 'connecting…' : st === 'failed' ? 'reconnecting…' : '');
 const colorOf = (id) => COLORS[Math.abs(Number(id) || 0) % COLORS.length];
 const REACTIONS = ['👍', '👏', '❤️', '😂', '🎉', '😮'];
 const fmt = (s) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor((s % 3600) / 60)).padStart(Math.floor(s / 3600) ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -33,7 +37,7 @@ function AudioEl({ stream }) {
   return <audio ref={ref} autoPlay />;
 }
 
-function Tile({ p, isMe, big, pinned, onPin, connecting }) {
+function Tile({ p, isMe, big, pinned, onPin, connecting, reaction }) {
   const hasVideo = (p.camera || p.screen) && p.stream && p.stream.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
   return (
     <div className={`relative h-full w-full overflow-hidden rounded-3xl bg-gradient-to-br from-[#2a1f57] to-[#1c1438] min-h-0 min-w-0 ${p.speaking && !p.muted ? 'ring-2 ring-emerald-400' : 'ring-1 ring-white/10'}`}>
@@ -46,11 +50,15 @@ function Tile({ p, isMe, big, pinned, onPin, connecting }) {
       )}
       <div className="absolute left-3 bottom-3 right-3 flex items-center gap-1.5">
         <span className="max-w-full truncate px-2.5 py-1 rounded-lg bg-black/50 backdrop-blur text-white text-[13px] font-bold">
-          {isMe ? 'You' : p.name}{p.screen ? ' · presenting' : ''}{connecting ? ' · connecting…' : ''}
+          {isMe ? 'You' : p.name}{p.screen ? ' · presenting' : ''}{connecting ? ` · ${connecting}` : ''}
         </span>
-        {p.muted && <span className="p-1 rounded-md bg-black/60 text-red-400" title="Muted"><MicOff size={12} aria-label="Muted" /></span>}
+        {p.muted && <span className="shrink-0 p-1 rounded-md bg-red-500 text-white" title="Muted"><MicOff size={13} aria-label="Muted" /></span>}
+        {!p.camera && !p.screen && <span className="shrink-0 p-1 rounded-md bg-black/60 text-white/80" title="Camera off"><VideoOff size={13} aria-label="Camera off" /></span>}
         {p.hand && <span className="p-1 rounded-md bg-amber-500 text-white" title="Hand raised"><Hand size={12} aria-label="Hand raised" /></span>}
       </div>
+      {reaction && (
+        <span key={reaction.id} className={`pointer-events-none absolute top-3 left-3 z-10 ${big ? 'text-6xl' : 'text-4xl'} leading-none drop-shadow-lg animate-react-pop motion-reduce:animate-none`} role="img" aria-label={`${isMe ? 'You' : p.name} reacted ${reaction.emoji}`}>{reaction.emoji}</span>
+      )}
       {onPin && (
         <button type="button" onClick={onPin} className="absolute top-2 right-2 p-1.5 rounded-md bg-black/50 text-white opacity-0 hover:opacity-100 focus:opacity-100 group-hover:opacity-100 cursor-pointer" aria-label={pinned ? 'Unpin' : 'Pin to the main view'}>
           {pinned ? <PinOff size={14} /> : <Pin size={14} />}
@@ -71,8 +79,14 @@ function CtrlBtn({ on = true, danger, onClick, label, icon: Icon, iconOff: IconO
   );
 }
 
-/** Full-screen call / meeting view (can be minimized to a small window while you use the app). */
+/** The phone app has its own call screen; meetings (with a code) and the computer use the meeting view. */
 export default function CallScreen() {
+  const { call } = useCalls();
+  return isPhoneApp() && !call.meeting_code ? <PhoneCallScreen /> : <MeetScreen />;
+}
+
+/** Full-screen call / meeting view (can be minimized to a small window while you use the app). */
+function MeetScreen() {
   const c = useCalls();
   const { call, people, local, myId, myName } = c;
   const [panel, setPanel] = useState(null); // 'chat' | 'people' | 'settings'
@@ -96,6 +110,8 @@ export default function CallScreen() {
   const presenter = everyone.find((p) => p.screen);
   const focus = pinnedId ? everyone.find((p) => p.id === pinnedId) : presenter;
   const unread = Math.max(0, c.chat.length - readChat);
+  // each reaction shows on the tile of the person who sent it (the newest one per person)
+  const reactionOf = useMemo(() => { const m = {}; c.reactions.forEach((r) => { m[r.from] = r; }); return m; }, [c.reactions]);
   useEffect(() => { if (panel === 'chat') setReadChat(c.chat.length); }, [panel, c.chat.length]);
 
   const title = meeting ? (call.meeting?.title || call.title || 'Meeting') : call.is_group ? (call.title || 'Group call') : (others[0]?.name || 'Call');
@@ -114,6 +130,13 @@ export default function CallScreen() {
       <div className="fixed z-[75] bottom-20 right-4 w-64 rounded-2xl overflow-hidden shadow-2xl bg-[#1f1745] border border-white/10" style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}>
         {others.map((p) => <AudioEl key={p.id} stream={p.stream} />)}
         <div className="relative h-36"><Tile p={main} isMe={main.id === myId} /></div>
+        {meeting && c.knocks?.[0] && (
+          <div className="flex items-center gap-1.5 px-2 pt-2 text-white" role="alert">
+            <p className="min-w-0 flex-1 text-[12px] font-bold leading-tight"><span className="break-words">{c.knocks[0].name}</span> wants to join{c.knocks.length > 1 ? ` (+${c.knocks.length - 1})` : ''}</p>
+            <button type="button" onClick={() => c.admit(c.knocks[0].id, false)} className="h-7 px-2 rounded-md bg-white/10 hover:bg-white/20 text-[12px] font-bold cursor-pointer" aria-label={`Deny ${c.knocks[0].name}`}>Deny</button>
+            <button type="button" onClick={() => c.admit(c.knocks[0].id, true)} className="h-7 px-2 rounded-md bg-white text-brand-800 text-[12px] font-black cursor-pointer" aria-label={`Allow ${c.knocks[0].name}`}>Allow</button>
+          </div>
+        )}
         <div className="flex items-center gap-2 p-2">
           <div className="min-w-0 flex-1 text-white"><p className="text-xs font-semibold truncate">{title}</p><p className="text-[11px] text-slate-400 tabular-nums">{status}</p></div>
           <button type="button" onClick={c.toggleMic} className={`p-2 rounded-full ${local.muted ? 'bg-red-500' : 'bg-slate-700'} text-white cursor-pointer`} aria-label={local.muted ? 'Unmute' : 'Mute'}>{local.muted ? <MicOff size={16} /> : <Mic size={16} />}</button>
@@ -152,17 +175,17 @@ export default function CallScreen() {
         <div className="relative flex-1 min-w-0 min-h-0 flex flex-col gap-3">
           {focus ? (
             <>
-              <div className="flex-1 min-h-0"><Tile p={focus} isMe={focus.id === myId} big pinned={pinnedId === focus.id} onPin={() => setPinnedId(pinnedId === focus.id ? null : focus.id)} /></div>
+              <div className="flex-1 min-h-0"><Tile p={focus} isMe={focus.id === myId} reaction={reactionOf[focus.id]} big pinned={pinnedId === focus.id} onPin={() => setPinnedId(pinnedId === focus.id ? null : focus.id)} /></div>
               <div className="h-28 shrink-0 flex gap-2 overflow-x-auto">
                 {everyone.filter((p) => p.id !== focus.id).map((p) => (
-                  <div key={p.id} className="w-44 shrink-0 h-full group"><Tile p={p} isMe={p.id === myId} onPin={() => setPinnedId(p.id)} connecting={p.conn && p.conn !== 'connected' && p.id !== myId} /></div>
+                  <div key={p.id} className="w-44 shrink-0 h-full group"><Tile p={p} isMe={p.id === myId} reaction={reactionOf[p.id]} onPin={() => setPinnedId(p.id)} connecting={p.id !== myId ? linkLabel(p.conn) : ''} /></div>
                 ))}
               </div>
             </>
           ) : (
             <div className={`flex-1 min-h-0 grid ${cols} gap-3 auto-rows-fr`}>
               {everyone.map((p) => (
-                <div key={p.id} className="relative min-h-0 group"><Tile p={p} isMe={p.id === myId} big={everyone.length <= 2} onPin={everyone.length > 2 ? () => setPinnedId(p.id) : null} connecting={p.conn && p.conn !== 'connected' && p.id !== myId} /></div>
+                <div key={p.id} className="relative min-h-0 group"><Tile p={p} isMe={p.id === myId} reaction={reactionOf[p.id]} big={everyone.length <= 2} onPin={everyone.length > 2 ? () => setPinnedId(p.id) : null} connecting={p.id !== myId ? linkLabel(p.conn) : ''} /></div>
               ))}
             </div>
           )}
@@ -178,10 +201,29 @@ export default function CallScreen() {
           {!call.answered && !meeting && others.length > 0 && (
             <p className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 text-sm">Ringing {others.map((p) => p.name).join(', ')}…</p>
           )}
-          {/* Floating reactions */}
-          <div className="pointer-events-none absolute bottom-4 left-4 flex flex-col-reverse gap-1">
-            {c.reactions.map((r) => <span key={r.id} className="px-2 py-1 rounded-full bg-black/60 text-sm animate-bounce motion-reduce:animate-none">{r.emoji} <span className="text-xs text-slate-300">{r.from === myId ? 'You' : r.name}</span></span>)}
-          </div>
+          {/* Host: people asking to join the meeting */}
+          {meeting && c.knocks?.length > 0 && (
+            <div role="alertdialog" aria-label="People asking to join" className="absolute top-3 left-1/2 -translate-x-1/2 z-20 w-[min(92%,28rem)] space-y-2">
+              {c.knocks.slice(0, 4).map((k) => (
+                <div key={k.id} className="flex items-center gap-3 p-3 rounded-2xl bg-[#2a1f57] border border-white/15 shadow-2xl">
+                  <span className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0 text-[15px] font-black" aria-hidden="true">{String(k.name || '?').trim().charAt(0).toUpperCase()}</span>
+                  <p className="min-w-0 flex-1 text-[14px] font-bold leading-snug"><span className="break-words">{k.name}</span>{k.guest && !/\(guest\)$/i.test(k.name || '') ? <span className="font-medium text-white/70"> (guest)</span> : null} wants to join</p>
+                  <button type="button" onClick={() => c.admit(k.id, false)} aria-label={`Deny ${k.name}`} className="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-[13px] font-bold cursor-pointer">Deny</button>
+                  <button type="button" onClick={() => c.admit(k.id, true)} aria-label={`Allow ${k.name}`} className="h-9 px-3 rounded-lg bg-white text-brand-800 text-[13px] font-black whitespace-nowrap cursor-pointer">Allow</button>
+                </div>
+              ))}
+              {c.knocks.length > 4 && <p className="text-center text-[13px] font-bold text-white/80">and {c.knocks.length - 4} more waiting</p>}
+            </div>
+          )}
+          {/* The host asked me to unmute / turn my camera on: I choose */}
+          {c.ask && (
+            <div role="alertdialog" aria-label="Request from the host" className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(92%,26rem)] flex items-center gap-3 p-3 rounded-2xl bg-[#2a1f57] border border-white/15 shadow-2xl">
+              <span className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0">{c.ask.kind === 'video' ? <Video size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}</span>
+              <p className="min-w-0 flex-1 text-[14px] font-bold leading-snug">{c.ask.by || 'The host'} asks you to {c.ask.kind === 'video' ? 'turn your camera on' : 'unmute'}</p>
+              <button type="button" onClick={() => c.setAsk(null)} className="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-[13px] font-bold cursor-pointer">Not now</button>
+              <button type="button" onClick={() => { const k = c.ask.kind; c.setAsk(null); if (k === 'video') { if (!local.camera) c.toggleCamera(); } else if (local.muted) c.toggleMic(); }} className="h-9 px-3 rounded-lg bg-white text-brand-800 text-[13px] font-black whitespace-nowrap cursor-pointer">{c.ask.kind === 'video' ? 'Turn on' : 'Unmute'}</button>
+            </div>
+          )}
         </div>
 
         {panel && (
@@ -269,16 +311,27 @@ function PeoplePanel({ everyone, isHost, link }) {
             <span className={`w-8 h-8 rounded-full ${colorOf(p.id)} flex items-center justify-center text-xs font-semibold shrink-0`}>{initials(p.name)}</span>
             <span className="min-w-0 flex-1 text-sm truncate">{p.id === c.myId ? `${p.name} (you)` : p.name}{p.id === c.call.host_id ? ' · host' : ''}</span>
             {p.hand && <Hand size={14} className="text-amber-400" aria-label="Hand raised" />}
-            {p.muted ? <MicOff size={14} className="text-red-400" aria-label="Muted" /> : <Mic size={14} className="text-slate-400" aria-label="Mic on" />}
+            {!p.camera && !p.screen ? <VideoOff size={14} className="text-slate-400 shrink-0" aria-label="Camera off" /> : <Video size={14} className="text-slate-400 shrink-0" aria-label="Camera on" />}
+            {p.muted ? <MicOff size={14} className="text-red-400 shrink-0" aria-label="Muted" /> : <Mic size={14} className="text-slate-400 shrink-0" aria-label="Mic on" />}
             {isHost && p.id !== c.myId && (
               <>
                 <button type="button" onClick={() => setMenu(menu === p.id ? null : p.id)} className="p-1 rounded hover:bg-white/20 cursor-pointer" aria-label={`Options for ${p.name}`}><MoreVertical size={14} /></button>
                 {menu === p.id && (
-                  <div className="absolute right-2 top-9 z-10 w-44 py-1 rounded-lg bg-white/10 border border-white/10 shadow-xl text-sm">
-                    {[['mute', 'Mute'], ['stop_video', 'Turn off camera'], ...(p.hand ? [['lower_hand', 'Lower hand']] : []), ['remove', 'Remove from call']].map(([a, l]) => (
-                      <button key={a} type="button" onClick={() => { setMenu(null); c.hostAction(a, p.id); }} className={`w-full text-left px-3 py-1.5 hover:bg-white/20 cursor-pointer ${a === 'remove' ? 'text-red-400' : ''}`}>{l}</button>
-                    ))}
-                  </div>
+                  <>
+                    <button type="button" className="fixed inset-0 z-20 cursor-default" aria-label="Close menu" onClick={() => setMenu(null)} />
+                    <div role="menu" className="absolute right-2 top-10 z-30 w-52 py-1.5 rounded-xl bg-[#2a1f57] border border-white/15 shadow-2xl text-sm">
+                      {[
+                        p.muted ? ['ask_unmute', 'Ask to unmute', Mic] : ['mute', 'Mute', MicOff],
+                        p.camera ? ['stop_video', 'Turn off camera', VideoOff] : ['ask_video', 'Ask to turn on camera', Video],
+                        ...(p.hand ? [['lower_hand', 'Lower hand', Hand]] : []),
+                        ['remove', 'Remove from call', X],
+                      ].map(([a, l, Icon]) => (
+                        <button key={a} type="button" role="menuitem" onClick={() => { setMenu(null); c.hostAction(a, p.id); }} className={`w-full flex items-center gap-2.5 text-left px-3 py-2 hover:bg-white/10 cursor-pointer ${a === 'remove' ? 'text-red-300 border-t border-white/10 mt-1 pt-2.5' : 'text-white'}`}>
+                          <Icon size={15} aria-hidden="true" />{l}
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
               </>
             )}

@@ -146,6 +146,20 @@ const openSafe = (blob, userId) => {
     return Buffer.concat([d.update(Buffer.from(enc, "base64")), d.final()]).toString("utf8");
 };
 
+/**
+ * Does the key safe really hold this account's current key? A spare copy that no longer opens (locked with an older
+ * server key) or that is for an older key pair counts as empty, so the next device that has the key saves a good one.
+ * (Before, any stored copy counted: a broken safe was never mended, and every new device then lost the chats' keys.)
+ */
+const safeWorks = (row, userId) => {
+    if (!row?.private_safe) return false;
+    try {
+        const jwk = JSON.parse(openSafe(row.private_safe, userId) || "null");
+        const pub = JSON.parse(row.public_key || "null");
+        return !!(jwk && pub && jwk.d && jwk.x === pub.x && jwk.y === pub.y);
+    } catch (e) { return false; }
+};
+
 const me = (req) => {
     const u = req.userdata || {};
     return { id: u.id ? parseInt(u.id) : null, type: parseInt(u.type) || 0 };
@@ -175,7 +189,7 @@ const GetE2EState = async (req, reply) => {
         const rows = await excuteQuery("SELECT key_id, public_key, private_wrapped, private_safe FROM e2e_user_keys WHERE user_id = ?", [user.id]);
         const row = rows[0];
         const key = row ? { key_id: row.key_id, public_key: row.public_key, private_wrapped: row.private_wrapped } : null;
-        return ok(reply, { key, has_safe: !!row?.private_safe, allowed: true, staff: user.type !== 5 });
+        return ok(reply, { key, has_safe: safeWorks(row, user.id), allowed: true, staff: user.type !== 5 });
     } catch (err) {
         console.error("[E2E] GetE2EState:", err);
         return bad(reply, "Could not load your secure chat keys.");
@@ -619,8 +633,87 @@ const isOn = async (convId) => {
     return r.length > 0;
 };
 
+/* --------------------------------------------- phone notifications (the server opens a chat only for this) */
+// A chat's key, opened with the spare copy of a member's private key in the key safe: only so a phone notification
+// can show the message, its picture, and send a reply typed in the notification. Kept for 10 minutes.
+const serverChatKeys = new Map();
+const unwrapOnServer = (wrapped, jwk, tag) => {
+    const [v, e, i, c] = String(wrapped).split(".");
+    if (v !== "1") throw new Error("unknown key format");
+    const ephRaw = Buffer.from(e, "base64");
+    const ecdh = crypto.createECDH("prime256v1");
+    ecdh.setPrivateKey(Buffer.from(jwk.d, "base64url"));
+    const shared = ecdh.computeSecret(ephRaw);
+    const aes = Buffer.from(crypto.hkdfSync("sha256", shared, ephRaw, Buffer.from("gbt-e2e-chat-key"), 32));
+    const all = Buffer.from(c, "base64");
+    const d = crypto.createDecipheriv("aes-256-gcm", aes, Buffer.from(i, "base64"));
+    d.setAAD(Buffer.from(tag));
+    d.setAuthTag(all.subarray(all.length - 16));
+    return Buffer.concat([d.update(all.subarray(0, all.length - 16)), d.final()]);
+};
+const chatKeyOnServer = async (convId, fresh = false) => {
+    const id = Number(convId);
+    const k = `${require("../../../Database/tenant").current().id}:${id}`;
+    const hit = serverChatKeys.get(k);
+    if (!fresh && hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.key;
+    await ensure();
+    const rows = await excuteQuery(
+        `SELECT w.wrapped, u.user_id, u.private_safe FROM e2e_conversation_keys w
+           JOIN e2e_user_keys u ON u.user_id = w.user_id AND u.key_id = w.key_id AND u.private_safe IS NOT NULL
+          WHERE w.conversation_id = ? ORDER BY w.date_created DESC LIMIT 6`, [id]).catch(() => []);
+    for (const r of rows) {
+        try {
+            const jwk = JSON.parse(openSafe(r.private_safe, r.user_id) || "null");
+            if (!jwk?.d) continue;
+            const key = unwrapOnServer(r.wrapped, jwk, `chat-key:${id}`);
+            serverChatKeys.set(k, { key, at: Date.now() });
+            return key;
+        } catch (e) { /* this member's copy does not open: try the next */ }
+    }
+    return null;
+};
+const openWith = (key, aad, buf) => {
+    const d = crypto.createDecipheriv("aes-256-gcm", key, buf.subarray(0, 12));
+    d.setAAD(Buffer.from(aad));
+    d.setAuthTag(buf.subarray(buf.length - 16));
+    return Buffer.concat([d.update(buf.subarray(12, buf.length - 16)), d.final()]);
+};
+/** The text of a locked message of this chat, or null when the server cannot open it. Plain text comes back as it is. */
+const openOnServer = async (convId, text) => {
+    if (!isSealed(text)) return text;
+    const buf = Buffer.from(String(text).slice(PREFIX.length), "base64");
+    for (const fresh of [false, true]) {
+        const key = await chatKeyOnServer(convId, fresh);
+        if (!key) return null;
+        try { return openWith(key, `chat:${Number(convId)}`, buf).toString("utf8"); } catch (e) { /* the chat got a new key: try once more */ }
+    }
+    return null;
+};
+/** A locked file of this chat (Buffer), or null. */
+const openFileOnServer = async (convId, buf) => {
+    for (const fresh of [false, true]) {
+        const key = await chatKeyOnServer(convId, fresh);
+        if (!key) return null;
+        try { return openWith(key, `file:${Number(convId)}`, buf); } catch (e) { /* try once more */ }
+    }
+    return null;
+};
+/** Lock text for this chat the way the apps do ("e2e1:…"), or null when the server has no key for it. */
+const sealOnServer = async (convId, text) => {
+    const key = await chatKeyOnServer(convId);
+    if (!key) return null;
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv("aes-256-gcm", key, iv);
+    c.setAAD(Buffer.from(`chat:${Number(convId)}`));
+    const enc = Buffer.concat([c.update(String(text), "utf8"), c.final()]);
+    return PREFIX + Buffer.concat([iv, enc, c.getAuthTag()]).toString("base64");
+};
+/** A secret of this server for signing links (made from the key safe's key, so nothing new to set up). */
+const serverSecret = (label) => crypto.createHmac("sha256", safeKey()).update(`gbt-server-secret:${label}`).digest();
+
 module.exports = {
     PREFIX, isSealed, isOn, ensure, GetE2EState, SetE2EKey, SetE2EBackup, GetE2EChatKeys, SaveE2EChatKeys,
     AskE2EDevice, ListE2EDevices, AnswerE2EDevice, GetE2EDevice, SaveE2ESafe, GetE2ESafe,
     GetE2ECompany, SetE2ECompany, SetE2ECompanyData, SaveE2ECompanyKeys, isField, field, say, widenToText, companyNow, userKey, saveFileKeys, fileKeyFor, hasFileKey,
+    openOnServer, openFileOnServer, sealOnServer, serverSecret,
 };
