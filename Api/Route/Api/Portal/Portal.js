@@ -256,6 +256,8 @@ const GetMyContacts = async (req, reply) => {
         const ids = await contactIdsOf(req.userdata.id);
         if (!ids.length) return ok(reply, []);
         const rows = await excuteQuery(`SELECT id, name, username, department, team, type FROM user WHERE id IN (${ids.map(() => "?").join(",")})`, ids);
+        // the database's old default department is the text 'All Departments' with its quote marks
+        for (const r of rows || []) if (r.department) r.department = String(r.department).replace(/^'+|'+$/g, "");
         return ok(reply, rows);
     } catch (e) {
         return fail(reply, "Could not load your contacts");

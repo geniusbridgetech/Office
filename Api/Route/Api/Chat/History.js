@@ -6,6 +6,7 @@ const tenant = require("../../../Database/tenant");
  * Chat history: how far back people can see chat messages. Admin sets it in Preferences → Chat history.
  * Everyone sees the last `days` days (10 by default); the people Admin picks see the last `long_days` (90).
  * The Admin and Sub Admins always see everything. The server applies it, so older messages never reach the app.
+ * Your own chat (notes to yourself) is never limited: Chat.js skips it.
  *
  *   chat_history_settings  k/v: on, days, long_days
  *   chat_history_long      the people who see long_days

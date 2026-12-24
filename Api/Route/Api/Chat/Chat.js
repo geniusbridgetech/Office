@@ -468,6 +468,14 @@ const GetChatConversations = async (req, reply) => {
     }
 };
 
+/** A direct chat with only yourself in it ("notes to yourself"): the chat history limit never hides its messages. */
+const isSelfChat = async (convId) => {
+    const r = await excuteQuery(
+        `SELECT c.type, (SELECT COUNT(*) FROM chat_participants p WHERE p.conversation_id = c.id) AS n
+           FROM chat_conversations c WHERE c.id = ? LIMIT 1`, [parseInt(convId)]).catch(() => []);
+    return !!r?.[0] && r[0].type === "direct" && Number(r[0].n) === 1;
+};
+
 /**
  * 2. Get Messages for a specific Conversation
  */
@@ -494,7 +502,8 @@ const GetChatMessages = async (req, reply) => {
         // Newest page first (optionally older than before_id), returned oldest → newest
         // Admin's chat history window (Preferences → Chat history): older messages are not sent
         await History.ensure();
-        const win = await History.sqlFor(user);
+        // your own chat (notes to yourself) is never cut by the history limit
+        const win = (await isSelfChat(convId)) ? { sql: "", params: [], days: null } : await History.sqlFor(user);
         const params = [user.id, convId, ...win.params];
         let olderThan = "";
         if (before_id) {
@@ -1331,7 +1340,7 @@ const getAccessibleMessage = async (user, messageId) => {
     const msg = rows?.[0];
     if (!msg || msg.is_deleted) return null;
     if (!(await canAccessConversation(user, msg.conversation_id))) return null;
-    const days = await History.daysFor(user);
+    const days = (await isSelfChat(msg.conversation_id)) ? null : await History.daysFor(user);
     if (days && !Number(msg.is_permanent) && new Date(msg.date_created).getTime() < Date.now() - days * 86400000) return null; // older than this person may see
     return msg;
 };

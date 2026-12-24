@@ -36,6 +36,12 @@ export default function CandidateHome() {
     api('getMyContacts', {}).then((r) => setPeople(r?.data || []));
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Live: a manager assigned or removed someone on this candidate -> "Your team" changes at once
+  useEffect(() => {
+    if (!socket) return undefined;
+    socket.on('candidate_assignment_changed', load);
+    return () => socket.off('candidate_assignment_changed', load);
+  }, [socket, load]);
   useEffect(() => {
     if (!socket) return undefined;
     const on = () => api('getMyDocuments', {}).then((r) => setDocs(r?.data || []));

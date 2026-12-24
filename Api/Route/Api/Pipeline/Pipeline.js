@@ -746,6 +746,12 @@ const applyAssignChanges = async (changes, actor) => {
             kind: "candidate", link: "/Pipeline",
         });
     }
+    // the candidates themselves: their portal's "Your team" changes at once
+    const ids = changes.map((ch) => ch.id).filter(Boolean);
+    if (ids.length) {
+        const logins = await excuteQuery(`SELECT user_id FROM candidate_portal WHERE pipeline_id IN (${ids.map(() => "?").join(",")})`, ids).catch(() => []);
+        for (const r of logins || []) touched.push(r.user_id);
+    }
     tellAssignChanged(touched);
 };
 
